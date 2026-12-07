@@ -217,28 +217,46 @@ namespace Singularity.Apps.Publish {
 
         public static void share (PublishWindow win, Gtk.Widget anchor) {
             if (win.doc == null) return;
+            Singularity.Collab.Client.pick (anchor, true, (person) => host (win, anchor, person),
+                () => host (win, anchor, null));
+        }
+
+        private static void host (PublishWindow win, Gtk.Widget anchor, Singularity.Collab.Person? person) {
             var live = of (win);
-            Singularity.Collab.Client.pick (anchor, true, (person) => {
-                bool fresh = live == null;
-                if (fresh) {
-                    live = new PublishLive (win);
-                    live.units.load_values (split (live.current_xml ()));
-                    win.set_data<PublishLive> ("publish-live", live);
-                }
-                string title = win.doc.pub.meta.title != "" ? win.doc.pub.meta.title : _("Publication");
-                live.session.host_collab.begin (live.state (), person, "Publication", title, (o, res) => {
+            bool fresh = live == null;
+            if (fresh) {
+                live = new PublishLive (win);
+                live.units.load_values (split (live.current_xml ()));
+                win.set_data<PublishLive> ("publish-live", live);
+            }
+            string title = win.doc.pub.meta.title != "" ? win.doc.pub.meta.title : _("Publication");
+            if (person == null) {
+                live.session.collab_link.begin (live.state (), "Publication", title, (o, res) => {
                     try {
-                        live.session.host_collab.end (res);
+                        Singularity.Collab.Client.show_link (anchor, live.session.collab_link.end (res));
                         if (fresh) {
                             live.claim_ids ();
                             live.watch ();
                         }
-                        win.toast (_("Invitation sent to %s").printf (person.name));
                     } catch (Error e) {
                         win.toast (e.message);
                         if (fresh) stop (win);
                     }
                 });
+                return;
+            }
+            live.session.host_collab.begin (live.state (), person, "Publication", title, (o, res) => {
+                try {
+                    live.session.host_collab.end (res);
+                    if (fresh) {
+                        live.claim_ids ();
+                        live.watch ();
+                    }
+                    win.toast (_("Invitation sent to %s").printf (person.name));
+                } catch (Error e) {
+                    win.toast (e.message);
+                    if (fresh) stop (win);
+                }
             });
         }
 
