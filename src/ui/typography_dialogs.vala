@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Publish {
@@ -696,7 +696,7 @@ namespace Singularity.Apps.Publish {
             var g = new PreferencesGroup (_("Note Text"), _("Shown at the foot of the column where the reference falls, numbered automatically"));
             box.append (g);
             var tv = new TextView ();
-            tv.wrap_mode = Gtk.WrapMode.WORD_CHAR;
+            tv.wrap_mode = Sit.WrapMode.WORD_CHAR;
             tv.buffer.text = run.note != null ? run.note.plain_text () : "";
             tv.top_margin = tv.bottom_margin = tv.left_margin = tv.right_margin = 8;
             var frame = new ScrolledWindow ();

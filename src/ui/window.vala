@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Publish {
@@ -591,7 +591,7 @@ namespace Singularity.Apps.Publish {
             var format = add_bubble_icon ("document-properties-symbolic", _("Show Inspector (Ctrl+F9)"), () => toggle_panel (right_stack.visible_child_name ?? "format"));
             track (format);
             if (Singularity.Collab.Client.installed ()) {
-                Gtk.Widget? together = null;
+                Sit.Widget? together = null;
                 together = add_bubble_icon ("system-users-symbolic", _("Work Together"), () => {
                     if (PublishLive.of (this) != null) {
                         var m = bubble_menu (together);
@@ -1150,7 +1150,7 @@ namespace Singularity.Apps.Publish {
                 var files = ex.export_images (folder.get_path (), base_name (_("Page")), format);
                 add_toast (new Toast (ngettext ("Exported %d image", "Exported %d images", files.size).printf (files.size)));
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("Could Not Export"), e.message);
+                if (!(e is Sit.DialogError.DISMISSED)) show_error (_("Could Not Export"), e.message);
             }
         }
 
@@ -1250,7 +1250,7 @@ namespace Singularity.Apps.Publish {
 
         private bool focus_in_text () {
             var f = get_focus ();
-            return f != null && (f is Gtk.Text || f is Gtk.TextView) && f != canvas;
+            return f != null && (f is Sit.Text || f is Sit.TextView) && f != canvas;
         }
 
         private void act (string name, owned Act handler, bool needs_doc = true) {
@@ -2197,7 +2197,7 @@ namespace Singularity.Apps.Publish {
                 FileUtils.set_contents (Path.build_filename (root, _("Instructions") + ".txt"), report.str);
                 toast (_("Packaged \"%s\" with %d linked images and %d font files").printf (name, copied, font_files));
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("Could Not Package"), e.message);
+                if (!(e is Sit.DialogError.DISMISSED)) show_error (_("Could Not Package"), e.message);
             }
         }
 

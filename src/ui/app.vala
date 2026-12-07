@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Apps.Publish {
 
@@ -416,7 +416,7 @@ namespace Singularity.Apps.Publish {
             else show_window ();
         }
 
-        private Gtk.Window show_window () {
+        private Sit.Window show_window () {
             var w = get_active_window ();
             if (w == null) w = new PublishWindow (this);
             w.present ();
@@ -430,11 +430,11 @@ namespace Singularity.Apps.Publish {
         public async void restore_model (Variant model) throws Error {
         }
 
-        public string window_kind (Gtk.Window w) {
+        public string window_kind (Sit.Window w) {
             return (w is PublishWindow) ? "publication" : "";
         }
 
-        public Variant save_window (Gtk.Window w) {
+        public Variant save_window (Sit.Window w) {
             return ((PublishWindow) w).save_migration ();
         }
 
@@ -457,7 +457,7 @@ namespace Singularity.Apps.Publish {
             }
         }
 
-        public async Gtk.Window? rebuild_window (string kind, Variant data) throws Error {
+        public async Sit.Window? rebuild_window (string kind, Variant data) throws Error {
             if (kind != "publication") return null;
             if (!rebuilt) {
                 rebuilt = true;

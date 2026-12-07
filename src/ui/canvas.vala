@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Apps.Publish {
 
@@ -568,7 +568,7 @@ namespace Singularity.Apps.Publish {
         public double cur_px = 0;
         public double cur_py = 0;
 
-        public override void snapshot (Gtk.Snapshot snap) {
+        public override void snapshot (Sit.Snapshot snap) {
             var rect = Graphene.Rect ();
             rect.init (0, 0, get_width (), get_height ());
             var clip = Gsk.RoundedRect ();
@@ -578,7 +578,7 @@ namespace Singularity.Apps.Publish {
             snap.pop ();
         }
 
-        private void paint (Gtk.Snapshot snap, Graphene.Rect rect) {
+        private void paint (Sit.Snapshot snap, Graphene.Rect rect) {
             int w = get_width (), h = get_height ();
             var cr = snap.append_cairo (rect);
             var fg = get_color ();

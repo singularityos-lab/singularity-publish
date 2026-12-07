@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Publish {
@@ -9,14 +9,14 @@ namespace Singularity.Apps.Publish {
         private static Gee.HashMap<string, Gdk.Texture>? thumbs = null;
 
         public static AppDialog make (PublishWindow win, string title, int width, int height) {
-            var dlg = new AppDialog ((Gtk.Application) win.application, true);
+            var dlg = new AppDialog ((Sit.Application) win.application, true);
             dlg.set_title (title);
             dlg.transient_for = win;
             dlg.set_default_size (width, int.min (height, screen_room (win)));
             return dlg;
         }
 
-        public static int screen_room (Gtk.Widget w) {
+        public static int screen_room (Sit.Widget w) {
             var display = w.get_display ();
             Gdk.Monitor? mon = null;
             var surface = w.get_native () != null ? w.get_native ().get_surface () : null;
@@ -96,7 +96,7 @@ namespace Singularity.Apps.Publish {
             return tex;
         }
 
-        public static Gtk.Widget template_card (TemplateInfo t, int width, owned Apply activate) {
+        public static Sit.Widget template_card (TemplateInfo t, int width, owned Apply activate) {
             var b = new Button ();
             b.add_css_class ("flat");
             b.add_css_class ("publish-template-card");

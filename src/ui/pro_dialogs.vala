@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Publish {
@@ -90,7 +90,7 @@ namespace Singularity.Apps.Publish {
                 });
                 w.add_toast (t);
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) w.show_error (_("Could Not Export"), e.message);
+                if (!(e is Sit.DialogError.DISMISSED)) w.show_error (_("Could Not Export"), e.message);
             }
         }
 
@@ -1105,7 +1105,7 @@ namespace Singularity.Apps.Publish {
             var g = new PreferencesGroup (_("Description"), _("Read by screen readers and used in exported web pages and documents"));
             box.append (g);
             var tv = new TextView ();
-            tv.wrap_mode = Gtk.WrapMode.WORD_CHAR;
+            tv.wrap_mode = Sit.WrapMode.WORD_CHAR;
             tv.buffer.text = it.alt_text;
             tv.top_margin = tv.bottom_margin = tv.left_margin = tv.right_margin = 8;
             var frame = new ScrolledWindow ();
