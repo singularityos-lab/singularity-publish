@@ -649,7 +649,7 @@ namespace Singularity.Apps.Publish {
             add_outline (surf);
             surf.finish ();
             renderer.opts.tagged = false;
-            if (surf.status () != Cairo.Status.SUCCESS) throw new FileError.FAILED (_("Could not write the PDF: %s").printf (surf.status ().to_string ()));
+            if (surf.status () != Cairo.Status.SUCCESS) throw new FileError.FAILED (_("Can't write the PDF: %s").printf (surf.status ().to_string ()));
             var o2 = opts;
             if (!tag) {
                 o2 = new ExportOptions ();

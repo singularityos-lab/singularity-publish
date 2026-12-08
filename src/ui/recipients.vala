@@ -141,7 +141,7 @@ namespace Singularity.Apps.Publish {
                 });
                 w.merge_panel.rebuild ();
                 int n = ms.selected_records ().size;
-                w.toast (ngettext ("%d recipient will be merged", "%d recipients will be merged", n).printf (n));
+                w.toast (ngettext ("%d recipient will be merged", "Merges %d recipients", n).printf (n));
             });
             dlg.open_dialog ();
         }
@@ -264,7 +264,7 @@ namespace Singularity.Apps.Publish {
                     try {
                         FileUtils.set_contents (path, sb.str);
                     } catch (Error e) {
-                        w.show_error (_("Could Not Save the List"), e.message);
+                        w.show_error (_("Can't Save the List"), e.message);
                         path = "";
                     }
                 }

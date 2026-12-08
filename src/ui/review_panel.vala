@@ -84,7 +84,7 @@ namespace Singularity.Apps.Publish {
                     w.add_toast (t);
                     open_in_reader (w, path);
                 } catch (Error e) {
-                    w.show_error (_("Could Not Create the Proof"), e.message);
+                    w.show_error (_("Can't Create the Proof"), e.message);
                 }
             });
             w.doc_action ("import-comments", () => {
@@ -111,7 +111,7 @@ namespace Singularity.Apps.Publish {
                         w.toggle_panel ("review", true);
                         w.canvas.queue_draw ();
                     } catch (Error e) {
-                        if (!(e is DialogError.DISMISSED)) w.show_error (_("Could Not Import the Comments"), e.message);
+                        if (!(e is DialogError.DISMISSED)) w.show_error (_("Can't Import the Comments"), e.message);
                     }
                 });
             });

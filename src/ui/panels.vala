@@ -397,7 +397,7 @@ namespace Singularity.Apps.Publish {
                     del.clicked.connect (() => {
                         if (pub.swatch_in_use (s.name)) {
                             var dlg = new ConfirmDialog (win.app, _("Delete a Swatch in Use?"), "dialog-warning",
-                                _("Objects and text that use \"%s\" will turn black.").printf (s.name), _("Delete"), ConfirmDialog.ActionStyle.DESTRUCTIVE);
+                                _("Objects and text using \"%s\" turn black.").printf (s.name), _("Delete"), ConfirmDialog.ActionStyle.DESTRUCTIVE);
                             dlg.transient_for = win;
                             dlg.response.connect ((r) => {
                                 if (r != ConfirmDialog.Response.PRIMARY) return;
@@ -497,7 +497,7 @@ namespace Singularity.Apps.Publish {
                         win.doc.touch ();
                         win.canvas.invalidate ();
                     } catch (Error e) {
-                        win.show_error (_("Could Not Update the Story"), e.message);
+                        win.show_error (_("Can't Update the Story"), e.message);
                     }
                     rebuild ();
                 });
@@ -508,7 +508,7 @@ namespace Singularity.Apps.Publish {
                         LinkedStory.write_back (pub, st);
                         win.toast (_("The story file was updated"));
                     } catch (Error e) {
-                        win.show_error (_("Could Not Write the Story"), e.message);
+                        win.show_error (_("Can't Write the Story"), e.message);
                     }
                     rebuild ();
                 });
@@ -555,7 +555,7 @@ namespace Singularity.Apps.Publish {
                         win.doc.touch ();
                         win.canvas.invalidate ();
                     } catch (Error e) {
-                        win.show_error (_("Could Not Update the Table"), e.message);
+                        win.show_error (_("Can't Update the Table"), e.message);
                     }
                     rebuild ();
                 });
@@ -579,7 +579,7 @@ namespace Singularity.Apps.Publish {
                 wp.is_section = true;
                 wp.compact = true;
                 wp.title = _("No Pictures Yet");
-                wp.subtitle = _("Placed pictures appear here with their status");
+                wp.subtitle = _("No placed pictures");
                 wp.add_action ("image-x-generic", _("Place Pictures"), _("Link or embed images in frames"), () => win.run ("place"));
                 content.append (wp);
                 return;
@@ -976,7 +976,7 @@ namespace Singularity.Apps.Publish {
                 if (!text.validate ()) text = convert (text, -1, "UTF-8", "ISO-8859-1");
                 var t = Csv.parse (text);
                 if (t.fields.size == 0) {
-                    win.show_error (_("Could Not Read the File"), _("The file has no columns."));
+                    win.show_error (_("Can't Read the File"), _("The file has no columns."));
                     return;
                 }
                 win.edit (_("Data Source"), () => Merge.set_source (pub, t, "csv", path));
@@ -984,7 +984,7 @@ namespace Singularity.Apps.Publish {
                 rebuild ();
                 win.toggle_panel ("merge", true);
             } catch (Error e) {
-                win.show_error (_("Could Not Read the File"), e.message);
+                win.show_error (_("Can't Read the File"), e.message);
             }
         }
 
@@ -992,7 +992,7 @@ namespace Singularity.Apps.Publish {
             string photos = Path.build_filename (Environment.get_user_cache_dir (), "singularity-publish", "contact-photos");
             var t = VCardReader.load_contacts (null, photos);
             if (t.records.size == 0) {
-                win.show_error (_("No Contacts"), _("There are no contacts to merge. Add some in Contacts first."));
+                win.show_error (_("No Contacts"), _("No contacts to merge."));
                 return;
             }
             win.edit (_("Data Source"), () => Merge.set_source (pub, t, "contacts", ""));

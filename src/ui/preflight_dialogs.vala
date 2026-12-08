@@ -228,7 +228,7 @@ namespace Singularity.Apps.Publish {
                     w.schedule_preflight ();
                 } catch (Error e) {
                     if (e is IOError.CANCELLED || e is DialogError.DISMISSED) return;
-                    w.show_error (_("Could Not Import the Profile"), e.message);
+                    w.show_error (_("Can't Import the Profile"), e.message);
                 }
             });
         }
@@ -240,7 +240,7 @@ namespace Singularity.Apps.Publish {
                 FileUtils.set_contents (file.get_path (), p.to_file_text ());
                 w.toast (_("Exported \"%s\"").printf (file.get_basename ()));
             } catch (Error e) {
-                w.show_error (_("Could Not Export"), e.message);
+                w.show_error (_("Can't Export"), e.message);
             }
         }
     }

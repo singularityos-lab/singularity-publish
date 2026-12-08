@@ -209,7 +209,7 @@ namespace Singularity.Apps.Publish {
                     try {
                         MacroEngine.save_to_library (def);
                     } catch (Error e) {
-                        w.show_error (_("Could Not Save the Macro"), e.message);
+                        w.show_error (_("Can't Save the Macro"), e.message);
                     }
                     if (!is_new && !in_library) w.edit (_("Move Macro"), () => w.doc.pub.macros.remove (m));
                 } else {

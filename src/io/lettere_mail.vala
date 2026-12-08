@@ -73,7 +73,7 @@ namespace Singularity.Apps.Publish {
             if (remote == "dev.sinty.Lettere.Mail.Error.Denied") return new LettereError.DENIED (_("Sending was not allowed in Lettere"));
             if (remote == "dev.sinty.Lettere.Mail.Error.NoAccount") return new LettereError.NO_ACCOUNT (_("Lettere has no mail account that can send. Add one in Lettere first."));
             if (remote == "dev.sinty.Lettere.Mail.Error.Invalid") return new LettereError.INVALID (e.message);
-            if (e is DBusError.SERVICE_UNKNOWN || e is DBusError.NAME_HAS_NO_OWNER || e is DBusError.UNKNOWN_METHOD || e is DBusError.UNKNOWN_INTERFACE || e is DBusError.UNKNOWN_OBJECT || e is DBusError.SPAWN_SERVICE_NOT_FOUND) return new LettereError.UNAVAILABLE (_("Lettere is not installed, so messages cannot be sent from Publish"));
+            if (e is DBusError.SERVICE_UNKNOWN || e is DBusError.NAME_HAS_NO_OWNER || e is DBusError.UNKNOWN_METHOD || e is DBusError.UNKNOWN_INTERFACE || e is DBusError.UNKNOWN_OBJECT || e is DBusError.SPAWN_SERVICE_NOT_FOUND) return new LettereError.UNAVAILABLE (_("Sending messages requires Lettere"));
             if (e is DBusError || remote != null) return new LettereError.UNAVAILABLE (e.message);
             return e;
         }
