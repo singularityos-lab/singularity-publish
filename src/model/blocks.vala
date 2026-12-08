@@ -239,7 +239,7 @@ namespace Singularity.Apps.Publish {
                     break;
                 case "story-2col":
                     text (pub, items, cx, cy, 380, 30, _("Story Heading"), "Heading 1", 20, c (0), 0, 1);
-                    var body = text (pub, items, cx, cy + 36, 380, 220, _("This story can fit 150 to 200 words. Replace this text with your own content. Use short paragraphs and a clear heading so readers can scan the page quickly."), "Body Text", 10);
+                    var body = text (pub, items, cx, cy + 36, 380, 220, _("This story fits 150 to 200 words."), "Body Text", 10);
                     body.columns = 2;
                     body.gutter = 14;
                     break;

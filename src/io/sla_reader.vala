@@ -981,7 +981,7 @@ namespace Singularity.Apps.Publish {
                         var raw = qt_uncompress (Base64.decode (data));
                         im.media = pub.add_media (raw, "image." + ext);
                     } catch (Error e) {
-                        warn (_("An embedded image could not be decoded."));
+                        warn (_("Couldn't decode an embedded image."));
                     }
                 }
             } else {

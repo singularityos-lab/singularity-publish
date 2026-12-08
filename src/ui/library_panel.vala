@@ -34,7 +34,7 @@ namespace Singularity.Apps.Publish {
                     lib.save ();
                     rebuild ();
                 } catch (Error e) {
-                    win.show_error (_("Could Not Add to the Library"), e.message);
+                    win.show_error (_("Can't Add to the Library"), e.message);
                 }
             });
             ab.add_suffix (abb);
@@ -53,7 +53,7 @@ namespace Singularity.Apps.Publish {
                     lib.save ();
                     rebuild ();
                 } catch (Error e) {
-                    win.show_error (_("Could Not Add to the Library"), e.message);
+                    win.show_error (_("Can't Add to the Library"), e.message);
                 }
             });
             sw.add_suffix (swb);
@@ -70,7 +70,7 @@ namespace Singularity.Apps.Publish {
                     lib.save ();
                     rebuild ();
                 } catch (Error e) {
-                    win.show_error (_("Could Not Add to the Library"), e.message);
+                    win.show_error (_("Can't Add to the Library"), e.message);
                 }
             });
             ps.add_suffix (psb);

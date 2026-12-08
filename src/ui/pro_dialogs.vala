@@ -57,7 +57,7 @@ namespace Singularity.Apps.Publish {
                 HtmlExport.export (w.doc.pub, file.get_path ());
                 w.toast (_("Exported \"%s\"").printf (file.get_basename ()));
             } catch (Error e) {
-                w.show_error (_("Could Not Export"), e.message);
+                w.show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -68,7 +68,7 @@ namespace Singularity.Apps.Publish {
                 EpubExport.export (w.doc.pub, file.get_path (), fixed_layout);
                 w.toast (_("Exported \"%s\"").printf (file.get_basename ()));
             } catch (Error e) {
-                w.show_error (_("Could Not Export"), e.message);
+                w.show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -90,7 +90,7 @@ namespace Singularity.Apps.Publish {
                 });
                 w.add_toast (t);
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) w.show_error (_("Could Not Export"), e.message);
+                if (!(e is Gtk.DialogError.DISMISSED)) w.show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -104,7 +104,7 @@ namespace Singularity.Apps.Publish {
                 int n = XpsExport.export (w.doc.pub, o, file.get_path ());
                 w.toast (ngettext ("Exported %d page to \"%s\"", "Exported %d pages to \"%s\"", n).printf (n, file.get_basename ()));
             } catch (Error e) {
-                w.show_error (_("Could Not Export"), e.message);
+                w.show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -115,7 +115,7 @@ namespace Singularity.Apps.Publish {
                 DocxWriter.export (w.doc.pub, file.get_path ());
                 w.toast (_("Exported \"%s\"").printf (file.get_basename ()));
             } catch (Error e) {
-                w.show_error (_("Could Not Export"), e.message);
+                w.show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -126,7 +126,7 @@ namespace Singularity.Apps.Publish {
                 OdgWriter.export (w.doc.pub, file.get_path ());
                 w.toast (_("Exported \"%s\"").printf (file.get_basename ()));
             } catch (Error e) {
-                w.show_error (_("Could Not Export"), e.message);
+                w.show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -137,7 +137,7 @@ namespace Singularity.Apps.Publish {
                 IdmlWriter.export (w.doc.pub, file.get_path ());
                 w.toast (_("Exported \"%s\"").printf (file.get_basename ()));
             } catch (Error e) {
-                w.show_error (_("Could Not Export"), e.message);
+                w.show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -166,7 +166,7 @@ namespace Singularity.Apps.Publish {
                         w.toast (_("Saved the message as \"%s\"").printf (msg.path));
                     }
                 } catch (Error e) {
-                    w.show_error (_("Could Not Create the Message"), e.message);
+                    w.show_error (_("Can't Create the Message"), e.message);
                 }
             });
             dlg.open_dialog ();
@@ -355,7 +355,7 @@ namespace Singularity.Apps.Publish {
                     BuildingBlocks.save_user (w.doc.pub, w.sel (), name.text.strip () != "" ? name.text.strip () : _("My Block"));
                     w.toast (_("Saved in My Building Blocks"));
                 } catch (Error e) {
-                    w.show_error (_("Could Not Save"), e.message);
+                    w.show_error (_("Can't Save"), e.message);
                 }
             });
             dlg.open_dialog ();
@@ -531,7 +531,7 @@ namespace Singularity.Apps.Publish {
             try {
                 t = TextImport.read (file.get_path ());
             } catch (Error e) {
-                w.show_error (_("Could Not Insert the File"), e.message);
+                w.show_error (_("Can't Insert the File"), e.message);
                 return;
             }
             var dlg = Dialogs.make (w, _("Insert Text File"), 440, 320);
@@ -623,7 +623,7 @@ namespace Singularity.Apps.Publish {
                 if (low.has_suffix (".docx") || low.has_suffix (".odt")) sheet = TextImport.read (file.get_path ()).styles;
                 else sheet = Document.open (file.get_path ()).pub.styles;
             } catch (Error e) {
-                w.show_error (_("Could Not Import Styles"), e.message);
+                w.show_error (_("Can't Import Styles"), e.message);
                 return;
             }
             var dlg = Dialogs.make (w, _("Import Styles"), 440, 340);
@@ -926,7 +926,7 @@ namespace Singularity.Apps.Publish {
                 try {
                     BusinessSets.save (info);
                 } catch (Error e) {
-                    w.show_error (_("Could Not Save the Set"), e.message);
+                    w.show_error (_("Can't Save the Set"), e.message);
                 }
                 w.edit (_("Business Information"), () => pub.business = info);
                 w.canvas.invalidate ();
@@ -1041,7 +1041,7 @@ namespace Singularity.Apps.Publish {
                 try {
                     ColorScheme.save_custom (cs);
                 } catch (Error e) {
-                    w.show_error (_("Could Not Save the Scheme"), e.message);
+                    w.show_error (_("Can't Save the Scheme"), e.message);
                 }
                 w.edit (_("Colour Scheme"), () => cs.apply (pub));
                 w.canvas.invalidate ();
@@ -1311,7 +1311,7 @@ namespace Singularity.Apps.Publish {
                 FileUtils.get_contents (path, out xml);
                 tags = XmlImport.tags (xml);
             } catch (Error e) {
-                w.show_error (_("Could Not Read the XML"), e.message);
+                w.show_error (_("Can't Read the XML"), e.message);
                 return;
             }
             var pub = w.doc.pub;
@@ -1389,7 +1389,7 @@ namespace Singularity.Apps.Publish {
             try {
                 sheets = SheetReader.sheet_names (path);
             } catch (Error e) {
-                w.show_error (_("Could Not Read the Spreadsheet"), e.message);
+                w.show_error (_("Can't Read the Spreadsheet"), e.message);
                 return;
             }
             var dlg = Dialogs.make (w, _("Linked Table"), 440, 320);
@@ -1408,7 +1408,7 @@ namespace Singularity.Apps.Publish {
                     var t = LinkedTables.create (w.doc.pub, path, idx, m.x, m.y, m.w);
                     w.add_item (t, _("Place Linked Table"));
                 } catch (Error e) {
-                    w.show_error (_("Could Not Place the Table"), e.message);
+                    w.show_error (_("Can't Place the Table"), e.message);
                 }
             });
             dlg.open_dialog ();
@@ -1437,7 +1437,7 @@ namespace Singularity.Apps.Publish {
             try {
                 sheets = SheetReader.sheet_names (path);
             } catch (Error e) {
-                w.show_error (_("Could Not Read the Spreadsheet"), e.message);
+                w.show_error (_("Can't Read the Spreadsheet"), e.message);
                 return;
             }
             var dlg = Dialogs.make (w, _("Use a Spreadsheet"), 440, 340);
@@ -1457,7 +1457,7 @@ namespace Singularity.Apps.Publish {
                     w.merge_panel.rebuild ();
                     w.toast (ngettext ("%d recipient", "%d recipients", t.records.size).printf (t.records.size));
                 } catch (Error e) {
-                    w.show_error (_("Could Not Read the Spreadsheet"), e.message);
+                    w.show_error (_("Can't Read the Spreadsheet"), e.message);
                 }
             });
             dlg.open_dialog ();
@@ -1486,7 +1486,7 @@ namespace Singularity.Apps.Publish {
             try {
                 tables = DbReader.tables (path);
             } catch (Error e) {
-                w.show_error (_("Could Not Open the Database"), e.message);
+                w.show_error (_("Can't Open the Database"), e.message);
                 return;
             }
             var dlg = Dialogs.make (w, _("Use a Database"), 480, 400);
@@ -1508,7 +1508,7 @@ namespace Singularity.Apps.Publish {
                     w.merge_panel.rebuild ();
                     w.toast (ngettext ("%d recipient", "%d recipients", t.records.size).printf (t.records.size));
                 } catch (Error e) {
-                    w.show_error (_("Could Not Read the Database"), e.message);
+                    w.show_error (_("Can't Read the Database"), e.message);
                 }
             });
             dlg.open_dialog ();
@@ -1561,7 +1561,7 @@ namespace Singularity.Apps.Publish {
                 try {
                     list = EmailMerge.write_messages (pub, dir, att);
                 } catch (Error e) {
-                    w.show_error (_("Could Not Create the Messages"), e.message);
+                    w.show_error (_("Can't Create the Messages"), e.message);
                     return;
                 }
                 if (list.size == 0) {
@@ -1589,7 +1589,7 @@ namespace Singularity.Apps.Publish {
             var pub = w.doc.pub;
             var dlg = Dialogs.make (w, _("Check Before Sending"), 520, 640);
             var box = vbox (dlg);
-            var g = new PreferencesGroup (_("First Message"), ngettext ("%d message will be sent through Lettere", "%d messages will be sent through Lettere", list.size).printf (list.size));
+            var g = new PreferencesGroup (_("First Message"), ngettext ("%d message will be sent through Lettere", "Sends %d messages through Lettere", list.size).printf (list.size));
             g.add_row (new ActionRow (_("To"), list[0].to));
             g.add_row (new ActionRow (_("Subject"), list[0].subject));
             box.append (g);
@@ -1650,7 +1650,7 @@ namespace Singularity.Apps.Publish {
             }
             dlg.close ();
             if (outcomes == null) {
-                w.show_error (_("Could Not Send the Messages"), failure);
+                w.show_error (_("Can't Send the Messages"), failure);
                 return;
             }
             mail_report (w, list, outcomes);
@@ -1684,7 +1684,7 @@ namespace Singularity.Apps.Publish {
                     try {
                         FileUtils.set_contents (file.get_path (), report);
                     } catch (Error e) {
-                        w.show_error (_("Could Not Save the Report"), e.message);
+                        w.show_error (_("Can't Save the Report"), e.message);
                     }
                 });
             });

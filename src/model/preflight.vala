@@ -140,11 +140,11 @@ namespace Singularity.Apps.Publish {
                     check_item (it, pi, cache, store);
                     var b = it.bounds ();
                     if (!b.intersects (page_r)) {
-                        add (Severity.INFO, IssueKind.OFF_PAGE, _("%s is on the pasteboard and will not print").printf (it.kind_label ()), pi, it.id);
+                        add (Severity.INFO, IssueKind.OFF_PAGE, _("%s is on the pasteboard and won't print").printf (it.kind_label ()), pi, it.id);
                         continue;
                     }
                     if (!b.inside (bleed) && !bleed_ok.contains (it.id)) {
-                        add (Severity.WARNING, IssueKind.OUTSIDE_BLEED, _("%s extends past the bleed and will be cut off").printf (it.kind_label ()), pi, it.id);
+                        add (Severity.WARNING, IssueKind.OUTSIDE_BLEED, _("%s extends past the bleed").printf (it.kind_label ()), pi, it.id);
                     }
                 }
             }

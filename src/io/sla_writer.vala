@@ -523,7 +523,7 @@ namespace Singularity.Apps.Publish {
                     x.a ("ImageData", Base64.encode (qt_compress (bytes)));
                     x.a ("PFILE", "");
                 } catch (Error e) {
-                    warn (_("An embedded image could not be written."));
+                    warn (_("Couldn't write an embedded image."));
                 }
             } else {
                 x.a ("PFILE", "");

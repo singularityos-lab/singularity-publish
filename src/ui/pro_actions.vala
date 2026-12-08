@@ -40,10 +40,10 @@ namespace Singularity.Apps.Publish {
                             } catch (Error e) {
                             }
                         });
-                        if (st.link_path == "") throw new FileError.FAILED (_("The file could not be written"));
-                        w.toast (_("Writers can now open \"%s\" in Publish and edit only the text").printf (file.get_basename ()));
+                        if (st.link_path == "") throw new FileError.FAILED (_("Couldn't write the file"));
+                        w.toast (_("Writers can edit only the text of \"%s\" in Publish").printf (file.get_basename ()));
                     } catch (Error e) {
-                        w.show_error (_("Could Not Export the Story"), e.message);
+                        w.show_error (_("Can't Export the Story"), e.message);
                     }
                 });
             });

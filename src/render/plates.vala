@@ -373,7 +373,7 @@ namespace Singularity.Apps.Publish {
                 }
                 ex.add_outline (surf);
                 surf.finish ();
-                if (surf.status () != Cairo.Status.SUCCESS) throw new FileError.FAILED (_("Could not write the PDF: %s").printf (surf.status ().to_string ()));
+                if (surf.status () != Cairo.Status.SUCCESS) throw new FileError.FAILED (_("Can't write the PDF: %s").printf (surf.status ().to_string ()));
                 uint8[] data;
                 FileUtils.get_data (tmp, out data);
                 var pp = new PdfPrepress (sentinel, cm);
@@ -529,7 +529,7 @@ namespace Singularity.Apps.Publish {
                     }
                 }
                 surf.finish ();
-                if (surf.status () != Cairo.Status.SUCCESS) throw new FileError.FAILED (_("Could not write the PDF: %s").printf (surf.status ().to_string ()));
+                if (surf.status () != Cairo.Status.SUCCESS) throw new FileError.FAILED (_("Can't write the PDF: %s").printf (surf.status ().to_string ()));
                 uint8[] data;
                 FileUtils.get_data (tmp, out data);
                 var all_boxes = boxes (probe, sheets);

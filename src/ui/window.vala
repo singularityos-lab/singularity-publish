@@ -194,7 +194,7 @@ namespace Singularity.Apps.Publish {
             apply_view_edge (center);
             ribbon = build_ribbon ();
             center.append (ribbon);
-            mode_banner = new Banner (_("You are editing master pages. Changes appear on every page that uses them."), BannerStyle.INFO);
+            mode_banner = new Banner (_("Editing master pages. Changes apply to every page using them."), BannerStyle.INFO);
             mode_banner.button_label = _("Close Master Pages");
             mode_banner.button_clicked.connect (() => set_master_mode (false));
             mode_banner.visible = false;
@@ -1018,7 +1018,7 @@ namespace Singularity.Apps.Publish {
                 return;
             }
             var dlg = new ConfirmDialog (app, _("Save Changes?"), "dialog-warning",
-                _("Your changes will be lost if you do not save them."),
+                _("Unsaved changes will be lost."),
                 _("Discard"), ConfirmDialog.ActionStyle.DESTRUCTIVE);
             dlg.set_secondary (_("Save"), ConfirmDialog.ActionStyle.SUGGESTED);
             dlg.transient_for = this;
@@ -1100,7 +1100,7 @@ namespace Singularity.Apps.Publish {
                 CloudActions.sync_back (this, File.new_for_path (target));
                 return true;
             } catch (Error e) {
-                show_error (_("Could Not Save"), e.message);
+                show_error (_("Can't Save"), e.message);
                 return false;
             }
         }
@@ -1135,7 +1135,7 @@ namespace Singularity.Apps.Publish {
                 var t = new Toast (msg);
                 add_toast (t);
             } catch (Error e) {
-                show_error (_("Could Not Export"), e.message);
+                show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -1150,7 +1150,7 @@ namespace Singularity.Apps.Publish {
                 var files = ex.export_images (folder.get_path (), base_name (_("Page")), format);
                 add_toast (new Toast (ngettext ("Exported %d image", "Exported %d images", files.size).printf (files.size)));
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("Could Not Export"), e.message);
+                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -1163,7 +1163,7 @@ namespace Singularity.Apps.Publish {
                 FileUtils.set_contents (file.get_path (), w.write ());
                 add_toast (new Toast (_("Exported \"%s\"").printf (file.get_basename ())));
             } catch (Error e) {
-                show_error (_("Could Not Export"), e.message);
+                show_error (_("Can't Export"), e.message);
             }
         }
 
@@ -2119,7 +2119,7 @@ namespace Singularity.Apps.Publish {
                 links_panel.rebuild ();
                 toast (_("Saved the image as \"%s\"").printf (Path.get_basename (path)));
             } catch (Error e) {
-                show_error (_("Could Not Unembed"), e.message);
+                show_error (_("Can't Unembed"), e.message);
             }
         }
 
@@ -2197,7 +2197,7 @@ namespace Singularity.Apps.Publish {
                 FileUtils.set_contents (Path.build_filename (root, _("Instructions") + ".txt"), report.str);
                 toast (_("Packaged \"%s\" with %d linked images and %d font files").printf (name, copied, font_files));
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("Could Not Package"), e.message);
+                if (!(e is Gtk.DialogError.DISMISSED)) show_error (_("Can't Package"), e.message);
             }
         }
 

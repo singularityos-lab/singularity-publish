@@ -43,7 +43,7 @@ namespace Singularity.Apps.Publish {
             try {
                 b.save ();
             } catch (Error e) {
-                w.show_error (_("Could Not Create the Book"), e.message);
+                w.show_error (_("Can't Create the Book"), e.message);
                 return;
             }
             current = b;
@@ -59,7 +59,7 @@ namespace Singularity.Apps.Publish {
                     return Source.REMOVE;
                 });
             } catch (Error e) {
-                w.show_error (_("Could Not Open the Book"), e.message);
+                w.show_error (_("Can't Open the Book"), e.message);
             }
         }
 
@@ -97,7 +97,7 @@ namespace Singularity.Apps.Publish {
                     parent.close ();
                     manage (w, b);
                 } catch (Error e) {
-                    if (!(e is DialogError.DISMISSED)) w.show_error (_("Could Not Add the Documents"), e.message);
+                    if (!(e is DialogError.DISMISSED)) w.show_error (_("Can't Add the Documents"), e.message);
                 }
             });
         }
@@ -106,7 +106,7 @@ namespace Singularity.Apps.Publish {
             try {
                 b.save ();
             } catch (Error e) {
-                w.show_error (_("Could Not Save the Book"), e.message);
+                w.show_error (_("Can't Save the Book"), e.message);
                 return;
             }
             w.toast (done);
@@ -193,7 +193,7 @@ namespace Singularity.Apps.Publish {
                     int n = b.paginate ();
                     run (w, dlg, b, ngettext ("Numbered %d page", "Numbered %d pages", n).printf (n));
                 } catch (Error e) {
-                    w.show_error (_("Could Not Update the Numbering"), e.message);
+                    w.show_error (_("Can't Update the Numbering"), e.message);
                 }
             });
             task (og, _("Synchronize Styles and Swatches"), _("From the style source to every other document"), () => {
@@ -201,7 +201,7 @@ namespace Singularity.Apps.Publish {
                     int n = b.sync_styles ();
                     run (w, dlg, b, ngettext ("Synchronized %d document", "Synchronized %d documents", n).printf (n));
                 } catch (Error e) {
-                    w.show_error (_("Could Not Synchronize"), e.message);
+                    w.show_error (_("Can't Synchronize"), e.message);
                 }
             });
             task (og, _("Book Table of Contents"), _("Written into the first document, from the heading styles of all chapters"), () => {
@@ -215,7 +215,7 @@ namespace Singularity.Apps.Publish {
                     int n = b.generate_toc (0, ts);
                     run (w, dlg, b, ngettext ("Contents with %d entry", "Contents with %d entries", n).printf (n));
                 } catch (Error e) {
-                    w.show_error (_("Could Not Create the Contents"), e.message);
+                    w.show_error (_("Can't Create the Contents"), e.message);
                 }
             });
             task (og, _("Book Index"), _("Written into the last document, from the index entries of all chapters"), () => {
@@ -227,7 +227,7 @@ namespace Singularity.Apps.Publish {
                     int n = b.generate_index (last, ix);
                     run (w, dlg, b, ngettext ("Index with %d topic", "Index with %d topics", n).printf (n));
                 } catch (Error e) {
-                    w.show_error (_("Could Not Create the Index"), e.message);
+                    w.show_error (_("Can't Create the Index"), e.message);
                 }
             });
             task (og, _("Export Book as PDF"), _("All included documents in one file"), () => export.begin (w, b));
@@ -252,7 +252,7 @@ namespace Singularity.Apps.Publish {
                 int n = b.export_pdf (file.get_path (), o);
                 w.toast (ngettext ("Exported %d page", "Exported %d pages", n).printf (n));
             } catch (Error e) {
-                w.show_error (_("Could Not Export the Book"), e.message);
+                w.show_error (_("Can't Export the Book"), e.message);
             }
         }
     }
