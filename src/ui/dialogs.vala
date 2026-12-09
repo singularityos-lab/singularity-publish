@@ -6,7 +6,7 @@ namespace Singularity.Apps.Publish {
     public class Dialogs {
         public delegate void Apply ();
         public delegate void NameFunc (string name);
-        private static Gee.HashMap<string, Gdk.Texture>? thumbs = null;
+        private static Gee.HashMap<string, Sit.Texture>? thumbs = null;
 
         public static AppDialog make (PublishWindow win, string title, int width, int height) {
             var dlg = new AppDialog ((Sit.Application) win.application, true);
@@ -18,10 +18,10 @@ namespace Singularity.Apps.Publish {
 
         public static int screen_room (Sit.Widget w) {
             var display = w.get_display ();
-            Gdk.Monitor? mon = null;
+            Sit.Monitor? mon = null;
             var surface = w.get_native () != null ? w.get_native ().get_surface () : null;
             if (surface != null) mon = display.get_monitor_at_surface (surface);
-            if (mon == null && display.get_monitors ().get_n_items () > 0) mon = (Gdk.Monitor) display.get_monitors ().get_item (0);
+            if (mon == null && display.get_monitors ().get_n_items () > 0) mon = (Sit.Monitor) display.get_monitors ().get_item (0);
             if (mon == null) return 10000;
             return int.max (320, mon.geometry.height - 120);
         }
@@ -68,8 +68,8 @@ namespace Singularity.Apps.Publish {
             return row;
         }
 
-        public static Gdk.Texture template_thumb (string id, int size) {
-            if (thumbs == null) thumbs = new Gee.HashMap<string, Gdk.Texture> ();
+        public static Sit.Texture template_thumb (string id, int size) {
+            if (thumbs == null) thumbs = new Gee.HashMap<string, Sit.Texture> ();
             string key = "%s:%d".printf (id, size);
             if (thumbs.has_key (key)) return thumbs[key];
             var p = Templates.build (id);
@@ -91,7 +91,7 @@ namespace Singularity.Apps.Publish {
             cr.rectangle (x + 0.5, y + 0.5, page.get_width () - 1, page.get_height () - 1);
             cr.stroke ();
             surf.flush ();
-            var tex = Gdk.Texture.for_pixbuf (Exporter.surface_to_pixbuf (surf, true));
+            var tex = Singularity.Imaging.texture_from_pixbuf (Exporter.surface_to_pixbuf (surf, true));
             thumbs[key] = tex;
             return tex;
         }

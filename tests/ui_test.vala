@@ -242,7 +242,7 @@ int main (string[] args) {
     }
     Environment.set_variable ("DISPLAY", display, true);
     Environment.unset_variable ("WAYLAND_DISPLAY");
-    Environment.set_variable ("GDK_BACKEND", "x11", true);
+    Environment.set_variable ("SIT_BACKEND", "x11", true);
     if (!Sit.init_check ()) {
         print ("ui test skipped: no display\n");
         return 77;

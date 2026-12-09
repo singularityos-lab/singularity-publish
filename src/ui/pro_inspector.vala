@@ -36,7 +36,7 @@ namespace Singularity.Apps.Publish {
                     ins.spin (g, _("Texture Scale %"), 10, 800, 10, Math.round (f.tile_scale * 100), 0, (v) => it.fill.tile_scale = v / 100, "tex-scale");
                     break;
                 case FillKind.PICTURE:
-                    string sub = f.link != "" ? Path.get_basename (f.link) : (f.media != "" ? _("Embedded picture") : _("No picture chosen"));
+                    string sub = f.link != "" ? GLib.Path.get_basename (f.link) : (f.media != "" ? _("Embedded picture") : _("No picture chosen"));
                     ins.button_row (g, _("Picture"), sub, _("Choose…"), () => ProDialogs.choose_fill_picture.begin (ins.win, it));
                     ins.toggle (g, _("Tile Picture"), null, f.tile, (v) => it.fill.tile = v);
                     if (f.tile) ins.spin (g, _("Tile Scale %"), 5, 800, 5, Math.round (f.tile_scale * 100), 0, (v) => it.fill.tile_scale = v / 100, "pic-scale");

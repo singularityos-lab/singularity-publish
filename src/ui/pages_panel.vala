@@ -64,7 +64,7 @@ namespace Singularity.Apps.Publish {
             return pic;
         }
 
-        public Gdk.Paintable render_thumb (int page, MasterPage? m, bool left, int size) {
+        public Sit.Paintable render_thumb (int page, MasterPage? m, bool left, int size) {
             double w = m == null ? pub.page_w (page) : pub.settings.width, h = m == null ? pub.page_h (page) : pub.settings.height;
             int scale = 2;
             double sc = double.min (size / w, size / h) * scale;
@@ -79,7 +79,7 @@ namespace Singularity.Apps.Publish {
             else r.draw_page (cr, page, true);
             surf.flush ();
             var pb = Exporter.surface_to_pixbuf (surf, false);
-            return Gdk.Texture.for_pixbuf (pb);
+            return Singularity.Imaging.texture_from_pixbuf (pb);
         }
 
         public void load () {
@@ -138,14 +138,14 @@ namespace Singularity.Apps.Publish {
             b.tooltip_text = sec != null && sec.name != "" ? _("Page %s, section %s").printf (pub.page_label (p), sec.name) : _("Page %s").printf (pub.page_label (p));
             b.clicked.connect (() => win.go_to_page (p));
             var click = new GestureClick ();
-            click.button = Gdk.BUTTON_SECONDARY;
+            click.button = Sit.BUTTON_SECONDARY;
             click.pressed.connect ((n, x, y) => page_menu (b, p, x, y));
             b.add_controller (click);
             var drag = new DragSource ();
-            drag.actions = Gdk.DragAction.MOVE;
-            drag.prepare.connect ((x, y) => new Gdk.ContentProvider.for_value (p));
+            drag.actions = Sit.DragAction.MOVE;
+            drag.prepare.connect ((x, y) => new Sit.ContentProvider.for_value (p));
             b.add_controller (drag);
-            var drop = new DropTarget (typeof (int), Gdk.DragAction.MOVE);
+            var drop = new DropTarget (typeof (int), Sit.DragAction.MOVE);
             drop.drop.connect ((val, x, y) => {
                 int from = val.get_int ();
                 if (from != p) win.move_page (from, p);
@@ -176,7 +176,7 @@ namespace Singularity.Apps.Publish {
             });
             menu.add_separator ();
             menu.add_item (_("Delete Page"), "user-trash-symbolic", () => win.delete_page (p), "destructive-action");
-            var r = Gdk.Rectangle ();
+            var r = Sit.Rectangle ();
             r.x = (int) x;
             r.y = (int) y;
             r.width = 1;
@@ -231,7 +231,7 @@ namespace Singularity.Apps.Publish {
                 b.child = v;
                 b.clicked.connect (() => win.set_master_mode (true, mm.id));
                 var click = new GestureClick ();
-                click.button = Gdk.BUTTON_SECONDARY;
+                click.button = Sit.BUTTON_SECONDARY;
                 click.pressed.connect ((n, x, y) => master_menu (b, mm, x, y));
                 b.add_controller (click);
                 masters_box.append (b);
@@ -293,7 +293,7 @@ namespace Singularity.Apps.Publish {
                 });
                 win.set_master_mode (true, pub.masters[0].id);
             }, "destructive-action");
-            var r = Gdk.Rectangle ();
+            var r = Sit.Rectangle ();
             r.x = (int) x;
             r.y = (int) y;
             r.width = 1;

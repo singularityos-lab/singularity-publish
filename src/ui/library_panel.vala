@@ -91,7 +91,7 @@ namespace Singularity.Apps.Publish {
                         dot.valign = Align.CENTER;
                         string hex = a.get_field ("color");
                         dot.set_draw_func ((da, cr, w, h) => {
-                            var c = Gdk.RGBA ();
+                            var c = Sit.RGBA ();
                             c.parse (hex);
                             cr.set_source_rgb (c.red, c.green, c.blue);
                             cr.arc (w / 2.0, h / 2.0, 8, 0, 2 * Math.PI);

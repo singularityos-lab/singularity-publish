@@ -121,10 +121,10 @@ namespace Singularity.Apps.Publish {
             for (int i = 0; i < b.docs.size; i++) {
                 int idx = i;
                 var e = b.docs[i];
-                string sub = Path.get_basename (Path.get_dirname (e.path));
+                string sub = GLib.Path.get_basename (GLib.Path.get_dirname (e.path));
                 if (i == b.style_source) sub = _("Style source") + ", " + sub;
                 if (!FileUtils.test (e.path, FileTest.EXISTS)) sub = _("Missing: %s").printf (e.path);
-                var row = new SwitchRow (Path.get_basename (e.path), sub, e.include);
+                var row = new SwitchRow (GLib.Path.get_basename (e.path), sub, e.include);
                 var inc = row.switch_btn;
                 inc.tooltip_text = _("Include in numbering and export");
                 inc.notify["active"].connect (() => {

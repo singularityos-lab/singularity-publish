@@ -276,7 +276,7 @@ namespace Singularity.Apps.Publish {
         }
 
         public Button tool (Box box, string icon, string fallback, string tip, string action) {
-            var theme = IconTheme.get_for_display (Gdk.Display.get_default ());
+            var theme = IconTheme.get_for_display (Sit.Display.get_default ());
             var b = new Button.from_icon_name (theme.has_icon (icon) ? icon : fallback);
             b.add_css_class ("flat");
             b.tooltip_text = tip;

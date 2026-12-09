@@ -487,7 +487,7 @@ namespace Singularity.Apps.Publish {
             foreach (var story in stories) {
                 var st = story;
                 bool mod = LinkedStory.modified (pub, st);
-                var row = new ActionRow (Path.get_basename (st.link_path), mod ? _("Modified by the writer") : _("Up to date"));
+                var row = new ActionRow (GLib.Path.get_basename (st.link_path), mod ? _("Modified by the writer") : _("Up to date"));
                 var up = icon ("view-refresh-symbolic", _("Update from the Story File"));
                 up.sensitive = mod;
                 up.clicked.connect (() => {
@@ -545,7 +545,7 @@ namespace Singularity.Apps.Publish {
             foreach (var t in tables) {
                 var tb = t;
                 string state = LinkedTables.missing (pub, tb) ? _("Missing") : (LinkedTables.modified (pub, tb) ? _("Modified") : _("Up to date"));
-                var row = new ActionRow (Path.get_basename (tb.link_path), state);
+                var row = new ActionRow (GLib.Path.get_basename (tb.link_path), state);
                 var up = icon ("view-refresh-symbolic", _("Update from the Spreadsheet"));
                 up.sensitive = !LinkedTables.missing (pub, tb);
                 up.clicked.connect (() => {
@@ -608,7 +608,7 @@ namespace Singularity.Apps.Publish {
                 var im = (ImageFrame) r.item;
                 var st = ImageStore.status (pub, im);
                 string where = r.page != null ? _("Page %s").printf (pub.page_label (pub.pages.index_of (r.page))) : (r.master != null ? r.master.display_name () : "");
-                string name = im.link != "" ? Path.get_basename (im.link) : _("Embedded picture");
+                string name = im.link != "" ? GLib.Path.get_basename (im.link) : _("Embedded picture");
                 var inf = ImageStore.get_default ().info (pub, im);
                 string res = "";
                 if (inf != null) {
@@ -788,7 +788,7 @@ namespace Singularity.Apps.Publish {
                 content.append (wp);
                 return;
             }
-            string src = m.source_kind == "contacts" ? _("Contacts") : Path.get_basename (m.source_path);
+            string src = m.source_kind == "contacts" ? _("Contacts") : GLib.Path.get_basename (m.source_path);
             var sg = group (_("Data Source"), _("%s, %d records").printf (src, m.records.size));
             header_button (sg, _("Remove"), () => win.run ("merge-remove"));
             var rl = new ActionRow (_("Recipients"), _("%d of %d records selected").printf (m.selected_records ().size, m.records.size));
@@ -989,7 +989,7 @@ namespace Singularity.Apps.Publish {
         }
 
         public void use_contacts () {
-            string photos = Path.build_filename (Environment.get_user_cache_dir (), "singularity-publish", "contact-photos");
+            string photos = GLib.Path.build_filename (Environment.get_user_cache_dir (), "singularity-publish", "contact-photos");
             var t = VCardReader.load_contacts (null, photos);
             if (t.records.size == 0) {
                 win.show_error (_("No Contacts"), _("No contacts to merge."));

@@ -137,7 +137,7 @@ namespace Singularity.Apps.Publish {
             tag.valign = Align.CENTER;
             string col = l.color;
             tag.set_draw_func ((a, cr, w, h) => {
-                var rgba = Gdk.RGBA ();
+                var rgba = Sit.RGBA ();
                 if (!rgba.parse (col)) rgba.parse ("#888888");
                 cr.set_source_rgb (rgba.red, rgba.green, rgba.blue);
                 cr.arc (w / 2.0, w / 2.0, w / 2.0, Math.PI, 0);
@@ -181,7 +181,7 @@ namespace Singularity.Apps.Publish {
             entry.activate.connect (() => finish_rename (l, entry, ref done));
             var keys = new EventControllerKey ();
             keys.key_pressed.connect ((kv, code, state) => {
-                if (kv != Gdk.Key.Escape) return false;
+                if (kv != Sit.Key.Escape) return false;
                 done = true;
                 editing = -1;
                 rebuild ();
@@ -229,17 +229,17 @@ namespace Singularity.Apps.Publish {
             });
             row.add_controller (right);
             var drag = new DragSource ();
-            drag.actions = Gdk.DragAction.MOVE;
+            drag.actions = Sit.DragAction.MOVE;
             drag.prepare.connect ((x, y) => {
                 if (editing >= 0) return null;
-                return new Gdk.ContentProvider.for_value ("sx-layer:%d".printf (l.id));
+                return new Sit.ContentProvider.for_value ("sx-layer:%d".printf (l.id));
             });
             drag.drag_begin.connect ((d) => drag.set_icon (new WidgetPaintable (box), 12, 12));
             row.add_controller (drag);
-            var drop = new DropTarget (typeof (string), Gdk.DragAction.MOVE);
+            var drop = new DropTarget (typeof (string), Sit.DragAction.MOVE);
             drop.motion.connect ((x, y) => {
                 mark_drop (row, y < row.get_height () / 2.0);
-                return Gdk.DragAction.MOVE;
+                return Sit.DragAction.MOVE;
             });
             drop.leave.connect (() => mark_drop (null, true));
             drop.drop.connect ((val, x, y) => {
@@ -347,7 +347,7 @@ namespace Singularity.Apps.Publish {
                     delete_layer ();
                 }, "destructive-action");
             }
-            var rect = Gdk.Rectangle ();
+            var rect = Sit.Rectangle ();
             rect.x = (int) x;
             rect.y = (int) y;
             rect.width = rect.height = 1;

@@ -260,7 +260,7 @@ namespace Singularity.Apps.Publish {
                         }
                         sb.append ("\n");
                     }
-                    path = Path.build_filename (w.default_folder ().get_path (), w.base_name (_("Publication")) + " " + _("Recipients") + ".csv");
+                    path = GLib.Path.build_filename (w.default_folder ().get_path (), w.base_name (_("Publication")) + " " + _("Recipients") + ".csv");
                     try {
                         FileUtils.set_contents (path, sb.str);
                     } catch (Error e) {

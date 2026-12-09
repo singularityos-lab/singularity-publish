@@ -81,7 +81,7 @@ namespace Singularity.Apps.Publish {
             var source = SettingsSchemaSource.get_default ();
             if (source != null && source.lookup ("dev.sinty.publish", true) != null) settings = new GLib.Settings ("dev.sinty.publish");
             about_description = _("Lay out flyers, brochures, newsletters and cards for print");
-            IconTheme.get_for_display (Gdk.Display.get_default ()).add_resource_path ("/dev/sinty/publish/icons");
+            IconTheme.get_for_display (Sit.Display.get_default ()).add_resource_path ("/dev/sinty/publish/icons");
             Singularity.Application.add_app_css (CSS);
             Singularity.Text.SpellIntegration.install (this);
 

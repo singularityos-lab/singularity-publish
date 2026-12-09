@@ -73,9 +73,9 @@ namespace Singularity.Apps.Publish {
 
         public static void install (PublishWindow w) {
             w.doc_action ("send-for-review", () => {
-                string dir = Path.build_filename (Environment.get_user_cache_dir (), "singularity-publish", "proofs");
+                string dir = GLib.Path.build_filename (Environment.get_user_cache_dir (), "singularity-publish", "proofs");
                 DirUtils.create_with_parents (dir, 0700);
-                string path = Path.build_filename (dir, "%s %s.pdf".printf (w.base_name (_("Publication")), _("proof")));
+                string path = GLib.Path.build_filename (dir, "%s %s.pdf".printf (w.base_name (_("Publication")), _("proof")));
                 try {
                     new Exporter (w.doc.pub, new ExportOptions ()).export_pdf (path);
                     var t = new Toast (_("Proof saved; comment it in Reader, then import the comments"));

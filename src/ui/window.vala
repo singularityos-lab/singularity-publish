@@ -67,9 +67,9 @@ namespace Singularity.Apps.Publish {
             set_content (content_stack);
             install_actions ();
             close_request.connect (on_close_request);
-            var drop = new DropTarget (typeof (Gdk.FileList), Gdk.DragAction.COPY);
+            var drop = new DropTarget (typeof (Sit.FileList), Sit.DragAction.COPY);
             drop.drop.connect ((value, x, y) => {
-                var list = (Gdk.FileList) value.get_boxed ();
+                var list = (Sit.FileList) value.get_boxed ();
                 foreach (var file in list.get_files ()) {
                     if (doc != null && is_image_name (file.get_basename ())) {
                         place_files ({ file });
@@ -521,7 +521,7 @@ namespace Singularity.Apps.Publish {
         }
 
         private void add_tool (Singularity.Widgets.ToolPalette box, Tool t, string icon, string fallback, string tip) {
-            var theme = IconTheme.get_for_display (Gdk.Display.get_default ());
+            var theme = IconTheme.get_for_display (Sit.Display.get_default ());
             var b = box.add_tool (theme.has_icon (icon) ? icon : fallback, tip);
             b.active = t == Tool.SELECT;
             b.toggled.connect (() => {
@@ -557,7 +557,7 @@ namespace Singularity.Apps.Publish {
             if (pop.get_parent () == null) pop.set_parent (content_area);
             Graphene.Rect bounds;
             if (bubble.compute_bounds (content_area, out bounds)) {
-                var rect = Gdk.Rectangle ();
+                var rect = Sit.Rectangle ();
                 rect.x = (int) bounds.origin.x;
                 rect.y = (int) bounds.origin.y;
                 rect.width = (int) bounds.size.width;
@@ -772,7 +772,7 @@ namespace Singularity.Apps.Publish {
         public void update_title () {
             if (doc == null) return;
             string name;
-            if (doc.path != null) name = Path.get_basename (doc.path);
+            if (doc.path != null) name = GLib.Path.get_basename (doc.path);
             else if (doc.pub.meta.title != "") name = doc.pub.meta.title;
             else name = _("Untitled Publication");
             set_title ((doc.modified ? "* " : "") + name);
@@ -937,8 +937,8 @@ namespace Singularity.Apps.Publish {
             string portable = d.lookup_value ("path", VariantType.STRING).get_string ();
             string? path = portable != "" ? Singularity.Migration.local_file (portable).get_path () : null;
             if (path != null) {
-                p.base_dir = Path.get_dirname (path);
-                p.file_name = Path.get_basename (path);
+                p.base_dir = GLib.Path.get_dirname (path);
+                p.file_name = GLib.Path.get_basename (path);
             }
             var nd = new Document (p);
             nd.path = path;
@@ -1053,7 +1053,7 @@ namespace Singularity.Apps.Publish {
 
         public string base_name (string fallback) {
             string n;
-            if (doc.path != null) n = Path.get_basename (doc.path);
+            if (doc.path != null) n = GLib.Path.get_basename (doc.path);
             else if (doc.pub.meta.title != "") n = doc.pub.meta.title;
             else n = fallback;
             int dot = n.last_index_of (".");
@@ -1062,7 +1062,7 @@ namespace Singularity.Apps.Publish {
         }
 
         public File default_folder () {
-            if (doc != null && doc.path != null) return File.new_for_path (Path.get_dirname (doc.path));
+            if (doc != null && doc.path != null) return File.new_for_path (GLib.Path.get_dirname (doc.path));
             string? docs = Environment.get_user_special_dir (UserDirectory.DOCUMENTS);
             return File.new_for_path (docs != null && FileUtils.test (docs, FileTest.IS_DIR) ? docs : Environment.get_home_dir ());
         }
@@ -1094,7 +1094,7 @@ namespace Singularity.Apps.Publish {
                 doc.save_to (target);
                 if (Singularity.Runtime.file_history_enabled ()) RecentManager.get_default ().add_item (File.new_for_path (target).get_uri ());
                 update_title ();
-                var toast = new Toast (_("Saved \"%s\"").printf (Path.get_basename (target)));
+                var toast = new Toast (_("Saved \"%s\"").printf (GLib.Path.get_basename (target)));
                 toast.timeout = 2;
                 add_toast (toast);
                 CloudActions.sync_back (this, File.new_for_path (target));
@@ -2094,7 +2094,7 @@ namespace Singularity.Apps.Publish {
                 toast (_("The image is missing and cannot be embedded"));
                 return;
             }
-            string name = im.link != "" ? Path.get_basename (im.link) : "image.png";
+            string name = im.link != "" ? GLib.Path.get_basename (im.link) : "image.png";
             edit (_("Embed Image"), () => {
                 im.media = doc.pub.add_media (data, name);
                 im.link = "";
@@ -2107,7 +2107,7 @@ namespace Singularity.Apps.Publish {
             if (im.media == "" || !doc.pub.media.has_key (im.media)) return;
             string ext = im.media.substring (im.media.last_index_of (".") + 1);
             var dir = default_folder ().get_path ();
-            string path = Path.build_filename (dir, "%s-%d.%s".printf (base_name (_("Publication")), im.id, ext));
+            string path = GLib.Path.build_filename (dir, "%s-%d.%s".printf (base_name (_("Publication")), im.id, ext));
             try {
                 FileUtils.set_data (path, doc.pub.media[im.media].get_data ());
                 edit (_("Unembed Image"), () => {
@@ -2117,7 +2117,7 @@ namespace Singularity.Apps.Publish {
                     doc.pub.prune_media ();
                 });
                 links_panel.rebuild ();
-                toast (_("Saved the image as \"%s\"").printf (Path.get_basename (path)));
+                toast (_("Saved the image as \"%s\"").printf (GLib.Path.get_basename (path)));
             } catch (Error e) {
                 show_error (_("Can't Unembed"), e.message);
             }
@@ -2132,10 +2132,10 @@ namespace Singularity.Apps.Publish {
                 var folder = yield dialog.select_folder (this, null);
                 if (folder == null) return;
                 string name = base_name (_("Publication"));
-                string root = Path.build_filename (folder.get_path (), name + " " + _("Package"));
+                string root = GLib.Path.build_filename (folder.get_path (), name + " " + _("Package"));
                 int n = 2;
-                while (FileUtils.test (root, FileTest.EXISTS)) root = Path.build_filename (folder.get_path (), "%s %s %d".printf (name, _("Package"), n++));
-                var links_dir = Path.build_filename (root, "Links");
+                while (FileUtils.test (root, FileTest.EXISTS)) root = GLib.Path.build_filename (folder.get_path (), "%s %s %d".printf (name, _("Package"), n++));
+                var links_dir = GLib.Path.build_filename (root, "Links");
                 DirUtils.create_with_parents (links_dir, 0755);
                 var copy = doc.pub.clone ();
                 int copied = 0, missing = 0;
@@ -2150,10 +2150,10 @@ namespace Singularity.Apps.Publish {
                         report.append (_("Missing: %s").printf (im.link) + "\n");
                         return true;
                     }
-                    string dst = Path.build_filename (links_dir, Path.get_basename (src));
+                    string dst = GLib.Path.build_filename (links_dir, GLib.Path.get_basename (src));
                     try {
                         File.new_for_path (src).copy (File.new_for_path (dst), FileCopyFlags.OVERWRITE);
-                        im.link = Path.build_filename ("Links", Path.get_basename (src));
+                        im.link = GLib.Path.build_filename ("Links", GLib.Path.get_basename (src));
                         im.link_stamp = ImageStore.stamp_for (dst);
                         copied++;
                     } catch (Error e) {
@@ -2162,9 +2162,9 @@ namespace Singularity.Apps.Publish {
                     return true;
                 });
                 copy.base_dir = root;
-                string doc_path = Path.build_filename (root, name + "." + NativeFormat.EXT);
+                string doc_path = GLib.Path.build_filename (root, name + "." + NativeFormat.EXT);
                 FileUtils.set_data (doc_path, NativeFormat.write (copy));
-                var fonts = FontPackager.collect (copy.used_fonts (), Path.build_filename (root, "Fonts"));
+                var fonts = FontPackager.collect (copy.used_fonts (), GLib.Path.build_filename (root, "Fonts"));
                 int font_files = 0;
                 report.append ("\n" + _("Fonts used:") + "\n");
                 foreach (string f in copy.used_fonts ()) {
@@ -2173,7 +2173,7 @@ namespace Singularity.Apps.Publish {
                         if (pf.family != f) continue;
                         found = true;
                         if (pf.copied) font_files++;
-                        report.append ("  %s: %s (%s)\n".printf (f, Path.get_basename (pf.file), pf.licence.label ()));
+                        report.append ("  %s: %s (%s)\n".printf (f, GLib.Path.get_basename (pf.file), pf.licence.label ()));
                     }
                     if (!found) report.append ("  %s (%s)\n".printf (f, _("not installed, not copied")));
                 }
@@ -2184,7 +2184,7 @@ namespace Singularity.Apps.Publish {
                     po.bleed_marks = true;
                     po.color_mode = copy.settings.cmyk ? ColorMode.CMYK : ColorMode.RGB;
                     var ex = new Exporter (copy, po);
-                    ex.export_pdf (Path.build_filename (root, name + ".pdf"));
+                    ex.export_pdf (GLib.Path.build_filename (root, name + ".pdf"));
                     pdf_note = _("A print PDF of the publication is included.");
                 } catch (Error e) {
                     pdf_note = _("The print PDF could not be written: %s").printf (e.message);
@@ -2194,7 +2194,7 @@ namespace Singularity.Apps.Publish {
                 report.append (_("Font files copied: %d").printf (font_files) + "\n");
                 report.append ("\n" + pdf_note + "\n");
                 report.append (_("Fonts whose licence forbids embedding are listed but not copied.") + "\n");
-                FileUtils.set_contents (Path.build_filename (root, _("Instructions") + ".txt"), report.str);
+                FileUtils.set_contents (GLib.Path.build_filename (root, _("Instructions") + ".txt"), report.str);
                 toast (_("Packaged \"%s\" with %d linked images and %d font files").printf (name, copied, font_files));
             } catch (Error e) {
                 if (!(e is Sit.DialogError.DISMISSED)) show_error (_("Can't Package"), e.message);

@@ -6,9 +6,9 @@ namespace Singularity.Apps.Publish {
     public class ProDialogs {
         public delegate void Done ();
 
-        public static Gdk.Texture texture (Cairo.ImageSurface surf) {
+        public static Sit.Texture texture (Cairo.ImageSurface surf) {
             surf.flush ();
-            return Gdk.Texture.for_pixbuf (Exporter.surface_to_pixbuf (surf, true));
+            return Singularity.Imaging.texture_from_pixbuf (Exporter.surface_to_pixbuf (surf, true));
         }
 
         public static string link_label (Publication pub, string link) {
@@ -142,7 +142,7 @@ namespace Singularity.Apps.Publish {
         }
 
         public static string mail_dir () {
-            return Path.build_filename (Environment.get_user_cache_dir (), "singularity-publish", "mail");
+            return GLib.Path.build_filename (Environment.get_user_cache_dir (), "singularity-publish", "mail");
         }
 
         public static void send_email (PublishWindow w) {
@@ -182,7 +182,7 @@ namespace Singularity.Apps.Publish {
             return p;
         }
 
-        private static Gdk.Texture? item_thumb (Publication p, Item it, int w, int h) {
+        private static Sit.Texture? item_thumb (Publication p, Item it, int w, int h) {
             var surf = new Cairo.ImageSurface (Cairo.Format.ARGB32, w, h);
             var cr = new Cairo.Context (surf);
             var b = it.bounds ();
@@ -201,7 +201,7 @@ namespace Singularity.Apps.Publish {
             return texture (surf);
         }
 
-        private static Widget card (Gdk.Texture? tex, string name, int w, int h) {
+        private static Widget card (Sit.Texture? tex, string name, int w, int h) {
             var box = new Box (Orientation.VERTICAL, 6);
             box.add_css_class ("publish-template-card");
             if (tex != null) {
@@ -305,13 +305,13 @@ namespace Singularity.Apps.Publish {
                 });
                 if (cat == BuildingBlocks.cat_mine ()) {
                     var gesture = new GestureClick ();
-                    gesture.button = Gdk.BUTTON_SECONDARY;
+                    gesture.button = Sit.BUTTON_SECONDARY;
                     gesture.pressed.connect ((n, x, y) => {
                         var child = flow.get_child_at_pos ((int) x, (int) y);
                         if (child == null) return;
                         string id = ids[child.get_index ()];
                         var menu = new ContextMenu (flow);
-                        var rect = Gdk.Rectangle ();
+                        var rect = Sit.Rectangle ();
                         rect.x = (int) x;
                         rect.y = (int) y;
                         rect.width = rect.height = 1;
@@ -1021,7 +1021,7 @@ namespace Singularity.Apps.Publish {
             var pickers = new Gee.ArrayList<ColorPickerButton> ();
             for (int i = 0; i < ColorScheme.SLOTS.length; i++) {
                 var row = new ActionRow (ColorScheme.slot_label (i));
-                var rgba = Gdk.RGBA ();
+                var rgba = Sit.RGBA ();
                 rgba.parse (base_scheme.colors[i]);
                 var pick = new ColorPickerButton (rgba);
                 pick.valign = Align.CENTER;
@@ -1316,7 +1316,7 @@ namespace Singularity.Apps.Publish {
             }
             var pub = w.doc.pub;
             var imp = new XmlImport (pub);
-            imp.base_dir = Path.get_dirname (path);
+            imp.base_dir = GLib.Path.get_dirname (path);
             imp.load_map (pub.xml_map);
             imp.auto_map (tags);
             string[] choices = { _("Text Without a Style"), _("Leave Out"), _("Picture (href or src)") };
@@ -1551,7 +1551,7 @@ namespace Singularity.Apps.Publish {
             box.append (dg);
             Dialogs.footer (dlg, _("Continue"), () => {
                 string f = field.current_value, sj = subject.text;
-                string dir = Path.build_filename (mail_dir (), "merge-%s".printf (new DateTime.now_local ().format ("%Y%m%d-%H%M%S")));
+                string dir = GLib.Path.build_filename (mail_dir (), "merge-%s".printf (new DateTime.now_local ().format ("%Y%m%d-%H%M%S")));
                 bool att = attach.switch_btn.active;
                 w.edit (_("Merge to Email"), () => {
                     pub.merge.email_field = f;

@@ -33,7 +33,7 @@ namespace Singularity.Apps.Publish {
                 window.add_toast (new Toast (e.message));
                 return;
             }
-            var source = GLib.File.new_for_path (Path.build_filename (dir, name));
+            var source = GLib.File.new_for_path (GLib.Path.build_filename (dir, name));
             write (source);
             CloudFile? cloud = null;
             if (source.query_exists ()) cloud = yield CloudFileDialog.save (window, source, name);
@@ -47,7 +47,7 @@ namespace Singularity.Apps.Publish {
         public static void save_document (PublishWindow window) {
             var doc = window.doc;
             if (doc == null) return;
-            string name = doc.path != null ? Path.get_basename (doc.path) : _("Publication") + "." + NativeFormat.EXT;
+            string name = doc.path != null ? GLib.Path.get_basename (doc.path) : _("Publication") + "." + NativeFormat.EXT;
             var k = FileKind.from_path (name);
             if (!k.can_save ()) {
                 int dot = name.last_index_of (".");
@@ -61,7 +61,7 @@ namespace Singularity.Apps.Publish {
                 }
             }, (f) => {
                 doc.path = f.get_path ();
-                doc.pub.base_dir = Path.get_dirname (f.get_path ());
+                doc.pub.base_dir = GLib.Path.get_dirname (f.get_path ());
                 doc.modified = false;
                 doc.changed ();
                 if (Singularity.Runtime.file_history_enabled ()) RecentManager.get_default ().add_item (f.get_uri ());

@@ -228,7 +228,7 @@ namespace Singularity.Apps.Publish {
             click.button = 0;
             click.pressed.connect (on_pressed);
             click.released.connect ((n, x, y) => {
-                if (click.get_current_button () == Gdk.BUTTON_SECONDARY) return;
+                if (click.get_current_button () == Sit.BUTTON_SECONDARY) return;
             });
             add_controller (click);
             var dg = new GestureDrag ();
@@ -243,7 +243,7 @@ namespace Singularity.Apps.Publish {
             var keys = new EventControllerKey ();
             keys.key_pressed.connect (on_key);
             keys.key_released.connect ((kv, kc, st) => {
-                shift_down = (st & Gdk.ModifierType.SHIFT_MASK) != 0 && kv != Gdk.Key.Shift_L && kv != Gdk.Key.Shift_R;
+                shift_down = (st & Sit.ModifierType.SHIFT_MASK) != 0 && kv != Sit.Key.Shift_L && kv != Sit.Key.Shift_R;
             });
             add_controller (keys);
             im = new IMMulticontext ();
@@ -532,17 +532,17 @@ namespace Singularity.Apps.Publish {
         private bool on_scroll (EventControllerScroll c, double dx, double dy) {
             var st = c.get_current_event_state ();
             auto_fit = false;
-            if ((st & Gdk.ModifierType.CONTROL_MASK) != 0) {
+            if ((st & Sit.ModifierType.CONTROL_MASK) != 0) {
                 double px = cur_px, py = cur_py;
                 zoom_to (scale * (dy < 0 ? 1.12 : 1 / 1.12), px, py);
                 return true;
             }
-            if (content_frame != null && (st & Gdk.ModifierType.ALT_MASK) != 0) {
+            if (content_frame != null && (st & Sit.ModifierType.ALT_MASK) != 0) {
                 scale_content (dy < 0 ? 1.05 : 1 / 1.05);
                 return true;
             }
             double step = 40;
-            if ((st & Gdk.ModifierType.SHIFT_MASK) != 0) {
+            if ((st & Sit.ModifierType.SHIFT_MASK) != 0) {
                 double t = dx;
                 dx = dy;
                 dy = t;
@@ -571,7 +571,7 @@ namespace Singularity.Apps.Publish {
         public override void snapshot (Sit.Snapshot snap) {
             var rect = Graphene.Rect ();
             rect.init (0, 0, get_width (), get_height ());
-            var clip = Gsk.RoundedRect ();
+            var clip = Sit.RoundedRect ();
             clip.init_from_rect (rect, 12);
             snap.push_rounded_clip (clip);
             paint (snap, rect);
@@ -1311,9 +1311,9 @@ namespace Singularity.Apps.Publish {
             if (sl == null) return;
             double px = wx - sl.x, py = wy - sl.y;
             var state = g.get_current_event_state ();
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-            bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-            if (button == Gdk.BUTTON_SECONDARY) {
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
+            bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
+            if (button == Sit.BUTTON_SECONDARY) {
                 if (edit == null) {
                     var hit = hit_item (sl, px, py);
                     if (hit != null && !selection.contains (hit)) {
@@ -1324,7 +1324,7 @@ namespace Singularity.Apps.Publish {
                 context_requested (x, y);
                 return;
             }
-            if (button != Gdk.BUTTON_PRIMARY) return;
+            if (button != Sit.BUTTON_PRIMARY) return;
             if (show_rulers && (x < RULER || y > get_height () - RULER)) return;
             if (tool == Tool.PEN) {
                 if (pen_slot != null && pen_slot != sl) {
@@ -1612,15 +1612,15 @@ namespace Singularity.Apps.Publish {
             cur_wx = press_wx;
             cur_wy = press_wy;
             var state = g.get_current_event_state ();
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-            bool alt = (state & Gdk.ModifierType.ALT_MASK) != 0;
-            if (button == Gdk.BUTTON_MIDDLE || tool == Tool.HAND) {
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
+            bool alt = (state & Sit.ModifierType.ALT_MASK) != 0;
+            if (button == Sit.BUTTON_MIDDLE || tool == Tool.HAND) {
                 drag = DragKind.PAN;
                 pan_h0 = _hadj != null ? _hadj.value : 0;
                 pan_v0 = _vadj != null ? _vadj.value : 0;
                 return;
             }
-            if (button != Gdk.BUTTON_PRIMARY) return;
+            if (button != Sit.BUTTON_PRIMARY) return;
             if (show_rulers && !preview && (x < RULER || y > get_height () - RULER)) {
                 if (x < RULER && y > get_height () - RULER) return;
                 drag = DragKind.GUIDE;
@@ -1913,7 +1913,7 @@ namespace Singularity.Apps.Publish {
             cur_px = x;
             cur_py = y;
             var state = g.get_current_event_state ();
-            shift_down = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
+            shift_down = (state & Sit.ModifierType.SHIFT_MASK) != 0;
             if (!drag_started && Math.fabs (dx) < 3 && Math.fabs (dy) < 3) return;
             if (!drag_started) {
                 drag_started = true;
@@ -2826,15 +2826,15 @@ namespace Singularity.Apps.Publish {
             queue_draw ();
         }
 
-        private bool on_key (EventControllerKey c, uint keyval, uint keycode, Gdk.ModifierType state) {
+        private bool on_key (EventControllerKey c, uint keyval, uint keycode, Sit.ModifierType state) {
             if (pub == null) return false;
-            bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-            bool alt = (state & Gdk.ModifierType.ALT_MASK) != 0;
+            bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
+            bool alt = (state & Sit.ModifierType.ALT_MASK) != 0;
             shift_down = shift;
             if (edit != null) return edit_key (keyval, ctrl, shift, alt);
             switch (keyval) {
-                case Gdk.Key.Escape:
+                case Sit.Key.Escape:
                     if (tool == Tool.PEN && pen_pts.size > 0) {
                         finish_pen (false);
                         return true;
@@ -2855,13 +2855,13 @@ namespace Singularity.Apps.Publish {
                     }
                     queue_draw ();
                     return true;
-                case Gdk.Key.Delete:
-                case Gdk.Key.BackSpace:
+                case Sit.Key.Delete:
+                case Sit.Key.BackSpace:
                     if (selection.size == 0) return false;
                     activate_action_variant ("win.delete", null);
                     return true;
-                case Gdk.Key.Return:
-                case Gdk.Key.KP_Enter:
+                case Sit.Key.Return:
+                case Sit.Key.KP_Enter:
                     if (tool == Tool.PEN && pen_pts.size >= 2) {
                         finish_pen (false);
                         return true;
@@ -2876,14 +2876,14 @@ namespace Singularity.Apps.Publish {
                         return true;
                     }
                     return false;
-                case Gdk.Key.Left:
-                case Gdk.Key.Right:
-                case Gdk.Key.Up:
-                case Gdk.Key.Down:
+                case Sit.Key.Left:
+                case Sit.Key.Right:
+                case Sit.Key.Up:
+                case Sit.Key.Down:
                     if (selection.size == 0) return false;
                     double step = shift ? 10 : 1;
-                    double dx = keyval == Gdk.Key.Left ? -step : (keyval == Gdk.Key.Right ? step : 0);
-                    double dy = keyval == Gdk.Key.Up ? -step : (keyval == Gdk.Key.Down ? step : 0);
+                    double dx = keyval == Sit.Key.Left ? -step : (keyval == Sit.Key.Right ? step : 0);
+                    double dy = keyval == Sit.Key.Up ? -step : (keyval == Sit.Key.Down ? step : 0);
                     doc.checkpoint (_("Nudge"), "nudge");
                     foreach (var it in selection) {
                         if (item_locked (it)) continue;
@@ -2905,10 +2905,10 @@ namespace Singularity.Apps.Publish {
                     changed_geometry ();
                     queue_draw ();
                     return true;
-                case Gdk.Key.Page_Down:
+                case Sit.Key.Page_Down:
                     activate_action_variant ("win.next-page", null);
                     return true;
-                case Gdk.Key.Page_Up:
+                case Sit.Key.Page_Up:
                     activate_action_variant ("win.prev-page", null);
                     return true;
                 default:
@@ -2916,18 +2916,18 @@ namespace Singularity.Apps.Publish {
             }
             if (ctrl || alt) return false;
             switch (keyval) {
-                case Gdk.Key.v: set_tool (Tool.SELECT); return true;
-                case Gdk.Key.a: set_tool (Tool.CONTENT); return true;
-                case Gdk.Key.t: set_tool (Tool.TEXT); return true;
-                case Gdk.Key.f: set_tool (Tool.IMAGE_FRAME); return true;
-                case Gdk.Key.m: set_tool (Tool.RECT); return true;
-                case Gdk.Key.l: set_tool (Tool.ELLIPSE); return true;
-                case Gdk.Key.p: set_tool (Tool.POLYGON); return true;
-                case Gdk.Key.s: set_tool (Tool.STAR); return true;
-                case Gdk.Key.backslash: set_tool (Tool.LINE); return true;
-                case Gdk.Key.b: set_tool (Tool.TABLE); return true;
-                case Gdk.Key.h: set_tool (Tool.HAND); return true;
-                case Gdk.Key.w: preview = !preview; queue_draw (); tool_changed (); return true;
+                case Sit.Key.v: set_tool (Tool.SELECT); return true;
+                case Sit.Key.a: set_tool (Tool.CONTENT); return true;
+                case Sit.Key.t: set_tool (Tool.TEXT); return true;
+                case Sit.Key.f: set_tool (Tool.IMAGE_FRAME); return true;
+                case Sit.Key.m: set_tool (Tool.RECT); return true;
+                case Sit.Key.l: set_tool (Tool.ELLIPSE); return true;
+                case Sit.Key.p: set_tool (Tool.POLYGON); return true;
+                case Sit.Key.s: set_tool (Tool.STAR); return true;
+                case Sit.Key.backslash: set_tool (Tool.LINE); return true;
+                case Sit.Key.b: set_tool (Tool.TABLE); return true;
+                case Sit.Key.h: set_tool (Tool.HAND); return true;
+                case Sit.Key.w: preview = !preview; queue_draw (); tool_changed (); return true;
                 default: return false;
             }
         }
@@ -3122,30 +3122,30 @@ namespace Singularity.Apps.Publish {
         private bool edit_key (uint keyval, bool ctrl, bool shift, bool alt) {
             var s = edit.story;
             switch (keyval) {
-                case Gdk.Key.Escape:
+                case Sit.Key.Escape:
                     var f = edit.frame;
                     var t = edit.table;
                     end_edit ();
                     select_only (f != null ? (Item) f : (Item) t);
                     return true;
-                case Gdk.Key.Left:
+                case Sit.Key.Left:
                     if (edit.has_selection () && !shift) edit.collapse (edit.caret.compare (edit.anchor) < 0 ? edit.caret : edit.anchor);
                     else if (shift) edit.extend (TextNav.left (s, edit.caret, ctrl));
                     else edit.collapse (TextNav.left (s, edit.caret, ctrl));
                     break;
-                case Gdk.Key.Right:
+                case Sit.Key.Right:
                     if (edit.has_selection () && !shift) edit.collapse (edit.caret.compare (edit.anchor) > 0 ? edit.caret : edit.anchor);
                     else if (shift) edit.extend (TextNav.right (s, edit.caret, ctrl));
                     else edit.collapse (TextNav.right (s, edit.caret, ctrl));
                     break;
-                case Gdk.Key.Up:
+                case Sit.Key.Up:
                     if (ctrl) {
                         var np = TextPos (edit.caret.offset == 0 && edit.caret.para > 0 ? edit.caret.para - 1 : edit.caret.para, 0);
                         if (shift) edit.extend (np);
                         else edit.collapse (np);
                     } else move_vertical (-1, shift);
                     break;
-                case Gdk.Key.Down:
+                case Sit.Key.Down:
                     if (ctrl) {
                         int p = int.min (edit.caret.para + 1, s.paras.size - 1);
                         var np = p == edit.caret.para ? TextPos (p, s.paras[p].length ()) : TextPos (p, 0);
@@ -3153,35 +3153,35 @@ namespace Singularity.Apps.Publish {
                         else edit.collapse (np);
                     } else move_vertical (1, shift);
                     break;
-                case Gdk.Key.Home:
+                case Sit.Key.Home:
                     if (ctrl) {
                         if (shift) edit.extend (TextPos (0, 0));
                         else edit.collapse (TextPos (0, 0));
                     } else line_edge (false, shift);
                     break;
-                case Gdk.Key.End:
+                case Sit.Key.End:
                     if (ctrl) {
                         if (shift) edit.extend (s.end_pos ());
                         else edit.collapse (s.end_pos ());
                     } else line_edge (true, shift);
                     break;
-                case Gdk.Key.BackSpace:
+                case Sit.Key.BackSpace:
                     delete_selection_or (false, ctrl);
                     return true;
-                case Gdk.Key.Delete:
-                case Gdk.Key.KP_Delete:
+                case Sit.Key.Delete:
+                case Sit.Key.KP_Delete:
                     delete_selection_or (true, ctrl);
                     return true;
-                case Gdk.Key.Return:
-                case Gdk.Key.KP_Enter:
+                case Sit.Key.Return:
+                case Sit.Key.KP_Enter:
                     if (shift) {
                         insert_text ("\u2028");
                         return true;
                     }
                     new_paragraph ();
                     return true;
-                case Gdk.Key.Tab:
-                case Gdk.Key.ISO_Left_Tab:
+                case Sit.Key.Tab:
+                case Sit.Key.ISO_Left_Tab:
                     if (edit.table != null) {
                         move_cell (shift ? -1 : 1);
                         return true;
@@ -3300,7 +3300,7 @@ namespace Singularity.Apps.Publish {
         }
 
         public void popup_at (Popover p, double x, double y) {
-            var r = Gdk.Rectangle ();
+            var r = Sit.Rectangle ();
             r.x = (int) x;
             r.y = (int) y;
             r.width = 1;

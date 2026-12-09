@@ -82,7 +82,7 @@ namespace Singularity.Apps.Publish {
         }
 
         public override void export_pdf (string path) throws Error {
-            string p = Path.is_absolute (path) ? path : Path.build_filename (w.default_folder ().get_path (), path);
+            string p = GLib.Path.is_absolute (path) ? path : GLib.Path.build_filename (w.default_folder ().get_path (), path);
             var ex = new Exporter (w.doc.pub, new ExportOptions ());
             ex.export_pdf (p);
         }
