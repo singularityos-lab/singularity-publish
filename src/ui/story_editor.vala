@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Publish {
@@ -14,7 +14,7 @@ namespace Singularity.Apps.Publish {
         private uint refresh_id = 0;
 
         public StoryEditor (PublishWindow win, Story story) {
-            base ((Gtk.Application) win.application, false, true);
+            base ((Sit.Application) win.application, false, true);
             this.win = win;
             this.story = story;
             set_title (_("Story Editor"));
@@ -30,7 +30,7 @@ namespace Singularity.Apps.Publish {
             status.add_css_class ("dim-label");
             box.append (status);
             view = new TextView ();
-            view.wrap_mode = Gtk.WrapMode.WORD_CHAR;
+            view.wrap_mode = Sit.WrapMode.WORD_CHAR;
             view.top_margin = 8;
             view.bottom_margin = 8;
             view.left_margin = 8;

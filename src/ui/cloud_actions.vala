@@ -1,5 +1,5 @@
 using GLib;
-using Gtk;
+using Sit;
 using Singularity.Accounts;
 using Singularity.Widgets;
 
@@ -19,7 +19,7 @@ namespace Singularity.Apps.Publish {
             };
         }
 
-        public static async void open (Gtk.Window window, owned CloudFileFunc open_file) {
+        public static async void open (Sit.Window window, owned CloudFileFunc open_file) {
             var file = yield CloudFileDialog.open (window, mime_types ());
             if (file != null) open_file (file.local);
         }

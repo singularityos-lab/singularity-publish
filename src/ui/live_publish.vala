@@ -215,13 +215,13 @@ namespace Singularity.Apps.Publish {
             }
         }
 
-        public static void share (PublishWindow win, Gtk.Widget anchor) {
+        public static void share (PublishWindow win, Sit.Widget anchor) {
             if (win.doc == null) return;
             Singularity.Collab.Client.pick (anchor, true, (person) => host (win, anchor, person),
                 () => host (win, anchor, null));
         }
 
-        private static void host (PublishWindow win, Gtk.Widget anchor, Singularity.Collab.Person? person) {
+        private static void host (PublishWindow win, Sit.Widget anchor, Singularity.Collab.Person? person) {
             var live = of (win);
             bool fresh = live == null;
             if (fresh) {

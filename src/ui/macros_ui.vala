@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Publish {
@@ -179,7 +179,7 @@ namespace Singularity.Apps.Publish {
             box.append (g);
             var tv = new TextView ();
             tv.monospace = true;
-            tv.wrap_mode = Gtk.WrapMode.NONE;
+            tv.wrap_mode = Sit.WrapMode.NONE;
             tv.buffer.text = m.script;
             tv.top_margin = tv.bottom_margin = tv.left_margin = tv.right_margin = 8;
             var sw = new ScrolledWindow ();
