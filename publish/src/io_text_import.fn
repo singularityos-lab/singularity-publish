@@ -1,0 +1,1747 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+struct importedTextData {
+    paragraphs cells.List<Paragraph>
+    styles StyleSheet
+    mediaNames cells.List<String>
+    media cells.List<values.Octets>
+    format String
+}
+
+struct ImportedText implements cells.Handle<ImportedText> {
+    cell cells.Cell<importedTextData>
+
+    fn Clone(self) ImportedText { ImportedText { cell = self.cell.Clone() } }
+
+    fn Same(self, other ImportedText) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Paragraphs(self) cells.List<Paragraph> { cells.Read(self.cell, fn(data importedTextData) cells.List<Paragraph> { data.paragraphs.Clone() }) }
+
+    fn SetParagraphs(self, value cells.List<Paragraph>) void { self.cell.Edit(fn(&data importedTextData) void capture(value) { data.paragraphs = value.Clone() }) }
+
+    fn Styles(self) StyleSheet { cells.Read(self.cell, fn(data importedTextData) StyleSheet { data.styles.Clone() }) }
+
+    fn SetStyles(self, value StyleSheet) void { self.cell.Edit(fn(&data importedTextData) void capture(value) { data.styles = value.Clone() }) }
+
+    fn MediaNames(self) cells.List<String> { cells.Read(self.cell, fn(data importedTextData) cells.List<String> { data.mediaNames.Clone() }) }
+
+    fn SetMediaNames(self, value cells.List<String>) void { self.cell.Edit(fn(&data importedTextData) void capture(value) { data.mediaNames = value.Clone() }) }
+
+    fn Media(self) cells.List<values.Octets> { cells.Read(self.cell, fn(data importedTextData) cells.List<values.Octets> { data.media.Clone() }) }
+
+    fn SetMedia(self, value cells.List<values.Octets>) void { self.cell.Edit(fn(&data importedTextData) void capture(value) { data.media = value.Clone() }) }
+
+    fn Format(self) String { cells.Read(self.cell, fn(data importedTextData) String { strings.Copy(data.format) }) }
+
+    fn SetFormat(self, value String) void { self.cell.Edit(fn(&data importedTextData) void capture(value) { data.format = strings.Copy(value) }) }
+
+    fn PlainText(self) String {
+        const sb = cells.NewWriter()
+        var i = 0
+        while i < self.Paragraphs().Size() {
+            if i > 0 {
+                sb.Append("\n")
+            }
+            sb.Append(self.Paragraphs().At(i).Text())
+            i += 1
+        }
+        return sb.Text()
+    }
+}
+
+fn NoImportedText() ImportedText { ImportedText { cell = cells.NullCell<importedTextData>() } }
+
+fn importedTextFields() importedTextData {
+
+    importedTextData {
+        paragraphs = cells.Handles<Paragraph>()
+        styles = NewStyleSheet()
+        mediaNames = cells.Texts()
+        media = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+        format = ""
+    }
+}
+
+fn freshImportedText() ImportedText {
+
+    ImportedText { cell = cells.NewCell(importedTextFields()) }
+}
+
+fn NewImportedText() ImportedText {
+    const made = freshImportedText()
+    made
+}
+
+struct docxCtxData {
+    zip ZipReader
+    rels cells.Map<String, String>
+    styleNames cells.Map<String, String>
+    numberingBullet cells.Map<String, bool>
+    result ImportedText
+}
+
+struct DocxCtx implements cells.Handle<DocxCtx> {
+    cell cells.Cell<docxCtxData>
+
+    fn Clone(self) DocxCtx { DocxCtx { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocxCtx) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Zip(self) ZipReader { cells.Read(self.cell, fn(data docxCtxData) ZipReader { data.zip.Clone() }) }
+
+    fn SetZip(self, value ZipReader) void { self.cell.Edit(fn(&data docxCtxData) void capture(value) { data.zip = value.Clone() }) }
+
+    fn Rels(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxCtxData) cells.Map<String, String> { data.rels.Clone() }) }
+
+    fn SetRels(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxCtxData) void capture(value) { data.rels = value.Clone() }) }
+
+    fn StyleNames(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxCtxData) cells.Map<String, String> { data.styleNames.Clone() }) }
+
+    fn SetStyleNames(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxCtxData) void capture(value) { data.styleNames = value.Clone() }) }
+
+    fn NumberingBullet(self) cells.Map<String, bool> { cells.Read(self.cell, fn(data docxCtxData) cells.Map<String, bool> { data.numberingBullet.Clone() }) }
+
+    fn SetNumberingBullet(self, value cells.Map<String, bool>) void { self.cell.Edit(fn(&data docxCtxData) void capture(value) { data.numberingBullet = value.Clone() }) }
+
+    fn Result(self) ImportedText { cells.Read(self.cell, fn(data docxCtxData) ImportedText { data.result.Clone() }) }
+
+    fn SetResult(self, value ImportedText) void { self.cell.Edit(fn(&data docxCtxData) void capture(value) { data.result = value.Clone() }) }
+}
+
+fn NoDocxCtx() DocxCtx { DocxCtx { cell = cells.NullCell<docxCtxData>() } }
+
+fn docxCtxFields() docxCtxData {
+
+    docxCtxData {
+        zip = NoZipReader()
+        rels = cells.TextTable()
+        styleNames = cells.TextTable()
+        numberingBullet = cells.TextMap<bool>(fn(value bool) bool { value })
+        result = NoImportedText()
+    }
+}
+
+fn freshDocxCtx() DocxCtx {
+
+    DocxCtx { cell = cells.NewCell(docxCtxFields()) }
+}
+
+fn NewDocxCtx() DocxCtx {
+    const made = freshDocxCtx()
+    made
+}
+
+struct odtStyleData {
+    parent String
+    display String
+    para ParaFormat
+    chars CharFormat
+    automatic bool
+    family String
+}
+
+struct OdtStyle implements cells.Handle<OdtStyle> {
+    cell cells.Cell<odtStyleData>
+
+    fn Clone(self) OdtStyle { OdtStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other OdtStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Parent(self) String { cells.Read(self.cell, fn(data odtStyleData) String { strings.Copy(data.parent) }) }
+
+    fn SetParent(self, value String) void { self.cell.Edit(fn(&data odtStyleData) void capture(value) { data.parent = strings.Copy(value) }) }
+
+    fn Display(self) String { cells.Read(self.cell, fn(data odtStyleData) String { strings.Copy(data.display) }) }
+
+    fn SetDisplay(self, value String) void { self.cell.Edit(fn(&data odtStyleData) void capture(value) { data.display = strings.Copy(value) }) }
+
+    fn Para(self) ParaFormat { cells.Read(self.cell, fn(data odtStyleData) ParaFormat { data.para.Clone() }) }
+
+    fn SetPara(self, value ParaFormat) void { self.cell.Edit(fn(&data odtStyleData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Chars(self) CharFormat { cells.Read(self.cell, fn(data odtStyleData) CharFormat { data.chars.Clone() }) }
+
+    fn SetChars(self, value CharFormat) void { self.cell.Edit(fn(&data odtStyleData) void capture(value) { data.chars = value.Clone() }) }
+
+    fn Automatic(self) bool { cells.Read(self.cell, fn(data odtStyleData) bool { data.automatic }) }
+
+    fn SetAutomatic(self, value bool) void { self.cell.Edit(fn(&data odtStyleData) void capture(value) { data.automatic = value }) }
+
+    fn Family(self) String { cells.Read(self.cell, fn(data odtStyleData) String { strings.Copy(data.family) }) }
+
+    fn SetFamily(self, value String) void { self.cell.Edit(fn(&data odtStyleData) void capture(value) { data.family = strings.Copy(value) }) }
+}
+
+fn NoOdtStyle() OdtStyle { OdtStyle { cell = cells.NullCell<odtStyleData>() } }
+
+fn odtStyleFields() odtStyleData {
+
+    odtStyleData {
+        parent = ""
+        display = ""
+        para = NewParaFormat()
+        chars = NewCharFormat()
+        automatic = false
+        family = ""
+    }
+}
+
+fn freshOdtStyle() OdtStyle {
+
+    OdtStyle { cell = cells.NewCell(odtStyleFields()) }
+}
+
+fn NewOdtStyle() OdtStyle {
+    const made = freshOdtStyle()
+    made
+}
+
+struct odtCtxData {
+    styles cells.Map<String, OdtStyle>
+    result ImportedText
+    zip ZipReader
+}
+
+struct OdtCtx implements cells.Handle<OdtCtx> {
+    cell cells.Cell<odtCtxData>
+
+    fn Clone(self) OdtCtx { OdtCtx { cell = self.cell.Clone() } }
+
+    fn Same(self, other OdtCtx) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Styles(self) cells.Map<String, OdtStyle> { cells.Read(self.cell, fn(data odtCtxData) cells.Map<String, OdtStyle> { data.styles.Clone() }) }
+
+    fn SetStyles(self, value cells.Map<String, OdtStyle>) void { self.cell.Edit(fn(&data odtCtxData) void capture(value) { data.styles = value.Clone() }) }
+
+    fn Result(self) ImportedText { cells.Read(self.cell, fn(data odtCtxData) ImportedText { data.result.Clone() }) }
+
+    fn SetResult(self, value ImportedText) void { self.cell.Edit(fn(&data odtCtxData) void capture(value) { data.result = value.Clone() }) }
+
+    fn Zip(self) ZipReader { cells.Read(self.cell, fn(data odtCtxData) ZipReader { data.zip.Clone() }) }
+
+    fn SetZip(self, value ZipReader) void { self.cell.Edit(fn(&data odtCtxData) void capture(value) { data.zip = value.Clone() }) }
+}
+
+fn NoOdtCtx() OdtCtx { OdtCtx { cell = cells.NullCell<odtCtxData>() } }
+
+fn odtCtxFields() odtCtxData {
+
+    odtCtxData {
+        styles = cells.TextMap<OdtStyle>(fn(value OdtStyle) OdtStyle { value.Clone() })
+        result = NoImportedText()
+        zip = NoZipReader()
+    }
+}
+
+fn freshOdtCtx() OdtCtx {
+
+    OdtCtx { cell = cells.NewCell(odtCtxFields()) }
+}
+
+fn NewOdtCtx() OdtCtx {
+    const made = freshOdtCtx()
+    made
+}
+
+struct rtfStateData {
+    f CharFormat
+    p ParaFormat
+    skip bool
+    uc i32
+    dest i32
+}
+
+struct RtfState implements cells.Handle<RtfState> {
+    cell cells.Cell<rtfStateData>
+
+    fn Clone(self) RtfState { RtfState { cell = self.cell.Clone() } }
+
+    fn Same(self, other RtfState) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn F(self) CharFormat { cells.Read(self.cell, fn(data rtfStateData) CharFormat { data.f.Clone() }) }
+
+    fn SetF(self, value CharFormat) void { self.cell.Edit(fn(&data rtfStateData) void capture(value) { data.f = value.Clone() }) }
+
+    fn P(self) ParaFormat { cells.Read(self.cell, fn(data rtfStateData) ParaFormat { data.p.Clone() }) }
+
+    fn SetP(self, value ParaFormat) void { self.cell.Edit(fn(&data rtfStateData) void capture(value) { data.p = value.Clone() }) }
+
+    fn Skip(self) bool { cells.Read(self.cell, fn(data rtfStateData) bool { data.skip }) }
+
+    fn SetSkip(self, value bool) void { self.cell.Edit(fn(&data rtfStateData) void capture(value) { data.skip = value }) }
+
+    fn Uc(self) i32 { cells.Read(self.cell, fn(data rtfStateData) i32 { data.uc }) }
+
+    fn SetUc(self, value i32) void { self.cell.Edit(fn(&data rtfStateData) void capture(value) { data.uc = value }) }
+
+    fn Dest(self) i32 { cells.Read(self.cell, fn(data rtfStateData) i32 { data.dest }) }
+
+    fn SetDest(self, value i32) void { self.cell.Edit(fn(&data rtfStateData) void capture(value) { data.dest = value }) }
+
+    fn Copy(self) RtfState {
+        const s = NewRtfState()
+        s.SetF(self.F().Duplicate())
+        s.SetP(self.P().Duplicate())
+        s.SetSkip(self.Skip())
+        s.SetUc(self.Uc())
+        s.SetDest(self.Dest())
+        return s
+    }
+}
+
+fn NoRtfState() RtfState { RtfState { cell = cells.NullCell<rtfStateData>() } }
+
+fn rtfStateFields() rtfStateData {
+
+    rtfStateData {
+        f = NewCharFormat()
+        p = NewParaFormat()
+        skip = false
+        uc = 1
+        dest = 0
+    }
+}
+
+fn freshRtfState() RtfState {
+
+    RtfState { cell = cells.NewCell(rtfStateFields()) }
+}
+
+fn NewRtfState() RtfState {
+    const made = freshRtfState()
+    made
+}
+
+struct textImportData {
+    made bool
+}
+
+struct TextImport implements cells.Handle<TextImport> {
+    cell cells.Cell<textImportData>
+
+    fn Clone(self) TextImport { TextImport { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextImport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTextImport() TextImport { TextImport { cell = cells.NullCell<textImportData>() } }
+
+fn textImportFields() textImportData {
+
+    textImportData {
+        made = true
+    }
+}
+
+fn freshTextImport() TextImport {
+
+    TextImport { cell = cells.NewCell(textImportFields()) }
+}
+
+fn NewTextImport() TextImport {
+    const made = freshTextImport()
+    made
+}
+
+fn TextImportSuffixes() cells.List<String> {
+    return cells.TextsOf(["docx", "odt", "rtf", "txt", "text", "md", "csv"])
+}
+
+fn TextImportRead(path String) Result<ImportedText, values.Fault> {
+    var data = values.NoOctets()
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    data = got.Clone()
+    const got2 = TextImportReadData(data, values.BaseName(path)) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn TextImportReadData(data values.Octets, name String) Result<ImportedText, values.Fault> {
+    const low = values.Down(name)
+    if data.Size() >= 8 && i32.From(data.At(0)) == 0xD0 && i32.From(data.At(1)) == 0xCF && i32.From(data.At(2)) == 0x11 && i32.From(data.At(3)) == 0xE0 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.UNSUPPORTED", i18n.TrIn("singularity-publish", "This is a legacy binary Word document (.doc). Save it as .docx, .odt or .rtf and insert that file instead.")))
+    }
+    if data.Size() >= 4 && i32.From(data.At(0)) == 80 && i32.From(data.At(1)) == 75 {
+        const got = NewZipReader(data) else fault { return .Err(fault) }
+        const zip = got.Clone()
+        if zip.Has("word/document.xml") {
+            const got2 = TextImportReadDocx(zip) else fault { return .Err(fault) }
+            return .Ok(got2.Clone())
+        }
+        if zip.Has("content.xml") {
+            const got2 = TextImportReadOdt(zip) else fault { return .Err(fault) }
+            return .Ok(got2.Clone())
+        }
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is a ZIP archive but not a Word or OpenDocument text.")))
+    }
+    const head = BinHead(data, 16)
+    if strings.StartsWith(head, "{\\rtf") || strings.EndsWith(low, ".rtf") return .Ok(TextImportReadRtf(TextImportDecodeText(data)))
+    return .Ok(TextImportReadTxt(TextImportDecodeText(data)))
+}
+
+fn TextImportDecodeText(data values.Octets) String {
+    if data.Size() >= 3 && i32.From(data.At(0)) == 0xEF && i32.From(data.At(1)) == 0xBB && i32.From(data.At(2)) == 0xBF return values.ValidText(data.Slice(3, data.Size()).Text())
+    if data.Size() >= 2 && (i32.From(data.At(0)) == 0xFF && i32.From(data.At(1)) == 0xFE || i32.From(data.At(0)) == 0xFE && i32.From(data.At(1)) == 0xFF) {
+        const le = i32.From(data.At(0)) == 0xFF
+        const sb = cells.NewWriter()
+        var i = 2
+        while i + 1 < data.Size() {
+            const u u32 = u32.From(data.At(i)) | (u32.From(data.At(i + 1)) << 8) if le else (u32.From(data.At(i)) << 8) | u32.From(data.At(i + 1))
+            if u >= 0xD800 && u <= 0xDBFF && i + 3 < data.Size() {
+                const lo u32 = u32.From(data.At(i + 2)) | (u32.From(data.At(i + 3)) << 8) if le else (u32.From(data.At(i + 2)) << 8) | u32.From(data.At(i + 3))
+                sb.AppendChar(values.AddU32(values.AddU32(u32.From(0x10000), values.ShlU32(values.SubU32(u, 0xD800), 10)), values.SubU32(lo, 0xDC00)))
+                i += 2
+                i += 2
+                continue
+            }
+            sb.AppendChar(u)
+            i += 2
+        }
+        return sb.Text()
+    }
+    const copy = values.NewOctets(data.Size() + 1)
+    copy.Write(0, data, 0, data.Size())
+    copy.Set(data.Size(), 0)
+    const s = copy.Text()
+    if values.IsUtf8(s) return s
+    const sb = cells.NewWriter()
+    for b in data.Items() {
+        sb.AppendChar(TextImportCp1252(b))
+    }
+    return sb.Text()
+}
+
+fn TextImportCp1252(b u8) u32 {
+    const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items.Add(0x20AC)
+    items.Add(0x81)
+    items.Add(0x201A)
+    items.Add(0x0192)
+    items.Add(0x201E)
+    items.Add(0x2026)
+    items.Add(0x2020)
+    items.Add(0x2021)
+    items.Add(0x02C6)
+    items.Add(0x2030)
+    items.Add(0x0160)
+    items.Add(0x2039)
+    items.Add(0x0152)
+    items.Add(0x8D)
+    items.Add(0x017D)
+    items.Add(0x8F)
+    items.Add(0x90)
+    items.Add(0x2018)
+    items.Add(0x2019)
+    items.Add(0x201C)
+    items.Add(0x201D)
+    items.Add(0x2022)
+    items.Add(0x2013)
+    items.Add(0x2014)
+    items.Add(0x02DC)
+    items.Add(0x2122)
+    items.Add(0x0161)
+    items.Add(0x203A)
+    items.Add(0x0153)
+    items.Add(0x9D)
+    items.Add(0x017E)
+    items.Add(0x0178)
+    const high = items.Clone()
+    if i32.From(b) >= 0x80 && i32.From(b) < 0xA0 return high.At(i32.From(b) - 0x80)
+    return u32.From(b)
+}
+
+fn TextImportReadTxt(text String) ImportedText {
+    const t = NewImportedText()
+    t.SetFormat("txt")
+    for line in cells.Split(values.Replaced(values.Replaced(text, "\r\n", "\n"), "\r", "\n"), "\n", 0).Items() {
+        t.Paragraphs().Add(NewParagraphWithText(values.Replaced(line, cells.CharText(12), ""), StyleSheetBasic()))
+    }
+    while t.Paragraphs().Size() > 1 && t.Paragraphs().At(t.Paragraphs().Size() - 1).Length() == 0 {
+        discard t.Paragraphs().RemoveAt(t.Paragraphs().Size() - 1)
+    }
+    return t
+}
+
+fn TextImportStyleNameFix(n String) String {
+    const l = values.Down(n)
+    if strings.StartsWith(l, "heading ") return "Heading " + cells.Substring(n, 8, -1)
+    if l == "title" return "Title"
+    if l == "subtitle" return "Subtitle"
+    if l == "caption" return "Caption"
+    if l == "list paragraph" return "List Paragraph"
+    if l == "normal" return "Normal"
+    return strings.Copy(n)
+}
+
+fn TextImportTwip(v Option<String>, fallback f64) f64 {
+    if v.IsNone() return fallback
+    return UnitsParseNum(v, 0.0) / 20.0
+}
+
+fn TextImportOnOff(n xmldoc.Node) bool {
+    const v = XmlInAttrAny(n, "val")
+    return v.IsNone() || !cells.IsText(v, "0") && !cells.IsText(v, "false") && !cells.IsText(v, "off")
+}
+
+fn TextImportDocxRpr(rpr xmldoc.Node, f CharFormat) void {
+    if rpr.IsNull() return
+    for c in XmlInElements(rpr, .None).Items() {
+        const subject = c.Name()
+        if subject == "rFonts" {
+            const fnt = values.EitherText(XmlInAttrAny(c, "ascii"), XmlInAttrAny(c, "hAnsi"))
+            if !fnt.IsNone() {
+                f.SetFont(cells.CopyOption(fnt))
+            }
+        }
+        if subject == "sz" {
+            f.SetSize(UnitsParseNum(.Some(cells.Or(XmlInAttrAny(c, "val"), "22")), 22.0) / 2.0)
+        }
+        if subject == "b" {
+            f.SetBold(1 if TextImportOnOff(c) else 0)
+        }
+        if subject == "i" {
+            f.SetItalic(1 if TextImportOnOff(c) else 0)
+        }
+        if subject == "u" {
+            const u = cells.Or(XmlInAttrAny(c, "val"), "single")
+            f.SetUnderline(0 if u == "none" else 1)
+        }
+        if subject == "strike" || subject == "dstrike" {
+            f.SetStrike(1 if TextImportOnOff(c) else 0)
+        }
+        if subject == "caps" {
+            if TextImportOnOff(c) {
+                f.SetCaps(1)
+            }
+        }
+        if subject == "smallCaps" {
+            if TextImportOnOff(c) {
+                f.SetCaps(2)
+            }
+        }
+        if subject == "color" {
+            const colValue = cells.Or(XmlInAttrAny(c, "val"), "auto")
+            if colValue != "auto" && cells.Length(colValue) == 6 {
+                f.SetColor(.Some("#" + values.Down(colValue)))
+            }
+        }
+        if subject == "vertAlign" {
+            const va = cells.Or(XmlInAttrAny(c, "val"), "")
+            f.SetPosition(1 if va == "superscript" else (2 if va == "subscript" else 0))
+        }
+        if subject == "spacing" {
+            if !numeric.IsNaN(f.Size()) && f.Size() > 0.0 {
+                f.SetTracking(TextImportTwip(XmlInAttrAny(c, "val"), 0.0) / f.Size() * 1000.0)
+            }
+        }
+        if subject == "lang" {
+            const lg = XmlInAttrAny(c, "val")
+            if !lg.IsNone() && cells.Length(cells.OrEmpty(lg)) >= 2 {
+                f.SetLang(.Some(cells.Substring(cells.OrEmpty(lg), 0, 2)))
+            }
+        }
+        if subject == "outline" {
+            if TextImportOnOff(c) {
+                f.SetOutlineColor(.Some(ColorRefBlack()))
+                f.SetOutlineWidth(0.75)
+            }
+        }
+        if subject == "shadow" {
+            if TextImportOnOff(c) {
+                f.SetTextShadow(1)
+            }
+        }
+        if subject == "emboss" {
+            if TextImportOnOff(c) {
+                f.SetEmboss(1)
+            }
+        }
+        if subject == "imprint" {
+            if TextImportOnOff(c) {
+                f.SetEmboss(2)
+            }
+        }
+    }
+}
+
+fn TextImportDocxPpr(ppr xmldoc.Node, f ParaFormat) void {
+    if ppr.IsNull() return
+    for c in XmlInElements(ppr, .None).Items() {
+        const subject = c.Name()
+        if subject == "jc" {
+            const jc = cells.Or(XmlInAttrAny(c, "val"), "left")
+            f.SetAlign(1 if jc == "center" else (2 if jc == "right" || jc == "end" else (3 if jc == "both" || jc == "distribute" else 0)))
+        }
+        if subject == "ind" {
+            const l = values.EitherText(XmlInAttrAny(c, "left"), XmlInAttrAny(c, "start"))
+            const r = values.EitherText(XmlInAttrAny(c, "right"), XmlInAttrAny(c, "end"))
+            if !l.IsNone() {
+                f.SetLeftIndent(TextImportTwip(l, values.Gap()))
+            }
+            if !r.IsNone() {
+                f.SetRightIndent(TextImportTwip(r, values.Gap()))
+            }
+            const fl = XmlInAttrAny(c, "firstLine")
+            const hg = XmlInAttrAny(c, "hanging")
+            if !fl.IsNone() {
+                f.SetFirstIndent(TextImportTwip(fl, values.Gap()))
+            }
+            if !hg.IsNone() {
+                f.SetFirstIndent(-TextImportTwip(hg, values.Gap()))
+            }
+        }
+        if subject == "spacing" {
+            const b = XmlInAttrAny(c, "before")
+            const a = XmlInAttrAny(c, "after")
+            if !b.IsNone() {
+                f.SetSpaceBefore(TextImportTwip(b, values.Gap()))
+            }
+            if !a.IsNone() {
+                f.SetSpaceAfter(TextImportTwip(a, values.Gap()))
+            }
+            const line = XmlInAttrAny(c, "line")
+            const rule = cells.Or(XmlInAttrAny(c, "lineRule"), "auto")
+            if !line.IsNone() && (rule == "exact" || rule == "atLeast") {
+                f.SetLeading(TextImportTwip(line, values.Gap()))
+            }
+        }
+        if subject == "keepNext" {
+            f.SetKeepNext(1 if TextImportOnOff(c) else 0)
+        }
+        if subject == "keepLines" {
+            f.SetKeepLines(1 if TextImportOnOff(c) else 0)
+        }
+        if subject == "tabs" {
+            const stops = cells.Handles<TabStop>()
+            for tn in XmlInElements(c, .Some("tab")).Items() {
+                const v = cells.Or(XmlInAttrAny(tn, "val"), "left")
+                if v == "clear" continue
+                const kind = TabKind.Right if v == "right" || v == "end" else (TabKind.Center if v == "center" else (TabKind.Decimal if v == "decimal" else TabKind.Left))
+                const ld = cells.Or(XmlInAttrAny(tn, "leader"), "")
+                const leader = "." if ld == "dot" else ("-" if ld == "hyphen" else ("_" if ld == "underscore" else ""))
+                stops.Add(NewTabStop(TextImportTwip(XmlInAttrAny(tn, "pos"), 0.0), kind, leader))
+            }
+            f.SetTabs(.Some(TabStopSerialize(stops)))
+        }
+    }
+}
+
+fn TextImportChildNs(n xmldoc.Node, name String) xmldoc.Node {
+    return XmlInChild(n, name)
+}
+
+fn TextImportReadDocx(zip ZipReader) Result<ImportedText, values.Fault> {
+    const ctx = NewDocxCtx()
+    ctx.SetZip(zip.Clone())
+    const t = NewImportedText()
+    t.SetFormat("docx")
+    ctx.SetResult(t.Clone())
+    const got = zip.ReadText("word/_rels/document.xml.rels") else fault { return .Err(fault) }
+    const rels = cells.CopyOption(got)
+    if !rels.IsNone() {
+        const got2 = XmlInParse(cells.OrEmpty(rels)) else fault { return .Err(fault) }
+        const rd = got2.Clone()
+        for r in XmlInElements(rd.Root(), .Some("Relationship")).Items() {
+            ctx.Rels().Set(cells.Or(XmlInAttrAny(r, "Id"), ""), cells.Or(XmlInAttrAny(r, "Target"), ""))
+        }
+    }
+    const got2 = zip.ReadText("word/numbering.xml") else fault { return .Err(fault) }
+    const numbering = cells.CopyOption(got2)
+    if !numbering.IsNone() {
+        const got3 = XmlInParse(cells.OrEmpty(numbering)) else fault { return .Err(fault) }
+        const nd = got3.Clone()
+        const abstractBullet = cells.TextMap<bool>(fn(value bool) bool { value })
+        for an in XmlInElements(nd.Root(), .Some("abstractNum")).Items() {
+            const id = cells.Or(XmlInAttrAny(an, "abstractNumId"), "")
+            var bullet = false
+            const lvl = XmlInChild(an, "lvl")
+            if !lvl.IsNull() {
+                const nf = XmlInChild(lvl, "numFmt")
+                bullet = !nf.IsNull() && cells.Or(XmlInAttrAny(nf, "val"), "") == "bullet"
+            }
+            abstractBullet.Set(strings.Copy(id), bullet)
+        }
+        for num in XmlInElements(nd.Root(), .Some("num")).Items() {
+            const id = cells.Or(XmlInAttrAny(num, "numId"), "")
+            const an2 = XmlInChild(num, "abstractNumId")
+            const aid = cells.Or(XmlInAttrAny(an2, "val"), "") if !an2.IsNull() else ""
+            ctx.NumberingBullet().Set(strings.Copy(id), abstractBullet.Has(aid) && values.ValueOr<bool>(abstractBullet.Get(aid), false))
+        }
+    }
+    const got3 = zip.ReadText("word/styles.xml") else fault { return .Err(fault) }
+    const styles = cells.CopyOption(got3)
+    const defaultsC = NewCharFormat()
+    const defaultsP = NewParaFormat()
+    if !styles.IsNone() {
+        const got4 = XmlInParse(cells.OrEmpty(styles)) else fault { return .Err(fault) }
+        const sd = got4.Clone()
+        const root = sd.Root()
+        const dd = XmlInChild(root, "docDefaults")
+        if !dd.IsNull() {
+            const rd = XmlInChild(dd, "rPrDefault")
+            if !rd.IsNull() {
+                TextImportDocxRpr(XmlInChild(rd, "rPr"), defaultsC)
+            }
+            const pd = XmlInChild(dd, "pPrDefault")
+            if !pd.IsNull() {
+                TextImportDocxPpr(XmlInChild(pd, "pPr"), defaultsP)
+            }
+        }
+        for s in XmlInElements(root, .Some("style")).Items() {
+            const id = cells.Or(XmlInAttrAny(s, "styleId"), "")
+            const nn = XmlInChild(s, "name")
+            const name = TextImportStyleNameFix(cells.OrEmpty(values.EitherText(XmlInAttrAny(nn, "val"), .Some(strings.Copy(id))) if !nn.IsNull() else .Some(strings.Copy(id))))
+            ctx.StyleNames().Set(strings.Copy(id), strings.Copy(name))
+        }
+        for s2 in XmlInElements(root, .Some("style")).Items() {
+            const typeValue = cells.Or(XmlInAttrAny(s2, "type"), "")
+            const id = cells.Or(XmlInAttrAny(s2, "styleId"), "")
+            const name = ctx.StyleNames().Get(id)
+            const bo = XmlInChild(s2, "basedOn")
+            const based = cells.Or(ctx.StyleNames().Get(cells.Or(XmlInAttrAny(bo, "val"), "")), "") if !bo.IsNull() else ""
+            if typeValue == "paragraph" {
+                const ps = NewParagraphStyle(cells.OrEmpty(name), based)
+                const nx = XmlInChild(s2, "next")
+                if !nx.IsNull() {
+                    ps.SetNext(cells.Or(ctx.StyleNames().Get(cells.Or(XmlInAttrAny(nx, "val"), "")), ""))
+                }
+                if cells.IsText(name, ps.Next()) {
+                    ps.SetNext("")
+                }
+                if based == "" {
+                    ps.Para().Apply(defaultsP)
+                    ps.Chars().Apply(defaultsC)
+                }
+                TextImportDocxPpr(XmlInChild(s2, "pPr"), ps.Para())
+                TextImportDocxRpr(XmlInChild(s2, "rPr"), ps.Chars())
+                const np = XmlInChild(s2, "pPr")
+                if !np.IsNull() && !XmlInChild(np, "numPr").IsNull() {
+                    const ni = XmlInChild(XmlInChild(np, "numPr"), "numId")
+                    const nid = cells.Or(XmlInAttrAny(ni, "val"), "") if !ni.IsNull() else ""
+                    if nid != "" && nid != "0" {
+                        ps.Para().SetListType(2 if ctx.NumberingBullet().Has(nid) && !values.ValueOr<bool>(ctx.NumberingBullet().Get(nid), false) else 1)
+                    }
+                }
+                t.Styles().Paragraph().Add(ps.Clone())
+            } else {
+                if typeValue == "character" {
+                    if strings.EndsWith(values.Down(cells.OrEmpty(name)), " char") continue
+                    const cs = NewCharacterStyle(cells.OrEmpty(name), based)
+                    TextImportDocxRpr(XmlInChild(s2, "rPr"), cs.Chars())
+                    t.Styles().Character().Add(cs.Clone())
+                }
+            }
+        }
+    }
+    const got4 = zip.ReadText("word/document.xml") else fault { return .Err(fault) }
+    const doc = cells.CopyOption(got4)
+    if doc.IsNone() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The Word document has no body.")))
+    }
+    const got5 = NativeFormatParseKeepSpace(cells.OrEmpty(doc)) else fault { return .Err(fault) }
+    const dx = got5.Clone()
+    const body = XmlInChild(dx.Root(), "body")
+    if !body.IsNull() {
+        TextImportDocxBlock(ctx, body)
+    }
+    if t.Paragraphs().Size() == 0 {
+        t.Paragraphs().Add(NewParagraphWithText("", StyleSheetBasic()))
+    }
+    return .Ok(t)
+}
+
+fn TextImportDocxBlock(ctx DocxCtx, parent xmldoc.Node) void {
+    for n in XmlInElements(parent, .None).Items() {
+        const subject = n.Name()
+        if subject == "p" {
+            TextImportDocxPara(ctx, n)
+        }
+        if subject == "tbl" {
+            for tr in XmlInElements(n, .Some("tr")).Items() {
+                const p = NewParagraph(StyleSheetBasic())
+                var first = true
+                for tc in XmlInElements(tr, .Some("tc")).Items() {
+                    if !first {
+                        p.Runs().Add(NewRun("\t"))
+                    }
+                    first = false
+                    const tmp = NewDocxCtx()
+                    tmp.SetZip(ctx.Zip())
+                    tmp.SetRels(ctx.Rels())
+                    tmp.SetStyleNames(ctx.StyleNames())
+                    tmp.SetNumberingBullet(ctx.NumberingBullet())
+                    tmp.SetResult(NewImportedText())
+                    TextImportDocxBlock(tmp, tc)
+                    for i in range(0, tmp.Result().Paragraphs().Size(), 1) {
+                        if i > 0 {
+                            p.Runs().Add(NewRun(" "))
+                        }
+                        for r in tmp.Result().Paragraphs().At(i).Runs().Items() {
+                            p.Runs().Add(r.Clone())
+                        }
+                    }
+                }
+                if p.Runs().Size() == 0 {
+                    p.Runs().Add(NewRun(""))
+                }
+                p.Normalize()
+                ctx.Result().Paragraphs().Add(p.Clone())
+            }
+        }
+        if subject == "sdt" {
+            const content = XmlInChild(n, "sdtContent")
+            if !content.IsNull() {
+                TextImportDocxBlock(ctx, content)
+            }
+        }
+    }
+}
+
+fn TextImportDocxRuns(ctx DocxCtx, parent xmldoc.Node, p Paragraph, link Option<String>) void {
+    for n in XmlInElements(parent, .None).Items() {
+        const subject = n.Name()
+        if subject == "r" {
+            const f = NewCharFormat()
+            var cstyle = ""
+            const rpr = XmlInChild(n, "rPr")
+            if !rpr.IsNull() {
+                const rs = XmlInChild(rpr, "rStyle")
+                if !rs.IsNull() {
+                    const sid = cells.Or(XmlInAttrAny(rs, "val"), "")
+                    const sname = cells.Or(ctx.StyleNames().Get(sid), "")
+                    if sname != "" && !strings.EndsWith(values.Down(sname), " char") {
+                        cstyle = strings.Copy(sname)
+                    }
+                }
+                TextImportDocxRpr(rpr, f)
+            }
+            if !link.IsNone() {
+                f.SetLink(cells.CopyOption(link))
+            }
+            for c in XmlInElements(n, .None).Items() {
+                var text = ""
+                const subject2 = c.Name()
+                if subject2 == "t" {
+                    text = XmlInText(c)
+                }
+                if subject2 == "tab" {
+                    text = "\t"
+                }
+                if subject2 == "br" || subject2 == "cr" {
+                    text = " "
+                }
+                if subject2 == "noBreakHyphen" {
+                    text = "‑"
+                }
+                if subject2 == "softHyphen" {
+                    text = "­"
+                }
+                if subject2 == "drawing" || subject2 == "pict" {
+                    TextImportCollectImages(ctx, c)
+                }
+                if text == "" continue
+                const run = NewRun(text)
+                run.SetFmt(f.Duplicate())
+                run.SetCstyle(strings.Copy(cstyle))
+                p.Runs().Add(run.Clone())
+            }
+        }
+        if subject == "hyperlink" {
+            const rid = XmlInAttrAny(n, "id")
+            const anchor = XmlInAttrAny(n, "anchor")
+            const target = ctx.Rels().Get(cells.OrEmpty(rid)) if !rid.IsNone() && ctx.Rels().Has(cells.OrEmpty(rid)) else (.Some("bookmark:" + cells.OrEmpty(anchor)) if !anchor.IsNone() else .None)
+            TextImportDocxRuns(ctx, n, p, target)
+        }
+        if subject == "smartTag" || subject == "ins" || subject == "fldSimple" {
+            TextImportDocxRuns(ctx, n, p, link)
+        }
+    }
+}
+
+fn TextImportCollectImages(ctx DocxCtx, n xmldoc.Node) void {
+    if n.Name() == "blip" {
+        const rid = XmlInAttrAny(n, "embed")
+        if !rid.IsNone() && ctx.Rels().Has(cells.OrEmpty(rid)) {
+            const target = ctx.Rels().Get(cells.OrEmpty(rid))
+            const p = cells.Substring(cells.OrEmpty(target), 1, -1) if strings.StartsWith(cells.OrEmpty(target), "/") else "word/" + cells.OrEmpty(target)
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = ctx.Zip().Read(p) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const d = got.Clone()
+                if !d.IsNull() {
+                    ctx.Result().Media().Add(d.Copy())
+                    ctx.Result().MediaNames().Add(values.BaseName(p))
+                }
+                break
+            }
+        }
+        return
+    }
+    for c in XmlInElements(n, .None).Items() {
+        TextImportCollectImages(ctx, c)
+    }
+}
+
+fn TextImportDocxPara(ctx DocxCtx, n xmldoc.Node) void {
+    const p = NewParagraph("")
+    const ppr = XmlInChild(n, "pPr")
+    if !ppr.IsNull() {
+        const ps = XmlInChild(ppr, "pStyle")
+        if !ps.IsNull() {
+            p.SetStyle(cells.Or(ctx.StyleNames().Get(cells.Or(XmlInAttrAny(ps, "val"), "")), ""))
+        }
+        TextImportDocxPpr(ppr, p.Fmt())
+        const np = XmlInChild(ppr, "numPr")
+        if !np.IsNull() {
+            const ni = XmlInChild(np, "numId")
+            const il = XmlInChild(np, "ilvl")
+            const nid = cells.Or(XmlInAttrAny(ni, "val"), "") if !ni.IsNull() else ""
+            if nid != "" && nid != "0" {
+                p.Fmt().SetListType(2 if ctx.NumberingBullet().Has(nid) && !values.ValueOr<bool>(ctx.NumberingBullet().Get(nid), false) else 1)
+                if !il.IsNull() {
+                    p.Fmt().SetListLevel(numeric.ParseInt(cells.Or(XmlInAttrAny(il, "val"), "0")))
+                }
+                if numeric.IsNaN(p.Fmt().LeftIndent()) {
+                    p.Fmt().SetLeftIndent(f64.From(18 * (1 if p.Fmt().ListLevel() < 0 else p.Fmt().ListLevel() + 1)))
+                }
+                if numeric.IsNaN(p.Fmt().FirstIndent()) {
+                    p.Fmt().SetFirstIndent(-14.0)
+                }
+            }
+        }
+    }
+    if p.Style() == "" {
+        p.SetStyle(cells.OrEmpty(ctx.StyleNames().Get("Normal") if ctx.StyleNames().Has("Normal") else .Some("Normal")))
+    }
+    TextImportDocxRuns(ctx, n, p, .None)
+    if p.Runs().Size() == 0 {
+        p.Runs().Add(NewRun(""))
+    }
+    p.Normalize()
+    const boxes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+    TextImportFindBoxes(n, boxes)
+    if p.Length() > 0 || boxes.Size() == 0 {
+        ctx.Result().Paragraphs().Add(p.Clone())
+    }
+    for b in boxes.Items() {
+        TextImportDocxBlock(ctx, b)
+    }
+}
+
+fn TextImportFindBoxes(n xmldoc.Node, outList cells.List<xmldoc.Node>) void {
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        if c.Name() == "txbxContent" {
+            outList.Add(c)
+            c = c.Next()
+            continue
+        }
+        if c.Name() == "Fallback" {
+            c = c.Next()
+            continue
+        }
+        TextImportFindBoxes(c, outList)
+        c = c.Next()
+    }
+}
+
+fn TextImportOdfLen(v Option<String>) f64 {
+    if v.IsNone() return values.Gap()
+    const r = UnitsParseLength(cells.OrEmpty(v), "pt")
+    return r
+}
+
+fn TextImportOdfProps(s xmldoc.Node, st OdtStyle, fonts cells.Map<String, String>) void {
+    const pp = XmlInChild(s, "paragraph-properties")
+    if !pp.IsNull() {
+        const al = XmlInAttrAny(pp, "text-align")
+        if !al.IsNone() {
+            st.Para().SetAlign(1 if cells.IsText(al, "center") else (2 if cells.IsText(al, "end") || cells.IsText(al, "right") else (3 if cells.IsText(al, "justify") else 0)))
+        }
+        st.Para().SetLeftIndent(TextImportOdfLen(XmlInAttrAny(pp, "margin-left")))
+        st.Para().SetRightIndent(TextImportOdfLen(XmlInAttrAny(pp, "margin-right")))
+        st.Para().SetFirstIndent(TextImportOdfLen(XmlInAttrAny(pp, "text-indent")))
+        st.Para().SetSpaceBefore(TextImportOdfLen(XmlInAttrAny(pp, "margin-top")))
+        st.Para().SetSpaceAfter(TextImportOdfLen(XmlInAttrAny(pp, "margin-bottom")))
+        const lh = XmlInAttrAny(pp, "line-height")
+        if !lh.IsNone() && !strings.EndsWith(cells.OrEmpty(lh), "%") {
+            st.Para().SetLeading(TextImportOdfLen(lh))
+        }
+        if cells.Or(XmlInAttrAny(pp, "keep-with-next"), "") == "always" {
+            st.Para().SetKeepNext(1)
+        }
+    }
+    const tp = XmlInChild(s, "text-properties")
+    if !tp.IsNull() {
+        const fnValue = XmlInAttrAny(tp, "font-name")
+        const ff = XmlInAttrAny(tp, "font-family")
+        if !fnValue.IsNone() {
+            st.Chars().SetFont(fonts.Get(cells.OrEmpty(fnValue)) if fonts.Has(cells.OrEmpty(fnValue)) else cells.CopyOption(fnValue))
+        } else {
+            if !ff.IsNone() {
+                st.Chars().SetFont(.Some(values.Replaced(cells.OrEmpty(ff), "'", "")))
+            }
+        }
+        const fs = XmlInAttrAny(tp, "font-size")
+        if !fs.IsNone() && !strings.EndsWith(cells.OrEmpty(fs), "%") {
+            st.Chars().SetSize(TextImportOdfLen(fs))
+        }
+        const fw = XmlInAttrAny(tp, "font-weight")
+        if !fw.IsNone() {
+            st.Chars().SetBold(1 if cells.IsText(fw, "bold") || numeric.ParseInt(cells.OrEmpty(fw)) >= 600 else 0)
+        }
+        const fst = XmlInAttrAny(tp, "font-style")
+        if !fst.IsNone() {
+            st.Chars().SetItalic(1 if cells.IsText(fst, "italic") || cells.IsText(fst, "oblique") else 0)
+        }
+        const us = XmlInAttrAny(tp, "text-underline-style")
+        if !us.IsNone() {
+            st.Chars().SetUnderline(0 if cells.IsText(us, "none") else 1)
+        }
+        const ls = XmlInAttrAny(tp, "text-line-through-style")
+        if !ls.IsNone() {
+            st.Chars().SetStrike(0 if cells.IsText(ls, "none") else 1)
+        }
+        const colValue = XmlInAttrAny(tp, "color")
+        if !colValue.IsNone() && strings.StartsWith(cells.OrEmpty(colValue), "#") {
+            st.Chars().SetColor(.Some(values.Down(cells.OrEmpty(colValue))))
+        }
+        const fv = XmlInAttrAny(tp, "font-variant")
+        if cells.IsText(fv, "small-caps") {
+            st.Chars().SetCaps(2)
+        }
+        const tt = XmlInAttrAny(tp, "text-transform")
+        if cells.IsText(tt, "uppercase") {
+            st.Chars().SetCaps(1)
+        }
+        const pos = XmlInAttrAny(tp, "text-position")
+        if !pos.IsNone() {
+            st.Chars().SetPosition(1 if strings.StartsWith(cells.OrEmpty(pos), "super") else (2 if strings.StartsWith(cells.OrEmpty(pos), "sub") else (2 if strings.StartsWith(cells.OrEmpty(pos), "-") else (0 if strings.StartsWith(cells.OrEmpty(pos), "0") else 1))))
+        }
+        const lang = XmlInAttrAny(tp, "language")
+        if !lang.IsNone() {
+            st.Chars().SetLang(cells.CopyOption(lang))
+        }
+        const outline = XmlInAttrAny(tp, "text-outline")
+        if cells.IsText(outline, "true") {
+            st.Chars().SetOutlineColor(.Some(ColorRefBlack()))
+            st.Chars().SetOutlineWidth(0.75)
+        }
+        const shadow = XmlInAttrAny(tp, "text-shadow")
+        if !shadow.IsNone() && !cells.IsText(shadow, "none") {
+            st.Chars().SetTextShadow(1)
+        }
+    }
+}
+
+fn TextImportOdtStyles(container xmldoc.Node, ctx OdtCtx, automatic bool, fonts cells.Map<String, String>) void {
+    if container.IsNull() return
+    for s in XmlInElements(container, .Some("style")).Items() {
+        const name = cells.Or(XmlInAttrAny(s, "name"), "")
+        const st = NewOdtStyle()
+        st.SetParent(cells.Or(XmlInAttrAny(s, "parent-style-name"), ""))
+        st.SetDisplay(cells.Or(XmlInAttrAny(s, "display-name"), values.Replaced(name, "_20_", " ")))
+        st.SetFamily(cells.Or(XmlInAttrAny(s, "family"), ""))
+        st.SetAutomatic(automatic)
+        TextImportOdfProps(s, st, fonts)
+        ctx.Styles().Set(strings.Copy(name), st.Clone())
+    }
+}
+
+fn TextImportOdtDisplay(ctx OdtCtx, name String) String {
+    if !ctx.Styles().Has(name) return values.Replaced(name, "_20_", " ")
+    return TextImportStyleNameFix(values.ValueOr<OdtStyle>(ctx.Styles().Get(name), NoOdtStyle()).Display())
+}
+
+fn TextImportReadOdt(zip ZipReader) Result<ImportedText, values.Fault> {
+    const ctx = NewOdtCtx()
+    ctx.SetZip(zip.Clone())
+    const t = NewImportedText()
+    t.SetFormat("odt")
+    ctx.SetResult(t.Clone())
+    const fonts = cells.TextTable()
+    const got = zip.ReadText("styles.xml") else fault { return .Err(fault) }
+    const styles = cells.CopyOption(got)
+    const got2 = zip.ReadText("content.xml") else fault { return .Err(fault) }
+    const content = cells.CopyOption(got2)
+    if content.IsNone() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The OpenDocument file has no content.")))
+    }
+    var chosen xmldoc.Document = xmldoc.NoDocument()
+    if !styles.IsNone() {
+        const got3 = XmlInParse(cells.OrEmpty(styles)) else fault { return .Err(fault) }
+        chosen = got3.Clone()
+    } else {
+        chosen = xmldoc.NoDocument()
+    }
+    const sd = chosen.Clone()
+    const got4 = NativeFormatParseKeepSpace(cells.OrEmpty(content)) else fault { return .Err(fault) }
+    const cd = got4.Clone()
+    const items = cells.NewList<xmldoc.Document>(fn(value xmldoc.Document) xmldoc.Document { value.Clone() }, fn(left xmldoc.Document, right xmldoc.Document) bool { false })
+    items.Add(sd.Clone())
+    items.Add(cd.Clone())
+    for d in items.Items() {
+        if d.IsNull() continue
+        const ff = XmlInChild(d.Root(), "font-face-decls")
+        if !ff.IsNull() {
+            for f in XmlInElements(ff, .Some("font-face")).Items() {
+                fonts.Set(cells.Or(XmlInAttrAny(f, "name"), ""), values.Replaced(cells.Or(XmlInAttrAny(f, "font-family"), ""), "'", ""))
+            }
+        }
+    }
+    if !sd.IsNull() {
+        TextImportOdtStyles(XmlInChild(sd.Root(), "styles"), ctx, false, fonts)
+        TextImportOdtStyles(XmlInChild(sd.Root(), "automatic-styles"), ctx, true, fonts)
+    }
+    TextImportOdtStyles(XmlInChild(cd.Root(), "automatic-styles"), ctx, true, fonts)
+    const table = ctx.Styles()
+    for key in table.Keys().Items() {
+        const entry = table.At(key)
+        const st = entry.Clone()
+        if st.Automatic() continue
+        const disp = TextImportOdtDisplay(ctx, key)
+        const parent = TextImportOdtDisplay(ctx, st.Parent()) if st.Parent() != "" else ""
+        if st.Family() == "paragraph" {
+            const ps = NewParagraphStyle(disp, parent)
+            ps.SetPara(st.Para().Duplicate())
+            ps.SetChars(st.Chars().Duplicate())
+            t.Styles().Paragraph().Add(ps.Clone())
+        } else {
+            if st.Family() == "text" {
+                const cs = NewCharacterStyle(disp, parent)
+                cs.SetChars(st.Chars().Duplicate())
+                t.Styles().Character().Add(cs.Clone())
+            }
+        }
+    }
+    const body = XmlInChild(XmlInChild(cd.Root(), "body"), "text")
+    if !body.IsNull() {
+        TextImportOdtBlock(ctx, body, 0, 0)
+    }
+    if !sd.IsNull() {
+    }
+    if t.Paragraphs().Size() == 0 {
+        t.Paragraphs().Add(NewParagraphWithText("", StyleSheetBasic()))
+    }
+    return .Ok(t)
+}
+
+fn TextImportOdtBlock(ctx OdtCtx, parent xmldoc.Node, listType i32, level i32) void {
+    for n in XmlInElements(parent, .None).Items() {
+        const subject = n.Name()
+        if subject == "p" || subject == "h" {
+            const p = NewParagraph("")
+            const sname = cells.Or(XmlInAttrAny(n, "style-name"), "")
+            if ctx.Styles().Has(sname) && values.ValueOr<OdtStyle>(ctx.Styles().Get(sname), NoOdtStyle()).Automatic() {
+                const st = values.ValueOr<OdtStyle>(ctx.Styles().Get(sname), NoOdtStyle())
+                p.SetFmt(st.Para().Duplicate())
+                p.SetStyle(TextImportOdtDisplay(ctx, st.Parent()) if st.Parent() != "" else "Standard")
+                TextImportOdtRuns(ctx, n, p, st.Chars(), .None)
+            } else {
+                p.SetStyle(TextImportOdtDisplay(ctx, sname) if sname != "" else "Standard")
+                TextImportOdtRuns(ctx, n, p, NewCharFormat(), .None)
+            }
+            if n.Name() == "h" && sname == "" {
+                p.SetStyle("Heading " + cells.Or(XmlInAttrAny(n, "outline-level"), "1"))
+            }
+            if listType > 0 {
+                p.Fmt().SetListType(listType)
+                p.Fmt().SetListLevel(level)
+                if numeric.IsNaN(p.Fmt().LeftIndent()) {
+                    p.Fmt().SetLeftIndent(f64.From(18 * (level + 1)))
+                }
+                if numeric.IsNaN(p.Fmt().FirstIndent()) {
+                    p.Fmt().SetFirstIndent(-14.0)
+                }
+            }
+            if p.Runs().Size() == 0 {
+                p.Runs().Add(NewRun(""))
+            }
+            p.Normalize()
+            ctx.Result().Paragraphs().Add(p.Clone())
+        }
+        if subject == "list" {
+            const ls = cells.Or(XmlInAttrAny(n, "style-name"), "")
+            const lt = listType if listType > 0 else (2 if strings.Contains(values.Down(ls), "num") else 1)
+            for li in XmlInElements(n, .Some("list-item")).Items() {
+                TextImportOdtBlock(ctx, li, lt, level + 1 if listType > 0 else 0)
+            }
+        }
+        if subject == "section" || subject == "list-header" {
+            TextImportOdtBlock(ctx, n, listType, level)
+        }
+        if subject == "table" {
+            for tr in XmlInElements(n, .Some("table-row")).Items() {
+                const p = NewParagraph("")
+                var first = true
+                for tc in XmlInElements(tr, .Some("table-cell")).Items() {
+                    if !first {
+                        p.Runs().Add(NewRun("\t"))
+                    }
+                    first = false
+                    for cp in XmlInElements(tc, .Some("p")).Items() {
+                        TextImportOdtRuns(ctx, cp, p, NewCharFormat(), .None)
+                    }
+                }
+                if p.Runs().Size() == 0 {
+                    p.Runs().Add(NewRun(""))
+                }
+                p.Normalize()
+                ctx.Result().Paragraphs().Add(p.Clone())
+            }
+        }
+    }
+}
+
+fn TextImportOdtRuns(ctx OdtCtx, parent xmldoc.Node, p Paragraph, inherited CharFormat, link Option<String>) void {
+    var c = parent.Children()
+    while !c.IsNull() {
+        if c.Kind() == xmldoc.TextNode() || c.Kind() == xmldoc.CDataNode() {
+            var txt = cells.Or(c.Text(), "")
+            txt = values.Replaced(txt, "\n", " ")
+            if txt == "" {
+                c = c.Next()
+                continue
+            }
+            const r = NewRun(txt)
+            r.SetFmt(inherited.Duplicate())
+            if !link.IsNone() {
+                r.Fmt().SetLink(cells.CopyOption(link))
+            }
+            p.Runs().Add(r.Clone())
+            c = c.Next()
+            continue
+        }
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        const subject = c.Name()
+        if subject == "span" {
+            const sname = cells.Or(XmlInAttrAny(c, "style-name"), "")
+            const f = inherited.Duplicate()
+            var cstyle = ""
+            if ctx.Styles().Has(sname) {
+                const st = values.ValueOr<OdtStyle>(ctx.Styles().Get(sname), NoOdtStyle())
+                if st.Automatic() {
+                    f.Apply(st.Chars())
+                    if st.Parent() != "" {
+                        cstyle = TextImportOdtDisplay(ctx, st.Parent())
+                    }
+                } else {
+                    cstyle = TextImportOdtDisplay(ctx, sname)
+                }
+            }
+            const before = p.Runs().Size()
+            TextImportOdtRuns(ctx, c, p, f, link)
+            if cstyle != "" {
+                for i in range(before, p.Runs().Size(), 1) {
+                    p.Runs().At(i).SetCstyle(strings.Copy(cstyle))
+                }
+            }
+        }
+        if subject == "a" {
+            TextImportOdtRuns(ctx, c, p, inherited, values.EitherText(XmlInAttrAny(c, "href"), cells.CopyOption(link)))
+        }
+        if subject == "s" {
+            const count = numeric.ParseInt(cells.Or(XmlInAttrAny(c, "c"), "1"))
+            const r = NewRun(values.RepeatText(32, numeric.MaxInt(1, count)))
+            r.SetFmt(inherited.Duplicate())
+            p.Runs().Add(r.Clone())
+        }
+        if subject == "tab" {
+            const tr = NewRun("\t")
+            tr.SetFmt(inherited.Duplicate())
+            p.Runs().Add(tr.Clone())
+        }
+        if subject == "line-break" {
+            const br = NewRun(" ")
+            br.SetFmt(inherited.Duplicate())
+            p.Runs().Add(br.Clone())
+        }
+        if subject == "note" || subject == "annotation" || subject == "bookmark" || subject == "bookmark-start" || subject == "bookmark-end" {
+        }
+        if subject != "span" && subject != "a" && subject != "s" && subject != "tab" && subject != "line-break" && subject != "note" && subject != "annotation" && subject != "bookmark" && subject != "bookmark-start" && subject != "bookmark-end" {
+            TextImportOdtRuns(ctx, c, p, inherited, link)
+        }
+        c = c.Next()
+    }
+}
+
+fn TextImportReadRtf(text String) ImportedText {
+    const t = NewImportedText()
+    t.SetFormat("rtf")
+    const fonts = cells.IntMap<String>(fn(value String) String { strings.Copy(value) })
+    const colors = cells.Texts()
+    const stack = cells.Handles<RtfState>()
+    var st = NewRtfState()
+    var para = NewParagraph("")
+    const buf = cells.NewWriter()
+    const fontname = cells.NewWriter()
+    var curFont = -1
+    var cr = 0
+    var cg = 0
+    var cb = 0
+    var colorSet = false
+    var skipChars = 0
+    var i = 0
+    const n = cells.Length(text)
+    const s = strings.Copy(text)
+    while i < n {
+        const ch = cells.ByteAt(s, i)
+        if ch == 123 {
+            TextImportFlushRtf(buf, para, st)
+            stack.Add(st.Copy())
+            i += 1
+            if i + 1 < n && cells.ByteAt(s, i) == 92 && cells.ByteAt(s, i + 1) == 42 {
+                st.SetSkip(true)
+                i += 2
+            }
+            continue
+        }
+        if ch == 125 {
+            TextImportFlushRtf(buf, para, st)
+            if st.Dest() == 1 && fontname.Len() > 0 {
+                fonts.Set(curFont, cells.Strip(values.Replaced(fontname.Text(), ";", "")))
+                fontname.Truncate(0)
+            }
+            if stack.Size() > 0 {
+                st = stack.RemoveAt(stack.Size() - 1)
+            }
+            i += 1
+            continue
+        }
+        if ch == 92 {
+            i += 1
+            if i >= n break
+            const c2 = cells.ByteAt(s, i)
+            if c2 == 92 || c2 == 123 || c2 == 125 {
+                if !st.Skip() && st.Dest() == 0 {
+                    buf.Append(values.ByteText(c2))
+                }
+                i += 1
+                continue
+            }
+            if c2 == 39 {
+                if i + 2 < n {
+                    var v = 0
+                    discard values.TryIntIn(cells.Substring(s, i + 1, 2), 16, &v)
+                    if skipChars > 0 {
+                        skipChars -= 1
+                    } else {
+                        if !st.Skip() && st.Dest() == 0 {
+                            buf.AppendChar(TextImportCp1252(values.ByteOfI32(v)))
+                        }
+                    }
+                }
+                i += 3
+                continue
+            }
+            if c2 == 126 {
+                if !st.Skip() {
+                    buf.AppendChar(0xA0)
+                }
+                i += 1
+                continue
+            }
+            if c2 == 45 {
+                if !st.Skip() {
+                    buf.AppendChar(0xAD)
+                }
+                i += 1
+                continue
+            }
+            if c2 == 10 || c2 == 13 {
+                TextImportFlushRtf(buf, para, st)
+                if !st.Skip() && st.Dest() == 0 {
+                    TextImportFinishPara(t, &para, st)
+                }
+                i += 1
+                continue
+            }
+            const ws = i
+            while i < n && cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(s, i)))) {
+                i += 1
+            }
+            const word = cells.Substring(s, ws, i - ws)
+            const ps = i
+            if i < n && (cells.ByteAt(s, i) == 45 || cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(s, i))))) {
+                i += 1
+                while i < n && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(s, i)))) {
+                    i += 1
+                }
+            }
+            const hasParam = i > ps
+            const param = numeric.ParseInt(cells.Substring(s, ps, i - ps)) if hasParam else 0
+            if i < n && cells.ByteAt(s, i) == 32 {
+                i += 1
+            }
+            if word == "u" {
+                if !st.Skip() && st.Dest() == 0 {
+                    TextImportFlushRtf(buf, para, st)
+                    buf.AppendChar(values.UintOfI32(param + 65536 if param < 0 else param))
+                }
+                skipChars = st.Uc()
+                continue
+            }
+            if word == "fonttbl" {
+                st.SetDest(1)
+            }
+            if word == "colortbl" {
+                st.SetDest(2)
+            }
+            if word == "stylesheet" || word == "info" || word == "pict" || word == "object" || word == "header" || word == "footer" || word == "footnote" || word == "field" || word == "fldinst" {
+                if word == "fldinst" {
+                    st.SetSkip(true)
+                } else {
+                    if word != "field" {
+                        st.SetSkip(true)
+                    }
+                }
+            }
+            if word == "f" {
+                if st.Dest() == 1 {
+                    curFont = param
+                } else {
+                    if fonts.Has(param) {
+                        TextImportFlushRtf(buf, para, st)
+                        st.F().SetFont(fonts.Get(param))
+                    }
+                }
+            }
+            if word == "red" {
+                cr = param
+                colorSet = true
+            }
+            if word == "green" {
+                cg = param
+                colorSet = true
+            }
+            if word == "blue" {
+                cb = param
+                colorSet = true
+            }
+            if word == "uc" {
+                st.SetUc(param)
+            }
+            if word == "par" || word == "sect" || word == "page" {
+                TextImportFlushRtf(buf, para, st)
+                if !st.Skip() && st.Dest() == 0 {
+                    TextImportFinishPara(t, &para, st)
+                }
+            }
+            if word == "line" {
+                if !st.Skip() && st.Dest() == 0 {
+                    buf.AppendChar(0x2028)
+                }
+            }
+            if word == "tab" || word == "cell" {
+                if !st.Skip() && st.Dest() == 0 {
+                    buf.AppendChar(9)
+                }
+            }
+            if word == "row" {
+                TextImportFlushRtf(buf, para, st)
+                if !st.Skip() && st.Dest() == 0 {
+                    TextImportFinishPara(t, &para, st)
+                }
+            }
+            if word == "emdash" {
+                if !st.Skip() {
+                    buf.AppendChar(0x2014)
+                }
+            }
+            if word == "endash" {
+                if !st.Skip() {
+                    buf.AppendChar(0x2013)
+                }
+            }
+            if word == "bullet" {
+                if !st.Skip() {
+                    buf.AppendChar(0x2022)
+                }
+            }
+            if word == "lquote" {
+                if !st.Skip() {
+                    buf.AppendChar(0x2018)
+                }
+            }
+            if word == "rquote" {
+                if !st.Skip() {
+                    buf.AppendChar(0x2019)
+                }
+            }
+            if word == "ldblquote" {
+                if !st.Skip() {
+                    buf.AppendChar(0x201C)
+                }
+            }
+            if word == "rdblquote" {
+                if !st.Skip() {
+                    buf.AppendChar(0x201D)
+                }
+            }
+            if word != "fonttbl" && word != "colortbl" && word != "stylesheet" && word != "info" && word != "pict" && word != "object" && word != "header" && word != "footer" && word != "footnote" && word != "field" && word != "fldinst" && word != "f" && word != "red" && word != "green" && word != "blue" && word != "uc" && word != "par" && word != "sect" && word != "page" && word != "line" && word != "tab" && word != "cell" && word != "row" && word != "emdash" && word != "endash" && word != "bullet" && word != "lquote" && word != "rquote" && word != "ldblquote" && word != "rdblquote" {
+                TextImportFlushRtf(buf, para, st)
+                TextImportRtfFormat(st, word, hasParam, param, colors)
+            }
+            continue
+        }
+        if ch == 59 && st.Dest() == 2 {
+            colors.Add("#" + values.Hex(values.UlongOfI32(cr), 2) + values.Hex(values.UlongOfI32(cg), 2) + values.Hex(values.UlongOfI32(cb), 2) if colorSet else "")
+            cb = 0
+            cg = cb
+            cr = cg
+            colorSet = false
+            i += 1
+            continue
+        }
+        if ch == 13 || ch == 10 {
+            i += 1
+            continue
+        }
+        if st.Dest() == 1 {
+            fontname.Append(values.ByteText(ch))
+            if ch == 59 {
+                fonts.Set(curFont, cells.Strip(values.Replaced(fontname.Text(), ";", "")))
+                fontname.Truncate(0)
+            }
+            i += 1
+            continue
+        }
+        if skipChars > 0 {
+            skipChars -= 1
+            i += 1
+            continue
+        }
+        if !st.Skip() && st.Dest() == 0 {
+            var u u32 = 0
+            var j = i
+            if cells.NextChar(s, &j, &u) {
+                buf.AppendChar(u)
+                i = j
+                continue
+            }
+        }
+        i += 1
+    }
+    TextImportFlushRtf(buf, para, st)
+    if para.Runs().Size() > 0 && para.Length() > 0 {
+        TextImportFinishPara(t, &para, st)
+    }
+    if t.Paragraphs().Size() == 0 {
+        t.Paragraphs().Add(NewParagraphWithText("", StyleSheetBasic()))
+    }
+    return t
+}
+
+fn TextImportRtfFormat(st RtfState, word String, hasParam bool, param i32, colors cells.List<String>) void {
+    const on = !hasParam || param != 0
+    if word == "b" {
+        st.F().SetBold(1 if on else 0)
+    }
+    if word == "i" {
+        st.F().SetItalic(1 if on else 0)
+    }
+    if word == "ul" {
+        st.F().SetUnderline(1 if on else 0)
+    }
+    if word == "ulnone" {
+        st.F().SetUnderline(0)
+    }
+    if word == "strike" {
+        st.F().SetStrike(1 if on else 0)
+    }
+    if word == "caps" {
+        st.F().SetCaps(1 if on else 0)
+    }
+    if word == "scaps" {
+        st.F().SetCaps(2 if on else 0)
+    }
+    if word == "super" {
+        st.F().SetPosition(1)
+    }
+    if word == "sub" {
+        st.F().SetPosition(2)
+    }
+    if word == "nosupersub" {
+        st.F().SetPosition(0)
+    }
+    if word == "fs" {
+        st.F().SetSize(f64.From(param) / 2.0)
+    }
+    if word == "cf" {
+        if param >= 0 && param < colors.Size() && colors.At(param) != "" {
+            st.F().SetColor(.Some(colors.At(param)))
+        } else {
+            if param == 0 {
+                st.F().SetColor(.None)
+            }
+        }
+    }
+    if word == "plain" {
+        st.SetF(NewCharFormat())
+    }
+    if word == "pard" {
+        st.SetP(NewParaFormat())
+    }
+    if word == "ql" {
+        st.P().SetAlign(0)
+    }
+    if word == "qc" {
+        st.P().SetAlign(1)
+    }
+    if word == "qr" {
+        st.P().SetAlign(2)
+    }
+    if word == "qj" {
+        st.P().SetAlign(3)
+    }
+    if word == "li" {
+        st.P().SetLeftIndent(f64.From(param) / 20.0)
+    }
+    if word == "ri" {
+        st.P().SetRightIndent(f64.From(param) / 20.0)
+    }
+    if word == "fi" {
+        st.P().SetFirstIndent(f64.From(param) / 20.0)
+    }
+    if word == "sb" {
+        st.P().SetSpaceBefore(f64.From(param) / 20.0)
+    }
+    if word == "sa" {
+        st.P().SetSpaceAfter(f64.From(param) / 20.0)
+    }
+    if word == "keepn" {
+        st.P().SetKeepNext(1)
+    }
+    if word == "keep" {
+        st.P().SetKeepLines(1)
+    }
+}
+
+fn TextImportFlushRtf(buf cells.Writer, para Paragraph, st RtfState) void {
+    if buf.Len() == 0 return
+    const r = NewRun(buf.Text())
+    r.SetFmt(st.F().Duplicate())
+    para.Runs().Add(r.Clone())
+    buf.Truncate(0)
+}
+
+fn TextImportFinishPara(t ImportedText, &para Paragraph, st RtfState) void {
+    para.SetFmt(st.P().Duplicate())
+    para.SetStyle(StyleSheetBasic())
+    if para.Runs().Size() == 0 {
+        para.Runs().Add(NewRun(""))
+    }
+    para.Normalize()
+    t.Paragraphs().Add(para.Clone())
+    para = NewParagraph("")
+}
+
+fn TextImportMergeStyles(pubValue Publication, imported StyleSheet, overwrite bool) i32 {
+    var n = 0
+    for ps in imported.Paragraph().Items() {
+        const existing = pubValue.Styles().FindParagraph(ps.Name())
+        if !existing.IsNull() && !overwrite continue
+        const copy = ps.Duplicate()
+        if copy.BasedOn() != "" && pubValue.Styles().FindParagraph(copy.BasedOn()).IsNull() && imported.FindParagraph(copy.BasedOn()).IsNull() {
+            copy.SetBasedOn("")
+        }
+        if !existing.IsNull() {
+            pubValue.Styles().Paragraph().Set(pubValue.Styles().Paragraph().IndexOf(existing), copy.Clone())
+        } else {
+            pubValue.Styles().Paragraph().Add(copy.Clone())
+        }
+        n += 1
+    }
+    for cs in imported.Character().Items() {
+        const existing = pubValue.Styles().FindCharacter(cs.Name())
+        if !existing.IsNull() && !overwrite continue
+        const copy = cs.Duplicate()
+        if !existing.IsNull() {
+            pubValue.Styles().Character().Set(pubValue.Styles().Character().IndexOf(existing), copy.Clone())
+        } else {
+            pubValue.Styles().Character().Add(copy.Clone())
+        }
+        n += 1
+    }
+    for ps2 in pubValue.Styles().Paragraph().Items() {
+        if ps2.BasedOn() != "" && pubValue.Styles().WouldCycle(ps2.Name(), ps2.BasedOn()) {
+            ps2.SetBasedOn("")
+        }
+    }
+    return n
+}
+
+fn TextImportInsertIntoStory(pubValue Publication, story Story, at TextPos, t ImportedText, keepStyles bool) TextPos {
+    if keepStyles {
+        discard TextImportMergeStyles(pubValue, t.Styles(), false)
+    }
+    const frag = NewStory(0)
+    frag.Paras().Clear()
+    const fallback = story.Paras().At(story.Clamp(at).Para).Style()
+    for p in t.Paragraphs().Items() {
+        const c = p.Duplicate()
+        if !keepStyles {
+            c.SetStyle(strings.Copy(fallback))
+            c.SetFmt(NewParaFormat())
+            for r in c.Runs().Items() {
+                const link = r.Fmt().Link()
+                r.SetFmt(NewCharFormat())
+                r.Fmt().SetLink(cells.CopyOption(link))
+                r.SetCstyle(StyleSheetHyperlink() if !link.IsNone() && !cells.IsText(link, "") && !pubValue.Styles().FindCharacter(StyleSheetHyperlink()).IsNull() else "")
+            }
+        } else {
+            if pubValue.Styles().FindParagraph(c.Style()).IsNull() {
+                c.SetStyle(StyleSheetBasic())
+            }
+        }
+        frag.Paras().Add(c.Clone())
+    }
+    if frag.Paras().Size() == 0 return at
+    const pos = story.Clamp(at)
+    const target = story.Paras().At(pos.Para)
+    if target.Length() == 0 {
+        target.SetStyle(frag.Paras().At(0).Style())
+        target.SetFmt(frag.Paras().At(0).Fmt().Duplicate())
+    }
+    return story.InsertStory(pos, frag)
+}

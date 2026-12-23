@@ -1,0 +1,386 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct preflightProfilesData {
+    made bool
+}
+
+struct PreflightProfiles implements cells.Handle<PreflightProfiles> {
+    cell cells.Cell<preflightProfilesData>
+
+    fn Clone(self) PreflightProfiles { PreflightProfiles { cell = self.cell.Clone() } }
+
+    fn Same(self, other PreflightProfiles) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPreflightProfiles() PreflightProfiles { PreflightProfiles { cell = cells.NullCell<preflightProfilesData>() } }
+
+fn preflightProfilesFields() preflightProfilesData {
+
+    preflightProfilesData {
+        made = true
+    }
+}
+
+fn freshPreflightProfiles() PreflightProfiles {
+
+    PreflightProfiles { cell = cells.NewCell(preflightProfilesFields()) }
+}
+
+fn NewPreflightProfiles() PreflightProfiles {
+    const made = freshPreflightProfiles()
+    made
+}
+
+fn PreflightProfilesSpin(g sinty.PreferencesGroup, title String, min f64, max f64, step f64, valueValue f64, digits i32) sinty.SpinRow {
+    const r = sinty.NewSpinRow(title, "", min, max, step, valueValue)
+    r.Spin.SetDigits(values.UintOfI32(digits))
+    g.AddRow(r.AsWidget())
+    return r
+}
+
+fn PreflightProfilesSummary(p publish.PreflightProfile) String {
+    var parts = cells.Texts()
+    if p.Links() {
+        parts.Add(i18n.TrIn("singularity-publish", "links"))
+    }
+    if p.Images() {
+        parts.Add(i18n.Fill1(i18n.TrIn("singularity-publish", "pictures below %d ppi"), format.I32(values.IntOfF64(p.MinPpi()))))
+    }
+    if p.Images() && p.MaxPpi() > 0.0 {
+        parts.Add(i18n.Fill1(i18n.TrIn("singularity-publish", "pictures above %d ppi"), format.I32(values.IntOfF64(p.MaxPpi()))))
+    }
+    if p.Text() {
+        parts.Add(i18n.TrIn("singularity-publish", "overset text"))
+    }
+    if p.Fonts() {
+        parts.Add(i18n.TrIn("singularity-publish", "missing fonts"))
+    }
+    if p.MinText() > 0.0 {
+        parts.Add(i18n.Fill1(i18n.TrIn("singularity-publish", "text below %s pt"), values.General(p.MinText(), 6)))
+    }
+    if p.Color() && !p.AllowRgb() {
+        parts.Add(i18n.TrIn("singularity-publish", "RGB in a CMYK job"))
+    }
+    if p.Color() && !p.AllowSpot() {
+        parts.Add(i18n.TrIn("singularity-publish", "spot colours"))
+    }
+    if p.Color() && p.InkLimit() > 0.0 {
+        parts.Add(i18n.Fill1(i18n.TrIn("singularity-publish", "total ink over %d%%"), format.I32(values.IntOfF64(p.InkLimit()))))
+    }
+    if p.Transparency() {
+        parts.Add(i18n.TrIn("singularity-publish", "transparency"))
+    }
+    if p.Bleed() {
+        parts.Add(i18n.Fill1(i18n.TrIn("singularity-publish", "bleed under %s"), publish.UnitsFormat(p.MinBleed(), "mm")) if p.MinBleed() > 0.0 else i18n.TrIn("singularity-publish", "objects past the bleed"))
+    }
+    if p.Pasteboard() {
+        parts.Add(i18n.TrIn("singularity-publish", "objects on the pasteboard"))
+    }
+    if p.Empty() {
+        parts.Add(i18n.TrIn("singularity-publish", "empty frames and pages"))
+    }
+    if p.Accessibility() {
+        parts.Add(i18n.TrIn("singularity-publish", "accessibility"))
+    }
+    if parts.Size() == 0 return i18n.TrIn("singularity-publish", "No checks are turned on")
+    const s = cells.Join(", ", parts)
+    return values.Up(cells.Substring(s, 0, 1)) + cells.Substring(s, 1, -1)
+}
+
+fn PreflightProfilesManage(w PublishWindow, current String) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Preflight Profiles"), 540, 640)
+    const box = DialogsBody(dlg)
+    const bg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Built In"), i18n.TrIn("singularity-publish", "Ready-made sets of checks; duplicate one to change it"))
+    const cg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "In This Publication"), i18n.TrIn("singularity-publish", "Saved with the publication, so everyone who opens it checks the same way"))
+    for p in publish.PreflightProfileAll(pubValue).Items() {
+        const prof = p.Clone()
+        const row = sinty.NewActionRow(publish.PreflightProfileDisplayName(p.Name()), PreflightProfilesSummary(p))
+        if p.Name() == current {
+            row.AddPrefix(sit.NewImageFromIconName("object-select-symbolic"))
+        }
+        const dup = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Duplicate") if p.Builtin() else i18n.TrIn("singularity-publish", "Edit…"))
+        dup.SetValign(sit.Align.Center)
+        const prof2 = prof.Clone()
+        const pubValue2 = pubValue.Clone()
+        const w2 = w.Clone()
+        discard dup.OnClicked(fn() void capture(dlg, $prof2, $pubValue2, $w2) {
+            dlg.CloseDialog()
+            if prof2.Builtin() {
+                const copy = prof2.Duplicate()
+                copy.SetBuiltin(false)
+                copy.SetName(PreflightProfilesUniqueName(pubValue2, i18n.Fill1(i18n.TrIn("singularity-publish", "%s Copy"), publish.PreflightProfileDisplayName(prof2.Name()))))
+                PreflightProfilesEdit(w2, copy, true)
+            } else {
+                PreflightProfilesEdit(w2, prof2, false)
+            }
+        })
+        row.AddSuffix(dup)
+        if !p.Builtin() {
+            const del = sit.NewButtonFromIconName("user-trash-symbolic")
+            del.AddCssClass("flat")
+            del.SetValign(sit.Align.Center)
+            del.SetTooltipText(i18n.TrIn("singularity-publish", "Delete Profile"))
+            const w3 = w.Clone()
+            const pubValue4 = pubValue.Clone()
+            const prof4 = prof.Clone()
+            discard del.OnClicked(fn() void capture($w3, $pubValue4, $prof4, dlg) {
+                const pubValue3 = pubValue4.Clone()
+                const prof3 = prof4.Clone()
+                w3.Edit(i18n.TrIn("singularity-publish", "Delete Preflight Profile"), publish.NewEditFunc(fn() void capture($pubValue3, $prof3) {
+                    discard pubValue3.PreflightProfiles().Remove(prof3)
+                    if strings.Equal(pubValue3.PreflightProfile(), prof3.Name()) {
+                        pubValue3.SetPreflightProfile("")
+                    }
+                }), "")
+                dlg.CloseDialog()
+                w3.PreflightPanel().Rebuild()
+                w3.SchedulePreflight()
+            })
+            row.AddSuffix(del)
+        }
+        (bg if p.Builtin() else cg).AddRow(row.AsWidget())
+    }
+    box.Append(bg.AsWidget())
+    if pubValue.PreflightProfiles().Size() == 0 {
+        cg.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "No profiles yet"), i18n.TrIn("singularity-publish", "Duplicate a built-in profile or import one")).AsWidget())
+    }
+    box.Append(cg.AsWidget())
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar.SetHalign(sit.Align.End)
+    bar.SetMarginTop(12)
+    const imp = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Import…"))
+    const w2 = w.Clone()
+    discard imp.OnClicked(fn() void capture(dlg, $w2) {
+        dlg.CloseDialog()
+        PreflightProfilesImportProfile(w2)
+    })
+    bar.Append(imp)
+    const exp = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Export Current…"))
+    const w4 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    const current3 = strings.Copy(current)
+    discard exp.OnClicked(fn() void capture(dlg, $w4, $pubValue3, $current3) {
+        dlg.CloseDialog()
+        const w3 = w4.Clone()
+        const pubValue2 = pubValue3.Clone()
+        const current2 = strings.Copy(current3)
+        fibers.Start(fn() void capture($w3, $pubValue2, $current2) {
+            PreflightProfilesExportProfile(w3, publish.PreflightProfileFind(pubValue2, current2))
+        })
+    })
+    bar.Append(exp)
+    box.Append(bar)
+    dlg.OpenDialog()
+}
+
+fn PreflightProfilesUniqueName(pubValue publish.Publication, baseName String) String {
+    var n = strings.Copy(baseName)
+    var i = 2
+    while true {
+        var clash = false
+        for p in publish.PreflightProfileAll(pubValue).Items() {
+            if p.Name() == n || publish.PreflightProfileDisplayName(p.Name()) == n {
+                clash = true
+            }
+        }
+        if !clash return strings.Copy(n)
+        const before = i
+        i += 1
+        n = baseName + " " + format.I32(before)
+    }
+    panic("not reached")
+}
+
+fn PreflightProfilesEdit(w PublishWindow, p publish.PreflightProfile, isNew bool) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "New Preflight Profile") if isNew else i18n.TrIn("singularity-publish", "Edit Preflight Profile"), 540, 720)
+    const box = DialogsBody(dlg)
+    const ng = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Name"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Profile Name"), "")
+    name.Entry.SetText(p.Name())
+    ng.AddRow(name.AsWidget())
+    const desc = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Description"), "")
+    desc.Entry.SetText(p.Description())
+    ng.AddRow(desc.AsWidget())
+    box.Append(ng.AsWidget())
+    const lg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Links and Pictures"))
+    const links = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Missing or Modified Links"), "", p.Links())
+    lg.AddRow(links.AsWidget())
+    const images = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Picture Resolution"), "", p.Images())
+    lg.AddRow(images.AsWidget())
+    const minp = PreflightProfilesSpin(lg, i18n.TrIn("singularity-publish", "Warn Below (ppi)"), 36.0, 2400.0, 1.0, p.MinPpi(), 0)
+    const errp = PreflightProfilesSpin(lg, i18n.TrIn("singularity-publish", "Error Below (ppi)"), 36.0, 2400.0, 1.0, p.ErrorPpi(), 0)
+    const maxp = PreflightProfilesSpin(lg, i18n.TrIn("singularity-publish", "Note Above (ppi, 0 for no limit)"), 0.0, 4800.0, 1.0, p.MaxPpi(), 0)
+    box.Append(lg.AsWidget())
+    const tg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Text"))
+    const text = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Overset Text"), "", p.Text())
+    tg.AddRow(text.AsWidget())
+    const fonts = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Missing Fonts"), "", p.Fonts())
+    tg.AddRow(fonts.AsWidget())
+    const mint = PreflightProfilesSpin(tg, i18n.TrIn("singularity-publish", "Smallest Text Size (pt, 0 for any)"), 0.0, 72.0, 0.5, p.MinText(), 1)
+    box.Append(tg.AsWidget())
+    const colg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Colour"))
+    const color = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Check Colours"), "", p.Color())
+    colg.AddRow(color.AsWidget())
+    const rgb = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Allow RGB"), i18n.TrIn("singularity-publish", "Pictures and swatches may stay RGB"), p.AllowRgb())
+    colg.AddRow(rgb.AsWidget())
+    const spot = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Allow Spot Colours"), "", p.AllowSpot())
+    colg.AddRow(spot.AsWidget())
+    const ink = PreflightProfilesSpin(colg, i18n.TrIn("singularity-publish", "Total Ink Limit (%, 0 for none)"), 0.0, 400.0, 5.0, p.InkLimit(), 0)
+    const transp = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Report Transparency"), "", p.Transparency())
+    colg.AddRow(transp.AsWidget())
+    box.Append(colg.AsWidget())
+    const pgg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Page"))
+    const bleed = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Bleed"), i18n.TrIn("singularity-publish", "Objects past the bleed and the document bleed size"), p.Bleed())
+    pgg.AddRow(bleed.AsWidget())
+    const minb = PreflightProfilesSpin(pgg, i18n.TrIn("singularity-publish", "Smallest Bleed (mm)"), 0.0, 50.0, 0.5, publish.UnitsToUnit(p.MinBleed(), "mm"), 1)
+    const paste = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Objects on the Pasteboard"), "", p.Pasteboard())
+    pgg.AddRow(paste.AsWidget())
+    const empty = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Empty Frames and Pages"), "", p.Empty())
+    pgg.AddRow(empty.AsWidget())
+    const a11y = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Accessibility"), i18n.TrIn("singularity-publish", "Alternative text, contrast, table headers, link text and title"), p.Accessibility())
+    pgg.AddRow(a11y.AsWidget())
+    box.Append(pgg.AsWidget())
+    const oldName = p.Name()
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    const p3 = p.Clone()
+    const oldName3 = strings.Copy(oldName)
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Create") if isNew else i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(name, $w2, $pubValue3, $p3, desc, links, images, minp, errp, maxp, text, fonts, mint, color, rgb, spot, ink, transp, bleed, minb, paste, empty, a11y, isNew, $oldName3) {
+        const n = cells.Strip(name.Entry.GetText())
+        if n == "" {
+            w2.ShowError(i18n.TrIn("singularity-publish", "Name the Profile"), i18n.TrIn("singularity-publish", "A preflight profile needs a name."))
+            return
+        }
+        for other in publish.PreflightProfileAll(pubValue3).Items() {
+            if !other.Same(p3) && (strings.Equal(other.Name(), n) || strings.Equal(publish.PreflightProfileDisplayName(other.Name()), n)) {
+                w2.ShowError(i18n.TrIn("singularity-publish", "Choose Another Name"), i18n.Fill1(i18n.TrIn("singularity-publish", "A profile called \"%s\" already exists."), n))
+                return
+            }
+        }
+        const np = publish.NewPreflightProfile(n)
+        np.SetDescription(cells.Strip(desc.Entry.GetText()))
+        np.SetLinks(links.Switch.GetActive())
+        np.SetImages(images.Switch.GetActive())
+        np.SetMinPpi(minp.Spin.GetValue())
+        np.SetErrorPpi(numeric.Min(errp.Spin.GetValue(), minp.Spin.GetValue()))
+        np.SetMaxPpi(maxp.Spin.GetValue())
+        np.SetText(text.Switch.GetActive())
+        np.SetFonts(fonts.Switch.GetActive())
+        np.SetMinText(mint.Spin.GetValue())
+        np.SetColor(color.Switch.GetActive())
+        np.SetAllowRgb(rgb.Switch.GetActive())
+        np.SetAllowSpot(spot.Switch.GetActive())
+        np.SetInkLimit(ink.Spin.GetValue())
+        np.SetTransparency(transp.Switch.GetActive())
+        np.SetBleed(bleed.Switch.GetActive())
+        np.SetMinBleed(publish.UnitsFromUnit(minb.Spin.GetValue(), "mm"))
+        np.SetPasteboard(paste.Switch.GetActive())
+        np.SetEmpty(empty.Switch.GetActive())
+        np.SetAccessibility(a11y.Switch.GetActive())
+        const pubValue2 = pubValue3.Clone()
+        const p2 = p3.Clone()
+        const np2 = np.Clone()
+        const oldName2 = strings.Copy(oldName3)
+        w2.Edit(i18n.TrIn("singularity-publish", "New Preflight Profile") if isNew else i18n.TrIn("singularity-publish", "Edit Preflight Profile"), publish.NewEditFunc(fn() void capture($pubValue2, $p2, $np2, isNew, $oldName2) {
+            const at = pubValue2.PreflightProfiles().IndexOf(p2)
+            if at >= 0 {
+                pubValue2.PreflightProfiles().Set(at, np2.Clone())
+            } else {
+                pubValue2.PreflightProfiles().Add(np2.Clone())
+            }
+            if isNew || strings.Equal(pubValue2.PreflightProfile(), oldName2) {
+                pubValue2.SetPreflightProfile(np2.Name())
+            }
+        }), "")
+        w2.PreflightPanel().SetMode(0)
+        w2.PreflightPanel().Rebuild()
+        w2.SchedulePreflight()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn PreflightProfilesImportProfile(w PublishWindow) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Import Preflight Profile"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Preflight Profile"), cells.TextsOf(["pfprofile", "xml"])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    const w3 = w.Clone()
+    fibers.Start(fn() void capture(dialog, $w3) {
+        const outcome = dialog.Open(.Some(w3.Clone()), .None)
+        var failure Option<values.Fault> = .None
+        while true {
+            const f = outcome
+            if f.IsNull() || f.GetPath().IsNone() return
+            var text Option<String> = .None
+            const got = values.ReadFile(cells.OrEmpty(f.GetPath())) else fault {
+                failure = .Some(fault)
+                break
+            }
+            text = .Some(got.Text())
+            const got2 = publish.PreflightProfileFromFileText(cells.OrEmpty(text)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const p = got2.Clone()
+            p.SetName(PreflightProfilesUniqueName(w3.Doc().Pub(), p.Name()))
+            const w2 = w3.Clone()
+            const p2 = p.Clone()
+            w3.Edit(i18n.TrIn("singularity-publish", "Import Preflight Profile"), publish.NewEditFunc(fn() void capture($w2, $p2) {
+                w2.Doc().Pub().PreflightProfiles().Add(p2.Clone())
+                w2.Doc().Pub().SetPreflightProfile(p2.Name())
+            }), "")
+            w3.PreflightPanel().SetMode(0)
+            w3.TogglePanel("preflight", true)
+            w3.PreflightPanel().Rebuild()
+            w3.SchedulePreflight()
+            break
+        }
+        match failure {
+            Some(e): {
+                if e.Matches("GLib.IOError.CANCELLED") || e.Matches("Sit.DialogError.DISMISSED") return
+                w3.ShowError(i18n.TrIn("singularity-publish", "Can't Import the Profile"), e.Message)
+            }
+            None: {}
+        }
+    })
+}
+
+fn PreflightProfilesExportProfile(w PublishWindow, p publish.PreflightProfile) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "Export Preflight Profile"), publish.PreflightProfileDisplayName(p.Name()) + ".pfprofile", cells.TextsOf(["pfprofile"]), i18n.TrIn("singularity-publish", "Preflight Profile"))
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(cells.OrEmpty(file.GetPath()), values.OctetsOfText(p.ToFileText())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Exported \"%s\""), cells.OrEmpty(file.GetBasename())))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Export"), e.Message)
+        }
+        None: {}
+    }
+}

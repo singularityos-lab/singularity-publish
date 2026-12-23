@@ -1,0 +1,4 @@
+format foundation.workspace/v1
+member publish publish library
+member singularity-publish singularity-publish
+member publish-tool publish-tool

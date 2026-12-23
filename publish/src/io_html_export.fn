@@ -1,0 +1,598 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct htmlAssetData {
+    name String
+    mime String
+    data values.Octets
+}
+
+struct HtmlAsset implements cells.Handle<HtmlAsset> {
+    cell cells.Cell<htmlAssetData>
+
+    fn Clone(self) HtmlAsset { HtmlAsset { cell = self.cell.Clone() } }
+
+    fn Same(self, other HtmlAsset) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data htmlAssetData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data htmlAssetData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Mime(self) String { cells.Read(self.cell, fn(data htmlAssetData) String { strings.Copy(data.mime) }) }
+
+    fn SetMime(self, value String) void { self.cell.Edit(fn(&data htmlAssetData) void capture(value) { data.mime = strings.Copy(value) }) }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data htmlAssetData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data htmlAssetData) void capture(value) { data.data = value.Clone() }) }
+}
+
+fn NoHtmlAsset() HtmlAsset { HtmlAsset { cell = cells.NullCell<htmlAssetData>() } }
+
+fn htmlAssetFields() htmlAssetData {
+
+    htmlAssetData {
+        name = ""
+        mime = ""
+        data = values.NoOctets()
+    }
+}
+
+fn freshHtmlAsset() HtmlAsset {
+
+    HtmlAsset { cell = cells.NewCell(htmlAssetFields()) }
+}
+
+fn NewHtmlAsset(name String, mime String, data values.Octets) HtmlAsset {
+    const made = freshHtmlAsset()
+    made.SetName(strings.Copy(name))
+    made.SetMime(strings.Copy(mime))
+    made.SetData(data.Copy())
+    made
+}
+
+struct htmlExportData {
+    pubValue Publication
+    px f64
+    inlineAssets bool
+    assetPrefix String
+    assets cells.List<HtmlAsset>
+    pages cells.List<i32>
+    navigation bool
+    xhtml bool
+    cache LayoutCache
+    renderer Renderer
+    assetNames cells.Map<String, String>
+    counter i32
+}
+
+struct HtmlExport implements cells.Handle<HtmlExport> {
+    cell cells.Cell<htmlExportData>
+
+    fn Clone(self) HtmlExport { HtmlExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other HtmlExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data htmlExportData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Px(self) f64 { cells.Read(self.cell, fn(data htmlExportData) f64 { data.px }) }
+
+    fn SetPx(self, value f64) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.px = value }) }
+
+    fn InlineAssets(self) bool { cells.Read(self.cell, fn(data htmlExportData) bool { data.inlineAssets }) }
+
+    fn SetInlineAssets(self, value bool) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.inlineAssets = value }) }
+
+    fn AssetPrefix(self) String { cells.Read(self.cell, fn(data htmlExportData) String { strings.Copy(data.assetPrefix) }) }
+
+    fn SetAssetPrefix(self, value String) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.assetPrefix = strings.Copy(value) }) }
+
+    fn Assets(self) cells.List<HtmlAsset> { cells.Read(self.cell, fn(data htmlExportData) cells.List<HtmlAsset> { data.assets.Clone() }) }
+
+    fn SetAssets(self, value cells.List<HtmlAsset>) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.assets = value.Clone() }) }
+
+    fn Pages(self) cells.List<i32> { cells.Read(self.cell, fn(data htmlExportData) cells.List<i32> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.List<i32>) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn Navigation(self) bool { cells.Read(self.cell, fn(data htmlExportData) bool { data.navigation }) }
+
+    fn SetNavigation(self, value bool) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.navigation = value }) }
+
+    fn Xhtml(self) bool { cells.Read(self.cell, fn(data htmlExportData) bool { data.xhtml }) }
+
+    fn SetXhtml(self, value bool) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.xhtml = value }) }
+
+    fn Cache(self) LayoutCache { cells.Read(self.cell, fn(data htmlExportData) LayoutCache { data.cache.Clone() }) }
+
+    fn SetCache(self, value LayoutCache) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn Renderer(self) Renderer { cells.Read(self.cell, fn(data htmlExportData) Renderer { data.renderer.Clone() }) }
+
+    fn SetRenderer(self, value Renderer) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.renderer = value.Clone() }) }
+
+    fn AssetNames(self) cells.Map<String, String> { cells.Read(self.cell, fn(data htmlExportData) cells.Map<String, String> { data.assetNames.Clone() }) }
+
+    fn SetAssetNames(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.assetNames = value.Clone() }) }
+
+    fn Counter(self) i32 { cells.Read(self.cell, fn(data htmlExportData) i32 { data.counter }) }
+
+    fn SetCounter(self, value i32) void { self.cell.Edit(fn(&data htmlExportData) void capture(value) { data.counter = value }) }
+
+    fn N(self, v f64) String {
+        return XmlOutNum(numeric.Round(v * self.Px() * 100.0) / 100.0)
+    }
+
+    fn CssColor(self, spec String) String {
+        const c = self.Pub().ResolveScreen(spec)
+        if c.A < 0.999 return "rgba(" + format.I32(values.IntOfF64(numeric.Round(c.R * 255.0))) + "," + format.I32(values.IntOfF64(numeric.Round(c.G * 255.0))) + "," + format.I32(values.IntOfF64(numeric.Round(c.B * 255.0))) + "," + XmlOutNum(numeric.Round(c.A * 1000.0) / 1000.0) + ")"
+        return c.ToHex()
+    }
+
+    fn Asset(self, data values.Octets, ext String, mime String) String {
+        const key = platform.ComputeForOctets(platform.ChecksumType.Sha1, data)
+        if self.AssetNames().Has(key) return cells.OrEmpty(self.AssetNames().Get(key))
+        self.SetCounter(self.Counter() + 1)
+        const name = "asset-" + values.PadZero(format.I32(self.Counter()), 3) + "." + ext
+        self.Assets().Add(NewHtmlAsset(name, mime, data))
+        var url Option<String> = .None
+        if self.InlineAssets() {
+            url = .Some("cid:" + name)
+        } else {
+            url = .Some(self.AssetPrefix() + name)
+        }
+        self.AssetNames().Set(strings.Copy(key), cells.OrEmpty(url))
+        return cells.OrEmpty(url)
+    }
+
+    fn CharCss(self, f CharFormat) String {
+        const sb = cells.NewWriter()
+        sb.Append("font-family:'" + values.Replaced(cells.Or(f.Font(), "Inter"), "'", "") + "',sans-serif;")
+        sb.Append("font-size:" + self.N(f.Size()) + "px;")
+        if f.Bold() == 1 {
+            sb.Append("font-weight:bold;")
+        }
+        if f.Italic() == 1 {
+            sb.Append("font-style:italic;")
+        }
+        const deco = cells.NewWriter()
+        if f.Underline() == 1 {
+            deco.Append("underline ")
+        }
+        if f.Strike() == 1 {
+            deco.Append("line-through")
+        }
+        if deco.Len() > 0 {
+            sb.Append("text-decoration:" + cells.Strip(deco.Text()) + ";")
+        }
+        sb.Append("color:" + self.CssColor(cells.Or(f.Color(), ColorRefBlack())) + ";")
+        if !numeric.IsNaN(f.Tracking()) && numeric.Abs(f.Tracking()) > 0.01 {
+            sb.Append("letter-spacing:" + XmlOutNum(f.Tracking() / 1000.0) + "em;")
+        }
+        if f.Caps() == 1 {
+            sb.Append("text-transform:uppercase;")
+        }
+        if f.Caps() == 2 {
+            sb.Append("font-variant:small-caps;")
+        }
+        if f.Position() == 1 {
+            sb.Append("vertical-align:super;font-size:" + self.N(f.Size() * 0.62) + "px;")
+        }
+        if f.Position() == 2 {
+            sb.Append("vertical-align:sub;font-size:" + self.N(f.Size() * 0.62) + "px;")
+        }
+        if !f.OutlineColor().IsNone() && !cells.IsText(f.OutlineColor(), "") && !numeric.IsNaN(f.OutlineWidth()) && f.OutlineWidth() > 0.0 {
+            sb.Append("-webkit-text-stroke:" + self.N(f.OutlineWidth()) + "px " + self.CssColor(cells.OrEmpty(f.OutlineColor())) + ";")
+        }
+        if f.TextShadow() == 1 {
+            sb.Append("text-shadow:1px 1px 2px rgba(0,0,0,0.45);")
+        }
+        if !f.GlowColor().IsNone() && !cells.IsText(f.GlowColor(), "") && !numeric.IsNaN(f.GlowSize()) && f.GlowSize() > 0.0 {
+            sb.Append("text-shadow:0 0 " + self.N(f.GlowSize()) + "px " + self.CssColor(cells.OrEmpty(f.GlowColor())) + ";")
+        }
+        return sb.Text()
+    }
+
+    fn ParaCss(self, pf ParaFormat, leading f64, firstInFrame bool) String {
+        const sb = cells.NewWriterWith("margin:0;")
+        const aligns = cells.TextsOf(["left", "center", "right", "justify", "justify"])
+        sb.Append("text-align:" + aligns.At(numeric.ClampInt(pf.Align(), 0, 4)) + ";")
+        if pf.LeftIndent() > 0.01 {
+            sb.Append("padding-left:" + self.N(pf.LeftIndent()) + "px;")
+        }
+        if pf.RightIndent() > 0.01 {
+            sb.Append("padding-right:" + self.N(pf.RightIndent()) + "px;")
+        }
+        if numeric.Abs(pf.FirstIndent()) > 0.01 {
+            sb.Append("text-indent:" + self.N(pf.FirstIndent()) + "px;")
+        }
+        if pf.SpaceBefore() > 0.01 && !firstInFrame {
+            sb.Append("margin-top:" + self.N(pf.SpaceBefore()) + "px;")
+        }
+        if pf.SpaceAfter() > 0.01 {
+            sb.Append("margin-bottom:" + self.N(pf.SpaceAfter()) + "px;")
+        }
+        if leading > 0.01 {
+            sb.Append("line-height:" + self.N(leading) + "px;")
+        }
+        return sb.Text()
+    }
+
+    fn StoryHtml(self, st Story, pageIndex i32) String {
+        const sb = cells.NewWriter()
+        const fc = NewFieldContext(self.Pub())
+        fc.SetPageIndex(pageIndex)
+        const counterL = NewListCounter()
+        var i = 0
+        while i < st.Paras().Size() {
+            const p = st.Paras().At(i)
+            const b = ParaBuildBuild(self.Pub(), p, i, fc, counterL, false, 1.0)
+            const pf = b.Pf()
+            const tag = ("h2" if strings.Contains(p.Style(), "2") else "h1") if FontSchemeIsHeadingStyle(p.Style()) else "p"
+            sb.Append("<" + tag + " style=\"" + self.ParaCss(pf, pf.Leading(), i == 0) + "\">")
+            if b.Text() == "" {
+                sb.Append("<br/>" if self.Xhtml() else "<br>")
+            }
+            for sp in b.Spans().Items() {
+                if sp.End() <= sp.Start() continue
+                const t = values.Replaced(values.Replaced(cells.Substring(b.Text(), sp.Start(), sp.End() - sp.Start()), "­", ""), "​", "")
+                const body = values.Replaced(values.Replaced(HtmlExportEsc(t), " ", "<br/>" if self.Xhtml() else "<br>"), "\t", "&#8195;")
+                var span = "<span style=\"" + self.CharCss(sp.Fmt()) + "\">" + body + "</span>"
+                if !sp.Fmt().Link().IsNone() && !cells.IsText(sp.Fmt().Link(), "") {
+                    span = "<a href=\"" + HtmlExportEsc(HtmlExportLinkHref(cells.OrEmpty(sp.Fmt().Link()))) + "\">" + span + "</a>"
+                }
+                sb.Append(span)
+            }
+            sb.Append("</" + tag + ">")
+            i += 1
+        }
+        return sb.Text()
+    }
+
+    fn BoxCss(self, it Item) String {
+        const sb = cells.NewWriterWith("position:absolute;")
+        sb.Append("left:" + self.N(it.X()) + "px;top:" + self.N(it.Y()) + "px;width:" + self.N(it.W()) + "px;height:" + self.N(it.H()) + "px;")
+        if it.Rotation() != 0.0 {
+            sb.Append("transform:rotate(" + XmlOutNum(it.Rotation()) + "deg);")
+        }
+        if it.Opacity() < 0.999 {
+            sb.Append("opacity:" + XmlOutNum(it.Opacity()) + ";")
+        }
+        return sb.Text()
+    }
+
+    fn Snapshot(self, it Item, master bool, pageIndex i32, &where Rect) String {
+        var pad = 4.0
+        if it.Shadow().Enabled() {
+            pad = numeric.Max(pad, it.Shadow().Blur() * 2.0 + numeric.Max(numeric.Abs(it.Shadow().Dx()), numeric.Abs(it.Shadow().Dy())) + 2.0)
+        }
+        if it.Effects().Glow() {
+            pad = numeric.Max(pad, it.Effects().GlowSize() * 2.0 + 4.0)
+        }
+        const bb = it.Bounds()
+        const extraH = it.H() * it.Effects().ReflectionSize() + it.Effects().ReflectionDistance() if it.Effects().Reflection() else 0.0
+        where = NewRect(bb.X - pad, bb.Y - pad, bb.W + 2.0 * pad, bb.H + 2.0 * pad + extraH)
+        const sc = 2.0 * self.Px()
+        const w = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(where.W * sc)))
+        const h = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(where.H * sc)))
+        const surf = drawing.NewPicture(w, h)
+        const cr = surf.Canvas()
+        cr.Scale(sc, sc)
+        cr.Translate(-where.X, -where.Y)
+        self.Renderer().DrawItem(cr, it, master, pageIndex)
+        return self.Asset(surf.Png(), "png", "image/png")
+    }
+
+    fn WrapLink(self, it Item, html String) String {
+        if it.Link() == "" return strings.Copy(html)
+        return "<a href=\"" + HtmlExportEsc(HtmlExportLinkHref(it.Link())) + "\" title=\"" + HtmlExportEsc(it.AltText()) + "\">" + html + "</a>"
+    }
+
+    fn AltOf(self, it Item) String {
+        if it.AltDecorative() return ""
+        if it.AltText() != "" return it.AltText()
+        const wa = it.AsWordArtItem()
+        if !wa.IsNull() return wa.Text()
+        return ""
+    }
+
+    fn SimpleImage(self, im ImageFrame) bool {
+        return !im.Adjusted() && im.ClipShape() == "" && !im.base.ShapeEllipse() && !im.base.Effects().Any() && !im.base.Shadow().Enabled() && im.Fit() != FitMode.Manual && !im.base.BorderArt().Visible() && im.MergeField() == ""
+    }
+
+    fn ItemHtml(self, it Item, master bool, pageIndex i32) String {
+        if it.Hidden() || it.Nonprinting() return ""
+        const layer = self.Pub().Layer(it.Layer())
+        if !layer.IsNull() && (!layer.Visible() || !layer.Printable()) return ""
+        const g = it.AsGroupItem()
+        if !g.IsNull() && !g.base.Effects().Any() && !g.base.Shadow().Enabled() && g.base.Rotation() == 0.0 && g.base.Link() == "" {
+            const sb = cells.NewWriter()
+            for c in self.Renderer().Ordered(g.Children()).Items() {
+                sb.Append(self.ItemHtml(c, master, pageIndex))
+            }
+            return sb.Text()
+        }
+        const t = it.AsTextFrame()
+        if !t.IsNull() && !t.base.Effects().Any() && !t.Vertical() {
+            const res = self.Cache().MasterStory(t.Story(), pageIndex) if master else self.Cache().Story(t.Story())
+            const fr = res.FrameResult(t.base.IdValue())
+            const sb = cells.NewWriter()
+            const css = cells.NewWriterWith(self.BoxCss(it))
+            css.Append("box-sizing:border-box;overflow:hidden;")
+            css.Append("padding:" + self.N(t.InsetTop()) + "px " + self.N(t.InsetRight()) + "px " + self.N(t.InsetBottom()) + "px " + self.N(t.InsetLeft()) + "px;")
+            if t.base.Fill().Kind() == FillKind.Solid && t.base.Fill().Color() != ColorRefNone() {
+                css.Append("background:" + self.CssColor(t.base.Fill().Color()) + ";")
+            }
+            if t.base.Stroke().Visible() {
+                css.Append("border:" + self.N(t.base.Stroke().Width()) + "px solid " + self.CssColor(t.base.Stroke().Color()) + ";")
+            }
+            if t.Columns() > 1 {
+                css.Append("column-count:" + format.I32(t.Columns()) + ";column-gap:" + self.N(t.Gutter()) + "px;")
+            }
+            if t.Valign() == 1 {
+                css.Append("display:flex;flex-direction:column;justify-content:center;")
+            }
+            if t.Valign() == 2 {
+                css.Append("display:flex;flex-direction:column;justify-content:flex-end;")
+            }
+            if res.Scale() < 0.999 || res.Scale() > 1.001 {
+                css.Append("font-size:" + XmlOutNum(numeric.Round(res.Scale() * 100.0)) + "%;")
+            }
+            sb.Append("<div class=\"frame\" style=\"" + css.Text() + "\"><div>")
+            if !fr.IsNull() && !fr.Empty() {
+                const st = self.Pub().Story(t.Story())
+                const part = st.CopyRange(fr.First(), fr.Last())
+                sb.Append(self.StoryHtml(part, pageIndex))
+            }
+            sb.Append("</div></div>")
+            return self.WrapLink(it, sb.Text())
+        }
+        const im = it.AsImageFrame()
+        if !im.IsNull() && im.HasImage() && self.SimpleImage(im) {
+            const data = ImageStoreGetDefault().BytesFor(self.Pub(), im)
+            if !data.IsNull() {
+                var ext = ImageStoreSniff(data)
+                if ext == "" {
+                    ext = "png"
+                }
+                const mime = "image/jpeg" if ext == "jpg" else "image/" + ext
+                const url = self.Asset(data, ext, mime)
+                const fit = "contain" if im.Fit() == FitMode.Fit else ("fill" if im.Fit() == FitMode.Stretch else "cover")
+                const css = cells.NewWriterWith(self.BoxCss(it))
+                css.Append("object-fit:" + fit + ";object-position:" + XmlOutNum(numeric.Round(im.FocusX() * 100.0)) + "% " + XmlOutNum(numeric.Round(im.FocusY() * 100.0)) + "%;")
+                if im.base.Stroke().Visible() {
+                    css.Append("box-sizing:border-box;border:" + self.N(im.base.Stroke().Width()) + "px solid " + self.CssColor(im.base.Stroke().Color()) + ";")
+                }
+                return self.WrapLink(it, "<img src=\"" + HtmlExportEsc(url) + "\" alt=\"" + HtmlExportEsc(self.AltOf(it)) + "\" style=\"" + css.Text() + "\"" + ("/" if self.Xhtml() else "") + ">")
+            }
+        }
+        const tb = it.AsTableItem()
+        if !tb.IsNull() && tb.base.Rotation() == 0.0 && !tb.base.Effects().Any() {
+            const sb = cells.NewWriter()
+            sb.Append("<table style=\"" + self.BoxCss(it) + "border-collapse:collapse;table-layout:fixed;\">")
+            var r = 0
+            while r < tb.Rows() {
+                sb.Append("<tr style=\"height:" + self.N(tb.RowH().At(r)) + "px\">")
+                var c = 0
+                while c < tb.Cols() {
+                    const cell = tb.Cells().At(r).At(c)
+                    if cell.Covered() {
+                        c += 1
+                        continue
+                    }
+                    const tag = "th" if r < tb.HeaderRows() else "td"
+                    var fill = cell.Fill()
+                    if fill == ColorRefNone() {
+                        if r < tb.HeaderRows() && tb.HeaderFill() != ColorRefNone() {
+                            fill = tb.HeaderFill()
+                        } else {
+                            if r >= tb.HeaderRows() && (r - tb.HeaderRows()) % 2 == 1 && tb.AltFill() != ColorRefNone() {
+                                fill = tb.AltFill()
+                            }
+                        }
+                    }
+                    const css = cells.NewWriterWith("padding:" + self.N(tb.CellInset()) + "px;vertical-align:" + ("middle" if cell.Valign() == 1 else ("bottom" if cell.Valign() == 2 else "top")) + ";font-weight:normal;")
+                    if tb.BorderWidth() > 0.0 && tb.BorderColor() != ColorRefNone() {
+                        css.Append("border:" + self.N(tb.BorderWidth()) + "px solid " + self.CssColor(tb.BorderColor()) + ";")
+                    }
+                    if fill != ColorRefNone() {
+                        css.Append("background:" + self.CssColor(fill) + ";")
+                    }
+                    if r == 0 {
+                        css.Append("width:" + self.N(tb.ColW().At(c)) + "px;")
+                    }
+                    sb.Append("<" + tag + " colspan=\"" + format.I32(cell.ColSpan()) + "\" rowspan=\"" + format.I32(cell.RowSpan()) + "\" style=\"" + css.Text() + "\">" + self.StoryHtml(cell.Story(), pageIndex) + "</" + tag + ">")
+                    c += 1
+                }
+                sb.Append("</tr>")
+                r += 1
+            }
+            sb.Append("</table>")
+            return self.WrapLink(it, sb.Text())
+        }
+        const shp = it.AsShapeItem()
+        if !shp.IsNull() && shp.Shape() == ShapeKind.Rect && shp.base.Fill().Kind() == FillKind.Solid && !shp.base.Effects().Any() && !shp.base.Shadow().Enabled() && !shp.base.BorderArt().Visible() && shp.base.Corner() == CornerKind.None {
+            const css = cells.NewWriterWith(self.BoxCss(it))
+            css.Append("box-sizing:border-box;background:" + self.CssColor(shp.base.Fill().Color()) + ";")
+            if shp.base.Stroke().Visible() {
+                css.Append("border:" + self.N(shp.base.Stroke().Width()) + "px solid " + self.CssColor(shp.base.Stroke().Color()) + ";")
+            }
+            const role = " role=\"img\" aria-label=\"" + HtmlExportEsc(self.AltOf(it)) + "\"" if self.AltOf(it) != "" else " aria-hidden=\"true\""
+            return self.WrapLink(it, "<div" + role + " style=\"" + css.Text() + "\"></div>")
+        }
+        var where = ZeroRect()
+        const url = self.Snapshot(it, master, pageIndex, &where)
+        const css = "position:absolute;left:" + self.N(where.X) + "px;top:" + self.N(where.Y) + "px;width:" + self.N(where.W) + "px;height:" + self.N(where.H) + "px;"
+        return self.WrapLink(it, "<img src=\"" + HtmlExportEsc(url) + "\" alt=\"" + HtmlExportEsc(self.AltOf(it)) + "\" style=\"" + css + "\"" + ("/" if self.Xhtml() else "") + ">")
+    }
+
+    fn PageHtml(self, pi i32) String {
+        const sb = cells.NewWriter()
+        const w = self.Pub().Settings().Width()
+        const h = self.Pub().Settings().Height()
+        sb.Append("<section class=\"page\" id=\"page-" + format.I32(pi + 1) + "\" aria-label=\"" + HtmlExportEsc(i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.Pub().PageLabel(pi))) + "\" style=\"width:" + self.N(w) + "px;height:" + self.N(h) + "px\">\n")
+        const all = cells.Handles<Item>()
+        const masters = cells.NewSet<Item>(fn(value Item) Item { value.Clone() }, fn(left Item, right Item) bool { left.Same(right) }, fn(value Item) u64 { value.Id() })
+        for it in self.Pub().MasterItemsFor(pi).Items() {
+            all.Add(it.Clone())
+            discard masters.Add(it.Clone())
+        }
+        all.AddAll(self.Pub().Pages().At(pi).Items())
+        for it2 in self.Renderer().Ordered(all).Items() {
+            sb.Append(self.ItemHtml(it2, masters.Has(it2), pi))
+            sb.Append("\n")
+        }
+        for b in self.Pub().Bookmarks().Items() {
+            if b.Page() == pi {
+                sb.Append("<a class=\"bookmark\" id=\"" + RendererDestName(b.Name()) + "\" style=\"position:absolute;left:" + self.N(b.X()) + "px;top:" + self.N(b.Y()) + "px\"></a>\n")
+            }
+        }
+        sb.Append("</section>\n")
+        return sb.Text()
+    }
+
+    fn Document(self, title String) String {
+        const sb = cells.NewWriter()
+        var lang Option<String> = .Some("en")
+        const basic = self.Pub().Styles().FindParagraph(StyleSheetBasic())
+        if !basic.IsNull() && !basic.Chars().Lang().IsNone() && !cells.IsText(basic.Chars().Lang(), "") {
+            lang = basic.Chars().Lang()
+        }
+        sb.Append("<!DOCTYPE html>\n<html lang=\"" + HtmlExportEsc(cells.OrEmpty(lang)) + "\">\n<head>\n<meta charset=\"utf-8\">\n")
+        sb.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+        sb.Append("<meta name=\"generator\" content=\"Singularity Publish\">\n")
+        if self.Pub().Meta().Author() != "" {
+            sb.Append("<meta name=\"author\" content=\"" + HtmlExportEsc(self.Pub().Meta().Author()) + "\">\n")
+        }
+        if self.Pub().Meta().Subject() != "" {
+            sb.Append("<meta name=\"description\" content=\"" + HtmlExportEsc(self.Pub().Meta().Subject()) + "\">\n")
+        }
+        sb.Append("<title>" + HtmlExportEsc(title) + "</title>\n")
+        sb.Append("<style>\nbody{margin:0;background:#e9e9ec;font-family:sans-serif}\nnav{position:sticky;top:0;background:#fff;padding:8px 16px;box-shadow:0 1px 3px rgba(0,0,0,.2);z-index:10}\nnav a{margin-right:12px;color:#0b62c4;text-decoration:none}\nmain{display:flex;flex-direction:column;align-items:center;gap:24px;padding:24px 0}\n.page{position:relative;background:#fff;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.25)}\n.frame p,.frame h1,.frame h2{font-size:inherit}\n.frame>div{width:100%}\na img{border:0}\n</style>\n</head>\n<body>\n")
+        const list = self.Pages() if self.Pages().Size() > 0 else self.AllPages()
+        if self.Navigation() && list.Size() > 1 {
+            sb.Append("<nav aria-label=\"" + HtmlExportEsc(i18n.TrIn("singularity-publish", "Pages")) + "\">")
+            for pi in list.Items() {
+                sb.Append("<a href=\"#page-" + format.I32(pi + 1) + "\">" + HtmlExportEsc(self.Pub().PageLabel(pi)) + "</a>")
+            }
+            sb.Append("</nav>\n")
+        }
+        sb.Append("<main>\n")
+        for pi in list.Items() {
+            sb.Append(self.PageHtml(pi))
+        }
+        sb.Append("</main>\n</body>\n</html>\n")
+        return sb.Text()
+    }
+
+    fn AllPages(self) cells.List<i32> {
+        const l = cells.Ints()
+        for i in range(0, self.Pub().Pages().Size(), 1) {
+            l.Add(i)
+        }
+        return l
+    }
+}
+
+fn NoHtmlExport() HtmlExport { HtmlExport { cell = cells.NullCell<htmlExportData>() } }
+
+fn htmlExportFields() htmlExportData {
+
+    htmlExportData {
+        pubValue = NoPublication()
+        px = 96.0 / 72.0
+        inlineAssets = false
+        assetPrefix = ""
+        assets = cells.Handles<HtmlAsset>()
+        pages = cells.Ints()
+        navigation = true
+        xhtml = false
+        cache = NoLayoutCache()
+        renderer = NoRenderer()
+        assetNames = cells.TextTable()
+        counter = 0
+    }
+}
+
+fn freshHtmlExport() HtmlExport {
+
+    HtmlExport { cell = cells.NewCell(htmlExportFields()) }
+}
+
+fn NewHtmlExport(pubValue Publication) HtmlExport {
+    const made = freshHtmlExport()
+    made.SetPub(pubValue.Clone())
+    made.SetCache(NewLayoutCache(pubValue, -1))
+    made.SetRenderer(NewRenderer(pubValue, made.Cache()))
+    made.Renderer().Opts().SetPrint(true)
+    made.Renderer().Opts().SetOversetMarks(false)
+    made.Renderer().Opts().SetPlaceholders(false)
+    made
+}
+
+fn HtmlExportEsc(s String) String {
+    return values.Replaced(values.Replaced(values.Replaced(values.Replaced(s, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;")
+}
+
+fn HtmlExportLinkHref(link String) String {
+    if strings.StartsWith(link, "page:") return "#page-" + format.I32(numeric.ParseInt(cells.Substring(link, 5, -1)) + 1)
+    if strings.StartsWith(link, "bookmark:") return "#" + RendererDestName(cells.Substring(link, 9, -1))
+    if !strings.Contains(link, ":") && strings.Contains(link, "@") return "mailto:" + link
+    if !strings.Contains(link, ":") return "https://" + link
+    return strings.Copy(link)
+}
+
+fn HtmlExportExport(pubValue Publication, htmlPath String, pages cells.List<i32>) Result<String, values.Fault> {
+    const ex = NewHtmlExport(pubValue)
+    const dir = values.DirectoryName(htmlPath)
+    var baseName = values.BaseName(htmlPath)
+    const dot = values.LastIndexOf(baseName, ".", 0)
+    if dot > 0 {
+        baseName = cells.Substring(baseName, 0, dot)
+    }
+    const files = baseName + "_files"
+    ex.SetAssetPrefix(platform.UriEscape(files, "", true) + "/")
+    if !pages.IsNull() {
+        ex.Pages().AddAll(pages)
+    }
+    const html = ex.Document(pubValue.Meta().Title() if pubValue.Meta().Title() != "" else strings.Copy(baseName))
+    if ex.Assets().Size() > 0 {
+        const fdir = values.JoinPath([strings.Copy(dir), strings.Copy(files)])
+        discard values.MakeDirectories(fdir)
+        for a in ex.Assets().Items() {
+            const done = values.WriteFile(values.JoinPath([strings.Copy(fdir), a.Name()]), a.Data()) else fault { return .Err(fault) }
+            discard done
+        }
+    }
+    const done = values.WriteFile(htmlPath, values.OctetsOfText(html)) else fault { return .Err(fault) }
+    discard done
+    return .Ok(strings.Copy(htmlPath))
+}
+
+fn HtmlExportRenderInline(pubValue Publication, pages cells.List<i32>, &parts cells.List<HtmlAsset>) String {
+    const ex = NewHtmlExport(pubValue)
+    ex.SetInlineAssets(true)
+    ex.SetNavigation(false)
+    ex.Pages().AddAll(pages)
+    const html = ex.Document(pubValue.Meta().Title() if pubValue.Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication"))
+    parts = ex.Assets()
+    return html
+}

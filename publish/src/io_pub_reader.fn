@@ -1,0 +1,659 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct quillChunkData {
+    name String
+    id i32
+    offset u32
+    length u32
+}
+
+struct QuillChunk implements cells.Handle<QuillChunk> {
+    cell cells.Cell<quillChunkData>
+
+    fn Clone(self) QuillChunk { QuillChunk { cell = self.cell.Clone() } }
+
+    fn Same(self, other QuillChunk) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data quillChunkData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data quillChunkData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data quillChunkData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data quillChunkData) void capture(value) { data.id = value }) }
+
+    fn Offset(self) u32 { cells.Read(self.cell, fn(data quillChunkData) u32 { data.offset }) }
+
+    fn SetOffset(self, value u32) void { self.cell.Edit(fn(&data quillChunkData) void capture(value) { data.offset = value }) }
+
+    fn Length(self) u32 { cells.Read(self.cell, fn(data quillChunkData) u32 { data.length }) }
+
+    fn SetLength(self, value u32) void { self.cell.Edit(fn(&data quillChunkData) void capture(value) { data.length = value }) }
+}
+
+fn NoQuillChunk() QuillChunk { QuillChunk { cell = cells.NullCell<quillChunkData>() } }
+
+fn quillChunkFields() quillChunkData {
+
+    quillChunkData {
+        name = ""
+        id = 0
+        offset = 0
+        length = 0
+    }
+}
+
+fn freshQuillChunk() QuillChunk {
+
+    QuillChunk { cell = cells.NewCell(quillChunkFields()) }
+}
+
+fn NewQuillChunk(name String, id i32, offset u32, length u32) QuillChunk {
+    const made = freshQuillChunk()
+    made.SetName(strings.Copy(name))
+    made.SetIdValue(id)
+    made.SetOffset(offset)
+    made.SetLength(length)
+    made
+}
+
+struct pubImageData {
+    data values.Octets
+    ext String
+}
+
+struct PubImage implements cells.Handle<PubImage> {
+    cell cells.Cell<pubImageData>
+
+    fn Clone(self) PubImage { PubImage { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubImage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data pubImageData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data pubImageData) void capture(value) { data.data = value.Clone() }) }
+
+    fn Ext(self) String { cells.Read(self.cell, fn(data pubImageData) String { strings.Copy(data.ext) }) }
+
+    fn SetExt(self, value String) void { self.cell.Edit(fn(&data pubImageData) void capture(value) { data.ext = strings.Copy(value) }) }
+}
+
+fn NoPubImage() PubImage { PubImage { cell = cells.NullCell<pubImageData>() } }
+
+fn pubImageFields() pubImageData {
+
+    pubImageData {
+        data = values.NoOctets()
+        ext = ""
+    }
+}
+
+fn freshPubImage() PubImage {
+
+    PubImage { cell = cells.NewCell(pubImageFields()) }
+}
+
+fn NewPubImage(data values.Octets, ext String) PubImage {
+    const made = freshPubImage()
+    made.SetData(data.Copy())
+    made.SetExt(strings.Copy(ext))
+    made
+}
+
+struct pubReaderData {
+    warnings cells.List<String>
+    stories cells.List<String>
+    images cells.List<PubImage>
+    letter bool
+    metafiles i32
+    unknownBlips i32
+    seen cells.Set<String>
+}
+
+struct PubReader implements cells.Handle<PubReader> {
+    cell cells.Cell<pubReaderData>
+
+    fn Clone(self) PubReader { PubReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Warnings(self) cells.List<String> { cells.Read(self.cell, fn(data pubReaderData) cells.List<String> { data.warnings.Clone() }) }
+
+    fn SetWarnings(self, value cells.List<String>) void { self.cell.Edit(fn(&data pubReaderData) void capture(value) { data.warnings = value.Clone() }) }
+
+    fn Stories(self) cells.List<String> { cells.Read(self.cell, fn(data pubReaderData) cells.List<String> { data.stories.Clone() }) }
+
+    fn SetStories(self, value cells.List<String>) void { self.cell.Edit(fn(&data pubReaderData) void capture(value) { data.stories = value.Clone() }) }
+
+    fn Images(self) cells.List<PubImage> { cells.Read(self.cell, fn(data pubReaderData) cells.List<PubImage> { data.images.Clone() }) }
+
+    fn SetImages(self, value cells.List<PubImage>) void { self.cell.Edit(fn(&data pubReaderData) void capture(value) { data.images = value.Clone() }) }
+
+    fn Letter(self) bool { cells.Read(self.cell, fn(data pubReaderData) bool { data.letter }) }
+
+    fn SetLetter(self, value bool) void { self.cell.Edit(fn(&data pubReaderData) void capture(value) { data.letter = value }) }
+
+    fn Metafiles(self) i32 { cells.Read(self.cell, fn(data pubReaderData) i32 { data.metafiles }) }
+
+    fn SetMetafiles(self, value i32) void { self.cell.Edit(fn(&data pubReaderData) void capture(value) { data.metafiles = value }) }
+
+    fn UnknownBlips(self) i32 { cells.Read(self.cell, fn(data pubReaderData) i32 { data.unknownBlips }) }
+
+    fn SetUnknownBlips(self, value i32) void { self.cell.Edit(fn(&data pubReaderData) void capture(value) { data.unknownBlips = value }) }
+
+    fn Seen(self) cells.Set<String> { cells.Read(self.cell, fn(data pubReaderData) cells.Set<String> { data.seen.Clone() }) }
+
+    fn SetSeen(self, value cells.Set<String>) void { self.cell.Edit(fn(&data pubReaderData) void capture(value) { data.seen = value.Clone() }) }
+
+    fn ReadText(self, cf CompoundFile) void {
+        const path = "Quill/QuillSub/CONTENTS"
+        if !cf.Has(path) {
+            self.Warnings().Add(i18n.TrIn("singularity-publish", "No text stream was found; the file may come from an old Publisher version whose text format is not read."))
+            return
+        }
+        var c = values.NoOctets()
+        var chunks = cells.NullList<QuillChunk>()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = cf.Read(path) else fault {
+                failure = .Some(fault)
+                break
+            }
+            c = got.Clone()
+            const got2 = PubReaderParseChunks(c) else fault {
+                failure = .Some(fault)
+                break
+            }
+            chunks = got2.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                self.Warnings().Add(strings.Copy(e.Message))
+                return
+            }
+            None: {}
+        }
+        var text = NoQuillChunk()
+        var tcd = NoQuillChunk()
+        for ch in chunks.Items() {
+            if ch.Name() == "TEXT" && text.IsNull() {
+                text = ch.Clone()
+            } else {
+                if ch.Name() == "TCD " && tcd.IsNull() {
+                    tcd = ch.Clone()
+                }
+            }
+        }
+        if text.IsNull() {
+            self.Warnings().Add(i18n.TrIn("singularity-publish", "The text index has no text chunk."))
+            return
+        }
+        const all = PubReaderDecodeUtf16(c, text.Offset(), text.Length())
+        const lengths = cells.Ints()
+        if !tcd.IsNull() && tcd.Length() >= 8 {
+            const n = PubReaderR32(c, values.IntOfU32(tcd.Offset()))
+            const need = values.AddU64(u64.From(8), values.MulU64(u64.From(n), 8))
+            if n > 0 && n < 100000 && need <= u64.From(tcd.Length()) {
+                const baseOff = values.IntOfU32(tcd.Offset()) + 8 + values.IntOfU32(n) * 4
+                var sum i64 = 0
+                var i = 0
+                while values.UintOfI32(i) < n {
+                    const l = PubReaderR32(c, baseOff + i * 4)
+                    lengths.Add(values.IntOfU32(l))
+                    sum = sum + i64.From(l)
+                    i += 1
+                }
+                if sum > i64.From(cells.CharCount(all) + 1) {
+                    lengths.Clear()
+                }
+            }
+        }
+        if lengths.Size() > 1 {
+            var pos = 0
+            const total = cells.CharCount(all)
+            for l in lengths.Items() {
+                if pos >= total break
+                const e = numeric.MinInt(total, pos + l)
+                const part = cells.Substring(all, cells.CharOffset(all, pos), cells.CharOffset(all, e) - cells.CharOffset(all, pos))
+                const cl = PubReaderClean(part)
+                if cells.Strip(cl) != "" {
+                    self.Stories().Add(strings.Copy(cl))
+                }
+                pos = e
+            }
+            if pos < total {
+                const cl = PubReaderClean(cells.Substring(all, cells.CharOffset(all, pos), -1))
+                if cells.Strip(cl) != "" {
+                    self.Stories().Add(strings.Copy(cl))
+                }
+            }
+        } else {
+            const cl = PubReaderClean(all)
+            if cells.Strip(cl) != "" {
+                self.Stories().Add(strings.Copy(cl))
+            }
+        }
+    }
+
+    fn AddBlip(self, d values.Octets, start i32, len i32, typeValue u16, inst u16) void {
+        const header = 33 if (i32.From(inst) & 1) == 1 else 17
+        if i32.From(typeValue) == 0xF01A || i32.From(typeValue) == 0xF01B || i32.From(typeValue) == 0xF01C {
+            self.SetMetafiles(self.Metafiles() + 1)
+            return
+        }
+        if len <= header return
+        var payload = d.Slice(start + header, start + len)
+        var ext Option<String> = .None
+        if typeValue == 0xF01D {
+            ext = .Some("jpg")
+        }
+        if typeValue == 0xF01E {
+            ext = .Some("png")
+        }
+        if typeValue == 0xF029 {
+            ext = .Some("tiff")
+        }
+        if typeValue == 0xF01F {
+            payload = PubReaderDibToBmp(payload)
+            if payload.Size() == 0 {
+                self.SetUnknownBlips(self.UnknownBlips() + 1)
+                return
+            }
+            ext = .Some("bmp")
+        }
+        if typeValue != 0xF01D && typeValue != 0xF01E && typeValue != 0xF029 && typeValue != 0xF01F {
+            self.SetUnknownBlips(self.UnknownBlips() + 1)
+            return
+        }
+        const key = platform.ComputeForOctets(platform.ChecksumType.Sha1, payload)
+        if self.Seen().Has(key) return
+        discard self.Seen().Add(strings.Copy(key))
+        self.Images().Add(NewPubImage(payload, cells.OrEmpty(ext)))
+    }
+
+    fn WalkEscher(self, d values.Octets, start i32, end i32, depth i32) void {
+        var pos = start
+        while pos + 8 <= end && depth < 32 {
+            const verinst = PubReaderR16(d, pos)
+            const typeValue = PubReaderR16(d, pos + 2)
+            const len = PubReaderR32(d, pos + 4)
+            const ver = i32.From(verinst) & 0x0F
+            const inst = verinst >> 4
+            if i32.From(typeValue) < 0xF000 || len > values.UintOfI32(end - pos - 8) break
+            const body = pos + 8
+            if ver == 0x0F {
+                self.WalkEscher(d, body, body + values.IntOfU32(len), depth + 1)
+            } else {
+                if i32.From(typeValue) == 0xF007 {
+                    if len > 36 {
+                        self.WalkEscher(d, body + 36, body + values.IntOfU32(len), depth + 1)
+                    }
+                } else {
+                    if i32.From(typeValue) >= 0xF018 && i32.From(typeValue) <= 0xF117 {
+                        self.AddBlip(d, body, values.IntOfU32(len), typeValue, inst)
+                    }
+                }
+            }
+            pos = body + values.IntOfU32(len)
+        }
+    }
+
+    fn ReadImages(self, cf CompoundFile) void {
+        for p in cf.Streams().Items() {
+            if !strings.Contains(values.Down(p), "escher") continue
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = cf.Read(p) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const d = got.Clone()
+                self.WalkEscher(d, 0, d.Size(), 0)
+                break
+            }
+            match failure {
+                Some(e): {
+                    self.Warnings().Add(strings.Copy(e.Message))
+                }
+                None: {}
+            }
+        }
+        if self.Metafiles() > 0 {
+            self.Warnings().Add(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d picture is a Windows metafile (EMF, WMF or PICT) and cannot be shown", "%d pictures are Windows metafiles (EMF, WMF or PICT) and cannot be shown", self.Metafiles()), format.I32(self.Metafiles())))
+        }
+        if self.UnknownBlips() > 0 {
+            self.Warnings().Add(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d picture is in a format that is not read", "%d pictures are in formats that are not read", self.UnknownBlips()), format.I32(self.UnknownBlips())))
+        }
+    }
+
+    fn Read(self, data values.Octets) Result<Publication, values.Fault> {
+        const got = NewCompoundFile(data) else fault { return .Err(fault) }
+        const cf = got.Clone()
+        const publisher = cf.Has("Contents") || cf.Has("Quill/QuillSub/CONTENTS")
+        if !publisher {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is an OLE document but not a Microsoft Publisher publication.")))
+        }
+        const laid = self.ReadLayout(cf)
+        if !laid.IsNull() return .Ok(laid)
+        self.ReadText(cf)
+        self.ReadImages(cf)
+        if self.Stories().Size() == 0 && self.Images().Size() == 0 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "No text or pictures could be read from this Publisher file.")))
+        }
+        const all = cells.NewWriter()
+        for s in self.Stories().Items() {
+            all.Append(s)
+        }
+        self.SetLetter(PubReaderLooksUs(all.Text()))
+        self.Warnings().Insert(0, i18n.TrIn("singularity-publish", "Publisher layout, fonts and positions are not read; text and pictures were extracted and reflowed"))
+        self.Warnings().Add(i18n.TrIn("singularity-publish", "The page size is not read; US Letter was assumed from the text.") if self.Letter() else i18n.TrIn("singularity-publish", "The page size is not read; A4 was assumed."))
+        const s2 = NewDocSettings()
+        if self.Letter() {
+            s2.SetWidth(612.0)
+            s2.SetHeight(792.0)
+            s2.SetPageSize("letter")
+            s2.SetUnits("in")
+        }
+        s2.SetCmyk(false)
+        const pubValue = PublicationCreate(s2, 0)
+        pubValue.Meta().SetTitle("")
+        const mr = pubValue.MarginRect(0)
+        for text in self.Stories().Items() {
+            const story = pubValue.NewStory()
+            story.Paras().Clear()
+            for line in cells.Split(text, "\n", 0).Items() {
+                story.Paras().Add(NewParagraphWithText(line, "Body Text"))
+            }
+            if story.Paras().Size() == 0 {
+                story.Paras().Add(NewParagraphWithText("", "Body Text"))
+            }
+            const engine = NewTextEngine(pubValue)
+            for guard in range(0, 1000, 1) {
+                const pg = pubValue.AddPage(-1, "A")
+                discard pubValue.AddTextFrame(pg.Items(), mr.X, mr.Y, mr.W, mr.H, story)
+                const res = engine.LayoutStory(story.IdValue(), -2, NoTextFrame())
+                if !res.Overset() break
+            }
+        }
+        if self.Images().Size() > 0 {
+            const cols = 2
+            const rows = 3
+            const gap = 12.0
+            const cw = (mr.W - gap * f64.From(cols - 1)) / f64.From(cols)
+            const ch = (mr.H - gap * f64.From(rows - 1)) / f64.From(rows)
+            var pg = NoPage()
+            var i = 0
+            while i < self.Images().Size() {
+                const k = i % (cols * rows)
+                if k == 0 {
+                    pg = pubValue.AddPage(-1, "A")
+                }
+                const im = NewImageFrame()
+                im.base.SetIdValue(pubValue.NextId())
+                im.base.SetLayer(pubValue.DefaultLayer().IdValue())
+                im.base.SetX(mr.X + f64.From(k % cols) * (cw + gap))
+                im.base.SetY(mr.Y + f64.From(k / cols) * (ch + gap))
+                im.base.SetW(cw)
+                im.base.SetH(ch)
+                im.SetFit(FitMode.Fit)
+                im.SetMedia(pubValue.AddMedia(self.Images().At(i).Data(), "picture." + self.Images().At(i).Ext()))
+                pg.Items().Add(im.base.Clone())
+                i += 1
+            }
+        }
+        if pubValue.Pages().Size() == 0 {
+            discard pubValue.AddPage(-1, "A")
+        }
+        return .Ok(pubValue)
+    }
+
+    fn ReadLayout(self, cf CompoundFile) Publication {
+        if !cf.Has("Contents") || !cf.Has("Quill/QuillSub/CONTENTS") return NoPublication()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = cf.Read("Contents") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got2 = cf.Read("Quill/QuillSub/CONTENTS") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const lay = NewPubLayout(got, got2)
+            var chosen values.Octets = values.NoOctets()
+            if cf.Has("Escher/EscherStm") {
+                const got3 = cf.Read("Escher/EscherStm") else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                chosen = got3.Clone()
+            } else {
+                chosen = values.NewOctets(0)
+            }
+            const esc = chosen.Clone()
+            var chosen2 values.Octets = values.NoOctets()
+            if cf.Has("Escher/EscherDelayStm") {
+                const got4 = cf.Read("Escher/EscherDelayStm") else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                chosen2 = got4.Clone()
+            } else {
+                chosen2 = values.NewOctets(0)
+            }
+            const del = chosen2.Clone()
+            lay.ApplyEscher(esc, del)
+            if !lay.Parse() return NoPublication()
+            const s = NewDocSettings()
+            s.SetWidth(lay.Width())
+            s.SetHeight(lay.Height())
+            const matchValue = PageSizeMatch(s.Width(), s.Height())
+            s.SetPageSize(matchValue.IdValue() if !matchValue.IsNull() else "custom")
+            if s.PageSize() == "letter" || s.PageSize() == "legal" || s.PageSize() == "tabloid" {
+                s.SetUnits("in")
+            }
+            s.SetCmyk(false)
+            const pubValue = lay.Build(s)
+            if lay.PlacedText() + lay.PlacedImages() + lay.PlacedShapes() + lay.PlacedTables() == 0 return NoPublication()
+            pubValue.Meta().SetTitle("")
+            self.SetLetter(s.PageSize() == "letter")
+            self.Warnings().AddAll(lay.Warnings())
+            return pubValue
+        }
+        match failure {
+            Some(e): {
+                return NoPublication()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Notes(self) String {
+        return cells.Join("\n", self.Warnings().Copy())
+    }
+}
+
+fn NoPubReader() PubReader { PubReader { cell = cells.NullCell<pubReaderData>() } }
+
+fn pubReaderFields() pubReaderData {
+
+    pubReaderData {
+        warnings = cells.Texts()
+        stories = cells.Texts()
+        images = cells.Handles<PubImage>()
+        letter = false
+        metafiles = 0
+        unknownBlips = 0
+        seen = cells.TextSet()
+    }
+}
+
+fn freshPubReader() PubReader {
+
+    PubReader { cell = cells.NewCell(pubReaderFields()) }
+}
+
+fn NewPubReader() PubReader {
+    const made = freshPubReader()
+    made
+}
+
+fn PubReaderR16(d values.Octets, o i32) u16 {
+    return values.UshortOfI32(i32.From(d.At(o)) | (i32.From(d.At(o + 1)) << 8))
+}
+
+fn PubReaderR32(d values.Octets, o i32) u32 {
+    return ((u32.From(d.At(o)) | (u32.From(d.At(o + 1)) << 8)) | (u32.From(d.At(o + 2)) << 16)) | (u32.From(d.At(o + 3)) << 24)
+}
+
+fn PubReaderParseChunks(c values.Octets) Result<cells.List<QuillChunk>, values.Fault> {
+    const list = cells.Handles<QuillChunk>()
+    if c.Size() < 0x20 || i32.From(c.At(0)) != 67 || i32.From(c.At(1)) != 72 || i32.From(c.At(2)) != 78 || i32.From(c.At(3)) != 75 || i32.From(c.At(4)) != 73 || i32.From(c.At(5)) != 78 || i32.From(c.At(6)) != 75 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The text index of the publication was not recognised.")))
+    }
+    var n = i32.From(PubReaderR16(c, 0x1A))
+    const max = (c.Size() - 0x20) / 24
+    if n > max {
+        n = max
+    }
+    for i in range(0, n, 1) {
+        const o = 0x20 + i * 24
+        const sb = cells.NewWriter()
+        for k in range(0, 4, 1) {
+            const ch = c.At(o + 2 + k)
+            sb.Append(values.ByteText(ch if i32.From(ch) >= 0x20 && i32.From(ch) < 0x7F else 32))
+        }
+        const id = i32.From(PubReaderR16(c, o + 8))
+        const off = PubReaderR32(c, o + 14)
+        const len = PubReaderR32(c, o + 18)
+        if off > values.UintOfI32(c.Size()) || len > values.SubU32(values.UintOfI32(c.Size()), off) continue
+        list.Add(NewQuillChunk(sb.Text(), id, off, len))
+    }
+    return .Ok(list)
+}
+
+fn PubReaderDecodeUtf16(d values.Octets, off u32, len u32) String {
+    const sb = cells.NewWriter()
+    const end = values.AddU32(off, len & 4294967294)
+    var i = off
+    while values.AddU32(i, 1) < end && values.AddU32(i, 1) < values.UintOfI32(d.Size()) {
+        const u = values.UintOfI32(i32.From(d.At(values.IntOfU32(i))) | (i32.From(d.At(values.IntOfU32(values.AddU32(i, 1)))) << 8))
+        if u >= 0xD800 && u <= 0xDBFF && values.AddU32(i, 3) < end {
+            const lo = values.UintOfI32(i32.From(d.At(values.IntOfU32(values.AddU32(i, 2)))) | (i32.From(d.At(values.IntOfU32(values.AddU32(i, 3)))) << 8))
+            if lo >= 0xDC00 && lo <= 0xDFFF {
+                sb.AppendChar(values.AddU32(values.AddU32(u32.From(0x10000), values.ShlU32(values.SubU32(u, 0xD800), 10)), values.SubU32(lo, 0xDC00)))
+                i = values.AddU32(i, 2)
+                i = values.AddU32(i, 2)
+                continue
+            }
+        }
+        if u >= 0xD800 && u <= 0xDFFF {
+            i = values.AddU32(i, 2)
+            continue
+        }
+        sb.AppendChar(u)
+        i = values.AddU32(i, 2)
+    }
+    return sb.Text()
+}
+
+fn PubReaderClean(t String) String {
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(t, &i, &c) {
+        if c == 13 {
+            sb.AppendChar(10)
+        } else {
+            if c == 0x0B {
+                sb.AppendChar(0x2028)
+            } else {
+                if c == 9 || c == 10 {
+                    sb.AppendChar(0x2028 if c == 10 else 9)
+                } else {
+                    if c < 0x20 || c == 0xFFFE || c == 0xFFFF {
+                        continue
+                    } else {
+                        sb.AppendChar(c)
+                    }
+                }
+            }
+        }
+    }
+    var s = sb.Text()
+    while strings.EndsWith(s, "\n") {
+        s = cells.Substring(s, 0, cells.Length(s) - 1)
+    }
+    return s
+}
+
+fn PubReaderDibToBmp(dib values.Octets) values.Octets {
+    if dib.Size() < 40 return values.NewOctets(0)
+    const hsize = PubReaderR32(dib, 0)
+    if hsize < 12 || hsize > values.UintOfI32(dib.Size()) return values.NewOctets(0)
+    var colors u32 = 0
+    var extra u32 = 0
+    if hsize >= 40 {
+        const bits = PubReaderR16(dib, 14)
+        const comp = PubReaderR32(dib, 16)
+        colors = PubReaderR32(dib, 32)
+        if colors == 0 && i32.From(bits) <= 8 {
+            colors = values.ShlU32(u32.From(1), values.IntOfU32(u32.From(bits)))
+        }
+        if comp == 3 && hsize == 40 {
+            extra = 12
+        }
+    }
+    const offset = values.AddU32(values.AddU32(values.AddU32(u32.From(14), hsize), extra), values.MulU32(colors, 4))
+    const total = values.UintOfI32(14 + dib.Size())
+    const outData = values.NewOctets(values.IntOfU32(total))
+    outData.Set(0, 66)
+    outData.Set(1, 77)
+    for i in range(0, 4, 1) {
+        outData.Set(2 + i, values.ByteOfU32((total >> values.UintOfI32(8 * i)) & 0xFF))
+    }
+    for i in range(0, 4, 1) {
+        outData.Set(10 + i, values.ByteOfU32((offset >> values.UintOfI32(8 * i)) & 0xFF))
+    }
+    outData.Write(14, dib, 0, dib.Size())
+    return outData.Copy()
+}
+
+fn PubReaderLooksUs(text String) bool {
+    var dollars = 0
+    var others = 0
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(text, &i, &c) {
+        if c == 36 {
+            dollars += 1
+        } else {
+            if c == 0x20AC || c == 0xA3 {
+                others += 1
+            }
+        }
+    }
+    return dollars > others
+}

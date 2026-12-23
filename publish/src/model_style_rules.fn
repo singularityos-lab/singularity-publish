@@ -1,0 +1,456 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+enum NestedUnit {
+    Characters
+    Words
+    Sentences
+    Tabs
+    Character
+    Digits
+    Letters
+}
+
+methods NestedUnit {
+    fn Value(self) i32 {
+        match self {
+            Characters: 0
+            Words: 1
+            Sentences: 2
+            Tabs: 3
+            Character: 4
+            Digits: 5
+            Letters: 6
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn NestedUnitOf(value i32) NestedUnit {
+    if value == 1 return NestedUnit.Words
+    if value == 2 return NestedUnit.Sentences
+    if value == 3 return NestedUnit.Tabs
+    if value == 4 return NestedUnit.Character
+    if value == 5 return NestedUnit.Digits
+    if value == 6 return NestedUnit.Letters
+    NestedUnit.Characters
+}
+
+fn NestedUnitLabels() cells.List<String> {
+    return cells.TextsOf([i18n.TrIn("singularity-publish", "Characters"), i18n.TrIn("singularity-publish", "Words"), i18n.TrIn("singularity-publish", "Sentences"), i18n.TrIn("singularity-publish", "Tabs"), i18n.TrIn("singularity-publish", "Specific Character"), i18n.TrIn("singularity-publish", "Digits"), i18n.TrIn("singularity-publish", "Letters")])
+}
+
+struct nestedStyleData {
+    cstyle String
+    through bool
+    count i32
+    unit NestedUnit
+    character String
+}
+
+struct NestedStyle implements cells.Handle<NestedStyle> {
+    cell cells.Cell<nestedStyleData>
+
+    fn Clone(self) NestedStyle { NestedStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other NestedStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cstyle(self) String { cells.Read(self.cell, fn(data nestedStyleData) String { strings.Copy(data.cstyle) }) }
+
+    fn SetCstyle(self, value String) void { self.cell.Edit(fn(&data nestedStyleData) void capture(value) { data.cstyle = strings.Copy(value) }) }
+
+    fn Through(self) bool { cells.Read(self.cell, fn(data nestedStyleData) bool { data.through }) }
+
+    fn SetThrough(self, value bool) void { self.cell.Edit(fn(&data nestedStyleData) void capture(value) { data.through = value }) }
+
+    fn Count(self) i32 { cells.Read(self.cell, fn(data nestedStyleData) i32 { data.count }) }
+
+    fn SetCount(self, value i32) void { self.cell.Edit(fn(&data nestedStyleData) void capture(value) { data.count = value }) }
+
+    fn Unit(self) NestedUnit { cells.Read(self.cell, fn(data nestedStyleData) NestedUnit { data.unit }) }
+
+    fn SetUnit(self, value NestedUnit) void { self.cell.Edit(fn(&data nestedStyleData) void capture(value) { data.unit = value }) }
+
+    fn Character(self) String { cells.Read(self.cell, fn(data nestedStyleData) String { strings.Copy(data.character) }) }
+
+    fn SetCharacter(self, value String) void { self.cell.Edit(fn(&data nestedStyleData) void capture(value) { data.character = strings.Copy(value) }) }
+
+    fn Duplicate(self) NestedStyle {
+        const n = NewNestedStyle(self.Cstyle())
+        n.SetThrough(self.Through())
+        n.SetCount(self.Count())
+        n.SetUnit(self.Unit())
+        n.SetCharacter(self.Character())
+        return n
+    }
+
+    fn Matches(self, c u32) bool {
+        const subject = self.Unit()
+        match subject {
+            Characters: {
+                return true
+            }
+            Words: {
+                return c == 32 || c == 9 || c == 0x00A0 || c == 0x2028
+            }
+            Sentences: {
+                return c == 46 || c == 33 || c == 63
+            }
+            Tabs: {
+                return c == 9
+            }
+            Character: {
+                return self.Character() != "" && cells.CharAt(self.Character(), 0) == c
+            }
+            Digits: {
+                return cells.IsDigit(c)
+            }
+            Letters: {
+                return cells.IsLetter(c)
+            }
+        }
+    }
+
+    fn Extent(self, text String, from i32) i32 {
+        var seen = 0
+        var i = from
+        var c u32 = 0
+        var prev = i
+        var inWord = false
+        while cells.NextChar(text, &i, &c) {
+            if self.Unit() == NestedUnit.Words {
+                const sep = self.Matches(c)
+                if !sep {
+                    inWord = true
+                } else {
+                    if inWord {
+                        seen += 1
+                        inWord = false
+                        if seen >= self.Count() {
+                            return i if self.Through() else prev
+                        }
+                    }
+                }
+            } else {
+                if self.Matches(c) {
+                    seen += 1
+                    if seen >= self.Count() {
+                        return i if self.Through() else prev
+                    }
+                }
+            }
+            prev = i
+        }
+        return cells.Length(text)
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("nested").A("cstyle", self.Cstyle()).Ai("through", 1 if self.Through() else 0).Ai("count", i64.From(self.Count())).Ai("unit", i64.From(self.Unit().Value())).A("char", self.Character()).End()
+    }
+}
+
+fn NoNestedStyle() NestedStyle { NestedStyle { cell = cells.NullCell<nestedStyleData>() } }
+
+fn nestedStyleFields() nestedStyleData {
+
+    nestedStyleData {
+        cstyle = ""
+        through = true
+        count = 1
+        unit = NestedUnit.Words
+        character = ":"
+    }
+}
+
+fn freshNestedStyle() NestedStyle {
+
+    NestedStyle { cell = cells.NewCell(nestedStyleFields()) }
+}
+
+fn NewNestedStyle(cstyle String) NestedStyle {
+    const made = freshNestedStyle()
+    made.SetCstyle(strings.Copy(cstyle))
+    made
+}
+
+fn NestedStyleRead(n xmldoc.Node) NestedStyle {
+    const s = NewNestedStyle(cells.Or(XmlInAttr(n, "cstyle"), ""))
+    s.SetThrough(XmlInIntAttr(n, "through", 1) == 1)
+    s.SetCount(numeric.MaxInt(1, XmlInIntAttr(n, "count", 1)))
+    s.SetUnit(NestedUnitOf(numeric.ClampInt(XmlInIntAttr(n, "unit", 1), 0, 6)))
+    s.SetCharacter(cells.Or(XmlInAttr(n, "char"), ":"))
+    return s
+}
+
+struct grepStyleData {
+    cstyle String
+    pattern String
+}
+
+struct GrepStyle implements cells.Handle<GrepStyle> {
+    cell cells.Cell<grepStyleData>
+
+    fn Clone(self) GrepStyle { GrepStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other GrepStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cstyle(self) String { cells.Read(self.cell, fn(data grepStyleData) String { strings.Copy(data.cstyle) }) }
+
+    fn SetCstyle(self, value String) void { self.cell.Edit(fn(&data grepStyleData) void capture(value) { data.cstyle = strings.Copy(value) }) }
+
+    fn Pattern(self) String { cells.Read(self.cell, fn(data grepStyleData) String { strings.Copy(data.pattern) }) }
+
+    fn SetPattern(self, value String) void { self.cell.Edit(fn(&data grepStyleData) void capture(value) { data.pattern = strings.Copy(value) }) }
+
+    fn Duplicate(self) GrepStyle {
+        return NewGrepStyle(self.Cstyle(), self.Pattern())
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("grep-style").A("cstyle", self.Cstyle()).A("pattern", self.Pattern()).End()
+    }
+}
+
+fn NoGrepStyle() GrepStyle { GrepStyle { cell = cells.NullCell<grepStyleData>() } }
+
+fn grepStyleFields() grepStyleData {
+
+    grepStyleData {
+        cstyle = ""
+        pattern = ""
+    }
+}
+
+fn freshGrepStyle() GrepStyle {
+
+    GrepStyle { cell = cells.NewCell(grepStyleFields()) }
+}
+
+fn NewGrepStyle(cstyle String, pattern String) GrepStyle {
+    const made = freshGrepStyle()
+    made.SetCstyle(strings.Copy(cstyle))
+    made.SetPattern(strings.Copy(pattern))
+    made
+}
+
+fn GrepStyleRead(n xmldoc.Node) GrepStyle {
+    return NewGrepStyle(cells.Or(XmlInAttr(n, "cstyle"), ""), cells.Or(XmlInAttr(n, "pattern"), ""))
+}
+
+struct styleOverlayData {
+    start i32
+    end i32
+    cstyle String
+}
+
+struct StyleOverlay implements cells.Handle<StyleOverlay> {
+    cell cells.Cell<styleOverlayData>
+
+    fn Clone(self) StyleOverlay { StyleOverlay { cell = self.cell.Clone() } }
+
+    fn Same(self, other StyleOverlay) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data styleOverlayData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data styleOverlayData) void capture(value) { data.start = value }) }
+
+    fn End(self) i32 { cells.Read(self.cell, fn(data styleOverlayData) i32 { data.end }) }
+
+    fn SetEnd(self, value i32) void { self.cell.Edit(fn(&data styleOverlayData) void capture(value) { data.end = value }) }
+
+    fn Cstyle(self) String { cells.Read(self.cell, fn(data styleOverlayData) String { strings.Copy(data.cstyle) }) }
+
+    fn SetCstyle(self, value String) void { self.cell.Edit(fn(&data styleOverlayData) void capture(value) { data.cstyle = strings.Copy(value) }) }
+}
+
+fn NoStyleOverlay() StyleOverlay { StyleOverlay { cell = cells.NullCell<styleOverlayData>() } }
+
+fn styleOverlayFields() styleOverlayData {
+
+    styleOverlayData {
+        start = 0
+        end = 0
+        cstyle = ""
+    }
+}
+
+fn freshStyleOverlay() StyleOverlay {
+
+    StyleOverlay { cell = cells.NewCell(styleOverlayFields()) }
+}
+
+fn NewStyleOverlay(start i32, end i32, cstyle String) StyleOverlay {
+    const made = freshStyleOverlay()
+    made.SetStart(start)
+    made.SetEnd(end)
+    made.SetCstyle(strings.Copy(cstyle))
+    made
+}
+
+struct styleRulesData {
+    made bool
+}
+
+struct StyleRules implements cells.Handle<StyleRules> {
+    cell cells.Cell<styleRulesData>
+
+    fn Clone(self) StyleRules { StyleRules { cell = self.cell.Clone() } }
+
+    fn Same(self, other StyleRules) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoStyleRules() StyleRules { StyleRules { cell = cells.NullCell<styleRulesData>() } }
+
+fn styleRulesFields() styleRulesData {
+
+    styleRulesData {
+        made = true
+    }
+}
+
+fn freshStyleRules() StyleRules {
+
+    StyleRules { cell = cells.NewCell(styleRulesFields()) }
+}
+
+fn NewStyleRules() StyleRules {
+    const made = freshStyleRules()
+    made
+}
+
+@threadlocal
+var styleRulesCacheKept cells.Map<String, platform.Regex> = cells.NullMap<String, platform.Regex>()
+
+fn StyleRulesCache() cells.Map<String, platform.Regex> { styleRulesCacheKept.With(fn(value cells.Map<String, platform.Regex>) cells.Map<String, platform.Regex> { value.Clone() }) }
+
+fn SetStyleRulesCache(fresh cells.Map<String, platform.Regex>) void {
+    styleRulesCacheKept.Edit(fn(&value cells.Map<String, platform.Regex>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn StyleRulesCompile(pattern String) platform.Regex {
+    if StyleRulesCache().IsNull() {
+        SetStyleRulesCache(cells.TextMap<platform.Regex>(fn(value platform.Regex) platform.Regex { value.Clone() }))
+    }
+    if StyleRulesCache().Has(pattern) return values.ValueOr<platform.Regex>(StyleRulesCache().Get(pattern), platform.NoRegex())
+    var r = platform.NoRegex()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.NewRegex(pattern, 8192) else fault {
+            failure = .Some(fault)
+            break
+        }
+        r = got.Clone()
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.RegexError") {
+                const e = raised.Clone()
+                r = platform.NoRegex()
+            } else {
+            }
+        }
+        None: {}
+    }
+    StyleRulesCache().Set(strings.Copy(pattern), r.Clone())
+    return r
+}
+
+fn StyleRulesNestedFor(pubValue Publication, style String) cells.List<NestedStyle> {
+    const chain = pubValue.Styles().ParaChain(style)
+    for i in range(chain.Size() - 1, 0 - 1, -1) {
+        if chain.At(i).Nested().Size() > 0 return chain.At(i).Nested()
+    }
+    return cells.Handles<NestedStyle>()
+}
+
+fn StyleRulesGrepFor(pubValue Publication, style String) cells.List<GrepStyle> {
+    const chain = pubValue.Styles().ParaChain(style)
+    for i in range(chain.Size() - 1, 0 - 1, -1) {
+        if chain.At(i).Grep().Size() > 0 return chain.At(i).Grep()
+    }
+    return cells.Handles<GrepStyle>()
+}
+
+fn StyleRulesOverlays(pubValue Publication, style String, text String, from i32) cells.List<StyleOverlay> {
+    const list = cells.Handles<StyleOverlay>()
+    var pos = from
+    for n in StyleRulesNestedFor(pubValue, style).Items() {
+        if pos >= cells.Length(text) break
+        const end = n.Extent(text, pos)
+        if end > pos && n.Cstyle() != "" {
+            list.Add(NewStyleOverlay(pos, end, n.Cstyle()))
+        }
+        pos = numeric.MaxInt(pos, end)
+    }
+    for g in StyleRulesGrepFor(pubValue, style).Items() {
+        if g.Pattern() == "" || g.Cstyle() == "" continue
+        const re = StyleRulesCompile(g.Pattern())
+        if re.IsNull() continue
+        var mi = platform.NoMatchInfo()
+        const found = re.Match(cells.Substring(text, from, -1))
+        mi = found.Clone()
+        if !found.Matches() continue
+        var guard = 0
+        while true {
+            var holds = mi.Matches()
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 10000
+            }
+            if !holds break
+            var a = 0
+            var b = 0
+            if mi.FetchPos(0, &a, &b) && b > a {
+                list.Add(NewStyleOverlay(from + a, from + b, g.Cstyle()))
+            }
+            var failure Option<values.Fault> = .None
+            var failureBreak = false
+            while true {
+                if !mi.Next() {
+                    failureBreak = true
+                    break
+                }
+                break
+            }
+            if failureBreak {
+                break
+            }
+            match failure {
+                Some(raised): {
+                    if raised.Matches("GLib.RegexError") {
+                        const e = raised.Clone()
+                        break
+                    } else {
+                    }
+                }
+                None: {}
+            }
+        }
+    }
+    return list
+}

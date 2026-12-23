@@ -1,0 +1,1948 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+enum PdfType {
+    Null
+    Bool
+    Number
+    String
+    Name
+    Array
+    Dict
+    Ref
+    Keyword
+}
+
+methods PdfType {
+    fn Value(self) i32 {
+        match self {
+            Null: 0
+            Bool: 1
+            Number: 2
+            String: 3
+            Name: 4
+            Array: 5
+            Dict: 6
+            Ref: 7
+            Keyword: 8
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn PdfTypeOf(value i32) PdfType {
+    if value == 1 return PdfType.Bool
+    if value == 2 return PdfType.Number
+    if value == 3 return PdfType.String
+    if value == 4 return PdfType.Name
+    if value == 5 return PdfType.Array
+    if value == 6 return PdfType.Dict
+    if value == 7 return PdfType.Ref
+    if value == 8 return PdfType.Keyword
+    PdfType.Null
+}
+
+struct pdfObjData {
+    typeValue PdfType
+    bval bool
+    num f64
+    isInt bool
+    name String
+    raw values.Octets
+    items cells.List<PdfObj>
+    keys cells.List<String>
+    vals cells.List<PdfObj>
+    refNum i32
+    refGen i32
+}
+
+struct PdfObj implements cells.Handle<PdfObj> {
+    cell cells.Cell<pdfObjData>
+
+    fn Clone(self) PdfObj { PdfObj { cell = self.cell.Clone() } }
+
+    fn Same(self, other PdfObj) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Type(self) PdfType { cells.Read(self.cell, fn(data pdfObjData) PdfType { data.typeValue }) }
+
+    fn SetType(self, value PdfType) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.typeValue = value }) }
+
+    fn Bval(self) bool { cells.Read(self.cell, fn(data pdfObjData) bool { data.bval }) }
+
+    fn SetBval(self, value bool) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.bval = value }) }
+
+    fn Num(self) f64 { cells.Read(self.cell, fn(data pdfObjData) f64 { data.num }) }
+
+    fn SetNum(self, value f64) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.num = value }) }
+
+    fn IsInt(self) bool { cells.Read(self.cell, fn(data pdfObjData) bool { data.isInt }) }
+
+    fn SetIsInt(self, value bool) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.isInt = value }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data pdfObjData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Raw(self) values.Octets { cells.Read(self.cell, fn(data pdfObjData) values.Octets { data.raw.Clone() }) }
+
+    fn SetRaw(self, value values.Octets) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.raw = value.Clone() }) }
+
+    fn Items(self) cells.List<PdfObj> { cells.Read(self.cell, fn(data pdfObjData) cells.List<PdfObj> { data.items.Clone() }) }
+
+    fn SetItems(self, value cells.List<PdfObj>) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.items = value.Clone() }) }
+
+    fn Keys(self) cells.List<String> { cells.Read(self.cell, fn(data pdfObjData) cells.List<String> { data.keys.Clone() }) }
+
+    fn SetKeys(self, value cells.List<String>) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.keys = value.Clone() }) }
+
+    fn Vals(self) cells.List<PdfObj> { cells.Read(self.cell, fn(data pdfObjData) cells.List<PdfObj> { data.vals.Clone() }) }
+
+    fn SetVals(self, value cells.List<PdfObj>) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.vals = value.Clone() }) }
+
+    fn RefNum(self) i32 { cells.Read(self.cell, fn(data pdfObjData) i32 { data.refNum }) }
+
+    fn SetRefNum(self, value i32) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.refNum = value }) }
+
+    fn RefGen(self) i32 { cells.Read(self.cell, fn(data pdfObjData) i32 { data.refGen }) }
+
+    fn SetRefGen(self, value i32) void { self.cell.Edit(fn(&data pdfObjData) void capture(value) { data.refGen = value }) }
+
+    fn Get(self, key String) PdfObj {
+        for i in range(0, self.Keys().Size(), 1) {
+            if self.Keys().At(i) == key return self.Vals().At(i)
+        }
+        return NoPdfObj()
+    }
+
+    fn Set(self, key String, v PdfObj) void {
+        for i in range(0, self.Keys().Size(), 1) {
+            if self.Keys().At(i) == key {
+                self.Vals().Set(i, v.Clone())
+                return
+            }
+        }
+        self.Keys().Add(strings.Copy(key))
+        self.Vals().Add(v.Clone())
+    }
+
+    fn Remove(self, key String) void {
+        var i = 0
+        while i < self.Keys().Size() {
+            if self.Keys().At(i) == key {
+                discard self.Keys().RemoveAt(i)
+                discard self.Vals().RemoveAt(i)
+                return
+            }
+            i += 1
+        }
+    }
+
+    fn IsName(self, n String) bool {
+        return self.Type() == PdfType.Name && self.Name() == n
+    }
+
+    fn NameOf(self, key String) String {
+        const v = self.Get(key)
+        return v.Name() if !v.IsNull() && v.Type() == PdfType.Name else ""
+    }
+
+    fn Write(self, b values.Octets) void {
+        const subject = self.Type()
+        match subject {
+            Null: {
+                b.AddAll(values.OctetsOfText("null"))
+            }
+            Bool: {
+                b.AddAll(values.OctetsOfText("true" if self.Bval() else "false"))
+            }
+            Number: {
+                b.AddAll(values.OctetsOfText(PdfObjFmt(self.Num())))
+            }
+            String: {
+                b.AddAll(self.Raw())
+            }
+            Name: {
+                b.AddAll(values.OctetsOfText(PdfObjEncodeName(self.Name())))
+            }
+            Keyword: {
+                b.AddAll(values.OctetsOfText(self.Name()))
+            }
+            Ref: {
+                b.AddAll(values.OctetsOfText(format.I32(self.RefNum()) + " " + format.I32(self.RefGen()) + " R"))
+            }
+            Array: {
+                b.AddAll(values.OctetsOfText("["))
+                var i = 0
+                while i < self.Items().Size() {
+                    if i > 0 {
+                        b.AddAll(values.OctetsOfText(" "))
+                    }
+                    self.Items().At(i).Write(b)
+                    i += 1
+                }
+                b.AddAll(values.OctetsOfText("]"))
+            }
+            Dict: {
+                b.AddAll(values.OctetsOfText("<<"))
+                var i = 0
+                while i < self.Keys().Size() {
+                    b.AddAll(values.OctetsOfText("\n"))
+                    b.AddAll(values.OctetsOfText(PdfObjEncodeName(self.Keys().At(i))))
+                    b.AddAll(values.OctetsOfText(" "))
+                    self.Vals().At(i).Write(b)
+                    i += 1
+                }
+                b.AddAll(values.OctetsOfText("\n>>"))
+            }
+        }
+    }
+}
+
+fn NoPdfObj() PdfObj { PdfObj { cell = cells.NullCell<pdfObjData>() } }
+
+fn pdfObjFields() pdfObjData {
+
+    pdfObjData {
+        typeValue = PdfType.Null
+        bval = false
+        num = 0.0
+        isInt = true
+        name = ""
+        raw = values.NewOctets(0)
+        items = cells.Handles<PdfObj>()
+        keys = cells.Texts()
+        vals = cells.Handles<PdfObj>()
+        refNum = 0
+        refGen = 0
+    }
+}
+
+fn freshPdfObj() PdfObj {
+
+    PdfObj { cell = cells.NewCell(pdfObjFields()) }
+}
+
+fn NewPdfObj(typeValue PdfType) PdfObj {
+    const made = freshPdfObj()
+    made.SetType(typeValue)
+    made
+}
+
+fn PdfObjOfName(n String) PdfObj {
+    const o = NewPdfObj(PdfType.Name)
+    o.SetName(strings.Copy(n))
+    return o
+}
+
+fn PdfObjOfNum(v f64) PdfObj {
+    const o = NewPdfObj(PdfType.Number)
+    o.SetNum(v)
+    o.SetIsInt(numeric.Abs(v - numeric.Round(v)) < 1e-9)
+    return o
+}
+
+fn PdfObjOfBool(v bool) PdfObj {
+    const o = NewPdfObj(PdfType.Bool)
+    o.SetBval(v)
+    return o
+}
+
+fn PdfObjOfRef(n i32, gen i32) PdfObj {
+    const o = NewPdfObj(PdfType.Ref)
+    o.SetRefNum(n)
+    o.SetRefGen(gen)
+    return o
+}
+
+fn PdfObjArray() PdfObj {
+    return NewPdfObj(PdfType.Array)
+}
+
+fn PdfObjDict() PdfObj {
+    return NewPdfObj(PdfType.Dict)
+}
+
+fn PdfObjNumbers(v cells.List<f64>) PdfObj {
+    const a = PdfObjArray()
+    for x in v.Items() {
+        a.Items().Add(PdfObjOfNum(x))
+    }
+    return a
+}
+
+fn PdfObjOfText(s String) PdfObj {
+    const o = NewPdfObj(PdfType.String)
+    var ascii = true
+    for i in range(0, cells.Length(s), 1) {
+        if i32.From(values.SmallOfU8(cells.ByteAt(s, i))) < 0x20 || i32.From(values.SmallOfU8(cells.ByteAt(s, i))) > 0x7e {
+            ascii = false
+        }
+    }
+    const b = values.NewOctets(0)
+    if ascii {
+        b.AddAll(values.OctetsOfInts([40]))
+        for i in range(0, cells.Length(s), 1) {
+            const c = cells.ByteAt(s, i)
+            if c == 40 || c == 41 || c == 92 {
+                b.AddAll(values.OctetsOfInts([92]))
+            }
+            b.AddAll(values.OctetsOfInts([i32.From(c)]))
+        }
+        b.AddAll(values.OctetsOfInts([41]))
+    } else {
+        const sb = cells.NewWriterWith("<FEFF")
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(s, &i, &c) {
+            if c > 0xFFFF {
+                const v = values.SubU32(c, 0x10000)
+                sb.Append(values.HexUpper(u64.From(values.AddU32(u32.From(0xD800), v >> 10)), 4) + values.HexUpper(u64.From(values.AddU32(u32.From(0xDC00), v & 0x3FF)), 4))
+            } else {
+                sb.Append(values.HexUpper(u64.From(c), 4))
+            }
+        }
+        sb.Append(">")
+        b.AddAll(values.OctetsOfText(sb.Text()))
+    }
+    o.SetRaw(b.Copy())
+    return o
+}
+
+fn PdfObjOfHex(data values.Octets) PdfObj {
+    const o = NewPdfObj(PdfType.String)
+    const sb = cells.NewWriterWith("<")
+    for v in data.Items() {
+        sb.Append(values.Hex(u64.From(v), 2))
+    }
+    sb.Append(">")
+    o.SetRaw(values.OctetsOfText(sb.Text()))
+    return o
+}
+
+fn PdfObjFmt(v f64) String {
+    if numeric.Abs(v - numeric.Round(v)) < 1e-9 return values.Fixed(numeric.Round(v), 0)
+    var s = values.Fixed(v, 6)
+    while strings.EndsWith(s, "0") {
+        s = cells.Substring(s, 0, cells.Length(s) - 1)
+    }
+    if strings.EndsWith(s, ".") {
+        s = cells.Substring(s, 0, cells.Length(s) - 1)
+    }
+    if s == "-0" {
+        s = "0"
+    }
+    return s
+}
+
+fn PdfObjRegular(c u8) bool {
+    if i32.From(c) <= 0x20 || i32.From(c) >= 0x7f return false
+    return cells.IndexOfChar("()<>[]{}/%#", u32.From(c), 0) < 0
+}
+
+fn PdfObjEncodeName(n String) String {
+    const sb = cells.NewWriterWith("/")
+    for i in range(0, cells.Length(n), 1) {
+        const c = cells.ByteAt(n, i)
+        if PdfObjRegular(c) {
+            sb.Append(values.ByteText(c))
+        } else {
+            sb.Append("#" + values.HexUpper(u64.From(c), 2))
+        }
+    }
+    return sb.Text()
+}
+
+struct pdfEntryData {
+    num i32
+    gen i32
+    obj PdfObj
+    stream values.Octets
+}
+
+struct PdfEntry implements cells.Handle<PdfEntry> {
+    cell cells.Cell<pdfEntryData>
+
+    fn Clone(self) PdfEntry { PdfEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other PdfEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Num(self) i32 { cells.Read(self.cell, fn(data pdfEntryData) i32 { data.num }) }
+
+    fn SetNum(self, value i32) void { self.cell.Edit(fn(&data pdfEntryData) void capture(value) { data.num = value }) }
+
+    fn Gen(self) i32 { cells.Read(self.cell, fn(data pdfEntryData) i32 { data.gen }) }
+
+    fn SetGen(self, value i32) void { self.cell.Edit(fn(&data pdfEntryData) void capture(value) { data.gen = value }) }
+
+    fn Obj(self) PdfObj { cells.Read(self.cell, fn(data pdfEntryData) PdfObj { data.obj.Clone() }) }
+
+    fn SetObj(self, value PdfObj) void { self.cell.Edit(fn(&data pdfEntryData) void capture(value) { data.obj = value.Clone() }) }
+
+    fn Stream(self) values.Octets { cells.Read(self.cell, fn(data pdfEntryData) values.Octets { data.stream.Clone() }) }
+
+    fn SetStream(self, value values.Octets) void { self.cell.Edit(fn(&data pdfEntryData) void capture(value) { data.stream = value.Clone() }) }
+}
+
+fn NoPdfEntry() PdfEntry { PdfEntry { cell = cells.NullCell<pdfEntryData>() } }
+
+fn pdfEntryFields() pdfEntryData {
+
+    pdfEntryData {
+        num = 0
+        gen = 0
+        obj = NoPdfObj()
+        stream = values.NoOctets()
+    }
+}
+
+fn freshPdfEntry() PdfEntry {
+
+    PdfEntry { cell = cells.NewCell(pdfEntryFields()) }
+}
+
+fn NewPdfEntry(num i32, gen i32, obj PdfObj) PdfEntry {
+    const made = freshPdfEntry()
+    made.SetNum(num)
+    made.SetGen(gen)
+    made.SetObj(obj.Clone())
+    made
+}
+
+struct pdfLexerData {
+    d values.Octets
+    pos i32
+}
+
+struct PdfLexer implements cells.Handle<PdfLexer> {
+    cell cells.Cell<pdfLexerData>
+
+    fn Clone(self) PdfLexer { PdfLexer { cell = self.cell.Clone() } }
+
+    fn Same(self, other PdfLexer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn D(self) values.Octets { cells.Read(self.cell, fn(data pdfLexerData) values.Octets { data.d.Clone() }) }
+
+    fn SetD(self, value values.Octets) void { self.cell.Edit(fn(&data pdfLexerData) void capture(value) { data.d = value.Clone() }) }
+
+    fn Pos(self) i32 { cells.Read(self.cell, fn(data pdfLexerData) i32 { data.pos }) }
+
+    fn SetPos(self, value i32) void { self.cell.Edit(fn(&data pdfLexerData) void capture(value) { data.pos = value }) }
+
+    fn SkipWs(self) void {
+        while self.Pos() < self.D().Size() {
+            const c = self.D().At(self.Pos())
+            if PdfLexerIsWs(c) {
+                self.SetPos(self.Pos() + 1)
+            } else {
+                if i32.From(c) == 37 {
+                    while self.Pos() < self.D().Size() && i32.From(self.D().At(self.Pos())) != 10 && i32.From(self.D().At(self.Pos())) != 13 {
+                        self.SetPos(self.Pos() + 1)
+                    }
+                } else {
+                    break
+                }
+            }
+        }
+    }
+
+    fn Word(self) String {
+        const s = self.Pos()
+        while self.Pos() < self.D().Size() && !PdfLexerIsDelim(self.D().At(self.Pos())) {
+            self.SetPos(self.Pos() + 1)
+        }
+        return PdfLexerBytesStr(self.D(), s, self.Pos())
+    }
+
+    fn Parse(self) Result<PdfObj, values.Fault> {
+        self.SkipWs()
+        if self.Pos() >= self.D().Size() {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", "unexpected end of PDF"))
+        }
+        const c = self.D().At(self.Pos())
+        if i32.From(c) == 47 {
+            self.SetPos(self.Pos() + 1)
+            const s = self.Pos()
+            while self.Pos() < self.D().Size() && !PdfLexerIsDelim(self.D().At(self.Pos())) {
+                self.SetPos(self.Pos() + 1)
+            }
+            const sb = cells.NewWriter()
+            var i = s
+            while i < self.Pos() {
+                if i32.From(self.D().At(i)) == 35 && i + 2 < self.Pos() && PdfLexerHexv(self.D().At(i + 1)) >= 0 && PdfLexerHexv(self.D().At(i + 2)) >= 0 {
+                    sb.Append(values.ByteText(values.ByteOfI32(PdfLexerHexv(self.D().At(i + 1)) * 16 + PdfLexerHexv(self.D().At(i + 2)))))
+                    i += 2
+                } else {
+                    sb.Append(values.ByteText(self.D().At(i)))
+                }
+                i += 1
+            }
+            return .Ok(PdfObjOfName(sb.Text()))
+        }
+        if i32.From(c) == 40 {
+            const e = PdfLexerSkipString(self.D(), self.Pos())
+            const o = NewPdfObj(PdfType.String)
+            o.SetRaw(self.D().Slice(self.Pos(), e))
+            self.SetPos(e)
+            return .Ok(o)
+        }
+        if i32.From(c) == 60 && self.Pos() + 1 < self.D().Size() && i32.From(self.D().At(self.Pos() + 1)) == 60 {
+            self.SetPos(self.Pos() + 2)
+            const o = PdfObjDict()
+            while true {
+                self.SkipWs()
+                if self.Pos() >= self.D().Size() {
+                    return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", "unterminated dictionary"))
+                }
+                if i32.From(self.D().At(self.Pos())) == 62 && self.Pos() + 1 < self.D().Size() && i32.From(self.D().At(self.Pos() + 1)) == 62 {
+                    self.SetPos(self.Pos() + 2)
+                    break
+                }
+                const got = self.Parse() else fault { return .Err(fault) }
+                const k = got.Clone()
+                if k.Type() != PdfType.Name {
+                    return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", "bad dictionary key"))
+                }
+                const got2 = self.Parse() else fault { return .Err(fault) }
+                const v = got2.Clone()
+                o.Keys().Add(k.Name())
+                o.Vals().Add(v.Clone())
+            }
+            return .Ok(o)
+        }
+        if i32.From(c) == 60 {
+            const s = self.Pos()
+            while self.Pos() < self.D().Size() && i32.From(self.D().At(self.Pos())) != 62 {
+                self.SetPos(self.Pos() + 1)
+            }
+            self.SetPos(self.Pos() + 1)
+            const o = NewPdfObj(PdfType.String)
+            o.SetRaw(self.D().Slice(s, numeric.MinInt(self.Pos(), self.D().Size())))
+            return .Ok(o)
+        }
+        if i32.From(c) == 91 {
+            self.SetPos(self.Pos() + 1)
+            const o = PdfObjArray()
+            while true {
+                self.SkipWs()
+                if self.Pos() >= self.D().Size() {
+                    return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", "unterminated array"))
+                }
+                if i32.From(self.D().At(self.Pos())) == 93 {
+                    self.SetPos(self.Pos() + 1)
+                    break
+                }
+                const got = self.Parse() else fault { return .Err(fault) }
+                o.Items().Add(got.Clone())
+            }
+            return .Ok(o)
+        }
+        if i32.From(c) >= 48 && i32.From(c) <= 57 || i32.From(c) == 43 || i32.From(c) == 45 || i32.From(c) == 46 {
+            const s = self.Pos()
+            self.SetPos(self.Pos() + 1)
+            while self.Pos() < self.D().Size() && (i32.From(self.D().At(self.Pos())) >= 48 && i32.From(self.D().At(self.Pos())) <= 57 || i32.From(self.D().At(self.Pos())) == 46) {
+                self.SetPos(self.Pos() + 1)
+            }
+            const t = PdfLexerBytesStr(self.D(), s, self.Pos())
+            const o = PdfObjOfNum(values.ParseReal(t))
+            o.SetIsInt(!strings.Contains(t, "."))
+            if o.IsInt() {
+                const save = self.Pos()
+                self.SkipWs()
+                const s2 = self.Pos()
+                while self.Pos() < self.D().Size() && i32.From(self.D().At(self.Pos())) >= 48 && i32.From(self.D().At(self.Pos())) <= 57 {
+                    self.SetPos(self.Pos() + 1)
+                }
+                if self.Pos() > s2 {
+                    const gen = numeric.ParseInt(PdfLexerBytesStr(self.D(), s2, self.Pos()))
+                    self.SkipWs()
+                    if self.Pos() < self.D().Size() && i32.From(self.D().At(self.Pos())) == 82 && (self.Pos() + 1 >= self.D().Size() || PdfLexerIsDelim(self.D().At(self.Pos() + 1))) {
+                        self.SetPos(self.Pos() + 1)
+                        return .Ok(PdfObjOfRef(values.IntOfF64(o.Num()), gen))
+                    }
+                }
+                self.SetPos(save)
+            }
+            return .Ok(o)
+        }
+        const w = self.Word()
+        if w == "" {
+            self.SetPos(self.Pos() + 1)
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", "unexpected character in PDF"))
+        }
+        if w == "true" || w == "false" return .Ok(PdfObjOfBool(w == "true"))
+        if w == "null" return .Ok(NewPdfObj(PdfType.Null))
+        const k = NewPdfObj(PdfType.Keyword)
+        k.SetName(strings.Copy(w))
+        return .Ok(k)
+    }
+}
+
+fn NoPdfLexer() PdfLexer { PdfLexer { cell = cells.NullCell<pdfLexerData>() } }
+
+fn pdfLexerFields() pdfLexerData {
+
+    pdfLexerData {
+        d = values.NoOctets()
+        pos = 0
+    }
+}
+
+fn freshPdfLexer() PdfLexer {
+
+    PdfLexer { cell = cells.NewCell(pdfLexerFields()) }
+}
+
+fn NewPdfLexer(d values.Octets, pos i32) PdfLexer {
+    const made = freshPdfLexer()
+    made.SetD(d.Clone())
+    made.SetPos(pos)
+    made
+}
+
+fn PdfLexerIsWs(c u8) bool {
+    return i32.From(c) == 0 || i32.From(c) == 9 || i32.From(c) == 10 || i32.From(c) == 12 || i32.From(c) == 13 || i32.From(c) == 32
+}
+
+fn PdfLexerIsDelim(c u8) bool {
+    return PdfLexerIsWs(c) || cells.IndexOfChar("()<>[]{}/%", u32.From(c), 0) >= 0
+}
+
+fn PdfLexerBytesStr(d values.Octets, s i32, e i32) String {
+    const sb = cells.NewWriter()
+    for i in range(s, e, 1) {
+        sb.Append(values.ByteText(d.At(i)))
+    }
+    return sb.Text()
+}
+
+fn PdfLexerSkipString(d values.Octets, pos i32) i32 {
+    var depth = 0
+    var i = pos
+    while i < d.Size() {
+        const c = d.At(i)
+        if i32.From(c) == 92 {
+            i += 2
+            continue
+        }
+        if i32.From(c) == 40 {
+            depth += 1
+        } else {
+            if i32.From(c) == 41 {
+                depth -= 1
+                if depth == 0 return i + 1
+            }
+        }
+        i += 1
+    }
+    return d.Size()
+}
+
+fn PdfLexerHexv(c u8) i32 {
+    if i32.From(c) >= 48 && i32.From(c) <= 57 return i32.From(c) - 48
+    if i32.From(c) >= 97 && i32.From(c) <= 102 return i32.From(c) - 97 + 10
+    if i32.From(c) >= 65 && i32.From(c) <= 70 return i32.From(c) - 65 + 10
+    return -1
+}
+
+struct pdfFileData {
+    objs cells.Map<i32, PdfEntry>
+    trailer PdfObj
+    data values.Octets
+    offsets cells.Map<i32, i32>
+}
+
+struct PdfFile implements cells.Handle<PdfFile> {
+    cell cells.Cell<pdfFileData>
+
+    fn Clone(self) PdfFile { PdfFile { cell = self.cell.Clone() } }
+
+    fn Same(self, other PdfFile) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Objs(self) cells.Map<i32, PdfEntry> { cells.Read(self.cell, fn(data pdfFileData) cells.Map<i32, PdfEntry> { data.objs.Clone() }) }
+
+    fn SetObjs(self, value cells.Map<i32, PdfEntry>) void { self.cell.Edit(fn(&data pdfFileData) void capture(value) { data.objs = value.Clone() }) }
+
+    fn Trailer(self) PdfObj { cells.Read(self.cell, fn(data pdfFileData) PdfObj { data.trailer.Clone() }) }
+
+    fn SetTrailer(self, value PdfObj) void { self.cell.Edit(fn(&data pdfFileData) void capture(value) { data.trailer = value.Clone() }) }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data pdfFileData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data pdfFileData) void capture(value) { data.data = value.Clone() }) }
+
+    fn Offsets(self) cells.Map<i32, i32> { cells.Read(self.cell, fn(data pdfFileData) cells.Map<i32, i32> { data.offsets.Clone() }) }
+
+    fn SetOffsets(self, value cells.Map<i32, i32>) void { self.cell.Edit(fn(&data pdfFileData) void capture(value) { data.offsets = value.Clone() }) }
+
+    fn ReadXref(self) bool {
+        const sx = PdfFileRfind(self.Data(), "startxref")
+        if sx < 0 return false
+        var failure Option<values.Fault> = .None
+        while true {
+            const lx = NewPdfLexer(self.Data(), sx + 9)
+            const got = lx.Parse() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const off = got.Clone()
+            if off.Type() != PdfType.Number return false
+            lx.SetPos(values.IntOfF64(off.Num()))
+            lx.SkipWs()
+            if lx.Word() != "xref" return false
+            while true {
+                lx.SkipWs()
+                const save = lx.Pos()
+                const w = lx.Word()
+                if w == "trailer" {
+                    const got2 = lx.Parse() else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    self.SetTrailer(got2.Clone())
+                    break
+                }
+                lx.SetPos(save)
+                const got2 = lx.Parse() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const start = got2.Clone()
+                const got3 = lx.Parse() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const count = got3.Clone()
+                var i = 0
+                while i < values.IntOfF64(count.Num()) {
+                    const got4 = lx.Parse() else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const o = got4.Clone()
+                    const got5 = lx.Parse() else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    lx.SkipWs()
+                    const flag = lx.Word()
+                    if flag == "n" && o.Num() > 0.0 {
+                        self.Offsets().Set(values.IntOfF64(start.Num()) + i, values.IntOfF64(o.Num()))
+                    }
+                    i += 1
+                }
+                if !failure.IsNone() break
+            }
+            if !failure.IsNone() break
+            return self.Offsets().Size() > 0 && self.Trailer().Type() == PdfType.Dict
+        }
+        match failure {
+            Some(e): {
+                self.Offsets().Clear()
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ScanObjects(self) Result<bool, values.Fault> {
+        var i = 0
+        while true {
+            const p = PdfFileFind(self.Data(), " obj", i)
+            if p < 0 break
+            var s = p - 1
+            while s >= 0 && i32.From(self.Data().At(s)) >= 48 && i32.From(self.Data().At(s)) <= 57 {
+                s -= 1
+            }
+            while s >= 0 && i32.From(self.Data().At(s)) == 32 {
+                s -= 1
+            }
+            while s >= 0 && i32.From(self.Data().At(s)) >= 48 && i32.From(self.Data().At(s)) <= 57 {
+                s -= 1
+            }
+            s += 1
+            var failure Option<values.Fault> = .None
+            while true {
+                const lx = NewPdfLexer(self.Data(), s)
+                const got = lx.Parse() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const n = got.Clone()
+                if n.Type() == PdfType.Number {
+                    self.Offsets().Set(values.IntOfF64(n.Num()), s)
+                }
+                break
+            }
+            i = p + 4
+        }
+        const t = PdfFileRfind(self.Data(), "trailer")
+        if t < 0 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", "PDF trailer not found"))
+        }
+        const lx = NewPdfLexer(self.Data(), t + 7)
+        const got = lx.Parse() else fault { return .Err(fault) }
+        self.SetTrailer(got.Clone())
+        .Ok(true)
+    }
+
+    fn Load(self, n i32) Result<PdfEntry, values.Fault> {
+        if self.Objs().Has(n) return .Ok(values.ValueOr<PdfEntry>(self.Objs().Get(n), NoPdfEntry()))
+        if !self.Offsets().Has(n) return .Ok(NoPdfEntry())
+        const lx = NewPdfLexer(self.Data(), values.ValueOr<i32>(self.Offsets().Get(n), 0))
+        const got = lx.Parse() else fault { return .Err(fault) }
+        const num = got.Clone()
+        const got2 = lx.Parse() else fault { return .Err(fault) }
+        const gen = got2.Clone()
+        lx.SkipWs()
+        if lx.Word() != "obj" {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", "bad object header"))
+        }
+        const got3 = lx.Parse() else fault { return .Err(fault) }
+        const val = got3.Clone()
+        const e = NewPdfEntry(values.IntOfF64(num.Num()), values.IntOfF64(gen.Num()), val)
+        self.Objs().Set(n, e.Clone())
+        lx.SkipWs()
+        const save = lx.Pos()
+        if val.Type() == PdfType.Dict && lx.Word() == "stream" {
+            if lx.Pos() < self.Data().Size() && i32.From(self.Data().At(lx.Pos())) == 13 {
+                lx.SetPos(lx.Pos() + 1)
+            }
+            if lx.Pos() < self.Data().Size() && i32.From(self.Data().At(lx.Pos())) == 10 {
+                lx.SetPos(lx.Pos() + 1)
+            }
+            const start = lx.Pos()
+            var len = -1
+            const lo = val.Get("Length")
+            if !lo.IsNull() && lo.Type() == PdfType.Number {
+                len = values.IntOfF64(lo.Num())
+            } else {
+                if !lo.IsNull() && lo.Type() == PdfType.Ref {
+                    const got4 = self.Load(lo.RefNum()) else fault { return .Err(fault) }
+                    const le = got4.Clone()
+                    if !le.IsNull() && le.Obj().Type() == PdfType.Number {
+                        len = values.IntOfF64(le.Obj().Num())
+                    }
+                }
+            }
+            if len < 0 || start + len > self.Data().Size() {
+                const es = PdfFileFind(self.Data(), "endstream", start)
+                len = self.Data().Size() - start if es < 0 else es - start
+                while len > 0 && (i32.From(self.Data().At(start + len - 1)) == 10 || i32.From(self.Data().At(start + len - 1)) == 13) {
+                    len -= 1
+                }
+            }
+            e.SetStream(self.Data().Slice(start, start + len))
+            val.Set("Length", PdfObjOfNum(f64.From(len)))
+        } else {
+            lx.SetPos(save)
+        }
+        return .Ok(e)
+    }
+
+    fn Deref(self, o PdfObj) PdfObj {
+        if o.IsNull() return NewPdfObj(PdfType.Null)
+        var guard = 0
+        var cur = o.Clone()
+        while true {
+            var holds = cur.Type() == PdfType.Ref
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 32
+            }
+            if !holds break
+            if !self.Objs().Has(cur.RefNum()) return NewPdfObj(PdfType.Null)
+            cur = values.ValueOr<PdfEntry>(self.Objs().Get(cur.RefNum()), NoPdfEntry()).Obj()
+        }
+        return cur
+    }
+
+    fn EntryOf(self, o PdfObj) PdfEntry {
+        if o.IsNull() || o.Type() != PdfType.Ref || !self.Objs().Has(o.RefNum()) return NoPdfEntry()
+        return values.ValueOr<PdfEntry>(self.Objs().Get(o.RefNum()), NoPdfEntry())
+    }
+
+    fn Add(self, obj PdfObj, stream values.Octets) i32 {
+        var chosen i32 = 0
+        if self.Objs().Size() > 0 {
+            const keys = self.Objs().Keys()
+            chosen = keys.At(keys.Size() - 1) + 1
+        } else {
+            chosen = 1
+        }
+        const n = chosen
+        const e = NewPdfEntry(n, 0, obj)
+        if !stream.IsNull() {
+            e.SetStream(stream.Copy())
+            obj.Set("Length", PdfObjOfNum(f64.From(stream.Size())))
+        }
+        self.Objs().Set(n, e.Clone())
+        return n
+    }
+
+    fn Decoded(self, e PdfEntry) Result<values.Octets, values.Fault> {
+        if e.Stream().IsNull() return .Ok(values.NoOctets())
+        var f = e.Obj().Get("Filter")
+        if f.IsNull() return .Ok(e.Stream().Copy())
+        if f.Type() == PdfType.Array && f.Items().Size() == 1 {
+            f = f.Items().At(0)
+        }
+        if f.IsName("FlateDecode") && e.Obj().Get("DecodeParms").IsNull() {
+            const got = PdfFileInflate(e.Stream()) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        return .Ok(values.NoOctets())
+    }
+
+    fn SetStream(self, e PdfEntry, content values.Octets, compress bool) Result<bool, values.Fault> {
+        e.Obj().Remove("DecodeParms")
+        if compress {
+            const got = PdfFileDeflate(content) else fault { return .Err(fault) }
+            e.SetStream(got.Clone())
+            e.Obj().Set("Filter", PdfObjOfName("FlateDecode"))
+        } else {
+            e.SetStream(content.Copy())
+            e.Obj().Remove("Filter")
+        }
+        e.Obj().Set("Length", PdfObjOfNum(f64.From(e.Stream().Size())))
+        .Ok(true)
+    }
+
+    fn Pages(self) cells.List<PdfObj> {
+        const list = cells.Handles<PdfObj>()
+        const root = self.Deref(self.Trailer().Get("Root"))
+        self.CollectPages(self.Deref(root.Get("Pages")), list, 0)
+        return list
+    }
+
+    fn CollectPages(self, node PdfObj, list cells.List<PdfObj>, depth i32) void {
+        if depth > 32 || node.Type() != PdfType.Dict return
+        if node.NameOf("Type") == "Page" {
+            list.Add(node.Clone())
+            return
+        }
+        const kids = self.Deref(node.Get("Kids"))
+        for k in kids.Items().Items() {
+            self.CollectPages(self.Deref(k), list, depth + 1)
+        }
+    }
+
+    fn Serialize(self, version String) values.Octets {
+        const b = values.NewOctets(0)
+        b.AddAll(values.OctetsOfText("%PDF-" + version + "\n%"))
+        b.AddAll(values.OctetsOfInts([0xE2, 0xE3, 0xCF, 0xD3, 10]))
+        var chosen i32 = 0
+        if self.Objs().Size() > 0 {
+            const keys = self.Objs().Keys()
+            chosen = keys.At(keys.Size() - 1)
+        } else {
+            chosen = 0
+        }
+        const max = chosen
+        const offs = values.IntsFilled(max + 1, 0)
+        for i in range(0, max + 1, 1) {
+            offs.Set(i, -1)
+        }
+        for e in self.Objs().Values().Items() {
+            offs.Set(e.Num(), b.Size())
+            b.AddAll(values.OctetsOfText(format.I32(e.Num()) + " " + format.I32(e.Gen()) + " obj\n"))
+            e.Obj().Write(b)
+            if !e.Stream().IsNull() {
+                b.AddAll(values.OctetsOfText("\nstream\n"))
+                b.AddAll(e.Stream())
+                b.AddAll(values.OctetsOfText("\nendstream"))
+            }
+            b.AddAll(values.OctetsOfText("\nendobj\n"))
+        }
+        const xref = b.Size()
+        const sb = cells.NewWriter()
+        sb.Append("xref\n0 " + format.I32(max + 1) + "\n")
+        sb.Append("0000000000 65535 f\r\n")
+        for i in range(1, max + 1, 1) {
+            if offs.At(i) < 0 {
+                sb.Append("0000000000 00000 f\r\n")
+            } else {
+                sb.Append(values.PadZero(format.I32(offs.At(i)), 10) + " 00000 n\r\n")
+            }
+        }
+        b.AddAll(values.OctetsOfText(sb.Text()))
+        self.Trailer().Set("Size", PdfObjOfNum(f64.From(max + 1)))
+        self.Trailer().Remove("Prev")
+        self.Trailer().Remove("XRefStm")
+        b.AddAll(values.OctetsOfText("trailer\n"))
+        self.Trailer().Write(b)
+        b.AddAll(values.OctetsOfText("\nstartxref\n" + format.I32(xref) + "\n%%EOF\n"))
+        return b.Clone()
+    }
+}
+
+fn NoPdfFile() PdfFile { PdfFile { cell = cells.NullCell<pdfFileData>() } }
+
+fn pdfFileFields() pdfFileData {
+
+    pdfFileData {
+        objs = cells.IntMap<PdfEntry>(fn(value PdfEntry) PdfEntry { value.Clone() }).Ordered(cells.CompareInts)
+        trailer = PdfObjDict()
+        data = values.NoOctets()
+        offsets = cells.IntMap<i32>(fn(value i32) i32 { value })
+    }
+}
+
+fn freshPdfFile() PdfFile {
+
+    PdfFile { cell = cells.NewCell(pdfFileFields()) }
+}
+
+fn NewPdfFile() PdfFile {
+    const made = freshPdfFile()
+    made
+}
+
+fn PdfFileParse(bytes values.Octets) Result<PdfFile, values.Fault> {
+    const f = NewPdfFile()
+    f.SetData(bytes.Copy())
+    if !f.ReadXref() {
+        const done = f.ScanObjects() else fault { return .Err(fault) }
+        discard done
+    }
+    for n in f.Offsets().Keys().Items() {
+        const got = f.Load(n) else fault { return .Err(fault) }
+    }
+    f.SetData(values.NewOctets(0))
+    return .Ok(f)
+}
+
+fn PdfFileRfind(d values.Octets, needle String) i32 {
+    const n = values.OctetsOfText(needle)
+    for i in range(d.Size() - n.Size(), 0 - 1, -1) {
+        var ok = true
+        for k in range(0, n.Size(), 1) {
+            if i32.From(d.At(i + k)) != i32.From(n.At(k)) {
+                ok = false
+                break
+            }
+        }
+        if ok return i
+    }
+    return -1
+}
+
+fn PdfFileFind(d values.Octets, needle String, from i32) i32 {
+    const n = values.OctetsOfText(needle)
+    for i in range(from, d.Size() - n.Size() + 1, 1) {
+        var ok = true
+        for k in range(0, n.Size(), 1) {
+            if i32.From(d.At(i + k)) != i32.From(n.At(k)) {
+                ok = false
+                break
+            }
+        }
+        if ok return i
+    }
+    return -1
+}
+
+fn PdfFileInflate(input values.Octets) Result<values.Octets, values.Fault> {
+    const conv = streams.ZipSettings { Format = streams.ZipFormat.Zlib Level = -1 }
+    const src = streams.InputFromOctets(input.Copy())
+    const cs = streams.InflateInput(src, conv.Format)
+    const dst = streams.NewMemoryOutput()
+    const got = dst.Splice(cs, true, true, streams.NoCancellable()) else fault { return .Err(fault) }
+    const b = dst.StealData()
+    const r = b.Copy()
+    return .Ok(r.Copy())
+}
+
+fn PdfFileDeflate(input values.Octets) Result<values.Octets, values.Fault> {
+    const conv = streams.ZipSettings { Format = streams.ZipFormat.Zlib Level = 6 }
+    const src = streams.InputFromOctets(input.Copy())
+    const cs = streams.InflateInput(src, conv.Format)
+    const dst = streams.NewMemoryOutput()
+    const got = dst.Splice(cs, true, true, streams.NoCancellable()) else fault { return .Err(fault) }
+    const b = dst.StealData()
+    const r = b.Copy()
+    return .Ok(r.Copy())
+}
+
+struct tokData {
+    start i32
+    end i32
+    number bool
+    value f64
+}
+
+struct Tok implements cells.Handle<Tok> {
+    cell cells.Cell<tokData>
+
+    fn Clone(self) Tok { Tok { cell = self.cell.Clone() } }
+
+    fn Same(self, other Tok) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data tokData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data tokData) void capture(value) { data.start = value }) }
+
+    fn End(self) i32 { cells.Read(self.cell, fn(data tokData) i32 { data.end }) }
+
+    fn SetEnd(self, value i32) void { self.cell.Edit(fn(&data tokData) void capture(value) { data.end = value }) }
+
+    fn Number(self) bool { cells.Read(self.cell, fn(data tokData) bool { data.number }) }
+
+    fn SetNumber(self, value bool) void { self.cell.Edit(fn(&data tokData) void capture(value) { data.number = value }) }
+
+    fn Value(self) f64 { cells.Read(self.cell, fn(data tokData) f64 { data.value }) }
+
+    fn SetValue(self, value f64) void { self.cell.Edit(fn(&data tokData) void capture(value) { data.value = value }) }
+}
+
+fn NoTok() Tok { Tok { cell = cells.NullCell<tokData>() } }
+
+fn tokFields() tokData {
+
+    tokData {
+        start = 0
+        end = 0
+        number = false
+        value = 0.0
+    }
+}
+
+fn freshTok() Tok {
+
+    Tok { cell = cells.NewCell(tokFields()) }
+}
+
+fn NewTok(start i32, end i32, number bool, valueValue f64) Tok {
+    const made = freshTok()
+    made.SetStart(start)
+    made.SetEnd(end)
+    made.SetNumber(number)
+    made.SetValue(valueValue)
+    made
+}
+
+struct pdfPrepressData {
+    sentinel SentinelOutput
+    cm ColorManager
+    standard ColorMode
+    grayPlates bool
+    title String
+    boxes cells.List<SheetBoxes>
+    now platform.DateTime
+    f PdfFile
+    smaskForms cells.Set<i32>
+    spotSpaces cells.Map<String, i32>
+    spotNames cells.Map<String, String>
+    allSpace i32
+}
+
+struct PdfPrepress implements cells.Handle<PdfPrepress> {
+    cell cells.Cell<pdfPrepressData>
+
+    fn Clone(self) PdfPrepress { PdfPrepress { cell = self.cell.Clone() } }
+
+    fn Same(self, other PdfPrepress) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Sentinel(self) SentinelOutput { cells.Read(self.cell, fn(data pdfPrepressData) SentinelOutput { data.sentinel.Clone() }) }
+
+    fn SetSentinel(self, value SentinelOutput) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.sentinel = value.Clone() }) }
+
+    fn Cm(self) ColorManager { cells.Read(self.cell, fn(data pdfPrepressData) ColorManager { data.cm.Clone() }) }
+
+    fn SetCm(self, value ColorManager) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.cm = value.Clone() }) }
+
+    fn Standard(self) ColorMode { cells.Read(self.cell, fn(data pdfPrepressData) ColorMode { data.standard }) }
+
+    fn SetStandard(self, value ColorMode) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.standard = value }) }
+
+    fn GrayPlates(self) bool { cells.Read(self.cell, fn(data pdfPrepressData) bool { data.grayPlates }) }
+
+    fn SetGrayPlates(self, value bool) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.grayPlates = value }) }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data pdfPrepressData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn Boxes(self) cells.List<SheetBoxes> { cells.Read(self.cell, fn(data pdfPrepressData) cells.List<SheetBoxes> { data.boxes.Clone() }) }
+
+    fn SetBoxes(self, value cells.List<SheetBoxes>) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.boxes = value.Clone() }) }
+
+    fn Now(self) platform.DateTime { cells.Read(self.cell, fn(data pdfPrepressData) platform.DateTime { data.now.Clone() }) }
+
+    fn SetNow(self, value platform.DateTime) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.now = value.Clone() }) }
+
+    fn F(self) PdfFile { cells.Read(self.cell, fn(data pdfPrepressData) PdfFile { data.f.Clone() }) }
+
+    fn SetF(self, value PdfFile) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.f = value.Clone() }) }
+
+    fn SmaskForms(self) cells.Set<i32> { cells.Read(self.cell, fn(data pdfPrepressData) cells.Set<i32> { data.smaskForms.Clone() }) }
+
+    fn SetSmaskForms(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.smaskForms = value.Clone() }) }
+
+    fn SpotSpaces(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data pdfPrepressData) cells.Map<String, i32> { data.spotSpaces.Clone() }) }
+
+    fn SetSpotSpaces(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.spotSpaces = value.Clone() }) }
+
+    fn SpotNames(self) cells.Map<String, String> { cells.Read(self.cell, fn(data pdfPrepressData) cells.Map<String, String> { data.spotNames.Clone() }) }
+
+    fn SetSpotNames(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.spotNames = value.Clone() }) }
+
+    fn AllSpace(self) i32 { cells.Read(self.cell, fn(data pdfPrepressData) i32 { data.allSpace }) }
+
+    fn SetAllSpace(self, value i32) void { self.cell.Edit(fn(&data pdfPrepressData) void capture(value) { data.allSpace = value }) }
+
+    fn IsPdfx(self) bool {
+        return self.Standard() == ColorMode.Pdfx1a || self.Standard() == ColorMode.Pdfx3 || self.Standard() == ColorMode.Pdfx4
+    }
+
+    fn Version(self) String {
+        return "1.6" if self.Standard() == ColorMode.Pdfx4 else "1.4"
+    }
+
+    fn Process(self, data values.Octets) Result<values.Octets, values.Fault> {
+        const got = PdfFileParse(data) else fault { return .Err(fault) }
+        self.SetF(got.Clone())
+        if self.Standard() != ColorMode.Rgb && !self.GrayPlates() {
+            const done = self.ConvertColors() else fault { return .Err(fault) }
+            discard done
+        }
+        self.ApplyBoxes()
+        if self.IsPdfx() {
+            const done = self.AddPdfx() else fault { return .Err(fault) }
+            discard done
+        } else {
+            if self.Standard() != ColorMode.Rgb {
+                discard self.SetInfo(false)
+            }
+        }
+        self.AddId(data)
+        return .Ok(self.F().Serialize(self.Version()))
+    }
+
+    fn FindSmasks(self, o PdfObj, depth i32) void {
+        if depth > 40 return
+        if o.Type() == PdfType.Dict {
+            const sm = o.Get("SMask")
+            if !sm.IsNull() {
+                const smd = self.F().Deref(sm)
+                if smd.Type() == PdfType.Dict {
+                    const g = smd.Get("G")
+                    if !g.IsNull() && g.Type() == PdfType.Ref {
+                        discard self.SmaskForms().Add(g.RefNum())
+                    }
+                }
+            }
+            for v in o.Vals().Items() {
+                self.FindSmasks(v, depth + 1)
+            }
+        } else {
+            if o.Type() == PdfType.Array {
+                for v in o.Items().Items() {
+                    self.FindSmasks(v, depth + 1)
+                }
+            }
+        }
+    }
+
+    fn ConvertColors(self) Result<bool, values.Fault> {
+        for e in self.F().Objs().Values().Items() {
+            self.FindSmasks(e.Obj(), 0)
+        }
+        const entries = cells.Handles<PdfEntry>()
+        entries.AddAll(self.F().Objs().Values())
+        for e2 in entries.Items() {
+            const o = e2.Obj()
+            if o.Type() != PdfType.Dict continue
+            if o.NameOf("Type") == "Page" {
+                if self.Standard() == ColorMode.Pdfx1a || self.Standard() == ColorMode.Pdfx3 {
+                    o.Remove("Group")
+                } else {
+                    self.FixGroup(o)
+                }
+                const res = self.PageResources(o)
+                const contents = o.Get("Contents")
+                const list = cells.Handles<PdfEntry>()
+                if !contents.IsNull() && contents.Type() == PdfType.Ref {
+                    const ce = self.F().EntryOf(contents)
+                    if !ce.IsNull() {
+                        list.Add(ce.Clone())
+                    }
+                } else {
+                    if !contents.IsNull() && contents.Type() == PdfType.Array {
+                        for it in contents.Items().Items() {
+                            const ce = self.F().EntryOf(it)
+                            if !ce.IsNull() {
+                                list.Add(ce.Clone())
+                            }
+                        }
+                    }
+                }
+                for ce in list.Items() {
+                    const done = self.RewriteStream(ce, res, 0) else fault { return .Err(fault) }
+                    discard done
+                }
+                continue
+            }
+            if !e2.Stream().IsNull() && !self.SmaskForms().Has(e2.Num()) {
+                const form = o.NameOf("Subtype") == "Form"
+                const pt = o.Get("PatternType")
+                const tiling = !pt.IsNull() && pt.Type() == PdfType.Number && values.IntOfF64(pt.Num()) == 1
+                if form || tiling {
+                    if form {
+                        self.FixGroup(o)
+                    }
+                    var r = o.Get("Resources")
+                    if r.IsNull() {
+                        r = PdfObjDict()
+                        o.Set("Resources", r)
+                    }
+                    const done = self.RewriteStream(e2, self.F().Deref(r), -1) else fault { return .Err(fault) }
+                    discard done
+                    continue
+                }
+            }
+            if o.NameOf("Subtype") == "Image" && !e2.Stream().IsNull() {
+                const done = self.ConvertImage(e2) else fault { return .Err(fault) }
+                discard done
+            }
+        }
+        for e3 in entries.Items() {
+            const done = self.ConvertShadings(e3.Obj(), 0) else fault { return .Err(fault) }
+            discard done
+        }
+        .Ok(true)
+    }
+
+    fn FixGroup(self, o PdfObj) void {
+        const g = self.F().Deref(o.Get("Group"))
+        if g.Type() == PdfType.Dict && g.NameOf("CS") == "DeviceRGB" {
+            g.Set("CS", PdfObjOfName("DeviceCMYK"))
+        }
+    }
+
+    fn PageResources(self, page PdfObj) PdfObj {
+        var cur = page.Clone()
+        var i = 0
+        while i < 32 && cur.Type() == PdfType.Dict {
+            const r = cur.Get("Resources")
+            if !r.IsNull() return self.F().Deref(r)
+            cur = self.F().Deref(cur.Get("Parent"))
+            i += 1
+        }
+        const d = PdfObjDict()
+        page.Set("Resources", d)
+        return d
+    }
+
+    fn InkOps(self, ink InkColor, r f64, g f64, b f64, stroke bool, usedCs cells.Set<String>) String {
+        if ink.IsNull() {
+            var c = 0.0
+            var m = 0.0
+            var y = 0.0
+            var k = 0.0
+            self.Cm().RgbToCmyk(r, g, b, &c, &m, &y, &k)
+            return PdfObjFmt(c) + " " + PdfObjFmt(m) + " " + PdfObjFmt(y) + " " + PdfObjFmt(k) + " " + ("K" if stroke else "k")
+        }
+        if ink.Kind() == InkKind.Process {
+            return PdfObjFmt(ink.C()) + " " + PdfObjFmt(ink.M()) + " " + PdfObjFmt(ink.Y()) + " " + PdfObjFmt(ink.K()) + " " + ("K" if stroke else "k")
+        }
+        const cs = self.SpaceFor(ink)
+        discard usedCs.Add(strings.Copy(cs))
+        return "/" + cs + " " + ("CS" if stroke else "cs") + " " + PdfObjFmt(ink.Tint()) + " " + ("SCN" if stroke else "scn")
+    }
+
+    fn TintFunction(self, c f64, m f64, y f64, k f64) i32 {
+        const fnValue = PdfObjDict()
+        fnValue.Set("FunctionType", PdfObjOfNum(2.0))
+        fnValue.Set("Domain", PdfObjNumbers(cells.RealsOf([0.0, 1.0])))
+        fnValue.Set("C0", PdfObjNumbers(cells.RealsOf([0.0, 0.0, 0.0, 0.0])))
+        fnValue.Set("C1", PdfObjNumbers(cells.RealsOf([c, m, y, k])))
+        fnValue.Set("N", PdfObjOfNum(1.0))
+        return self.F().Add(fnValue, values.NoOctets())
+    }
+
+    fn SpaceFor(self, ink InkColor) String {
+        if ink.Kind() == InkKind.All {
+            if self.AllSpace() == 0 {
+                const a = PdfObjArray()
+                a.Items().Add(PdfObjOfName("Separation"))
+                a.Items().Add(PdfObjOfName("All"))
+                a.Items().Add(PdfObjOfName("DeviceCMYK"))
+                a.Items().Add(PdfObjOfRef(self.TintFunction(1.0, 1.0, 1.0, 1.0), 0))
+                self.SetAllSpace(self.F().Add(a, values.NoOctets()))
+            }
+            return "CSall"
+        }
+        if !self.SpotSpaces().Has(ink.Spot()) {
+            const a = PdfObjArray()
+            a.Items().Add(PdfObjOfName("Separation"))
+            a.Items().Add(PdfObjOfName(ink.Spot()))
+            a.Items().Add(PdfObjOfName("DeviceCMYK"))
+            a.Items().Add(PdfObjOfRef(self.TintFunction(ink.C(), ink.M(), ink.Y(), ink.K()), 0))
+            self.SpotSpaces().Set(ink.Spot(), self.F().Add(a, values.NoOctets()))
+            self.SpotNames().Set(ink.Spot(), "CSs" + format.I32(self.SpotNames().Size()))
+        }
+        return cells.OrEmpty(self.SpotNames().Get(ink.Spot()))
+    }
+
+    fn SpaceRef(self, cs String) i32 {
+        if cs == "CSall" return self.AllSpace()
+        const table = self.SpotNames()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if entry == cs return values.ValueOr<i32>(self.SpotSpaces().Get(key), 0)
+        }
+        return 0
+    }
+
+    fn RewriteContent(self, d values.Octets, initialState i32, usedCs cells.Set<String>, usedGs cells.Set<String>) values.Octets {
+        const outB = values.NewOctets(0)
+        const ops = cells.Handles<Tok>()
+        const stack = cells.Ints()
+        var stateValue = initialState
+        var last = 0
+        var i = 0
+        const n = d.Size()
+        while i < n {
+            const c = d.At(i)
+            if PdfLexerIsWs(c) {
+                i += 1
+                continue
+            }
+            if i32.From(c) == 37 {
+                while i < n && i32.From(d.At(i)) != 10 && i32.From(d.At(i)) != 13 {
+                    i += 1
+                }
+                continue
+            }
+            const start = i
+            if i32.From(c) == 47 {
+                i += 1
+                while i < n && !PdfLexerIsDelim(d.At(i)) {
+                    i += 1
+                }
+                ops.Add(NewTok(start, i, false, 0.0))
+                continue
+            }
+            if i32.From(c) == 40 {
+                i = PdfLexerSkipString(d, i)
+                ops.Add(NewTok(start, i, false, 0.0))
+                continue
+            }
+            if i32.From(c) == 60 {
+                if i + 1 < n && i32.From(d.At(i + 1)) == 60 {
+                    i = PdfPrepressSkipNested(d, i, 60, 62)
+                } else {
+                    while i < n && i32.From(d.At(i)) != 62 {
+                        i += 1
+                    }
+                    i += 1
+                }
+                ops.Add(NewTok(start, numeric.MinInt(i, n), false, 0.0))
+                continue
+            }
+            if i32.From(c) == 91 {
+                i = PdfPrepressSkipNested(d, i, 91, 93)
+                ops.Add(NewTok(start, i, false, 0.0))
+                continue
+            }
+            if PdfPrepressIsNumChar(c) {
+                i += 1
+                while i < n && PdfPrepressIsNumChar(d.At(i)) {
+                    i += 1
+                }
+                ops.Add(NewTok(start, i, true, values.ParseReal(PdfLexerBytesStr(d, start, i))))
+                continue
+            }
+            while i < n && !PdfLexerIsDelim(d.At(i)) {
+                i += 1
+            }
+            if i == start {
+                i += 1
+                ops.Clear()
+                continue
+            }
+            const op = PdfLexerBytesStr(d, start, i)
+            if op == "true" || op == "false" || op == "null" {
+                ops.Add(NewTok(start, i, false, 0.0))
+                continue
+            }
+            if op == "BI" {
+                var p = i
+                while p < n {
+                    if i32.From(d.At(p)) == 69 && p + 1 < n && i32.From(d.At(p + 1)) == 73 && p > 0 && PdfLexerIsWs(d.At(p - 1)) && (p + 2 >= n || PdfLexerIsWs(d.At(p + 2))) break
+                    p += 1
+                }
+                i = numeric.MinInt(n, p + 2)
+                ops.Clear()
+                continue
+            }
+            if op == "q" {
+                stack.Add(stateValue)
+            } else {
+                if op == "Q" {
+                    if stack.Size() > 0 {
+                        stateValue = stack.RemoveAt(stack.Size() - 1)
+                    }
+                } else {
+                    if (op == "rg" || op == "RG") && ops.Size() >= 3 && ops.At(ops.Size() - 1).Number() && ops.At(ops.Size() - 2).Number() && ops.At(ops.Size() - 3).Number() {
+                        const r = ops.At(ops.Size() - 3).Value()
+                        const g = ops.At(ops.Size() - 2).Value()
+                        const b = ops.At(ops.Size() - 1).Value()
+                        var opFlag = false
+                        const ink = self.Sentinel().Decode(r, g, b, &opFlag) if !self.Sentinel().IsNull() else NoInkColor()
+                        const sb = cells.NewWriter()
+                        const want = 1 if opFlag else 0
+                        if want != stateValue {
+                            const gs = "GSop" if opFlag else "GSko"
+                            discard usedGs.Add(strings.Copy(gs))
+                            sb.Append("/" + gs + " gs ")
+                            stateValue = want
+                        }
+                        sb.Append(self.InkOps(ink, r, g, b, op == "RG", usedCs))
+                        const first = ops.At(ops.Size() - 3).Start()
+                        outB.AddAll(d.Slice(last, first))
+                        outB.AddAll(values.OctetsOfText(sb.Text()))
+                        last = i
+                    }
+                }
+            }
+            ops.Clear()
+        }
+        if last < n {
+            outB.AddAll(d.Slice(last, n))
+        }
+        return outB.Clone()
+    }
+
+    fn RewriteStream(self, e PdfEntry, res PdfObj, initialState i32) Result<bool, values.Fault> {
+        const got = self.F().Decoded(e) else fault { return .Err(fault) }
+        const content = got.Clone()
+        if content.IsNull() return .Ok(true)
+        const usedCs = cells.TextSet()
+        const usedGs = cells.TextSet()
+        const outData = self.RewriteContent(content, initialState, usedCs, usedGs)
+        const done = self.F().SetStream(e, outData, true) else fault { return .Err(fault) }
+        discard done
+        if res.Type() != PdfType.Dict return .Ok(true)
+        if usedCs.Size() > 0 {
+            var csd = self.F().Deref(res.Get("ColorSpace"))
+            if csd.Type() != PdfType.Dict {
+                csd = PdfObjDict()
+                res.Set("ColorSpace", csd)
+            }
+            for cs in usedCs.Keys().Items() {
+                csd.Set(cs, PdfObjOfRef(self.SpaceRef(cs), 0))
+            }
+        }
+        if usedGs.Size() > 0 {
+            var gsd = self.F().Deref(res.Get("ExtGState"))
+            if gsd.Type() != PdfType.Dict {
+                gsd = PdfObjDict()
+                res.Set("ExtGState", gsd)
+            }
+            for gs in usedGs.Keys().Items() {
+                const g = PdfObjDict()
+                g.Set("Type", PdfObjOfName("ExtGState"))
+                const on = gs == "GSop"
+                g.Set("OP", PdfObjOfBool(on))
+                g.Set("op", PdfObjOfBool(on))
+                g.Set("OPM", PdfObjOfNum(1.0 if on else 0.0))
+                gsd.Set(gs, g)
+            }
+        }
+        .Ok(true)
+    }
+
+    fn ConvertImage(self, e PdfEntry) Result<bool, values.Fault> {
+        const o = e.Obj()
+        if !self.F().Deref(o.Get("ColorSpace")).IsName("DeviceRGB") return .Ok(true)
+        const bpc = o.Get("BitsPerComponent")
+        if bpc.IsNull() || values.IntOfF64(bpc.Num()) != 8 return .Ok(true)
+        const got = self.F().Decoded(e) else fault { return .Err(fault) }
+        const raw = got.Clone()
+        if raw.IsNull() return .Ok(true)
+        const w = values.IntOfF64(self.F().Deref(o.Get("Width")).Num())
+        const h = values.IntOfF64(self.F().Deref(o.Get("Height")).Num())
+        if w <= 0 || h <= 0 || raw.Size() < w * h * 3 return .Ok(true)
+        const cmyk = self.Cm().Rgb8ToCmyk8(raw, w * h)
+        const done = self.F().SetStream(e, cmyk, true) else fault { return .Err(fault) }
+        discard done
+        o.Set("ColorSpace", PdfObjOfName("DeviceCMYK"))
+        o.Remove("Decode")
+        .Ok(true)
+    }
+
+    fn ConvertShadings(self, o PdfObj, depth i32) Result<bool, values.Fault> {
+        if depth > 40 return .Ok(true)
+        if o.Type() == PdfType.Dict {
+            if !o.Get("ShadingType").IsNull() && self.F().Deref(o.Get("ColorSpace")).IsName("DeviceRGB") {
+                self.ConvertShading(o)
+            }
+            for v in o.Vals().Items() {
+                const done = self.ConvertShadings(v, depth + 1) else fault { return .Err(fault) }
+                discard done
+            }
+        } else {
+            if o.Type() == PdfType.Array {
+                for v in o.Items().Items() {
+                    const done = self.ConvertShadings(v, depth + 1) else fault { return .Err(fault) }
+                    discard done
+                }
+            }
+        }
+        .Ok(true)
+    }
+
+    fn CollectType2(self, fnValue PdfObj, list cells.List<PdfObj>, depth i32) void {
+        if depth > 8 return
+        const d = self.F().Deref(fnValue)
+        if d.Type() != PdfType.Dict return
+        const t = values.IntOfF64(self.F().Deref(d.Get("FunctionType")).Num())
+        if t == 2 {
+            list.Add(d.Clone())
+        } else {
+            if t == 3 {
+                for s in self.F().Deref(d.Get("Functions")).Items().Items() {
+                    self.CollectType2(s, list, depth + 1)
+                }
+            }
+        }
+    }
+
+    fn CopyFunction(self, fnValue PdfObj, replaced cells.Map<PdfObj, PdfObj>, depth i32) PdfObj {
+        const d = self.F().Deref(fnValue)
+        if replaced.Has(d) return values.ValueOr<PdfObj>(replaced.Get(d), NoPdfObj())
+        const n = PdfObjDict()
+        var i = 0
+        while i < d.Keys().Size() {
+            if d.Keys().At(i) == "Functions" {
+                const arr = PdfObjArray()
+                for s in self.F().Deref(d.Vals().At(i)).Items().Items() {
+                    arr.Items().Add(self.CopyFunction(s, replaced, depth + 1))
+                }
+                n.Set("Functions", arr)
+            } else {
+                n.Set(d.Keys().At(i), d.Vals().At(i))
+            }
+            i += 1
+        }
+        return n
+    }
+
+    fn ConvertShading(self, sh PdfObj) void {
+        const fnValue = sh.Get("Function")
+        if fnValue.IsNull() || self.F().Deref(fnValue).Type() == PdfType.Array return
+        const type2 = cells.Handles<PdfObj>()
+        self.CollectType2(fnValue, type2, 0)
+        if type2.Size() == 0 return
+        const inks = cells.Handles<InkColor>()
+        const rgbs = cells.Reals()
+        for t in type2.Items() {
+            for key in cells.TextsOf(["C0", "C1"]).Items() {
+                const a = self.F().Deref(t.Get(key))
+                var r = 0.0 if key == "C0" else 1.0
+                var g = r
+                var b = r
+                if a.Type() == PdfType.Array && a.Items().Size() >= 3 {
+                    r = self.F().Deref(a.Items().At(0)).Num()
+                    g = self.F().Deref(a.Items().At(1)).Num()
+                    b = self.F().Deref(a.Items().At(2)).Num()
+                }
+                var opf = false
+                inks.Add(self.Sentinel().Decode(r, g, b, &opf) if !self.Sentinel().IsNull() else NoInkColor())
+                rgbs.Add(r)
+                rgbs.Add(g)
+                rgbs.Add(b)
+            }
+        }
+        var spot Option<String> = .None
+        var single = true
+        for ink in inks.Items() {
+            if ink.IsNull() || ink.Kind() == InkKind.Process {
+                single = false
+                break
+            }
+            const key = (cells.CharText(1) + "all") if ink.Kind() == InkKind.All else ink.Spot()
+            if spot.IsNone() {
+                spot = .Some(strings.Copy(key))
+            } else {
+                if !cells.IsText(spot, key) {
+                    single = false
+                }
+            }
+        }
+        const replaced = cells.NewMap<PdfObj, PdfObj>(fn(value PdfObj) PdfObj { value.Clone() }, fn(left PdfObj, right PdfObj) bool { left.Same(right) }, fn(value PdfObj) u64 { value.Id() }, fn(value PdfObj) PdfObj { value.Clone() })
+        var idx = 0
+        for t2 in type2.Items() {
+            const n = PdfObjDict()
+            var i = 0
+            while i < t2.Keys().Size() {
+                n.Set(t2.Keys().At(i), t2.Vals().At(i))
+                i += 1
+            }
+            for key in cells.TextsOf(["C0", "C1"]).Items() {
+                const ink2 = inks.At(idx)
+                const r = rgbs.At(idx * 3)
+                const g = rgbs.At(idx * 3 + 1)
+                const b = rgbs.At(idx * 3 + 2)
+                if single {
+                    n.Set(key, PdfObjNumbers(cells.RealsOf([ink2.Tint()])))
+                } else {
+                    var c = 0.0
+                    var m = 0.0
+                    var y = 0.0
+                    var k = 0.0
+                    if ink2.IsNull() {
+                        self.Cm().RgbToCmyk(r, g, b, &c, &m, &y, &k)
+                    } else {
+                        ink2.ProcessValues(&c, &m, &y, &k)
+                    }
+                    n.Set(key, PdfObjNumbers(cells.RealsOf([c, m, y, k])))
+                }
+                idx += 1
+            }
+            replaced.Set(t2.Clone(), n.Clone())
+        }
+        const nf = self.CopyFunction(fnValue, replaced, 0)
+        sh.Set("Function", PdfObjOfRef(self.F().Add(nf, values.NoOctets()), 0))
+        if single {
+            const used = cells.TextSet()
+            const cs = self.SpaceFor(inks.At(0))
+            discard used.Add(strings.Copy(cs))
+            sh.Set("ColorSpace", PdfObjOfRef(self.SpaceRef(cs), 0))
+        } else {
+            sh.Set("ColorSpace", PdfObjOfName("DeviceCMYK"))
+        }
+    }
+
+    fn Box(self, b SheetBoxes, r Rect) PdfObj {
+        return PdfObjNumbers(cells.RealsOf([r.X, b.Height() - r.Y2(), r.X2(), b.Height() - r.Y]))
+    }
+
+    fn ApplyBoxes(self) void {
+        if self.Boxes().IsNull() return
+        const pages = self.F().Pages()
+        var i = 0
+        while i < pages.Size() && i < self.Boxes().Size() {
+            const b = self.Boxes().At(i)
+            pages.At(i).Set("TrimBox", self.Box(b, b.Trim()))
+            pages.At(i).Set("BleedBox", self.Box(b, b.Bleed()))
+            i += 1
+        }
+    }
+
+    fn PdfDate(self, t platform.DateTime) String {
+        const off = t.GetUtcOffset()
+        var mins = values.IntOfI64(off / 60000000)
+        const sign = "-" if mins < 0 else "+"
+        mins = values.AbsI32(mins)
+        return "D:" + t.Format("%Y%m%d%H%M%S") + sign + values.PadZero(format.I32(mins / 60), 2) + "'" + values.PadZero(format.I32(mins % 60), 2) + "'"
+    }
+
+    fn XmpDate(self, t platform.DateTime) String {
+        const off = t.GetUtcOffset()
+        var mins = values.IntOfI64(off / 60000000)
+        const sign = "-" if mins < 0 else "+"
+        mins = values.AbsI32(mins)
+        return t.Format("%Y-%m-%dT%H:%M:%S") + sign + values.PadZero(format.I32(mins / 60), 2) + ":" + values.PadZero(format.I32(mins % 60), 2)
+    }
+
+    fn SetInfo(self, pdfx bool) PdfObj {
+        const found = self.Now()
+        const t = found.Clone() if !found.IsNull() else platform.DateTimeNowLocal()
+        const infoRef = self.F().Trailer().Get("Info")
+        var info = self.F().Deref(infoRef)
+        if info.Type() != PdfType.Dict {
+            info = PdfObjDict()
+            self.F().Trailer().Set("Info", PdfObjOfRef(self.F().Add(info, values.NoOctets()), 0))
+        }
+        if self.Title() != "" {
+            info.Set("Title", PdfObjOfText(self.Title()))
+        }
+        info.Set("Creator", PdfObjOfText(PdfPrepressProducer()))
+        info.Set("Producer", PdfObjOfText(PdfPrepressProducer()))
+        info.Set("CreationDate", PdfObjOfText(self.PdfDate(t)))
+        info.Set("ModDate", PdfObjOfText(self.PdfDate(t)))
+        info.Set("Trapped", PdfObjOfName("False"))
+        if pdfx && self.Standard() == ColorMode.Pdfx1a {
+            info.Set("GTS_PDFXVersion", PdfObjOfText("PDF/X-1:2003"))
+            info.Set("GTS_PDFXConformance", PdfObjOfText("PDF/X-1a:2003"))
+        } else {
+            if pdfx && self.Standard() == ColorMode.Pdfx3 {
+                info.Set("GTS_PDFXVersion", PdfObjOfText("PDF/X-3:2003"))
+            } else {
+                if pdfx && self.Standard() == ColorMode.Pdfx4 {
+                    info.Set("GTS_PDFXVersion", PdfObjOfText("PDF/X-4"))
+                }
+            }
+        }
+        return info
+    }
+
+    fn AddPdfx(self) Result<bool, values.Fault> {
+        const found = self.Now()
+        const t = found.Clone() if !found.IsNull() else platform.DateTimeNowLocal()
+        discard self.SetInfo(true)
+        const root = self.F().Deref(self.F().Trailer().Get("Root"))
+        const icc = PdfObjDict()
+        icc.Set("N", PdfObjOfNum(4.0))
+        icc.Set("Alternate", PdfObjOfName("DeviceCMYK"))
+        const iccRef = self.F().Add(icc, values.NewOctets(0))
+        const done = self.F().SetStream(values.ValueOr<PdfEntry>(self.F().Objs().Get(iccRef), NoPdfEntry()), self.Cm().ProfileData(), true) else fault { return .Err(fault) }
+        discard done
+        const intent = PdfObjDict()
+        intent.Set("Type", PdfObjOfName("OutputIntent"))
+        intent.Set("S", PdfObjOfName("GTS_PDFX"))
+        intent.Set("OutputConditionIdentifier", PdfObjOfText(self.Cm().OutputCondition()))
+        intent.Set("OutputCondition", PdfObjOfText(self.Cm().Description()))
+        intent.Set("RegistryName", PdfObjOfText("http://www.color.org"))
+        intent.Set("Info", PdfObjOfText(self.Cm().Description()))
+        intent.Set("DestOutputProfile", PdfObjOfRef(iccRef, 0))
+        const intents = PdfObjArray()
+        intents.Items().Add(intent.Clone())
+        root.Set("OutputIntents", intents)
+        const version = "PDF/X-4" if self.Standard() == ColorMode.Pdfx4 else ("PDF/X-3:2003" if self.Standard() == ColorMode.Pdfx3 else "PDF/X-1:2003")
+        const sb = cells.NewWriter()
+        sb.Append("<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n")
+        sb.Append("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n")
+        sb.Append("<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" xmlns:xmpMM=\"http://ns.adobe.com/xap/1.0/mm/\" xmlns:pdfxid=\"http://www.npes.org/pdfx/ns/id/\" xmlns:pdfx=\"http://ns.adobe.com/pdfx/1.3/\">\n")
+        sb.Append("<dc:format>application/pdf</dc:format>\n")
+        if self.Title() != "" {
+            sb.Append("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + cells.EscapeMarkup(self.Title()) + "</rdf:li></rdf:Alt></dc:title>\n")
+        }
+        const date = self.XmpDate(t)
+        sb.Append("<xmp:CreateDate>" + date + "</xmp:CreateDate>\n<xmp:ModifyDate>" + date + "</xmp:ModifyDate>\n<xmp:MetadataDate>" + date + "</xmp:MetadataDate>\n")
+        sb.Append("<xmp:CreatorTool>" + PdfPrepressProducer() + "</xmp:CreatorTool>\n<pdf:Producer>" + PdfPrepressProducer() + "</pdf:Producer>\n<pdf:Trapped>False</pdf:Trapped>\n")
+        sb.Append("<xmpMM:DocumentID>uuid:" + PdfPrepressUuid() + "</xmpMM:DocumentID>\n<xmpMM:InstanceID>uuid:" + PdfPrepressUuid() + "</xmpMM:InstanceID>\n<xmpMM:VersionID>1</xmpMM:VersionID>\n<xmpMM:RenditionClass>default</xmpMM:RenditionClass>\n")
+        sb.Append("<pdfxid:GTS_PDFXVersion>" + version + "</pdfxid:GTS_PDFXVersion>\n")
+        if self.Standard() != ColorMode.Pdfx4 {
+            sb.Append("<pdfx:GTS_PDFXVersion>" + version + "</pdfx:GTS_PDFXVersion>\n")
+        }
+        if self.Standard() == ColorMode.Pdfx1a {
+            sb.Append("<pdfx:GTS_PDFXConformance>PDF/X-1a:2003</pdfx:GTS_PDFXConformance>\n")
+        }
+        sb.Append("</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>")
+        const meta = PdfObjDict()
+        meta.Set("Type", PdfObjOfName("Metadata"))
+        meta.Set("Subtype", PdfObjOfName("XML"))
+        const metaRef = self.F().Add(meta, values.NewOctets(0))
+        const done2 = self.F().SetStream(values.ValueOr<PdfEntry>(self.F().Objs().Get(metaRef), NoPdfEntry()), values.OctetsOfText(sb.Text()), false) else fault { return .Err(fault) }
+        discard done2
+        root.Set("Metadata", PdfObjOfRef(metaRef, 0))
+        .Ok(true)
+    }
+
+    fn AddId(self, data values.Octets) void {
+        const sum = platform.ComputeForOctets(platform.ChecksumType.Md5, data)
+        const bin = values.NewOctets(16)
+        for i in range(0, 16, 1) {
+            var v u64 = 0
+            discard values.TryUlongIn(cells.Substring(sum, i * 2, 2), 16, &v)
+            bin.Set(i, values.ByteOfU64(v))
+        }
+        const id = PdfObjArray()
+        id.Items().Add(PdfObjOfHex(bin))
+        id.Items().Add(PdfObjOfHex(bin))
+        self.F().Trailer().Set("ID", id)
+    }
+}
+
+fn NoPdfPrepress() PdfPrepress { PdfPrepress { cell = cells.NullCell<pdfPrepressData>() } }
+
+fn pdfPrepressFields() pdfPrepressData {
+
+    pdfPrepressData {
+        sentinel = NoSentinelOutput()
+        cm = NoColorManager()
+        standard = ColorMode.Cmyk
+        grayPlates = false
+        title = ""
+        boxes = cells.NullList<SheetBoxes>()
+        now = platform.NoDateTime()
+        f = NoPdfFile()
+        smaskForms = cells.IntSet()
+        spotSpaces = cells.TextMap<i32>(fn(value i32) i32 { value })
+        spotNames = cells.TextTable()
+        allSpace = 0
+    }
+}
+
+fn freshPdfPrepress() PdfPrepress {
+
+    PdfPrepress { cell = cells.NewCell(pdfPrepressFields()) }
+}
+
+fn NewPdfPrepress(sentinel SentinelOutput, cm ColorManager) PdfPrepress {
+    const made = freshPdfPrepress()
+    made.SetSentinel(sentinel.Clone())
+    made.SetCm(cm.Clone())
+    made
+}
+
+fn PdfPrepressProducer() String { "Singularity Publish" }
+
+fn PdfPrepressIsNumChar(c u8) bool {
+    return i32.From(c) >= 48 && i32.From(c) <= 57 || i32.From(c) == 43 || i32.From(c) == 45 || i32.From(c) == 46
+}
+
+fn PdfPrepressSkipNested(d values.Octets, i i32, open u8, close u8) i32 {
+    var i2 = i
+    var depth = 0
+    while i2 < d.Size() {
+        const c = d.At(i2)
+        if i32.From(c) == 40 {
+            i2 = PdfLexerSkipString(d, i2)
+            continue
+        }
+        if i32.From(c) == i32.From(open) && (i32.From(open) != 60 || i2 + 1 < d.Size() && i32.From(d.At(i2 + 1)) == 60) {
+            depth += 1
+            i2 += 2 if i32.From(open) == 60 else 1
+            continue
+        }
+        if i32.From(c) == i32.From(close) && (i32.From(close) != 62 || i2 + 1 < d.Size() && i32.From(d.At(i2 + 1)) == 62) {
+            depth -= 1
+            i2 += 2 if i32.From(close) == 62 else 1
+            if depth == 0 return i2
+            continue
+        }
+        i2 += 1
+    }
+    return d.Size()
+}
+
+fn PdfPrepressUuid() String {
+    return values.NewUuid()
+}

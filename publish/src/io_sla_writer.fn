@@ -1,0 +1,1157 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct slaWriterData {
+    pubValue Publication
+    warnings cells.List<String>
+    adhoc cells.Map<String, String>
+    adhocOrder cells.List<String>
+    warned cells.Set<String>
+}
+
+struct SlaWriter implements cells.Handle<SlaWriter> {
+    cell cells.Cell<slaWriterData>
+
+    fn Clone(self) SlaWriter { SlaWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other SlaWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data slaWriterData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data slaWriterData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Warnings(self) cells.List<String> { cells.Read(self.cell, fn(data slaWriterData) cells.List<String> { data.warnings.Clone() }) }
+
+    fn SetWarnings(self, value cells.List<String>) void { self.cell.Edit(fn(&data slaWriterData) void capture(value) { data.warnings = value.Clone() }) }
+
+    fn Adhoc(self) cells.Map<String, String> { cells.Read(self.cell, fn(data slaWriterData) cells.Map<String, String> { data.adhoc.Clone() }) }
+
+    fn SetAdhoc(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data slaWriterData) void capture(value) { data.adhoc = value.Clone() }) }
+
+    fn AdhocOrder(self) cells.List<String> { cells.Read(self.cell, fn(data slaWriterData) cells.List<String> { data.adhocOrder.Clone() }) }
+
+    fn SetAdhocOrder(self, value cells.List<String>) void { self.cell.Edit(fn(&data slaWriterData) void capture(value) { data.adhocOrder = value.Clone() }) }
+
+    fn Warned(self) cells.Set<String> { cells.Read(self.cell, fn(data slaWriterData) cells.Set<String> { data.warned.Clone() }) }
+
+    fn SetWarned(self, value cells.Set<String>) void { self.cell.Edit(fn(&data slaWriterData) void capture(value) { data.warned = value.Clone() }) }
+
+    fn Warn(self, msg String) void {
+        if self.Warned().Has(msg) return
+        discard self.Warned().Add(strings.Copy(msg))
+        self.Warnings().Add(strings.Copy(msg))
+    }
+
+    fn ColorAttr(self, x XmlOut, attr String, shadeAttr String, spec Option<String>) void {
+        var name Option<String> = .None
+        var shade = 0.0
+        var result String = ""
+        self.ResolveColor(spec, &result, &shade)
+        name = .Some(strings.Copy(result))
+        discard x.A(attr, cells.OrEmpty(name))
+        if shadeAttr != "" {
+            discard x.A(shadeAttr, SlaWriterN(shade))
+        }
+    }
+
+    fn ResolveColor(self, spec Option<String>, &name String, &shade f64) void {
+        shade = 100.0
+        if spec.IsNone() || cells.IsText(spec, ColorRefNone()) {
+            name = "None"
+            return
+        }
+        if ColorRefIsSwatch(cells.OrEmpty(spec)) {
+            name = ColorRefSwatchName(cells.OrEmpty(spec))
+            shade = ColorRefTintOf(cells.OrEmpty(spec))
+            if self.Pub().Swatch(strings.Copy(name)).IsNull() {
+                name = "Black"
+            }
+            return
+        }
+        if self.Adhoc().Has(cells.OrEmpty(spec)) {
+            name = cells.OrEmpty(self.Adhoc().Get(cells.OrEmpty(spec)))
+            return
+        }
+        name = "FromPublish " + cells.Substring(cells.OrEmpty(spec), 5, -1) if strings.StartsWith(cells.OrEmpty(spec), "cmyk:") else "FromPublish " + cells.OrEmpty(spec)
+        self.Adhoc().Set(cells.OrEmpty(spec), strings.Copy(name))
+        self.AdhocOrder().Add(cells.OrEmpty(spec))
+    }
+
+    fn WriteCharAttrs(self, x XmlOut, f CharFormat, resolved CharFormat) void {
+        if !f.Font().IsNone() || f.Bold() >= 0 || f.Italic() >= 0 {
+            const fam = values.EitherText(f.Font(), resolved.Font() if !resolved.IsNull() && !resolved.Font().IsNone() else .Some("Inter"))
+            const b = f.Bold() == 1 if f.Bold() >= 0 else !resolved.IsNull() && resolved.Bold() == 1
+            const i = f.Italic() == 1 if f.Italic() >= 0 else !resolved.IsNull() && resolved.Italic() == 1
+            discard x.A("FONT", SlaWriterFontName(cells.OrEmpty(fam), b, i))
+        }
+        if !numeric.IsNaN(f.Size()) {
+            discard x.A("FONTSIZE", SlaWriterN(f.Size()))
+        }
+        if !f.Color().IsNone() {
+            self.ColorAttr(x, "FCOLOR", "FSHADE", f.Color())
+        }
+        if f.Underline() >= 0 || f.Strike() >= 0 || f.Caps() >= 0 || f.Position() >= 0 {
+            const feats = cells.Texts()
+            const explicitOff = f.Underline() == 0 || f.Strike() == 0 || f.Caps() == 0 || f.Position() == 0
+            if !explicitOff {
+                feats.Add("inherit")
+            }
+            if f.Underline() == 1 {
+                feats.Add("underline")
+            }
+            if f.Strike() == 1 {
+                feats.Add("strike")
+            }
+            if f.Position() == 1 {
+                feats.Add("superscript")
+            }
+            if f.Position() == 2 {
+                feats.Add("subscript")
+            }
+            if f.Caps() == 1 {
+                feats.Add("allcaps")
+            }
+            if f.Caps() == 2 {
+                feats.Add("smallcaps")
+            }
+            discard x.A("FEATURES", cells.Join(" ", feats.Copy()))
+        }
+        if !numeric.IsNaN(f.Tracking()) {
+            discard x.A("KERN", SlaWriterN(f.Tracking() / 10.0))
+        }
+        if !numeric.IsNaN(f.BaselineShift()) && f.BaselineShift() != 0.0 {
+            const size = (resolved.Size() if !resolved.IsNull() else 12.0) if numeric.IsNaN(f.Size()) else f.Size()
+            discard x.A("BASEO", SlaWriterN(f.BaselineShift() / size * 1000.0))
+        }
+        if !f.Lang().IsNone() && !cells.IsText(f.Lang(), "") {
+            discard x.A("LANGUAGE", cells.OrEmpty(f.Lang()))
+        }
+    }
+
+    fn WriteParaAttrs(self, x XmlOut, p ParaFormat) void {
+        if p.Align() >= 0 {
+            discard x.Ai("ALIGN", i64.From(numeric.ClampInt(p.Align(), 0, 4)))
+        }
+        if p.AlignGrid() == 1 {
+            discard x.Ai("LINESPMode", 2)
+            if !numeric.IsNaN(p.Leading()) {
+                discard x.A("LINESP", SlaWriterN(p.Leading()))
+            }
+        } else {
+            if !numeric.IsNaN(p.Leading()) {
+                if p.Leading() <= 0.01 {
+                    discard x.Ai("LINESPMode", 1)
+                } else {
+                    discard x.Ai("LINESPMode", 0)
+                    discard x.A("LINESP", SlaWriterN(p.Leading()))
+                }
+            }
+        }
+        if !numeric.IsNaN(p.LeftIndent()) {
+            discard x.A("INDENT", SlaWriterN(p.LeftIndent()))
+        }
+        if !numeric.IsNaN(p.RightIndent()) {
+            discard x.A("RMARGIN", SlaWriterN(p.RightIndent()))
+        }
+        if !numeric.IsNaN(p.FirstIndent()) {
+            discard x.A("FIRST", SlaWriterN(p.FirstIndent()))
+        }
+        if !numeric.IsNaN(p.SpaceBefore()) {
+            discard x.A("VOR", SlaWriterN(p.SpaceBefore()))
+        }
+        if !numeric.IsNaN(p.SpaceAfter()) {
+            discard x.A("NACH", SlaWriterN(p.SpaceAfter()))
+        }
+        if p.DropLines() >= 0 {
+            discard x.Ai("DROP", 1 if p.DropLines() >= 2 else 0)
+            if p.DropLines() >= 2 {
+                discard x.Ai("DROPLIN", i64.From(p.DropLines()))
+            }
+            if p.DropChars() > 1 {
+                self.Warn(i18n.TrIn("singularity-publish", "Scribus drop caps span a single character."))
+            }
+        }
+        if p.KeepNext() >= 0 {
+            discard x.Ai("KeepWithNext", i64.From(p.KeepNext()))
+        }
+        if p.KeepLines() >= 0 {
+            discard x.Ai("KeepTogether", i64.From(p.KeepLines()))
+        }
+        if p.ListType() >= 0 {
+            discard x.Ai("Bullet", 1 if p.ListType() == 1 else 0)
+            discard x.Ai("Numeration", 1 if p.ListType() == 2 else 0)
+            if p.ListType() == 1 && !p.Bullet().IsNone() {
+                discard x.A("BulletStr", cells.OrEmpty(p.Bullet()))
+            }
+            if p.ListType() == 2 {
+                var fmt = 0
+                const subject = p.NumberFormat()
+                if subject == 5 {
+                    fmt = 1
+                }
+                if subject == 4 {
+                    fmt = 2
+                }
+                if subject == 3 {
+                    fmt = 3
+                }
+                if subject == 2 {
+                    fmt = 4
+                }
+                if subject != 5 && subject != 4 && subject != 3 && subject != 2 {
+                    fmt = 0
+                }
+                discard x.Ai("NumerationFormat", i64.From(fmt))
+                if p.NumberStart() >= 0 {
+                    discard x.Ai("NumerationStart", i64.From(p.NumberStart()))
+                }
+                if p.ListLevel() >= 0 {
+                    discard x.Ai("NumerationLevel", i64.From(p.ListLevel()))
+                }
+            }
+        }
+        if !p.RuleAbove().IsNone() && !cells.IsText(p.RuleAbove(), "") || !p.RuleBelow().IsNone() && !cells.IsText(p.RuleBelow(), "") {
+            self.Warn(i18n.TrIn("singularity-publish", "Paragraph rules are not written to Scribus files."))
+        }
+    }
+
+    fn WriteTabs(self, x XmlOut, p ParaFormat) void {
+        if p.Tabs().IsNone() || cells.IsText(p.Tabs(), "") return
+        for t in TabStopParse(p.Tabs()).Items() {
+            var typeValue = 0
+            const subject = t.Kind()
+            match subject {
+                Right: {
+                    typeValue = 1
+                }
+                Decimal: {
+                    typeValue = 2
+                }
+                Center: {
+                    typeValue = 4
+                }
+                _: {
+                    typeValue = 0
+                }
+            }
+            discard x.Start("Tabs").Ai("Type", i64.From(typeValue)).A("Pos", SlaWriterN(t.Pos())).A("Fill", t.Leader()).End()
+        }
+    }
+
+    fn ResolvedStyleChars(self, style String) CharFormat {
+        const pf = ParaFormatDefaults()
+        const cf = CharFormatDefaults()
+        self.Pub().Styles().ResolveParagraph(style, pf, cf)
+        return cf
+    }
+
+    fn ResolvedCharStyle(self, name String) CharFormat {
+        const cf = CharFormatDefaults()
+        self.Pub().Styles().ResolveCharacter(name, cf)
+        return cf
+    }
+
+    fn WriteStyles(self, x XmlOut) void {
+        const basic = self.Pub().Styles().FindParagraph(StyleSheetBasic())
+        const bp = ParaFormatDefaults()
+        const bc = CharFormatDefaults()
+        if !basic.IsNull() {
+            bp.Apply(basic.Para())
+            bc.Apply(basic.Chars())
+        }
+        discard x.Start("STYLE").A("NAME", "Default Paragraph Style").Ai("DefaultStyle", 1)
+        self.WriteParaAttrs(x, bp)
+        self.WriteCharAttrs(x, bc, bc)
+        self.WriteTabs(x, bp)
+        discard x.End()
+        for ps in self.Pub().Styles().Paragraph().Items() {
+            if ps.Name() == StyleSheetBasic() continue
+            discard x.Start("STYLE").A("NAME", ps.Name())
+            if ps.BasedOn() != "" && ps.BasedOn() != StyleSheetBasic() {
+                discard x.A("PARENT", ps.BasedOn())
+            }
+            self.WriteParaAttrs(x, ps.Para())
+            self.WriteCharAttrs(x, ps.Chars(), self.ResolvedStyleChars(ps.Name()))
+            self.WriteTabs(x, ps.Para())
+            discard x.End()
+        }
+        discard x.Start("CHARSTYLE").A("CNAME", "Default Character Style").Ai("DefaultStyle", 1)
+        self.WriteCharAttrs(x, bc, bc)
+        discard x.End()
+        for cs in self.Pub().Styles().Character().Items() {
+            discard x.Start("CHARSTYLE").A("CNAME", cs.Name())
+            if cs.BasedOn() != "" {
+                discard x.A("CPARENT", cs.BasedOn())
+            }
+            const res = bc.Duplicate()
+            res.Apply(self.ResolvedCharStyle(cs.Name()))
+            self.WriteCharAttrs(x, cs.Chars(), res)
+            discard x.End()
+        }
+    }
+
+    fn WriteStory(self, x XmlOut, st Story) void {
+        discard x.Start("StoryText")
+        discard x.Start("DefaultStyle").End()
+        var i = 0
+        while i < st.Paras().Size() {
+            const p = st.Paras().At(i)
+            const styleCf = self.ResolvedStyleChars(p.Style())
+            for r in p.Runs().Items() {
+                const res = styleCf.Duplicate()
+                if r.Cstyle() != "" {
+                    self.Pub().Styles().ResolveCharacter(r.Cstyle(), res)
+                }
+                if r.Field() != "" {
+                    if r.Field() == FieldsPage() {
+                        discard x.Start("var").A("name", "pgno").End()
+                    } else {
+                        if r.Field() == FieldsPages() {
+                            discard x.Start("var").A("name", "pgco").End()
+                        } else {
+                            self.Warn(i18n.TrIn("singularity-publish", "Merge fields and other text variables are written as plain text."))
+                            const label = FieldsLabel(r.Field())
+                            discard x.Start("ITEXT")
+                            if r.Cstyle() != "" {
+                                discard x.A("CPARENT", r.Cstyle())
+                            }
+                            self.WriteCharAttrs(x, r.Fmt(), res)
+                            discard x.A("CH", label).End()
+                        }
+                    }
+                    continue
+                }
+                self.WriteRunText(x, r, res)
+            }
+            discard x.Start("para" if i < st.Paras().Size() - 1 else "trail")
+            if p.Style() != StyleSheetBasic() {
+                discard x.A("PARENT", p.Style())
+            }
+            self.WriteParaAttrs(x, p.Fmt())
+            self.WriteTabs(x, p.Fmt())
+            discard x.End()
+            i += 1
+        }
+        discard x.End()
+    }
+
+    fn WriteRunText(self, x XmlOut, r Run, res CharFormat) void {
+        const sb = cells.NewWriter()
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(r.Text(), &i, &c) {
+            var special Option<String> = .None
+            if c == 9 {
+                special = .Some("tab")
+            } else {
+                if c == 0x2028 || c == 10 {
+                    special = .Some("breakline")
+                } else {
+                    if c == 0x00A0 {
+                        special = .Some("nbspace")
+                    } else {
+                        if c == 0x2011 {
+                            special = .Some("nbhyphen")
+                        } else {
+                            if c == 0x200B {
+                                special = .Some("zwspace")
+                            } else {
+                                if c == 0x2060 || c == 0xFEFF {
+                                    special = .Some("zwnbspace")
+                                } else {
+                                    if c == ObjChar() continue
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !special.IsNone() {
+                self.FlushText(x, r, res, sb)
+                discard x.Start(cells.OrEmpty(special))
+                if r.Cstyle() != "" {
+                    discard x.A("CPARENT", r.Cstyle())
+                }
+                self.WriteCharAttrs(x, r.Fmt(), res)
+                discard x.End()
+                continue
+            }
+            sb.AppendChar(c)
+        }
+        self.FlushText(x, r, res, sb)
+    }
+
+    fn FlushText(self, x XmlOut, r Run, res CharFormat, sb cells.Writer) void {
+        if sb.Len() == 0 return
+        discard x.Start("ITEXT")
+        if r.Cstyle() != "" {
+            discard x.A("CPARENT", r.Cstyle())
+        }
+        self.WriteCharAttrs(x, r.Fmt(), res)
+        discard x.A("CH", sb.Text()).End()
+        sb.Truncate(0)
+    }
+
+    fn Geometry(self, x XmlOut, it Item, ox f64, oy f64) void {
+        const a = it.Rotation() * numeric.Pi() / 180.0
+        const cx = it.X() + it.W() / 2.0
+        const cy = it.Y() + it.H() / 2.0
+        const xp = cx - (numeric.Cos(a) * it.W() / 2.0 - numeric.Sin(a) * it.H() / 2.0)
+        const yp = cy - (numeric.Sin(a) * it.W() / 2.0 + numeric.Cos(a) * it.H() / 2.0)
+        discard x.A("XPOS", SlaWriterN(xp + ox)).A("YPOS", SlaWriterN(yp + oy)).A("WIDTH", SlaWriterN(it.W())).A("HEIGHT", SlaWriterN(it.H())).A("ROT", SlaWriterN(it.Rotation()))
+        discard x.A("gXpos", SlaWriterN(xp + ox)).A("gYpos", SlaWriterN(yp + oy)).A("gWidth", "0").A("gHeight", "0")
+    }
+
+    fn Common(self, x XmlOut, it Item, ownValue i32, layerIndex i32, framePath String, frtype i32) void {
+        discard x.Ai("ItemID", i64.From(it.IdValue())).Ai("OwnPage", i64.From(ownValue)).Ai("LAYER", i64.From(layerIndex))
+        if it.Name() != "" {
+            discard x.A("ANNAME", it.Name())
+        }
+        discard x.Ai("LOCK", 1 if it.Locked() else 0).Ai("PRINTABLE", 0 if it.Nonprinting() else 1)
+        if it.FlipH() {
+            discard x.Ai("FLIPPEDH", 1)
+        }
+        if it.FlipV() {
+            discard x.Ai("FLIPPEDV", 1)
+        }
+        discard x.Ai("FRTYPE", i64.From(frtype)).Ai("CLIPEDIT", 1 if frtype == 3 else 0)
+        discard x.A("path", framePath).A("copath", framePath)
+        if it.Corner() == CornerKind.Rounded && it.CornerRadius() > 0.0 {
+            discard x.A("RADRECT", SlaWriterN(it.CornerRadius()))
+        } else {
+            if it.Corner() != CornerKind.None && it.CornerRadius() > 0.0 {
+                self.Warn(i18n.TrIn("singularity-publish", "Bevel and inset corners are written as rounded corners."))
+            }
+        }
+        const f = it.Fill()
+        if f.Kind() == FillKind.Linear || f.Kind() == FillKind.Radial {
+            self.ColorAttr(x, "PCOLOR", "SHADE", .Some(f.Stops().At(0).Color()) if f.Stops().Size() > 0 else .Some(f.Color()))
+            discard x.Ai("GRTYP", 7 if f.Kind() == FillKind.Radial else 6)
+            const ang = f.Angle() * numeric.Pi() / 180.0
+            const dx = numeric.Cos(ang)
+            const dy = numeric.Sin(ang)
+            const half = (numeric.Abs(dx) * it.W() + numeric.Abs(dy) * it.H()) / 2.0
+            if f.Kind() == FillKind.Radial {
+                discard x.A("GRSTARTX", SlaWriterN(it.W() / 2.0)).A("GRSTARTY", SlaWriterN(it.H() / 2.0)).A("GRENDX", SlaWriterN(it.W())).A("GRENDY", SlaWriterN(it.H() / 2.0))
+            } else {
+                discard x.A("GRSTARTX", SlaWriterN(it.W() / 2.0 - dx * half)).A("GRSTARTY", SlaWriterN(it.H() / 2.0 - dy * half)).A("GRENDX", SlaWriterN(it.W() / 2.0 + dx * half)).A("GRENDY", SlaWriterN(it.H() / 2.0 + dy * half))
+            }
+        } else {
+            if f.Kind() == FillKind.Solid {
+                self.ColorAttr(x, "PCOLOR", "SHADE", .Some(f.Color()))
+            } else {
+                discard x.A("PCOLOR", "None").A("SHADE", "100")
+            }
+        }
+        const s = it.Stroke()
+        if s.Visible() {
+            self.ColorAttr(x, "PCOLOR2", "SHADE2", .Some(s.Color()))
+        } else {
+            discard x.A("PCOLOR2", "None").A("SHADE2", "100")
+        }
+        discard x.A("PWIDTH", SlaWriterN(s.Width() if s.Visible() else 0.0))
+        var art = 0
+        const subject = s.Dash()
+        match subject {
+            Dash: {
+                art = 2
+            }
+            Dot: {
+                art = 3
+            }
+            DashDot: {
+                art = 4
+            }
+            _: {
+                art = 1
+            }
+        }
+        discard x.Ai("PLINEART", i64.From(art)).Ai("PLINEEND", 32 if s.Cap() == 1 else i64.From(16 if s.Cap() == 2 else 0)).Ai("PLINEJOIN", 128 if s.Join() == 1 else i64.From(64 if s.Join() == 2 else 0))
+        if s.ArrowStart() > 0 {
+            discard x.Ai("startArrowIndex", 1)
+        }
+        if s.ArrowEnd() > 0 {
+            discard x.Ai("endArrowIndex", 1)
+        }
+        discard x.A("TransValue", SlaWriterN(1.0 - it.Opacity())).A("TransValueS", SlaWriterN(1.0 - it.Opacity()))
+        var flow = 0
+        if it.Wrap() == WrapMode.BoundingBox {
+            flow = 1
+        } else {
+            if it.Wrap() == WrapMode.Contour {
+                flow = 3
+            } else {
+                if it.Wrap() == WrapMode.Jump {
+                    flow = 1
+                    self.Warn(i18n.TrIn("singularity-publish", "Jump object text wrap is written as bounding box wrap."))
+                }
+            }
+        }
+        discard x.Ai("TEXTFLOWMODE", i64.From(flow))
+        if it.Wrap() != WrapMode.None {
+            discard x.A("WRAPOFFSET", SlaWriterN(it.WrapOffset()))
+        }
+        if it.Shadow().Enabled() {
+            discard x.Ai("HASSOFTSHADOW", 1).A("SOFTSHADOWXOFFSET", SlaWriterN(it.Shadow().Dx())).A("SOFTSHADOWYOFFSET", SlaWriterN(it.Shadow().Dy())).A("SOFTSHADOWBLURRADIUS", SlaWriterN(it.Shadow().Blur()))
+            self.ColorAttr(x, "SOFTSHADOWCOLOR", "SOFTSHADOWSHADE", .Some(it.Shadow().Color()))
+            discard x.A("SOFTSHADOWOPACITY", SlaWriterN(1.0 - it.Shadow().Opacity())).Ai("SOFTSHADOWBLENDMODE", 0)
+        }
+    }
+
+    fn GradientStops(self, x XmlOut, it Item) void {
+        const f = it.Fill()
+        if f.Kind() != FillKind.Linear && f.Kind() != FillKind.Radial return
+        for st in f.Stops().Items() {
+            discard x.Start("CSTOP").A("RAMP", SlaWriterN(st.Offset()))
+            self.ColorAttr(x, "NAME", "SHADE", .Some(st.Color()))
+            discard x.A("TRANS", SlaWriterN(st.Opacity())).End()
+        }
+    }
+
+    fn ItemPath(self, it Item, &frtype i32) String {
+        frtype = 0
+        if it.ShapeEllipse() {
+            frtype = 1
+            return SlaWriterEllipsePath(it.W(), it.H())
+        }
+        if it.Corner() == CornerKind.Rounded && it.CornerRadius() > 0.0 || it.Corner() != CornerKind.None && it.CornerRadius() > 0.0 {
+            frtype = 2
+            return SlaWriterRoundedPath(it.W(), it.H(), it.CornerRadius())
+        }
+        return SlaWriterRectPath(it.W(), it.H())
+    }
+
+    fn WriteItem(self, x XmlOut, tag String, it Item, ownValue i32, master String, ox f64, oy f64, next cells.Map<i32, i32>, back cells.Map<i32, i32>) void {
+        const li = self.Pub().LayerIndex(it.Layer())
+        var frtype = 0
+        const subject = it.Kind()
+        if subject == ItemKind.Text {
+            const t = it.AsTextFrame()
+            const path = self.ItemPath(it, &frtype)
+            discard x.Start(tag).Ai("PTYPE", 4)
+            if master != "" {
+                discard x.A("OnMasterPage", master)
+            }
+            self.Geometry(x, it, ox, oy)
+            self.Common(x, it, ownValue, li, path, frtype)
+            discard x.Ai("COLUMNS", i64.From(t.Columns())).A("COLGAP", SlaWriterN(t.Gutter()))
+            discard x.A("EXTRA", SlaWriterN(t.InsetLeft())).A("TEXTRA", SlaWriterN(t.InsetTop())).A("BEXTRA", SlaWriterN(t.InsetBottom())).A("REXTRA", SlaWriterN(t.InsetRight()))
+            discard x.Ai("VAlign", i64.From(numeric.ClampInt(t.Valign(), 0, 2)))
+            if t.Valign() == 3 {
+                self.Warn(i18n.TrIn("singularity-publish", "Vertical justification is written as top alignment."))
+            }
+            discard x.Ai("NEXTITEM", i64.From(values.ValueOr<i32>(next.Get(t.base.IdValue()), 0)) if next.Has(t.base.IdValue()) else -1).Ai("BACKITEM", i64.From(values.ValueOr<i32>(back.Get(t.base.IdValue()), 0)) if back.Has(t.base.IdValue()) else -1)
+            self.GradientStops(x, it)
+            if !back.Has(t.base.IdValue()) && self.Pub().Stories().Has(t.Story()) {
+                self.WriteStory(x, values.ValueOr<Story>(self.Pub().Stories().Get(t.Story()), NoStory()))
+            } else {
+                discard x.Start("StoryText")
+                discard x.Start("DefaultStyle").End()
+                discard x.End()
+            }
+            discard x.End()
+        }
+        if subject == ItemKind.Image {
+            const im = it.AsImageFrame()
+            const path = self.ItemPath(it, &frtype)
+            discard x.Start(tag).Ai("PTYPE", 2)
+            if master != "" {
+                discard x.A("OnMasterPage", master)
+            }
+            self.Geometry(x, it, ox, oy)
+            self.Common(x, it, ownValue, li, path, frtype)
+            self.WriteImage(x, im)
+            self.GradientStops(x, it)
+            discard x.End()
+        }
+        if subject == ItemKind.Shape {
+            while true {
+                const s = it.AsShapeItem()
+                if s.Shape() == ShapeKind.Line {
+                    self.WriteLine(x, tag, s, ownValue, master, li, ox, oy)
+                    break
+                }
+                var path Option<String> = .None
+                var ptype = 6
+                if s.Shape() == ShapeKind.Rect {
+                    path = .Some(self.ItemPath(it, &frtype))
+                } else {
+                    if s.Shape() == ShapeKind.Ellipse {
+                        frtype = 1
+                        path = .Some(SlaWriterEllipsePath(s.base.W(), s.base.H()))
+                    } else {
+                        frtype = 3
+                        path = .Some(SlaWriterPointsPath(s.LocalPoints(), s.Shape() != ShapeKind.Path || s.Closed()))
+                        if s.Shape() == ShapeKind.Path && !s.Closed() {
+                            ptype = 7
+                        }
+                    }
+                }
+                discard x.Start(tag).Ai("PTYPE", i64.From(ptype))
+                if master != "" {
+                    discard x.A("OnMasterPage", master)
+                }
+                self.Geometry(x, it, ox, oy)
+                self.Common(x, it, ownValue, li, cells.OrEmpty(path), frtype)
+                self.GradientStops(x, it)
+                discard x.End()
+                break
+            }
+        }
+        if subject == ItemKind.Table {
+            self.WriteTable(x, tag, it.AsTableItem(), ownValue, master, li, ox, oy)
+        }
+        if subject == ItemKind.Group {
+            const g = it.AsGroupItem()
+            if g.base.Rotation() != 0.0 {
+                self.Warn(i18n.TrIn("singularity-publish", "Rotated groups are written without their rotation."))
+            }
+            discard x.Start(tag).Ai("PTYPE", 12)
+            if master != "" {
+                discard x.A("OnMasterPage", master)
+            }
+            discard x.A("XPOS", SlaWriterN(g.base.X() + ox)).A("YPOS", SlaWriterN(g.base.Y() + oy)).A("WIDTH", SlaWriterN(g.base.W())).A("HEIGHT", SlaWriterN(g.base.H())).A("ROT", "0")
+            discard x.A("gXpos", SlaWriterN(g.base.X() + ox)).A("gYpos", SlaWriterN(g.base.Y() + oy)).A("gWidth", "0").A("gHeight", "0")
+            discard x.A("groupWidth", SlaWriterN(g.base.W())).A("groupHeight", SlaWriterN(g.base.H()))
+            const savedRot = g.base.Rotation()
+            g.base.SetRotation(0.0)
+            self.Common(x, it, ownValue, li, SlaWriterRectPath(g.base.W(), g.base.H()), 0)
+            g.base.SetRotation(savedRot)
+            for c in g.Children().Items() {
+                self.WriteItem(x, "PAGEOBJECT", c, ownValue, "", -g.base.X(), -g.base.Y(), next, back)
+            }
+            discard x.End()
+        }
+    }
+
+    fn WriteLine(self, x XmlOut, tag String, s ShapeItem, ownValue i32, master String, li i32, ox f64, oy f64) void {
+        const pts = s.LocalPoints()
+        const a = s.base.ToPage(pts.At(0).X, pts.At(0).Y)
+        const b = s.base.ToPage(pts.At(1).X, pts.At(1).Y)
+        const len = numeric.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y))
+        const ang = numeric.Atan2(b.Y - a.Y, b.X - a.X) * 180.0 / numeric.Pi()
+        discard x.Start(tag).Ai("PTYPE", 5)
+        if master != "" {
+            discard x.A("OnMasterPage", master)
+        }
+        discard x.A("XPOS", SlaWriterN(a.X + ox)).A("YPOS", SlaWriterN(a.Y + oy)).A("WIDTH", SlaWriterN(len)).A("HEIGHT", "1").A("ROT", SlaWriterN(ang))
+        discard x.A("gXpos", SlaWriterN(a.X + ox)).A("gYpos", SlaWriterN(a.Y + oy)).A("gWidth", "0").A("gHeight", "0")
+        const saved = s.base.Fill()
+        s.base.SetFill(NewFill())
+        self.Common(x, s.base, ownValue, li, "M0 0 L" + SlaWriterN(len) + " 0", 3)
+        s.base.SetFill(saved.Clone())
+        discard x.End()
+    }
+
+    fn WriteImage(self, x XmlOut, im ImageFrame) void {
+        if im.Link() != "" {
+            var file = im.Link()
+            if self.Pub().BaseDir() != "" && strings.StartsWith(file, self.Pub().BaseDir() + "/") {
+                file = cells.Substring(file, cells.Length(self.Pub().BaseDir()) + 1, -1)
+            }
+            discard x.A("PFILE", file)
+        } else {
+            if im.Media() != "" && self.Pub().Media().Has(im.Media()) {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const bytes = values.ValueOr<values.Octets>(self.Pub().Media().Get(im.Media()), values.NoOctets()).Copy()
+                    var ext = ImageStoreSniff(bytes)
+                    if ext == "" {
+                        ext = "png"
+                    }
+                    discard x.Ai("isInlineImage", 1).A("inlineImageExt", "jpg" if ext == "jpeg" else strings.Copy(ext))
+                    const got = SlaWriterQtCompress(bytes) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    discard x.A("ImageData", values.EncodeBase64(got))
+                    discard x.A("PFILE", "")
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        self.Warn(i18n.TrIn("singularity-publish", "Couldn't write an embedded image."))
+                    }
+                    None: {}
+                }
+            } else {
+                discard x.A("PFILE", "")
+            }
+        }
+        if im.MergeField() != "" {
+            self.Warn(i18n.TrIn("singularity-publish", "Image merge fields are not written to Scribus files."))
+        }
+        const subject = im.Fit()
+        match subject {
+            Manual: {
+                discard x.Ai("SCALETYPE", 1).Ai("RATIO", 1)
+                const sc = im.ImgScale() if im.ImgScale() > 0.0 else 1.0
+                discard x.A("LOCALSCX", SlaWriterN(sc)).A("LOCALSCY", SlaWriterN(sc)).A("LOCALX", SlaWriterN(im.ImgX() / sc)).A("LOCALY", SlaWriterN(im.ImgY() / sc))
+            }
+            Stretch: {
+                discard x.Ai("SCALETYPE", 0).Ai("RATIO", 0).A("LOCALSCX", "1").A("LOCALSCY", "1").A("LOCALX", "0").A("LOCALY", "0")
+            }
+            Fill: {
+                const inf = ImageStoreGetDefault().Info(self.Pub(), im)
+                if !inf.IsNull() {
+                    const pl = ImageStorePlace(im, inf)
+                    const natural = 72.0 / (inf.Dpi() if inf.Dpi() > 1.0 else 72.0)
+                    const sc = pl.Sx() / natural
+                    discard x.Ai("SCALETYPE", 1).Ai("RATIO", 1).A("LOCALSCX", SlaWriterN(sc)).A("LOCALSCY", SlaWriterN(sc)).A("LOCALX", SlaWriterN(pl.Ox() / sc)).A("LOCALY", SlaWriterN(pl.Oy() / sc))
+                } else {
+                    self.Warn(i18n.TrIn("singularity-publish", "Images set to fill their frame are written as fit to frame when the image cannot be read."))
+                    discard x.Ai("SCALETYPE", 0).Ai("RATIO", 1).A("LOCALSCX", "1").A("LOCALSCY", "1").A("LOCALX", "0").A("LOCALY", "0")
+                }
+            }
+            _: {
+                discard x.Ai("SCALETYPE", 0).Ai("RATIO", 1).A("LOCALSCX", "1").A("LOCALSCY", "1").A("LOCALX", "0").A("LOCALY", "0")
+            }
+        }
+    }
+
+    fn WriteTable(self, x XmlOut, tag String, t TableItem, ownValue i32, master String, li i32, ox f64, oy f64) void {
+        discard x.Start(tag).Ai("PTYPE", 16)
+        if master != "" {
+            discard x.A("OnMasterPage", master)
+        }
+        self.Geometry(x, t.base, ox, oy)
+        var frtype = 0
+        self.Common(x, t.base, ownValue, li, self.ItemPath(t.base, &frtype), 0)
+        discard x.Ai("Rows", i64.From(t.Rows())).Ai("Columns", i64.From(t.Cols()))
+        const rh = cells.NewWriter()
+        const rp = cells.NewWriter()
+        var acc = 0.0
+        for v in t.RowH().Items() {
+            rh.Append(SlaWriterN(v) + " ")
+            rp.Append(SlaWriterN(acc) + " ")
+            acc += v
+        }
+        const cw = cells.NewWriter()
+        const cp = cells.NewWriter()
+        acc = 0.0
+        for v2 in t.ColW().Items() {
+            cw.Append(SlaWriterN(v2) + " ")
+            cp.Append(SlaWriterN(acc) + " ")
+            acc += v2
+        }
+        discard x.A("RowHeights", cells.Strip(rh.Text())).A("RowPositions", cells.Strip(rp.Text())).A("ColumnWidths", cells.Strip(cw.Text())).A("ColumnPositions", cells.Strip(cp.Text()))
+        discard x.Start("TableData")
+        if t.base.Fill().Kind() == FillKind.Solid {
+            self.ColorAttr(x, "FillColor", "", .Some(t.base.Fill().Color()))
+        }
+        var r = 0
+        while r < t.Rows() {
+            var c = 0
+            while c < t.Cols() {
+                const cell = t.Cells().At(r).At(c)
+                if cell.Covered() {
+                    c += 1
+                    continue
+                }
+                discard x.Start("Cell").Ai("Row", i64.From(r)).Ai("Column", i64.From(c)).Ai("RowSpan", i64.From(cell.RowSpan())).Ai("ColumnSpan", i64.From(cell.ColSpan()))
+                var fill = cell.Fill()
+                if fill == ColorRefNone() {
+                    if r < t.HeaderRows() && t.HeaderFill() != ColorRefNone() {
+                        fill = t.HeaderFill()
+                    } else {
+                        if r >= t.HeaderRows() && (r - t.HeaderRows()) % 2 == 1 && t.AltFill() != ColorRefNone() {
+                            fill = t.AltFill()
+                        }
+                    }
+                }
+                if fill != ColorRefNone() {
+                    self.ColorAttr(x, "FillColor", "FillShade", .Some(strings.Copy(fill)))
+                }
+                discard x.A("LeftPadding", SlaWriterN(t.CellInset())).A("RightPadding", SlaWriterN(t.CellInset())).A("TopPadding", SlaWriterN(t.CellInset())).A("BottomPadding", SlaWriterN(t.CellInset()))
+                var bname Option<String> = .None
+                var bshade = 0.0
+                var result String = ""
+                self.ResolveColor(.Some(t.BorderColor()), &result, &bshade)
+                bname = .Some(strings.Copy(result))
+                for side in cells.TextsOf(["TopBorder", "BottomBorder", "LeftBorder", "RightBorder"]).Items() {
+                    discard x.Start(side).Start("TableBorderLine").A("Width", SlaWriterN(t.BorderWidth())).Ai("PenStyle", 1).A("Color", cells.OrEmpty(bname)).A("Shade", SlaWriterN(bshade)).End().End()
+                }
+                self.WriteStory(x, cell.Story())
+                discard x.End()
+                c += 1
+            }
+            r += 1
+        }
+        discard x.End()
+        discard x.End()
+    }
+
+    fn MasterLabel(self, m MasterPage) String {
+        var count = 0
+        for o in self.Pub().Masters().Items() {
+            if o.Name() == m.Name() {
+                count += 1
+            }
+        }
+        return m.DisplayName() if count > 1 else m.Name()
+    }
+
+    fn PageAttrs(self, x XmlOut, px f64, py f64, num i32, nam String, mnam String, left bool, guides cells.List<Guide>, pageIndex i32) void {
+        const s = self.Pub().Settings()
+        discard x.A("PAGEXPOS", SlaWriterN(px)).A("PAGEYPOS", SlaWriterN(py)).A("PAGEWIDTH", SlaWriterN(s.Width())).A("PAGEHEIGHT", SlaWriterN(s.Height()))
+        discard x.A("BORDERLEFT", SlaWriterN(s.MarginInside())).A("BORDERRIGHT", SlaWriterN(s.MarginOutside())).A("BORDERTOP", SlaWriterN(s.MarginTop())).A("BORDERBOTTOM", SlaWriterN(s.MarginBottom()))
+        discard x.Ai("NUM", i64.From(num)).A("NAM", nam).A("MNAM", mnam).A("Size", self.SizeName()).Ai("Orientation", 1 if s.Landscape() else 0).Ai("LEFT", 1 if left else 0).Ai("PRESET", 0)
+        discard x.Ai("AGhorizontalAutoGap", 0).Ai("AGhorizontalAutoCount", 0)
+        if s.Columns() > 1 {
+            discard x.A("AGverticalAutoGap", SlaWriterN(s.Gutter())).Ai("AGverticalAutoCount", i64.From(s.Columns())).Ai("AGverticalAutoRefer", 1)
+        } else {
+            discard x.Ai("AGverticalAutoGap", 0).Ai("AGverticalAutoCount", 0)
+        }
+        const v = cells.NewWriter()
+        const h = cells.NewWriter()
+        for g in guides.Items() {
+            if g.Vertical() {
+                v.Append(SlaWriterN(g.Pos()) + " ")
+            } else {
+                h.Append(SlaWriterN(g.Pos()) + " ")
+            }
+        }
+        discard x.A("VerticalGuides", v.Text()).A("HorizontalGuides", h.Text())
+    }
+
+    fn SizeName(self) String {
+        const p = PageSizeMatch(self.Pub().Settings().Width(), self.Pub().Settings().Height())
+        if p.IsNull() return "Custom"
+        const subject = p.IdValue()
+        if subject == "a3" return "A3"
+        if subject == "a4" return "A4"
+        if subject == "a5" return "A5"
+        if subject == "a6" return "A6"
+        if subject == "b5" return "B5"
+        if subject == "letter" return "Letter"
+        if subject == "legal" return "Legal"
+        if subject == "tabloid" return "Tabloid"
+        return "Custom"
+    }
+
+    fn Write(self) Result<String, values.Fault> {
+        self.Adhoc().Clear()
+        self.AdhocOrder().Clear()
+        const s = self.Pub().Settings()
+        const next = cells.IntMap<i32>(fn(value i32) i32 { value })
+        const back = cells.IntMap<i32>(fn(value i32) i32 { value })
+        for st in self.Pub().Stories().Values().Items() {
+            const frames = self.Pub().ThreadFrames(st.IdValue())
+            var i = 0
+            while i + 1 < frames.Size() {
+                next.Set(frames.At(i).base.IdValue(), frames.At(i + 1).base.IdValue())
+                back.Set(frames.At(i + 1).base.IdValue(), frames.At(i).base.IdValue())
+                i += 1
+            }
+        }
+        const body = NewXmlOut(false)
+        self.WriteStyles(body)
+        var i = 0
+        while i < self.Pub().Layers().Size() {
+            const l = self.Pub().Layers().At(i)
+            discard body.Start("LAYERS").Ai("NUMMER", i64.From(i)).Ai("LEVEL", i64.From(i)).A("NAME", l.Name()).Ai("SICHTBAR", 1 if l.Visible() else 0).Ai("DRUCKEN", 1 if l.Printable() else 0).Ai("EDIT", 0 if l.Locked() else 1)
+            discard body.Ai("SELECT", 0).Ai("FLOW", 1).A("TRANS", "1").Ai("BLEND", 0).Ai("OUTL", 0).A("LAYERC", l.Color()).End()
+            i += 1
+        }
+        discard body.Start("PageSets")
+        discard body.Start("Set").A("Name", "Single Page").Ai("FirstPage", 0).Ai("Rows", 1).Ai("Columns", 1).End()
+        discard body.Start("Set").A("Name", "Facing Pages").Ai("FirstPage", 1).Ai("Rows", 1).Ai("Columns", 2).End()
+        discard body.End()
+        discard body.Start("Sections")
+        const secs = cells.Handles<Section>()
+        secs.AddAll(self.Pub().Sections())
+        secs.Sort(fn(a Section, b Section) i32 {
+            a.StartPage() - b.StartPage()
+        })
+        for i2 in range(0, secs.Size(), 1) {
+            const to = secs.At(i2 + 1).StartPage() - 1 if i2 + 1 < secs.Size() else self.Pub().Pages().Size() - 1
+            discard body.Start("Section").Ai("Number", i64.From(i2)).A("Name", secs.At(i2).Name() if secs.At(i2).Name() != "" else format.I32(i2)).Ai("From", i64.From(secs.At(i2).StartPage())).Ai("To", i64.From(numeric.MaxInt(secs.At(i2).StartPage(), to)))
+            discard body.A("Type", SlaWriterSectionType(secs.At(i2).Style())).Ai("Start", i64.From(secs.At(i2).StartNumber())).Ai("Reversed", 0).Ai("Active", 1).A("FillChar", "0").Ai("FieldWidth", 0).End()
+            if secs.At(i2).Prefix() != "" {
+                self.Warn(i18n.TrIn("singularity-publish", "Section prefixes are not written to Scribus files."))
+            }
+        }
+        discard body.End()
+        const masterEntries = cells.Texts()
+        const masterOf = cells.TextMap<MasterPage>(fn(value MasterPage) MasterPage { value.Clone() })
+        const masterIsLeft = cells.TextMap<bool>(fn(value bool) bool { value })
+        for m in self.Pub().Masters().Items() {
+            if m.BasedOn() != "" {
+                self.Warn(i18n.TrIn("singularity-publish", "Master pages based on other masters are written with the parent items copied in."))
+            }
+            const label = self.MasterLabel(m)
+            if s.Facing() && m.LeftItems().Size() > 0 {
+                masterEntries.Add(label + " Left")
+                masterOf.Set(label + " Left", m.Clone())
+                masterIsLeft.Set(label + " Left", true)
+                masterEntries.Add(label + " Right")
+                masterOf.Set(label + " Right", m.Clone())
+                masterIsLeft.Set(label + " Right", false)
+            } else {
+                masterEntries.Add(strings.Copy(label))
+                masterOf.Set(strings.Copy(label), m.Clone())
+                masterIsLeft.Set(strings.Copy(label), false)
+            }
+        }
+        for i2 in range(0, masterEntries.Size(), 1) {
+            const name = masterEntries.At(i2)
+            discard body.Start("MASTERPAGE")
+            self.PageAttrs(body, SlaWriterOriginX(), SlaWriterOriginY(), i2, name, "", values.ValueOr<bool>(masterIsLeft.Get(name), false), values.ValueOr<MasterPage>(masterOf.Get(name), NoMasterPage()).Guides(), -1)
+            discard body.End()
+        }
+        const px = values.RealsFilled(self.Pub().Pages().Size(), 0.0)
+        const py = values.RealsFilled(self.Pub().Pages().Size(), 0.0)
+        if s.Facing() {
+            const spreads = self.Pub().Spreads()
+            for si in range(0, spreads.Size(), 1) {
+                for pi in spreads.At(si).Pages().Items() {
+                    const left = self.Pub().IsLeftPage(pi)
+                    px.Set(pi, SlaWriterOriginX() + (0.0 if left else s.Width()))
+                    py.Set(pi, SlaWriterOriginY() + f64.From(si) * (s.Height() + SlaWriterGap()))
+                }
+            }
+        } else {
+            for i2 in range(0, self.Pub().Pages().Size(), 1) {
+                px.Set(i2, SlaWriterOriginX())
+                py.Set(i2, SlaWriterOriginY() + f64.From(i2) * (s.Height() + SlaWriterGap()))
+            }
+        }
+        var i2 = 0
+        while i2 < self.Pub().Pages().Size() {
+            const pg = self.Pub().Pages().At(i2)
+            var mnam = ""
+            const m2 = self.Pub().Master(pg.Master())
+            if !m2.IsNull() && !pg.HideMaster() {
+                const label = self.MasterLabel(m2)
+                if s.Facing() && m2.LeftItems().Size() > 0 {
+                    mnam = label + (" Left" if self.Pub().IsLeftPage(i2) else " Right")
+                } else {
+                    mnam = strings.Copy(label)
+                }
+            } else {
+                if pg.HideMaster() || pg.Master() == "" {
+                    mnam = ""
+                }
+            }
+            if pg.Overridden().Size() > 0 {
+                self.Warn(i18n.TrIn("singularity-publish", "Overridden master items are written as page items only."))
+            }
+            discard body.Start("PAGE")
+            self.PageAttrs(body, px.At(i2), py.At(i2), i2, "", mnam, self.Pub().IsLeftPage(i2), pg.Guides(), i2)
+            discard body.End()
+            i2 += 1
+        }
+        for i3 in range(0, masterEntries.Size(), 1) {
+            const name = masterEntries.At(i3)
+            const m2 = values.ValueOr<MasterPage>(masterOf.Get(name), NoMasterPage())
+            const left = values.ValueOr<bool>(masterIsLeft.Get(name), false)
+            const items = cells.Handles<Item>()
+            for parent in self.Pub().MasterChain(m2.IdValue()).Items() {
+                items.AddAll(parent.ItemsFor(left))
+            }
+            for it in items.Items() {
+                self.WriteItem(body, "MASTEROBJECT", it, i3, name, SlaWriterOriginX(), SlaWriterOriginY(), next, back)
+            }
+        }
+        var i3 = 0
+        while i3 < self.Pub().Pages().Size() {
+            for it in self.Pub().Pages().At(i3).Items().Items() {
+                self.WriteItem(body, "PAGEOBJECT", it, i3, "", px.At(i3), py.At(i3), next, back)
+            }
+            i3 += 1
+        }
+        const bodyXml = body.Finish()
+        const x = NewXmlOut(true)
+        discard x.Start("SCRIBUSUTF8NEW").A("Version", "1.5.8")
+        discard x.Start("DOCUMENT").Ai("ANZPAGES", i64.From(self.Pub().Pages().Size())).A("PAGEWIDTH", SlaWriterN(s.Width())).A("PAGEHEIGHT", SlaWriterN(s.Height()))
+        discard x.A("BORDERLEFT", SlaWriterN(s.MarginInside())).A("BORDERRIGHT", SlaWriterN(s.MarginOutside())).A("BORDERTOP", SlaWriterN(s.MarginTop())).A("BORDERBOTTOM", SlaWriterN(s.MarginBottom()))
+        discard x.Ai("PRESET", 0).A("BleedTop", SlaWriterN(s.BleedTop())).A("BleedLeft", SlaWriterN(s.BleedInside())).A("BleedRight", SlaWriterN(s.BleedOutside())).A("BleedBottom", SlaWriterN(s.BleedBottom()))
+        discard x.Ai("ORIENTATION", 1 if s.Landscape() else 0).A("PAGESIZE", self.SizeName()).Ai("FIRSTNUM", 1).Ai("BOOK", 1 if s.Facing() else 0).Ai("FIRSTLEFT", 1 if s.StartLeft() else 0)
+        const unitNames = cells.TextsOf(["pt", "mm", "in", "pc", "cm"])
+        var unit = 0
+        for i4 in range(0, unitNames.Size(), 1) {
+            if unitNames.At(i4) == s.Units() {
+                unit = i4
+            }
+        }
+        discard x.Ai("UNITS", i64.From(unit))
+        const basic = self.ResolvedStyleChars(StyleSheetBasic())
+        discard x.A("DFONT", SlaWriterFontName(cells.Or(basic.Font(), "Inter"), basic.Bold() == 1, basic.Italic() == 1)).A("DSIZE", SlaWriterN(basic.Size())).Ai("DCOL", 1).A("DGAP", "0")
+        discard x.A("TITLE", self.Pub().Meta().Title()).A("AUTHOR", self.Pub().Meta().Author()).A("SUBJECT", self.Pub().Meta().Subject()).A("KEYWORDS", self.Pub().Meta().Keywords()).A("COMMENTS", "").A("PUBLISHER", "").A("DOCDATE", self.Pub().Meta().Created())
+        discard x.A("BaseGridSpace", SlaWriterN(s.BaselineStep())).A("BaseGridOffset", SlaWriterN(s.BaselineStart()))
+        discard x.A("ScratchLeft", "100").A("ScratchRight", "100").A("ScratchTop", "20").A("ScratchBottom", "20").A("GapHorizontal", "0").A("GapVertical", SlaWriterN(SlaWriterGap()))
+        discard x.Ai("AUTOSPALTEN", 1).A("ABSTSPALTEN", "11").Ai("ALAYER", 0).A("LANGUAGE", "en_US").Ai("AUTOMATIC", 1).Ai("AUTOCHECK", 0)
+        for sw in self.Pub().Swatches().Items() {
+            discard x.Start("COLOR").A("NAME", sw.Name())
+            if sw.Model() == ColorModel.Cmyk {
+                discard x.A("SPACE", "CMYK").A("C", SlaWriterN(sw.C() * 100.0)).A("M", SlaWriterN(sw.M() * 100.0)).A("Y", SlaWriterN(sw.Y() * 100.0)).A("K", SlaWriterN(sw.K() * 100.0))
+            } else {
+                discard x.A("SPACE", "RGB").A("R", SlaWriterN(sw.R() * 255.0)).A("G", SlaWriterN(sw.G() * 255.0)).A("B", SlaWriterN(sw.B() * 255.0))
+            }
+            if sw.Spot() {
+                discard x.Ai("Spot", 1)
+            }
+            if sw.Name() == "Registration" {
+                discard x.Ai("Register", 1)
+            }
+            discard x.End()
+        }
+        for key in self.AdhocOrder().Items() {
+            discard x.Start("COLOR").A("NAME", cells.OrEmpty(self.Adhoc().Get(key)))
+            if strings.StartsWith(key, "cmyk:") {
+                const f = cells.Split(cells.Substring(key, 5, -1), ",", 0)
+                const v = cells.RealsOf([0.0, 0.0, 0.0, 0.0])
+                var i4 = 0
+                while i4 < 4 && i4 < f.Size() {
+                    v.Set(i4, UnitsParseNum(.Some(f.At(i4)), 0.0))
+                    i4 += 1
+                }
+                discard x.A("SPACE", "CMYK").A("C", SlaWriterN(v.At(0) * 100.0)).A("M", SlaWriterN(v.At(1) * 100.0)).A("Y", SlaWriterN(v.At(2) * 100.0)).A("K", SlaWriterN(v.At(3) * 100.0))
+            } else {
+                const c = self.Pub().Resolve(key)
+                discard x.A("SPACE", "RGB").A("R", SlaWriterN(numeric.Round(c.R * 255.0))).A("G", SlaWriterN(numeric.Round(c.G * 255.0))).A("B", SlaWriterN(numeric.Round(c.B * 255.0)))
+            }
+            discard x.End()
+        }
+        discard x.Raw(bodyXml)
+        discard x.End()
+        discard x.End()
+        return .Ok(x.Finish())
+    }
+}
+
+fn NoSlaWriter() SlaWriter { SlaWriter { cell = cells.NullCell<slaWriterData>() } }
+
+fn slaWriterFields() slaWriterData {
+
+    slaWriterData {
+        pubValue = NoPublication()
+        warnings = cells.Texts()
+        adhoc = cells.TextTable()
+        adhocOrder = cells.Texts()
+        warned = cells.TextSet()
+    }
+}
+
+fn freshSlaWriter() SlaWriter {
+
+    SlaWriter { cell = cells.NewCell(slaWriterFields()) }
+}
+
+fn NewSlaWriter(pubValue Publication) SlaWriter {
+    const made = freshSlaWriter()
+    made.SetPub(pubValue.Clone())
+    made
+}
+
+fn SlaWriterGap() f64 { 40.0 }
+
+fn SlaWriterOriginX() f64 { 100.0 }
+
+fn SlaWriterOriginY() f64 { 20.0 }
+
+fn SlaWriterKappa() f64 { 0.5522847498 }
+
+fn SlaWriterN(v f64) String {
+    return XmlOutNum(numeric.Round(v * 10000.0) / 10000.0)
+}
+
+fn SlaWriterQtCompress(data values.Octets) Result<values.Octets, values.Fault> {
+    const conv = streams.ZipSettings { Format = streams.ZipFormat.Zlib Level = 9 }
+    const input = streams.InputFromOctets(data.Copy())
+    const stream = streams.InflateInput(input, conv.Format)
+    const outp = streams.NewMemoryOutput()
+    const got = outp.Splice(stream, true, true, streams.NoCancellable()) else fault { return .Err(fault) }
+    const z = outp.StealData().Copy()
+    const result = values.NewOctets(z.Size() + 4)
+    const len = values.UintOfI32(data.Size())
+    result.Set(0, values.ByteOfU32((len >> 24) & 0xff))
+    result.Set(1, values.ByteOfU32((len >> 16) & 0xff))
+    result.Set(2, values.ByteOfU32((len >> 8) & 0xff))
+    result.Set(3, values.ByteOfU32(len & 0xff))
+    result.Write(4, z, 0, z.Size())
+    return .Ok(result.Copy())
+}
+
+fn SlaWriterFontName(family String, bold bool, italic bool) String {
+    if bold && italic return family + " Bold Italic"
+    if bold return family + " Bold"
+    if italic return family + " Italic"
+    return family + " Regular"
+}
+
+fn SlaWriterRectPath(w f64, h f64) String {
+    return "M0 0 L" + SlaWriterN(w) + " 0 L" + SlaWriterN(w) + " " + SlaWriterN(h) + " L0 " + SlaWriterN(h) + " L0 0 Z"
+}
+
+fn SlaWriterEllipsePath(w f64, h f64) String {
+    const rx = w / 2.0
+    const ry = h / 2.0
+    const kx = rx * SlaWriterKappa()
+    const ky = ry * SlaWriterKappa()
+    const sb = cells.NewWriter()
+    sb.Append("M" + SlaWriterN(w) + " " + SlaWriterN(ry) + " ")
+    sb.Append("C" + SlaWriterN(w) + " " + SlaWriterN(ry + ky) + " " + SlaWriterN(rx + kx) + " " + SlaWriterN(h) + " " + SlaWriterN(rx) + " " + SlaWriterN(h) + " ")
+    sb.Append("C" + SlaWriterN(rx - kx) + " " + SlaWriterN(h) + " " + SlaWriterN(0.0) + " " + SlaWriterN(ry + ky) + " " + SlaWriterN(0.0) + " " + SlaWriterN(ry) + " ")
+    sb.Append("C" + SlaWriterN(0.0) + " " + SlaWriterN(ry - ky) + " " + SlaWriterN(rx - kx) + " " + SlaWriterN(0.0) + " " + SlaWriterN(rx) + " " + SlaWriterN(0.0) + " ")
+    sb.Append("C" + SlaWriterN(rx + kx) + " " + SlaWriterN(0.0) + " " + SlaWriterN(w) + " " + SlaWriterN(ry - ky) + " " + SlaWriterN(w) + " " + SlaWriterN(ry) + " Z")
+    return sb.Text()
+}
+
+fn SlaWriterRoundedPath(w f64, h f64, r f64) String {
+    var r2 = r
+    r2 = numeric.Min(r2, numeric.Min(w, h) / 2.0)
+    const k = r2 * (1.0 - SlaWriterKappa())
+    const sb = cells.NewWriter()
+    sb.Append("M" + SlaWriterN(r2) + " 0 L" + SlaWriterN(w - r2) + " 0 ")
+    sb.Append("C" + SlaWriterN(w - k) + " 0 " + SlaWriterN(w) + " " + SlaWriterN(k) + " " + SlaWriterN(w) + " " + SlaWriterN(r2) + " ")
+    sb.Append("L" + SlaWriterN(w) + " " + SlaWriterN(h - r2) + " ")
+    sb.Append("C" + SlaWriterN(w) + " " + SlaWriterN(h - k) + " " + SlaWriterN(w - k) + " " + SlaWriterN(h) + " " + SlaWriterN(w - r2) + " " + SlaWriterN(h) + " ")
+    sb.Append("L" + SlaWriterN(r2) + " " + SlaWriterN(h) + " ")
+    sb.Append("C" + SlaWriterN(k) + " " + SlaWriterN(h) + " 0 " + SlaWriterN(h - k) + " 0 " + SlaWriterN(h - r2) + " ")
+    sb.Append("L0 " + SlaWriterN(r2) + " ")
+    sb.Append("C0 " + SlaWriterN(k) + " " + SlaWriterN(k) + " 0 " + SlaWriterN(r2) + " 0 Z")
+    return sb.Text()
+}
+
+fn SlaWriterPointsPath(pts cells.List<Point>, closed bool) String {
+    const sb = cells.NewWriter()
+    for i in range(0, pts.Size(), 1) {
+        sb.Append(("M" if i == 0 else "L") + SlaWriterN(pts.At(i).X) + " " + SlaWriterN(pts.At(i).Y) + " ")
+    }
+    if closed {
+        sb.Append("Z")
+    }
+    return cells.Strip(sb.Text())
+}
+
+fn SlaWriterSectionType(s NumberStyle) String {
+    match s {
+        RomanLower: {
+            return "Type_i_ii_iii"
+        }
+        RomanUpper: {
+            return "Type_I_II_III"
+        }
+        AlphaLower: {
+            return "Type_a_b_c"
+        }
+        AlphaUpper: {
+            return "Type_A_B_C"
+        }
+        _: {
+            return "Type_1_2_3"
+        }
+    }
+}

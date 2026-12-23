@@ -1,0 +1,492 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+
+struct bookDialogData {
+    made bool
+}
+
+struct BookDialog implements cells.Handle<BookDialog> {
+    cell cells.Cell<bookDialogData>
+
+    fn Clone(self) BookDialog { BookDialog { cell = self.cell.Clone() } }
+
+    fn Same(self, other BookDialog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoBookDialog() BookDialog { BookDialog { cell = cells.NullCell<bookDialogData>() } }
+
+fn bookDialogFields() bookDialogData {
+
+    bookDialogData {
+        made = true
+    }
+}
+
+fn freshBookDialog() BookDialog {
+
+    BookDialog { cell = cells.NewCell(bookDialogFields()) }
+}
+
+fn NewBookDialog() BookDialog {
+    const made = freshBookDialog()
+    made
+}
+
+@threadlocal
+var bookDialogCurrentKept publish.Book = publish.NoBook()
+
+fn BookDialogCurrent() publish.Book { bookDialogCurrentKept.With(fn(value publish.Book) publish.Book { value.Clone() }) }
+
+fn SetBookDialogCurrent(fresh publish.Book) void {
+    bookDialogCurrentKept.Edit(fn(&value publish.Book) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn BookDialogInstall(w PublishWindow) void {
+    const w2 = w.Clone()
+    w.DocAction("book", NewDocAct(fn() void capture($w2) {
+        if !BookDialogCurrent().IsNull() {
+            BookDialogManage(w2, BookDialogCurrent())
+        } else {
+            BookDialogStart(w2)
+        }
+    }))
+}
+
+fn BookDialogStart(w PublishWindow) void {
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Book"), 480, 360)
+    const box = DialogsBody(dlg)
+    const wp = sinty.NewWelcomePage("", "", "")
+    wp.SetSection(true)
+    wp.SetAppIconName("dev.sinty.publish")
+    wp.SetTitle(i18n.TrIn("singularity-publish", "Books"))
+    wp.SetSubtitle(i18n.TrIn("singularity-publish", "Several publications numbered, styled, indexed and exported as one book"))
+    const w3 = w.Clone()
+    wp.AddAction("document-new", i18n.TrIn("singularity-publish", "New Book"), i18n.TrIn("singularity-publish", "Start a book file and add chapters"), fn() void capture(dlg, $w3) {
+        dlg.CloseDialog()
+        const w2 = w3.Clone()
+        fibers.Start(fn() void capture($w2) {
+            BookDialogCreate(w2)
+        })
+    })
+    const w4 = w.Clone()
+    wp.AddAction("document-open", i18n.TrIn("singularity-publish", "Open Book"), i18n.TrIn("singularity-publish", "Continue with an existing book file"), fn() void capture(dlg, $w4) {
+        dlg.CloseDialog()
+        BookDialogOpenBook(w4)
+    })
+    box.Append(wp.Root)
+    dlg.OpenDialog()
+}
+
+fn BookDialogCreate(w PublishWindow) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "New Book"), i18n.TrIn("singularity-publish", "Book") + "." + publish.BookExtension(), cells.TextsOf([publish.BookExtension()]), i18n.TrIn("singularity-publish", "Publish Book"))
+    if file.IsNull() return
+    const b = publish.NewBook()
+    b.SetPath(cells.OrEmpty(file.GetPath()))
+    b.SetName(values.Replaced(cells.OrEmpty(file.GetBasename()), "." + publish.BookExtension(), ""))
+    if !w.Doc().IsNull() && !w.Doc().Path().IsNone() && !cells.IsText(w.Doc().Path(), "") {
+        b.Docs().Add(publish.NewBookEntry(cells.OrEmpty(w.Doc().Path())))
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = b.Save() else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Create the Book"), e.Message)
+            return
+        }
+        None: {}
+    }
+    SetBookDialogCurrent(b.Clone())
+    BookDialogManage(w, b)
+}
+
+fn BookDialogOpenPath(w PublishWindow, path String) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = publish.BookLoad(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        SetBookDialogCurrent(got.Clone())
+        const b = BookDialogCurrent()
+        const w2 = w.Clone()
+        const b2 = b.Clone()
+        discard sit.AddTimeout(0, 400, fn() bool capture($w2, $b2) {
+            BookDialogManage(w2, b2)
+            return false
+        })
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Open the Book"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn BookDialogOpenBook(w PublishWindow) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Open Book"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Book"), cells.TextsOf([publish.BookExtension()])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    const w2 = w.Clone()
+    fibers.Start(fn() void capture(dialog, $w2) {
+        const outcome = dialog.Open(.Some(w2.Clone()), .None)
+        var failure Option<values.Fault> = .None
+        while true {
+            const f = outcome
+            if !f.IsNull() && !f.GetPath().IsNone() {
+                BookDialogOpenPath(w2, cells.OrEmpty(f.GetPath()))
+            }
+            break
+        }
+    })
+}
+
+fn BookDialogAddDocuments(w PublishWindow, b publish.Book, parent sinty.AppDialog) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Add Documents"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Document"), cells.TextsOf(["spub"])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    const w2 = w.Clone()
+    const b2 = b.Clone()
+    fibers.Start(fn() void capture(dialog, $w2, $b2, parent) {
+        const outcome = dialog.OpenMultiple(.Some(w2.Clone()), .None)
+        var failure Option<values.Fault> = .None
+        while true {
+            const files Option<sit.ListModel> = .Some(outcome)
+            var i u32 = 0
+            while i < values.Must(files).GetNItems() {
+                const f = unported("ui_book_dialog:93", "cast from #sit.ModelItem? to GLib.File?")
+                if !f.IsNull() && !f.GetPath().IsNone() {
+                    b2.Docs().Add(publish.NewBookEntry(cells.OrEmpty(f.GetPath())))
+                }
+                i = values.AddU32(i, 1)
+            }
+            const done = b2.Save() else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            parent.CloseDialog()
+            BookDialogManage(w2, b2)
+            break
+        }
+        match failure {
+            Some(e): {
+                if !e.Matches("Sit.DialogError.DISMISSED") {
+                    w2.ShowError(i18n.TrIn("singularity-publish", "Can't Add the Documents"), e.Message)
+                }
+            }
+            None: {}
+        }
+    })
+}
+
+fn BookDialogRun(w PublishWindow, dlg sinty.AppDialog, b publish.Book, done String) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const done2 = b.Save() else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Save the Book"), e.Message)
+            return
+        }
+        None: {}
+    }
+    w.Toast(done)
+    dlg.CloseDialog()
+    BookDialogManage(w, b)
+}
+
+fn BookDialogManage(w PublishWindow, b publish.Book) void {
+    const dlg = DialogsMake(w, b.Name() if b.Name() != "" else i18n.TrIn("singularity-publish", "Book"), 560, 720)
+    const box = DialogsBody(dlg)
+    const dg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Documents"), i18n.TrIn("singularity-publish", "In reading order; page numbers continue from one document to the next"))
+    var i = 0
+    while i < b.Docs().Size() {
+        const idx = i
+        const e = b.Docs().At(i)
+        var sub = values.BaseName(values.DirectoryName(e.Path()))
+        if i == b.StyleSource() {
+            sub = i18n.TrIn("singularity-publish", "Style source") + ", " + sub
+        }
+        if !values.FileExists(e.Path()) {
+            sub = i18n.Fill1(i18n.TrIn("singularity-publish", "Missing: %s"), e.Path())
+        }
+        const row = sinty.NewSwitchRow(values.BaseName(e.Path()), sub, e.Include())
+        const inc = row.Switch
+        inc.SetTooltipText(i18n.TrIn("singularity-publish", "Include in numbering and export"))
+        const e2 = e.Clone()
+        const b2 = b.Clone()
+        discard inc.OnNotify("active", fn() void capture($e2, inc, $b2) {
+            e2.SetInclude(inc.GetActive())
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = b2.Save() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+        })
+        const up = sit.NewButtonFromIconName("go-up-symbolic")
+        up.AddCssClass("flat")
+        up.SetValign(sit.Align.Center)
+        up.SetTooltipText(i18n.TrIn("singularity-publish", "Move Up"))
+        up.SetSensitive(i > 0)
+        const b3 = b.Clone()
+        const w2 = w.Clone()
+        discard up.OnClicked(fn() void capture($b3, idx, $w2, dlg) {
+            const x = b3.Docs().At(idx)
+            discard b3.Docs().RemoveAt(idx)
+            b3.Docs().Insert(idx - 1, x.Clone())
+            if b3.StyleSource() == idx {
+                b3.SetStyleSource(idx - 1)
+            } else {
+                if b3.StyleSource() == idx - 1 {
+                    b3.SetStyleSource(idx)
+                }
+            }
+            BookDialogRun(w2, dlg, b3, i18n.TrIn("singularity-publish", "Order changed; update the numbering"))
+        })
+        unported("ui_book_dialog:150", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        const open = sit.NewButtonFromIconName("document-open-symbolic")
+        open.AddCssClass("flat")
+        open.SetValign(sit.Align.Center)
+        open.SetTooltipText(i18n.TrIn("singularity-publish", "Open"))
+        const w3 = w.Clone()
+        const e3 = e.Clone()
+        discard open.OnClicked(fn() void capture($w3, $e3) {
+            w3.App().OpenFile(platform.FileForPath(e3.Path()), NoPublishWindow())
+        })
+        unported("ui_book_dialog:156", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        const src = sit.NewButtonFromIconName("object-select-symbolic")
+        src.AddCssClass("flat")
+        src.SetValign(sit.Align.Center)
+        src.SetTooltipText(i18n.TrIn("singularity-publish", "Use as Style Source"))
+        const b4 = b.Clone()
+        const w4 = w.Clone()
+        discard src.OnClicked(fn() void capture($b4, idx, $w4, dlg) {
+            b4.SetStyleSource(idx)
+            BookDialogRun(w4, dlg, b4, i18n.TrIn("singularity-publish", "Style source changed"))
+        })
+        unported("ui_book_dialog:165", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        const del = sit.NewButtonFromIconName("list-remove-symbolic")
+        del.AddCssClass("flat")
+        del.SetValign(sit.Align.Center)
+        del.SetTooltipText(i18n.TrIn("singularity-publish", "Remove from Book"))
+        const b5 = b.Clone()
+        const w5 = w.Clone()
+        discard del.OnClicked(fn() void capture($b5, idx, $w5, dlg) {
+            discard b5.Docs().RemoveAt(idx)
+            if b5.StyleSource() >= b5.Docs().Size() {
+                b5.SetStyleSource(0)
+            }
+            BookDialogRun(w5, dlg, b5, i18n.TrIn("singularity-publish", "Document removed from the book"))
+        })
+        unported("ui_book_dialog:175", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        values.Must(values.Must(inc.GetParent()).AsBox()).Remove(inc)
+        unported("ui_book_dialog:177", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        dg.AddRow(row.AsWidget())
+        i += 1
+    }
+    const add = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Add Documents"), i18n.TrIn("singularity-publish", "Publish documents become chapters of the book"))
+    const ab = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add…"))
+    ab.SetValign(sit.Align.Center)
+    const w2 = w.Clone()
+    const b2 = b.Clone()
+    discard ab.OnClicked(fn() void capture($w2, $b2, dlg) {
+        BookDialogAddDocuments(w2, b2, dlg)
+    })
+    add.AddSuffix(ab)
+    dg.AddRow(add.AsWidget())
+    box.Append(dg.AsWidget())
+    const og = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Book Tasks"), i18n.TrIn("singularity-publish", "Documents are saved after each task; reopen them to see the result"))
+    const cont = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Continuous Page Numbers"), i18n.TrIn("singularity-publish", "Each document starts after the last page of the previous one"), b.Continuous())
+    const b3 = b.Clone()
+    discard cont.Switch.OnNotify("active", fn() void capture($b3, cont) {
+        b3.SetContinuous(cont.Switch.GetActive())
+    })
+    og.AddRow(cont.AsWidget())
+    const b4 = b.Clone()
+    const w3 = w.Clone()
+    BookDialogTask(og, i18n.TrIn("singularity-publish", "Update Numbering"), .None, NewApply(fn() void capture($b4, $w3, dlg) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = b4.Paginate() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const n = got
+            BookDialogRun(w3, dlg, b4, i18n.Fill1(i18n.TrNIn("singularity-publish", "Numbered %d page", "Numbered %d pages", n), format.I32(n)))
+            break
+        }
+        match failure {
+            Some(e): {
+                w3.ShowError(i18n.TrIn("singularity-publish", "Can't Update the Numbering"), e.Message)
+            }
+            None: {}
+        }
+    }))
+    const b5 = b.Clone()
+    const w4 = w.Clone()
+    BookDialogTask(og, i18n.TrIn("singularity-publish", "Synchronize Styles and Swatches"), .Some(i18n.TrIn("singularity-publish", "From the style source to every other document")), NewApply(fn() void capture($b5, $w4, dlg) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = b5.SyncStyles() else fault {
+                failure = .Some(fault)
+                break
+            }
+            const n = got
+            BookDialogRun(w4, dlg, b5, i18n.Fill1(i18n.TrNIn("singularity-publish", "Synchronized %d document", "Synchronized %d documents", n), format.I32(n)))
+            break
+        }
+        match failure {
+            Some(e): {
+                w4.ShowError(i18n.TrIn("singularity-publish", "Can't Synchronize"), e.Message)
+            }
+            None: {}
+        }
+    }))
+    const b6 = b.Clone()
+    const w5 = w.Clone()
+    BookDialogTask(og, i18n.TrIn("singularity-publish", "Book Table of Contents"), .Some(i18n.TrIn("singularity-publish", "Written into the first document, from the heading styles of all chapters")), NewApply(fn() void capture($b6, $w5, dlg) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = b6.OpenDoc(0) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const first = got.Clone()
+            const ts = first.Toc().Duplicate() if !first.Toc().IsNull() else publish.NewTocSettings()
+            if ts.Levels().Size() == 0 {
+                ts.SetTitle(i18n.TrIn("singularity-publish", "Contents"))
+                for h in cells.TextsOf(["Heading 1", "Heading 2"]).Items() {
+                    if !first.Styles().FindParagraph(h).IsNull() {
+                        ts.Levels().Add(publish.NewTocLevel(h, ts.Levels().Size() + 1, ""))
+                    }
+                }
+            }
+            const got2 = b6.GenerateToc(0, ts) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const n = got2
+            BookDialogRun(w5, dlg, b6, i18n.Fill1(i18n.TrNIn("singularity-publish", "Contents with %d entry", "Contents with %d entries", n), format.I32(n)))
+            break
+        }
+        match failure {
+            Some(e): {
+                w5.ShowError(i18n.TrIn("singularity-publish", "Can't Create the Contents"), e.Message)
+            }
+            None: {}
+        }
+    }))
+    const b7 = b.Clone()
+    const w6 = w.Clone()
+    BookDialogTask(og, i18n.TrIn("singularity-publish", "Book Index"), .Some(i18n.TrIn("singularity-publish", "Written into the last document, from the index entries of all chapters")), NewApply(fn() void capture($b7, $w6, dlg) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const last = b7.Docs().Size() - 1
+            const got = b7.OpenDoc(last) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const p = got.Clone()
+            const ix = p.Index().Duplicate() if !p.Index().IsNull() else publish.NewIndexSettings()
+            if p.Index().IsNull() {
+                ix.SetTitle(i18n.TrIn("singularity-publish", "Index"))
+            }
+            const got2 = b7.GenerateIndex(last, ix) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const n = got2
+            BookDialogRun(w6, dlg, b7, i18n.Fill1(i18n.TrNIn("singularity-publish", "Index with %d topic", "Index with %d topics", n), format.I32(n)))
+            break
+        }
+        match failure {
+            Some(e): {
+                w6.ShowError(i18n.TrIn("singularity-publish", "Can't Create the Index"), e.Message)
+            }
+            None: {}
+        }
+    }))
+    const w8 = w.Clone()
+    const b9 = b.Clone()
+    BookDialogTask(og, i18n.TrIn("singularity-publish", "Export Book as PDF"), .Some(i18n.TrIn("singularity-publish", "All included documents in one file")), NewApply(fn() void capture($w8, $b9) {
+        const w7 = w8.Clone()
+        const b8 = b9.Clone()
+        fibers.Start(fn() void capture($w7, $b8) {
+            BookDialogExport(w7, b8)
+        })
+    }))
+    box.Append(og.AsWidget())
+    dlg.OpenDialog()
+}
+
+fn BookDialogTask(g sinty.PreferencesGroup, title String, subtitle Option<String>, f Apply) void {
+    const row = sinty.NewActionRow(title, cells.OrEmpty(subtitle))
+    const btn = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Run"))
+    btn.SetValign(sit.Align.Center)
+    const f2 = f.Clone()
+    discard btn.OnClicked(fn() void capture($f2) {
+        f2.Call()
+    })
+    row.AddSuffix(btn)
+    g.AddRow(row.AsWidget())
+}
+
+fn BookDialogExport(w PublishWindow, b publish.Book) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "Export Book"), (b.Name() if b.Name() != "" else i18n.TrIn("singularity-publish", "Book")) + ".pdf", cells.TextsOf(["pdf"]), i18n.TrIn("singularity-publish", "PDF Document"))
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const o = publish.NewExportOptions()
+        const got = b.ExportPdf(cells.OrEmpty(file.GetPath()), o) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const n = got
+        w.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Exported %d page", "Exported %d pages", n), format.I32(n)))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Export the Book"), e.Message)
+        }
+        None: {}
+    }
+}

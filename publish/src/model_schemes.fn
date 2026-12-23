@@ -1,0 +1,460 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.platform
+import sinty.typeset
+import sinty.values
+import std.format
+import std.text as strings
+
+struct colorSchemeData {
+    name String
+    colors cells.List<String>
+    custom bool
+}
+
+struct ColorScheme implements cells.Handle<ColorScheme> {
+    cell cells.Cell<colorSchemeData>
+
+    fn Clone(self) ColorScheme { ColorScheme { cell = self.cell.Clone() } }
+
+    fn Same(self, other ColorScheme) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data colorSchemeData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data colorSchemeData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Colors(self) cells.List<String> { cells.Read(self.cell, fn(data colorSchemeData) cells.List<String> { data.colors.Clone() }) }
+
+    fn SetColors(self, value cells.List<String>) void { self.cell.Edit(fn(&data colorSchemeData) void capture(value) { data.colors = value.Clone() }) }
+
+    fn Custom(self) bool { cells.Read(self.cell, fn(data colorSchemeData) bool { data.custom }) }
+
+    fn SetCustom(self, value bool) void { self.cell.Edit(fn(&data colorSchemeData) void capture(value) { data.custom = value }) }
+
+    fn Apply(self, pubValue Publication) void {
+        const cm = ColorManagerForSettings(pubValue.Settings())
+        var i = 0
+        while i < ColorSchemeSlots().Size() && i < self.Colors().Size() {
+            var v = ZeroRgba()
+            if !RgbaParseHex(self.Colors().At(i), &v) {
+                i += 1
+                continue
+            }
+            var sw = pubValue.Swatch(ColorSchemeSlots().At(i))
+            if sw.IsNull() {
+                sw = NewSwatchRgb(ColorSchemeSlots().At(i), v.R, v.G, v.B)
+                pubValue.Swatches().Add(sw.Clone())
+            }
+            sw.SetSpot(false)
+            sw.SetR(v.R)
+            sw.SetG(v.G)
+            sw.SetB(v.B)
+            var result f64 = 0.0
+            var result2 f64 = 0.0
+            var result3 f64 = 0.0
+            var result4 f64 = 0.0
+            cm.RgbToCmyk(v.R, v.G, v.B, &result, &result2, &result3, &result4)
+            sw.SetC(result)
+            sw.SetM(result2)
+            sw.SetY(result3)
+            sw.SetK(result4)
+            sw.SetModel(ColorModel.Cmyk if pubValue.Settings().Cmyk() else ColorModel.Rgb)
+            i += 1
+        }
+        pubValue.SetColorScheme(self.Name())
+    }
+}
+
+fn NoColorScheme() ColorScheme { ColorScheme { cell = cells.NullCell<colorSchemeData>() } }
+
+fn colorSchemeFields() colorSchemeData {
+
+    colorSchemeData {
+        name = ""
+        colors = cells.NullList<String>()
+        custom = false
+    }
+}
+
+fn freshColorScheme() ColorScheme {
+
+    ColorScheme { cell = cells.NewCell(colorSchemeFields()) }
+}
+
+fn NewColorScheme(name String, colors cells.List<String>) ColorScheme {
+    const made = freshColorScheme()
+    made.SetName(strings.Copy(name))
+    made.SetColors(colors.Copy())
+    made
+}
+
+fn ColorSchemeMain() String { "Main" }
+
+@threadlocal
+var colorSchemeSlotsKept cells.List<String> = cells.TextsOf(["Main", "Accent 1", "Accent 2", "Accent 3", "Accent 4", "Accent 5", "Hyperlink", "Followed Hyperlink"])
+
+fn ColorSchemeSlots() cells.List<String> { colorSchemeSlotsKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+@threadlocal
+var colorSchemeBuiltinKept cells.List<ColorScheme> = cells.NullList<ColorScheme>()
+
+fn ColorSchemeBuiltin() cells.List<ColorScheme> { colorSchemeBuiltinKept.With(fn(value cells.List<ColorScheme>) cells.List<ColorScheme> { value.Clone() }) }
+
+fn SetColorSchemeBuiltin(fresh cells.List<ColorScheme>) void {
+    colorSchemeBuiltinKept.Edit(fn(&value cells.List<ColorScheme>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ColorSchemeSlotLabel(i i32) String {
+    if i == 0 return i18n.TrIn("singularity-publish", "Main")
+    if i == 1 return i18n.TrIn("singularity-publish", "Accent 1")
+    if i == 2 return i18n.TrIn("singularity-publish", "Accent 2")
+    if i == 3 return i18n.TrIn("singularity-publish", "Accent 3")
+    if i == 4 return i18n.TrIn("singularity-publish", "Accent 4")
+    if i == 5 return i18n.TrIn("singularity-publish", "Accent 5")
+    if i == 6 return i18n.TrIn("singularity-publish", "Hyperlink")
+    return i18n.TrIn("singularity-publish", "Followed Hyperlink")
+}
+
+fn ColorSchemeSlotSpec(i i32, tint f64) String {
+    return ColorRefSwatch(ColorSchemeSlots().At(i), tint)
+}
+
+fn ColorSchemeB(name String, a String, c1 String, c2 String, c3 String, c4 String, c5 String, link String, followed String) void {
+    ColorSchemeBuiltin().Add(NewColorScheme(name, cells.TextsOf([strings.Copy(a), strings.Copy(c1), strings.Copy(c2), strings.Copy(c3), strings.Copy(c4), strings.Copy(c5), strings.Copy(link), strings.Copy(followed)])))
+}
+
+fn ColorSchemeBuiltins() cells.List<ColorScheme> {
+    if !ColorSchemeBuiltin().IsNull() return ColorSchemeBuiltin()
+    SetColorSchemeBuiltin(cells.Handles<ColorScheme>())
+    ColorSchemeB("Alpine", "#1f2a44", "#3c7fb1", "#9fc5e8", "#6b8e23", "#e8eef4", "#c9a227", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Aqua", "#0b3d4c", "#1aa6b7", "#7fd6de", "#f2b134", "#e6f6f8", "#ed6a5a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Berry", "#3b0f2e", "#8e2461", "#d86a9e", "#5e3c99", "#f6e6ef", "#f4a259", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Bluebird", "#102a4c", "#2f6fb5", "#88b7e8", "#f2c14e", "#eaf2fb", "#a33b3b", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Brown", "#3e2723", "#795548", "#bcaaa4", "#8d6e63", "#efebe9", "#c77d3a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Burgundy", "#2b0b12", "#7b1e2b", "#c05668", "#d9a066", "#f5e9eb", "#4a5d23", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Citrus", "#2f3b10", "#8cb82b", "#f5c518", "#f28c28", "#fbf8e6", "#2d7dd2", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Clay", "#3a2418", "#b5562a", "#e3a878", "#6d8a96", "#f7ece3", "#4b6b3e", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Cranberry", "#2d0a13", "#9b1d33", "#e0788a", "#2f5d62", "#f8e8eb", "#e1b04a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Crocus", "#2a1e3f", "#6a4c9c", "#b8a3dc", "#f0b429", "#f3effa", "#4f9d69", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Dark Blue", "#0a1a33", "#1d3f72", "#5b7fb5", "#b4c7e7", "#e9eef6", "#d99a2b", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Desert", "#3b2a1a", "#c1693c", "#e9c46a", "#8a9a5b", "#f8f1e5", "#2a9d8f", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Field", "#23331a", "#5a8f29", "#b5d99c", "#e0a526", "#f1f7ea", "#7a4f2a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Fjord", "#10283a", "#2c6e8f", "#7fb3cf", "#d5e3ea", "#eef4f7", "#b85c38", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Garnet", "#2a0808", "#8f1d1d", "#d46a6a", "#b08d57", "#f7eaea", "#39424e", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Glacier", "#15324a", "#4e8fbf", "#a9d1ee", "#dbe9f4", "#f2f8fc", "#6c5b7b", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Green", "#0f2f1c", "#2e7d32", "#81c784", "#c5e1a5", "#eef6ec", "#f9a825", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Grove", "#1f2d16", "#4b7a2b", "#9cc36f", "#a0522d", "#f0f5e8", "#e3b23c", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Harbor", "#132536", "#335c81", "#65a3c9", "#e07a5f", "#edf3f8", "#f2cc8f", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Heather", "#2c2433", "#7d5e8c", "#c7aed6", "#8fa98b", "#f4eff7", "#d1848b", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Island", "#083d3a", "#12a58a", "#79d7c2", "#ffb347", "#e8f8f4", "#ff6f59", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Ivy", "#122b1d", "#2f6b42", "#7fb28f", "#d4b483", "#edf5ef", "#8c3b3b", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Lagoon", "#0d2f3f", "#1b7f9e", "#6cc3d5", "#f4d35e", "#e7f4f8", "#ee964b", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Lilac", "#2f2340", "#8e6bbf", "#d0bdf0", "#f2a7c3", "#f6f1fc", "#5a8f7b", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Mahogany", "#2a1410", "#7a3325", "#c98b6b", "#d9b26f", "#f6ece6", "#34495e", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Marine", "#08223a", "#0f5c8c", "#4aa3d8", "#9fd3f0", "#e9f4fb", "#f28f3b", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Meadow", "#1d3313", "#5b9a31", "#b7dd8a", "#f2d479", "#f2f8ea", "#9b5de5", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Mist", "#2a3440", "#6c7a89", "#aeb9c4", "#d7dee5", "#f3f5f7", "#8a6f4d", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Monarch", "#1f140c", "#d9731a", "#f2b56b", "#3a3a3a", "#fbf1e6", "#6a994e", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Moss", "#232b16", "#667a33", "#b3c27a", "#8b6f47", "#f2f4e8", "#c05746", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Mulberry", "#2b0f2a", "#7a2a74", "#c774bf", "#e3b35b", "#f7ebf6", "#3d7068", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Navy", "#0a1630", "#1b2f5e", "#3f5f9e", "#c9a227", "#e8ecf4", "#a23b2a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Nutmeg", "#2d1b0e", "#8a5a2b", "#d2a679", "#6e7f4f", "#f6efe6", "#b23a48", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Ocean", "#06283d", "#1363df", "#47b5ff", "#dff6ff", "#eef8ff", "#f5a623", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Olive", "#262a10", "#6b7a1f", "#b6c26b", "#d9a441", "#f3f4e6", "#7b3f61", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Orange", "#2e1405", "#e8590c", "#ffa94d", "#1c7ed6", "#fff4e6", "#5c940d", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Orchid", "#2e1233", "#a04ca8", "#e0a3e6", "#5fa8a0", "#f8edf9", "#e8b64c", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Parrot", "#10261a", "#1f9d55", "#e03131", "#fab005", "#eef8f1", "#1971c2", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Pebbles", "#2b2b2b", "#707070", "#b0a898", "#d9d2c5", "#f4f2ee", "#5c7c8a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Prairie", "#302612", "#a67c2e", "#e3c67b", "#6d8a3b", "#f8f3e4", "#8d3b72", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Rain Forest", "#0c2410", "#1b5e20", "#66bb6a", "#8d6e63", "#ebf5ec", "#ffb300", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Red", "#2b0404", "#c62828", "#ef9a9a", "#37474f", "#fdecea", "#f9a825", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Redwood", "#2a120c", "#8c3b24", "#d08a6b", "#4f6d3a", "#f6ebe5", "#d9a03f", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Reef", "#0a2c33", "#00897b", "#ff7043", "#ffca28", "#e6f5f3", "#5e35b1", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Sagebrush", "#27301f", "#7d8f69", "#c2cfb2", "#b38b59", "#f2f5ee", "#6b4f7a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Sapphire", "#0b1640", "#1e3fae", "#6b8ef0", "#c0cdf7", "#edf1fd", "#d4a017", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Shamrock", "#0f2a14", "#2e8b3a", "#95d5a0", "#f2e394", "#edf8ef", "#b8336a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Sienna", "#2f150b", "#a0522d", "#e2a27a", "#4f6d7a", "#f8ede6", "#c9a227", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Spice", "#2e0f0a", "#b3361f", "#f09e5b", "#6a4a3c", "#fbeee6", "#35776d", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Summer", "#1f3b4d", "#ff6b6b", "#ffd166", "#06d6a0", "#fff8ec", "#118ab2", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Sunrise", "#3a1f0a", "#f08a24", "#ffcf56", "#e84a5f", "#fff6e8", "#2a9d8f", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Sunset", "#2a0f1f", "#d1495b", "#edae49", "#00798c", "#fcefe9", "#30638e", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Teal", "#062b2b", "#0f766e", "#5eead4", "#fbbf24", "#e7f7f5", "#be123c", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Tidepool", "#0e2a36", "#2a7f8f", "#8cc7c9", "#e9a46a", "#ecf6f7", "#6d597a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Trek", "#232323", "#4f6d4b", "#a4b494", "#c47b3c", "#f1f1ec", "#2f5d8a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Tropics", "#0b2d25", "#00a896", "#f15bb5", "#fee440", "#e9fbf8", "#9b5de5", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Tuscany", "#2e1b12", "#b5652b", "#e8b86d", "#6b7f3a", "#f9f0e3", "#7a2e3a", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Vineyard", "#241026", "#5f2a62", "#a86aa4", "#7a9a3a", "#f3ecf4", "#d9a441", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Waterfall", "#10283b", "#3a7ca5", "#81c3d7", "#d9dcd6", "#eef5f8", "#2f6690", "#0b62c4", "#7a3fb0")
+    ColorSchemeB("Wildflower", "#2e1f33", "#c9557e", "#f4a261", "#6a4c93", "#fbeff3", "#2a9d8f", "#0b62c4", "#7a3fb0")
+    return ColorSchemeBuiltin()
+}
+
+fn ColorSchemeCustomPath() String {
+    return values.JoinPath([values.UserDataDirectory(), "singularity", "publish", "color-schemes.ini"])
+}
+
+fn ColorSchemeCustoms() cells.List<ColorScheme> {
+    const l = cells.Handles<ColorScheme>()
+    const kf = platform.NewKeyFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = kf.LoadFromFile(ColorSchemeCustomPath(), 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        for g in kf.GetGroups().Items() {
+            const cols = values.TextsFilled(ColorSchemeSlots().Size(), "")
+            for i in range(0, ColorSchemeSlots().Size(), 1) {
+                var chosen String = ""
+                if kf.HasKey(g, "c" + format.I32(i)) {
+                    const got2 = kf.GetString(g, "c" + format.I32(i)) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    chosen = strings.Copy(got2)
+                } else {
+                    chosen = "#000000"
+                }
+                cols.Set(i, strings.Copy(chosen))
+            }
+            if !failure.IsNone() break
+            const cs = NewColorScheme(g, cols)
+            cs.SetCustom(true)
+            l.Add(cs.Clone())
+        }
+        if !failure.IsNone() break
+        break
+    }
+    return l
+}
+
+fn ColorSchemeSaveCustom(cs ColorScheme) Result<bool, values.Fault> {
+    const kf = platform.NewKeyFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = kf.LoadFromFile(ColorSchemeCustomPath(), 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    for i in range(0, ColorSchemeSlots().Size(), 1) {
+        kf.SetString(cs.Name(), "c" + format.I32(i), cs.Colors().At(i))
+    }
+    discard values.MakeDirectories(values.DirectoryName(ColorSchemeCustomPath()))
+    const got = kf.SaveToFile(ColorSchemeCustomPath()) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+fn ColorSchemeDeleteCustom(name String) Result<bool, values.Fault> {
+    const kf = platform.NewKeyFile()
+    const got = kf.LoadFromFile(ColorSchemeCustomPath(), 0) else fault { return .Err(fault) }
+    if kf.HasGroup(name) {
+        const done = kf.RemoveGroup(name) else fault { return .Err(fault) }
+        discard done
+    }
+    const got2 = kf.SaveToFile(ColorSchemeCustomPath()) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+fn ColorSchemeAll() cells.List<ColorScheme> {
+    const l = cells.Handles<ColorScheme>()
+    l.AddAll(ColorSchemeCustoms())
+    l.AddAll(ColorSchemeBuiltins())
+    return l
+}
+
+fn ColorSchemeFind(name String) ColorScheme {
+    for cs in ColorSchemeAll().Items() {
+        if cs.Name() == name return cs.Clone()
+    }
+    return NoColorScheme()
+}
+
+fn ColorSchemeFromPublication(pubValue Publication, name String) ColorScheme {
+    const cols = values.TextsFilled(ColorSchemeSlots().Size(), "")
+    for i in range(0, ColorSchemeSlots().Size(), 1) {
+        const sw = pubValue.Swatch(ColorSchemeSlots().At(i))
+        cols.Set(i, sw.Rgba().ToHex() if !sw.IsNull() else "#000000")
+    }
+    return NewColorScheme(name, cols)
+}
+
+struct fontSchemeData {
+    name String
+    heading cells.List<String>
+    body cells.List<String>
+}
+
+struct FontScheme implements cells.Handle<FontScheme> {
+    cell cells.Cell<fontSchemeData>
+
+    fn Clone(self) FontScheme { FontScheme { cell = self.cell.Clone() } }
+
+    fn Same(self, other FontScheme) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data fontSchemeData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data fontSchemeData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Heading(self) cells.List<String> { cells.Read(self.cell, fn(data fontSchemeData) cells.List<String> { data.heading.Clone() }) }
+
+    fn SetHeading(self, value cells.List<String>) void { self.cell.Edit(fn(&data fontSchemeData) void capture(value) { data.heading = value.Clone() }) }
+
+    fn Body(self) cells.List<String> { cells.Read(self.cell, fn(data fontSchemeData) cells.List<String> { data.body.Clone() }) }
+
+    fn SetBody(self, value cells.List<String>) void { self.cell.Edit(fn(&data fontSchemeData) void capture(value) { data.body = value.Clone() }) }
+
+    fn HeadingFont(self) String {
+        return FontSchemePick(self.Heading())
+    }
+
+    fn BodyFont(self) String {
+        return FontSchemePick(self.Body())
+    }
+
+    fn Apply(self, pubValue Publication) void {
+        const h = self.HeadingFont()
+        const bf = self.BodyFont()
+        for st in pubValue.Styles().Paragraph().Items() {
+            if st.Name() == StyleSheetBasic() {
+                st.Chars().SetFont(.Some(strings.Copy(bf)))
+            } else {
+                if FontSchemeIsHeadingStyle(st.Name()) {
+                    st.Chars().SetFont(.Some(strings.Copy(h)))
+                } else {
+                    if !st.Chars().Font().IsNone() && st.BasedOn() == "" {
+                        st.Chars().SetFont(.Some(strings.Copy(bf)))
+                    }
+                }
+            }
+        }
+        pubValue.SetFontScheme(self.Name())
+    }
+}
+
+fn NoFontScheme() FontScheme { FontScheme { cell = cells.NullCell<fontSchemeData>() } }
+
+fn fontSchemeFields() fontSchemeData {
+
+    fontSchemeData {
+        name = ""
+        heading = cells.NullList<String>()
+        body = cells.NullList<String>()
+    }
+}
+
+fn freshFontScheme() FontScheme {
+
+    FontScheme { cell = cells.NewCell(fontSchemeFields()) }
+}
+
+fn NewFontScheme(name String, heading cells.List<String>, body cells.List<String>) FontScheme {
+    const made = freshFontScheme()
+    made.SetName(strings.Copy(name))
+    made.SetHeading(heading.Copy())
+    made.SetBody(body.Copy())
+    made
+}
+
+@threadlocal
+var fontSchemeBuiltinKept cells.List<FontScheme> = cells.NullList<FontScheme>()
+
+fn FontSchemeBuiltin() cells.List<FontScheme> { fontSchemeBuiltinKept.With(fn(value cells.List<FontScheme>) cells.List<FontScheme> { value.Clone() }) }
+
+fn SetFontSchemeBuiltin(fresh cells.List<FontScheme>) void {
+    fontSchemeBuiltinKept.Edit(fn(&value cells.List<FontScheme>) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var fontSchemeInstalledKept cells.Set<String> = cells.NullSet<String>()
+
+fn FontSchemeInstalled() cells.Set<String> { fontSchemeInstalledKept.With(fn(value cells.Set<String>) cells.Set<String> { value.Clone() }) }
+
+fn SetFontSchemeInstalled(fresh cells.Set<String>) void {
+    fontSchemeInstalledKept.Edit(fn(&value cells.Set<String>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn FontSchemeB(name String, heading cells.List<String>, body cells.List<String>) void {
+    FontSchemeBuiltin().Add(NewFontScheme(name, heading, body))
+}
+
+fn FontSchemeAll() cells.List<FontScheme> {
+    if !FontSchemeBuiltin().IsNull() return FontSchemeBuiltin()
+    SetFontSchemeBuiltin(cells.Handles<FontScheme>())
+    const serif = cells.TextsOf(["Noto Serif", "DejaVu Serif", "Liberation Serif", "Source Serif 4", "Georgia", "Times New Roman"])
+    const sans = cells.TextsOf(["Inter", "Noto Sans", "Cantarell", "DejaVu Sans", "Liberation Sans", "Arial"])
+    const display = cells.TextsOf(["Noto Serif Display", "Playfair Display", "DejaVu Serif Condensed", "Noto Serif", "Liberation Serif"])
+    const mono = cells.TextsOf(["JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono"])
+    const rounded = cells.TextsOf(["Nunito", "Comfortaa", "Quicksand", "Cantarell", "Noto Sans"])
+    const condensed = cells.TextsOf(["Noto Sans Display", "Roboto Condensed", "DejaVu Sans Condensed", "Liberation Sans Narrow", "Noto Sans"])
+    const slab = cells.TextsOf(["Roboto Slab", "Noto Serif", "DejaVu Serif", "Liberation Serif"])
+    const script = cells.TextsOf(["Dancing Script", "Pacifico", "URW Chancery L", "Noto Serif"])
+    FontSchemeB("Office Classic", serif, sans)
+    FontSchemeB("Modern", sans, sans)
+    FontSchemeB("Archival", serif, serif)
+    FontSchemeB("Civic", sans, serif)
+    FontSchemeB("Aspect", display, sans)
+    FontSchemeB("Concourse", condensed, sans)
+    FontSchemeB("Deco", display, serif)
+    FontSchemeB("Economy", condensed, serif)
+    FontSchemeB("Equity", slab, sans)
+    FontSchemeB("Etched", serif, condensed)
+    FontSchemeB("Flow", rounded, rounded)
+    FontSchemeB("Foundry", slab, slab)
+    FontSchemeB("Median", sans, condensed)
+    FontSchemeB("Metro", condensed, condensed)
+    FontSchemeB("Module", mono, sans)
+    FontSchemeB("Opulent", display, display)
+    FontSchemeB("Oriel", display, condensed)
+    FontSchemeB("Origin", rounded, serif)
+    FontSchemeB("Paper", serif, rounded)
+    FontSchemeB("Solstice", sans, display)
+    FontSchemeB("Technic", mono, mono)
+    FontSchemeB("Verve", script, sans)
+    FontSchemeB("Invitation", script, serif)
+    FontSchemeB("Newsprint", slab, serif)
+    return FontSchemeBuiltin()
+}
+
+fn FontSchemeFind(name String) FontScheme {
+    for f in FontSchemeAll().Items() {
+        if f.Name() == name return f.Clone()
+    }
+    return NoFontScheme()
+}
+
+fn FontSchemeHasFont(family String) bool {
+    if FontSchemeInstalled().IsNull() {
+        SetFontSchemeInstalled(cells.TextSet())
+        const fm = 0
+        var fams = cells.NullList<String>()
+        fams = typeset.Families()
+        for f in fams.Items() {
+            discard FontSchemeInstalled().Add(values.Down(f))
+        }
+    }
+    return FontSchemeInstalled().Has(values.Down(family))
+}
+
+fn FontSchemePick(candidates cells.List<String>) String {
+    for c in candidates.Items() {
+        if FontSchemeHasFont(c) return strings.Copy(c)
+    }
+    return candidates.At(candidates.Size() - 1) if candidates.Size() > 0 else "Inter"
+}
+
+fn FontSchemeIsHeadingStyle(name String) bool {
+    const n = values.Down(name)
+    return strings.Contains(n, "heading") || strings.Contains(n, "title") || strings.Contains(n, "headline") || strings.Contains(n, "masthead")
+}

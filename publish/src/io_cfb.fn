@@ -1,0 +1,491 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import std.text as strings
+
+struct cfbEntryData {
+    name String
+    path String
+    typeValue i32
+    left u32
+    right u32
+    child u32
+    start u32
+    size u64
+}
+
+struct CfbEntry implements cells.Handle<CfbEntry> {
+    cell cells.Cell<cfbEntryData>
+
+    fn Clone(self) CfbEntry { CfbEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other CfbEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data cfbEntryData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data cfbEntryData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data cfbEntryData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data cfbEntryData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Type(self) i32 { cells.Read(self.cell, fn(data cfbEntryData) i32 { data.typeValue }) }
+
+    fn SetType(self, value i32) void { self.cell.Edit(fn(&data cfbEntryData) void capture(value) { data.typeValue = value }) }
+
+    fn Left(self) u32 { cells.Read(self.cell, fn(data cfbEntryData) u32 { data.left }) }
+
+    fn SetLeft(self, value u32) void { self.cell.Edit(fn(&data cfbEntryData) void capture(value) { data.left = value }) }
+
+    fn Right(self) u32 { cells.Read(self.cell, fn(data cfbEntryData) u32 { data.right }) }
+
+    fn SetRight(self, value u32) void { self.cell.Edit(fn(&data cfbEntryData) void capture(value) { data.right = value }) }
+
+    fn Child(self) u32 { cells.Read(self.cell, fn(data cfbEntryData) u32 { data.child }) }
+
+    fn SetChild(self, value u32) void { self.cell.Edit(fn(&data cfbEntryData) void capture(value) { data.child = value }) }
+
+    fn Start(self) u32 { cells.Read(self.cell, fn(data cfbEntryData) u32 { data.start }) }
+
+    fn SetStart(self, value u32) void { self.cell.Edit(fn(&data cfbEntryData) void capture(value) { data.start = value }) }
+
+    fn Size(self) u64 { cells.Read(self.cell, fn(data cfbEntryData) u64 { data.size }) }
+
+    fn SetSize(self, value u64) void { self.cell.Edit(fn(&data cfbEntryData) void capture(value) { data.size = value }) }
+}
+
+fn NoCfbEntry() CfbEntry { CfbEntry { cell = cells.NullCell<cfbEntryData>() } }
+
+fn cfbEntryFields() cfbEntryData {
+
+    cfbEntryData {
+        name = ""
+        path = ""
+        typeValue = 0
+        left = 0
+        right = 0
+        child = 0
+        start = 0
+        size = 0
+    }
+}
+
+fn freshCfbEntry() CfbEntry {
+
+    CfbEntry { cell = cells.NewCell(cfbEntryFields()) }
+}
+
+fn NewCfbEntry() CfbEntry {
+    const made = freshCfbEntry()
+    made
+}
+
+struct compoundFileData {
+    data values.Octets
+    sectorSize i32
+    miniSize i32
+    miniCutoff u32
+    fat cells.List<u32>
+    minifat cells.List<u32>
+    ministream values.Octets
+    entries cells.List<CfbEntry>
+    byPath cells.Map<String, CfbEntry>
+}
+
+struct CompoundFile implements cells.Handle<CompoundFile> {
+    cell cells.Cell<compoundFileData>
+
+    fn Clone(self) CompoundFile { CompoundFile { cell = self.cell.Clone() } }
+
+    fn Same(self, other CompoundFile) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data compoundFileData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.data = value.Clone() }) }
+
+    fn SectorSize(self) i32 { cells.Read(self.cell, fn(data compoundFileData) i32 { data.sectorSize }) }
+
+    fn SetSectorSize(self, value i32) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.sectorSize = value }) }
+
+    fn MiniSize(self) i32 { cells.Read(self.cell, fn(data compoundFileData) i32 { data.miniSize }) }
+
+    fn SetMiniSize(self, value i32) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.miniSize = value }) }
+
+    fn MiniCutoff(self) u32 { cells.Read(self.cell, fn(data compoundFileData) u32 { data.miniCutoff }) }
+
+    fn SetMiniCutoff(self, value u32) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.miniCutoff = value }) }
+
+    fn Fat(self) cells.List<u32> { cells.Read(self.cell, fn(data compoundFileData) cells.List<u32> { data.fat.Clone() }) }
+
+    fn SetFat(self, value cells.List<u32>) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.fat = value.Clone() }) }
+
+    fn Minifat(self) cells.List<u32> { cells.Read(self.cell, fn(data compoundFileData) cells.List<u32> { data.minifat.Clone() }) }
+
+    fn SetMinifat(self, value cells.List<u32>) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.minifat = value.Clone() }) }
+
+    fn Ministream(self) values.Octets { cells.Read(self.cell, fn(data compoundFileData) values.Octets { data.ministream.Clone() }) }
+
+    fn SetMinistream(self, value values.Octets) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.ministream = value.Clone() }) }
+
+    fn Entries(self) cells.List<CfbEntry> { cells.Read(self.cell, fn(data compoundFileData) cells.List<CfbEntry> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.List<CfbEntry>) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn ByPath(self) cells.Map<String, CfbEntry> { cells.Read(self.cell, fn(data compoundFileData) cells.Map<String, CfbEntry> { data.byPath.Clone() }) }
+
+    fn SetByPath(self, value cells.Map<String, CfbEntry>) void { self.cell.Edit(fn(&data compoundFileData) void capture(value) { data.byPath = value.Clone() }) }
+
+    fn U16(self, off i32) Result<u16, values.Fault> {
+        if off < 0 || off + 2 > self.Data().Size() {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+        }
+        return .Ok(values.UshortOfI32(i32.From(self.Data().At(off)) | (i32.From(self.Data().At(off + 1)) << 8)))
+    }
+
+    fn U32(self, off i32) Result<u32, values.Fault> {
+        if off < 0 || off + 4 > self.Data().Size() {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+        }
+        return .Ok(((u32.From(self.Data().At(off)) | (u32.From(self.Data().At(off + 1)) << 8)) | (u32.From(self.Data().At(off + 2)) << 16)) | (u32.From(self.Data().At(off + 3)) << 24))
+    }
+
+    fn SectorOffset(self, s u32) i64 {
+        return (i64.From(s) + 1) * i64.From(self.SectorSize())
+    }
+
+    fn ReadChain(self, start u32, size i64) Result<values.Octets, values.Fault> {
+        const buf = values.NewOctets(0)
+        var s = start
+        const visited = values.FlagsFilled(self.Fat().Size(), false)
+        while s != CompoundFileEndofchain() {
+            if s == CompoundFileFreesect() || s >= values.UintOfI32(self.Fat().Size()) {
+                return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has a broken sector chain.")))
+            }
+            if visited.At(values.IntOfU32(s)) {
+                return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has a looping sector chain.")))
+            }
+            visited.Set(values.IntOfU32(s), true)
+            const off = self.SectorOffset(s)
+            if off + i64.From(self.SectorSize()) > i64.From(self.Data().Size()) {
+                if size >= 0 && off < i64.From(self.Data().Size()) && i64.From(buf.Size()) + (i64.From(self.Data().Size()) - off) >= size {
+                    buf.AddAll(self.Data().Slice(values.IntOfI64(off), self.Data().Size()))
+                    break
+                }
+                return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+            }
+            buf.AddAll(self.Data().Slice(values.IntOfI64(off), values.IntOfI64(off) + self.SectorSize()))
+            if size >= 0 && i64.From(buf.Size()) >= size break
+            s = self.Fat().At(values.IntOfU32(s))
+        }
+        if size >= 0 {
+            if i64.From(buf.Size()) < size {
+                return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+            }
+            buf.Resize(values.IntOfU32(values.UintOfI64(size)))
+        }
+        return .Ok(buf.Clone())
+    }
+
+    fn ReadMini(self, start u32, size i64) Result<values.Octets, values.Fault> {
+        const buf = values.NewOctets(0)
+        var s = start
+        const visited = values.FlagsFilled(self.Minifat().Size(), false)
+        while s != CompoundFileEndofchain() && i64.From(buf.Size()) < size {
+            if s >= values.UintOfI32(self.Minifat().Size()) {
+                return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has a broken mini sector chain.")))
+            }
+            if visited.At(values.IntOfU32(s)) {
+                return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has a looping sector chain.")))
+            }
+            visited.Set(values.IntOfU32(s), true)
+            const off = i64.From(s) * i64.From(self.MiniSize())
+            if off + i64.From(self.MiniSize()) > i64.From(self.Ministream().Size()) {
+                return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+            }
+            buf.AddAll(self.Ministream().Slice(values.IntOfI64(off), values.IntOfI64(off) + self.MiniSize()))
+            s = self.Minifat().At(values.IntOfU32(s))
+        }
+        if i64.From(buf.Size()) < size {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+        }
+        buf.Resize(values.IntOfU32(values.UintOfI64(size)))
+        return .Ok(buf.Clone())
+    }
+
+    fn ParseDirectory(self, dir values.Octets) Result<bool, values.Fault> {
+        const n = dir.Size() / 128
+        const raw = cells.Handles<CfbEntry>()
+        for i in range(0, n, 1) {
+            const o = i * 128
+            const e = NewCfbEntry()
+            const nlen = i32.From(dir.At(o + 64)) | (i32.From(dir.At(o + 65)) << 8)
+            const sb = cells.NewWriter()
+            var k = 0
+            while k + 1 < nlen && k < 64 {
+                const c = values.UintOfI32(i32.From(dir.At(o + k)) | (i32.From(dir.At(o + k + 1)) << 8))
+                if c == 0 break
+                sb.AppendChar(c)
+                k += 2
+            }
+            e.SetName(sb.Text())
+            e.SetType(i32.From(dir.At(o + 66)))
+            e.SetLeft(CompoundFileRd32(dir, o + 68))
+            e.SetRight(CompoundFileRd32(dir, o + 72))
+            e.SetChild(CompoundFileRd32(dir, o + 76))
+            e.SetStart(CompoundFileRd32(dir, o + 116))
+            e.SetSize(u64.From(CompoundFileRd32(dir, o + 120)))
+            if self.SectorSize() == 4096 {
+                e.SetSize(e.Size() | values.ShlU64(u64.From(CompoundFileRd32(dir, o + 124)), 32))
+            }
+            e.SetPath("")
+            raw.Add(e.Clone())
+        }
+        if raw.Size() == 0 || raw.At(0).Type() != 5 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has no root entry.")))
+        }
+        self.SetEntries(raw.Clone())
+        const visited = cells.UintSet()
+        discard visited.Add(0)
+        const done = self.Walk(raw.At(0).Child(), "", raw, visited, 0) else fault { return .Err(fault) }
+        discard done
+        .Ok(true)
+    }
+
+    fn Walk(self, id u32, prefix String, raw cells.List<CfbEntry>, visited cells.Set<u32>, depth i32) Result<bool, values.Fault> {
+        if id == CompoundFileNostream() return .Ok(true)
+        if id >= values.UintOfI32(raw.Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file directory is damaged.")))
+        }
+        if visited.Has(id) {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file directory is damaged.")))
+        }
+        if depth > 256 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file directory is too deep.")))
+        }
+        discard visited.Add(id)
+        const e = raw.At(values.IntOfU32(id))
+        const done = self.Walk(e.Left(), prefix, raw, visited, depth + 1) else fault { return .Err(fault) }
+        discard done
+        e.SetPath(e.Name() if prefix == "" else prefix + "/" + e.Name())
+        self.ByPath().Set(values.Down(e.Path()), e.Clone())
+        if e.Type() == 1 {
+            const done2 = self.Walk(e.Child(), e.Path(), raw, visited, depth + 1) else fault { return .Err(fault) }
+            discard done2
+        }
+        const done2 = self.Walk(e.Right(), prefix, raw, visited, depth + 1) else fault { return .Err(fault) }
+        discard done2
+        .Ok(true)
+    }
+
+    fn Streams(self) cells.List<String> {
+        const l = cells.Texts()
+        for e in self.Entries().Items() {
+            if e.Type() == 2 && e.Path() != "" {
+                l.Add(e.Path())
+            }
+        }
+        l.Sort(strings.Compare)
+        return l
+    }
+
+    fn Has(self, path String) bool {
+        const e = values.ValueOr<CfbEntry>(self.ByPath().Get(values.Down(path)), NoCfbEntry())
+        return !e.IsNull() && e.Type() == 2
+    }
+
+    fn Entry(self, path String) CfbEntry {
+        return values.ValueOr<CfbEntry>(self.ByPath().Get(values.Down(path)), NoCfbEntry())
+    }
+
+    fn Read(self, path String) Result<values.Octets, values.Fault> {
+        const e = values.ValueOr<CfbEntry>(self.ByPath().Get(values.Down(path)), NoCfbEntry())
+        if e.IsNull() || e.Type() != 2 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "The stream \"%s\" does not exist."), path)))
+        }
+        if e.Size() == 0 return .Ok(values.NewOctets(0))
+        if e.Size() > values.UlongOfI32(self.Data().Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+        }
+        if e.Size() < u64.From(self.MiniCutoff()) {
+            const got = self.ReadMini(e.Start(), values.LongOfU64(e.Size())) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        const got = self.ReadChain(e.Start(), values.LongOfU64(e.Size())) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+}
+
+fn NoCompoundFile() CompoundFile { CompoundFile { cell = cells.NullCell<compoundFileData>() } }
+
+fn compoundFileFields() compoundFileData {
+
+    compoundFileData {
+        data = values.NoOctets()
+        sectorSize = 512
+        miniSize = 64
+        miniCutoff = 4096
+        fat = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        minifat = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        ministream = values.NewOctets(0)
+        entries = cells.Handles<CfbEntry>()
+        byPath = cells.TextMap<CfbEntry>(fn(value CfbEntry) CfbEntry { value.Clone() })
+    }
+}
+
+fn freshCompoundFile() CompoundFile {
+
+    CompoundFile { cell = cells.NewCell(compoundFileFields()) }
+}
+
+fn NewCompoundFile(bytes values.Octets) Result<CompoundFile, values.Fault> {
+    const made = freshCompoundFile()
+    made.SetData(bytes.Copy())
+    if !CompoundFileIsCfb(made.Data()) {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not an OLE compound document.")))
+    }
+    if made.Data().Size() < 512 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+    }
+    const got = made.U16(0x1E) else fault { return .Err(fault) }
+    const shift = got
+    const got2 = made.U16(0x20) else fault { return .Err(fault) }
+    const mshift = got2
+    if i32.From(shift) != 9 && i32.From(shift) != 12 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has an unsupported sector size.")))
+    }
+    if i32.From(mshift) != 6 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has an unsupported mini sector size.")))
+    }
+    made.SetSectorSize(values.ShlI32(1, i32.From(shift)))
+    made.SetMiniSize(values.ShlI32(1, i32.From(mshift)))
+    const got3 = made.U32(0x2C) else fault { return .Err(fault) }
+    const numFat = got3
+    const got4 = made.U32(0x30) else fault { return .Err(fault) }
+    const firstDir = got4
+    const got5 = made.U32(0x38) else fault { return .Err(fault) }
+    made.SetMiniCutoff(got5)
+    if made.MiniCutoff() == 0 {
+        made.SetMiniCutoff(4096)
+    }
+    const got6 = made.U32(0x3C) else fault { return .Err(fault) }
+    const firstMinifat = got6
+    const got7 = made.U32(0x40) else fault { return .Err(fault) }
+    const numMinifat = got7
+    const got8 = made.U32(0x44) else fault { return .Err(fault) }
+    const firstDifat = got8
+    const got9 = made.U32(0x48) else fault { return .Err(fault) }
+    const numDifat = got9
+    const maxSectors = i64.From(made.Data().Size() / made.SectorSize() + 1)
+    if i64.From(numFat) > maxSectors {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+    }
+    const fatSectors = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    var i = 0
+    while i < 109 && values.UintOfI32(fatSectors.Size()) < numFat {
+        const got10 = made.U32(0x4C + i * 4) else fault { return .Err(fault) }
+        const s = got10
+        if s == CompoundFileFreesect() break
+        fatSectors.Add(s)
+        i += 1
+    }
+    var dif = firstDifat
+    const per = made.SectorSize() / 4 - 1
+    const seenDif = cells.UintSet()
+    var difCount u32 = 0
+    while values.UintOfI32(fatSectors.Size()) < numFat && dif != CompoundFileEndofchain() && dif != CompoundFileFreesect() {
+        if seenDif.Has(dif) || difCount > values.AddU32(numDifat, 1) {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has a looping sector chain.")))
+        }
+        discard seenDif.Add(dif)
+        difCount = values.AddU32(difCount, 1)
+        const off = made.SectorOffset(dif)
+        if off + i64.From(made.SectorSize()) > i64.From(made.Data().Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+        }
+        var i2 = 0
+        while i2 < per && values.UintOfI32(fatSectors.Size()) < numFat {
+            const got10 = made.U32(values.IntOfI64(off) + i2 * 4) else fault { return .Err(fault) }
+            const s = got10
+            if s == CompoundFileFreesect() {
+                i2 += 1
+                continue
+            }
+            fatSectors.Add(s)
+            i2 += 1
+        }
+        const got10 = made.U32(values.IntOfI64(off) + per * 4) else fault { return .Err(fault) }
+        dif = got10
+    }
+    const epp = made.SectorSize() / 4
+    const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items.Resize(fatSectors.Size() * epp, 0)
+    const f = items.Clone()
+    for i2 in range(0, fatSectors.Size(), 1) {
+        const off = made.SectorOffset(fatSectors.At(i2))
+        if off + i64.From(made.SectorSize()) > i64.From(made.Data().Size()) {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file is truncated.")))
+        }
+        for k in range(0, epp, 1) {
+            const got10 = made.U32(values.IntOfI64(off) + k * 4) else fault { return .Err(fault) }
+            f.Set(i2 * epp + k, got10)
+        }
+    }
+    made.SetFat(f.Copy())
+    const got10 = made.ReadChain(firstDir, -1) else fault { return .Err(fault) }
+    const dir = got10.Clone()
+    if dir.Size() < 128 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The compound file has no directory.")))
+    }
+    const done = made.ParseDirectory(dir) else fault { return .Err(fault) }
+    discard done
+    if numMinifat > 0 && firstMinifat != CompoundFileEndofchain() {
+        const got11 = made.ReadChain(firstMinifat, -1) else fault { return .Err(fault) }
+        const mf = got11.Clone()
+        const items2 = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        items2.Resize(mf.Size() / 4, 0)
+        const m = items2.Clone()
+        for i2 in range(0, m.Size(), 1) {
+            m.Set(i2, ((u32.From(mf.At(i2 * 4)) | (u32.From(mf.At(i2 * 4 + 1)) << 8)) | (u32.From(mf.At(i2 * 4 + 2)) << 16)) | (u32.From(mf.At(i2 * 4 + 3)) << 24))
+        }
+        made.SetMinifat(m.Copy())
+    }
+    const root = made.Entries().At(0)
+    if root.Start() != CompoundFileEndofchain() && root.Start() != CompoundFileFreesect() && root.Size() > 0 {
+        const got11 = made.ReadChain(root.Start(), values.LongOfU64(root.Size())) else fault { return .Err(fault) }
+        made.SetMinistream(got11.Clone())
+    }
+    .Ok(made)
+}
+
+fn CompoundFileFreesect() u32 { 0xFFFFFFFF }
+
+fn CompoundFileEndofchain() u32 { 0xFFFFFFFE }
+
+fn CompoundFileFatsect() u32 { 0xFFFFFFFD }
+
+fn CompoundFileDifsect() u32 { 0xFFFFFFFC }
+
+fn CompoundFileNostream() u32 { 0xFFFFFFFF }
+
+fn CompoundFileIsCfb(d values.Octets) bool {
+    const sig = values.OctetsOfInts([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+    if d.Size() < 8 return false
+    for i in range(0, 8, 1) {
+        if i32.From(d.At(i)) != i32.From(sig.At(i)) return false
+    }
+    return true
+}
+
+fn CompoundFileRd32(d values.Octets, o i32) u32 {
+    return ((u32.From(d.At(o)) | (u32.From(d.At(o + 1)) << 8)) | (u32.From(d.At(o + 2)) << 16)) | (u32.From(d.At(o + 3)) << 24)
+}

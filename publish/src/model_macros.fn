@@ -1,0 +1,1529 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct macroHostData {
+    publication fn() Publication
+    runAction fn(String, Option<String>) bool
+    insertText fn(String) void
+    goToPage fn(i32) void
+    selectItems fn(cells.List<Item>) void
+    pageItems fn(i32) cells.List<Item>
+    formatChars fn(String, String) void
+    applyStyle fn(String) void
+    exportPdf fn(String) Result<bool, values.Fault>
+    changed fn() void
+    message fn(String) void
+}
+
+struct MacroHost implements cells.Handle<MacroHost> {
+    cell cells.Cell<macroHostData>
+
+    fn Clone(self) MacroHost { MacroHost { cell = self.cell.Clone() } }
+
+    fn Same(self, other MacroHost) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Publication(self) Publication { cells.Read(self.cell, fn(data macroHostData) Publication { hostPublication(data.publication) }) }
+
+    fn RunAction(self, name String, param Option<String>) bool { cells.Read(self.cell, fn(data macroHostData) bool capture(name, param) { hostRunAction(data.runAction, name, param) }) }
+
+    fn InsertText(self, text String) void { self.cell.With(fn(data macroHostData) void capture(text) { hostInsertText(data.insertText, text) }) }
+
+    fn GoToPage(self, index i32) void { self.cell.With(fn(data macroHostData) void capture(index) { hostGoToPage(data.goToPage, index) }) }
+
+    fn SelectItems(self, items cells.List<Item>) void { self.cell.With(fn(data macroHostData) void capture(items) { hostSelectItems(data.selectItems, items) }) }
+
+    fn PageItems(self, index i32) cells.List<Item> { cells.Read(self.cell, fn(data macroHostData) cells.List<Item> capture(index) { hostPageItems(data.pageItems, index) }) }
+
+    fn FormatChars(self, key String, value String) void { self.cell.With(fn(data macroHostData) void capture(key, value) { hostFormatChars(data.formatChars, key, value) }) }
+
+    fn ApplyStyle(self, name String) void { self.cell.With(fn(data macroHostData) void capture(name) { hostApplyStyle(data.applyStyle, name) }) }
+
+    fn ExportPdf(self, path String) Result<bool, values.Fault> { cells.Read(self.cell, fn(data macroHostData) Result<bool, values.Fault> capture(path) { hostExportPdf(data.exportPdf, path) }) }
+
+    fn Changed(self) void { self.cell.With(fn(data macroHostData) void { hostChanged(data.changed) }) }
+
+    fn Message(self, text String) void { self.cell.With(fn(data macroHostData) void capture(text) { hostMessage(data.message, text) }) }
+}
+
+fn NoMacroHost() MacroHost { MacroHost { cell = cells.NullCell<macroHostData>() } }
+
+
+
+struct macroValueData {
+    isNum bool
+    num f64
+    str String
+}
+
+struct MacroValue implements cells.Handle<MacroValue> {
+    cell cells.Cell<macroValueData>
+
+    fn Clone(self) MacroValue { MacroValue { cell = self.cell.Clone() } }
+
+    fn Same(self, other MacroValue) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IsNum(self) bool { cells.Read(self.cell, fn(data macroValueData) bool { data.isNum }) }
+
+    fn SetIsNum(self, value bool) void { self.cell.Edit(fn(&data macroValueData) void capture(value) { data.isNum = value }) }
+
+    fn Num(self) f64 { cells.Read(self.cell, fn(data macroValueData) f64 { data.num }) }
+
+    fn SetNum(self, value f64) void { self.cell.Edit(fn(&data macroValueData) void capture(value) { data.num = value }) }
+
+    fn Str(self) String { cells.Read(self.cell, fn(data macroValueData) String { strings.Copy(data.str) }) }
+
+    fn SetStr(self, value String) void { self.cell.Edit(fn(&data macroValueData) void capture(value) { data.str = strings.Copy(value) }) }
+
+    fn ToNum(self) f64 {
+        if self.IsNum() return self.Num()
+        var d = 0.0
+        return d if values.TryReal(cells.Strip(self.Str()), &d) else 0.0
+    }
+
+    fn Truthy(self) bool {
+        return self.Num() != 0.0 if self.IsNum() else self.Str() != "" && values.Down(self.Str()) != "false" && self.Str() != "0"
+    }
+
+    fn ToString(self) String {
+        if !self.IsNum() return self.Str()
+        if self.Num() == numeric.Floor(self.Num()) && numeric.Abs(self.Num()) < 1e15 return values.Fixed(self.Num(), 0)
+        return values.General(self.Num(), 6)
+    }
+}
+
+fn NoMacroValue() MacroValue { MacroValue { cell = cells.NullCell<macroValueData>() } }
+
+fn macroValueFields() macroValueData {
+
+    macroValueData {
+        isNum = false
+        num = 0.0
+        str = ""
+    }
+}
+
+fn freshMacroValue() MacroValue {
+
+    MacroValue { cell = cells.NewCell(macroValueFields()) }
+}
+
+fn NewMacroValueNumber(v f64) MacroValue {
+    const made = freshMacroValue()
+    made.SetIsNum(true)
+    made.SetNum(v)
+    made.SetStr("")
+    made
+}
+
+fn NewMacroValueText(v String) MacroValue {
+    const made = freshMacroValue()
+    made.SetIsNum(false)
+    made.SetNum(0.0)
+    made.SetStr(strings.Copy(v))
+    made
+}
+
+fn NewMacroValueFlag(v bool) MacroValue {
+    const made = freshMacroValue()
+    made.SetIsNum(true)
+    made.SetNum(1.0 if v else 0.0)
+    made.SetStr("")
+    made
+}
+
+fn NewMacroValue() MacroValue {
+    const made = freshMacroValue()
+    made
+}
+
+struct macroCommandData {
+    name String
+    args cells.List<String>
+    body cells.List<MacroCommand>
+    branches cells.List<MacroCommand>
+    raw String
+    line i32
+}
+
+struct MacroCommand implements cells.Handle<MacroCommand> {
+    cell cells.Cell<macroCommandData>
+
+    fn Clone(self) MacroCommand { MacroCommand { cell = self.cell.Clone() } }
+
+    fn Same(self, other MacroCommand) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data macroCommandData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data macroCommandData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Args(self) cells.List<String> { cells.Read(self.cell, fn(data macroCommandData) cells.List<String> { data.args.Clone() }) }
+
+    fn SetArgs(self, value cells.List<String>) void { self.cell.Edit(fn(&data macroCommandData) void capture(value) { data.args = value.Clone() }) }
+
+    fn Body(self) cells.List<MacroCommand> { cells.Read(self.cell, fn(data macroCommandData) cells.List<MacroCommand> { data.body.Clone() }) }
+
+    fn SetBody(self, value cells.List<MacroCommand>) void { self.cell.Edit(fn(&data macroCommandData) void capture(value) { data.body = value.Clone() }) }
+
+    fn Branches(self) cells.List<MacroCommand> { cells.Read(self.cell, fn(data macroCommandData) cells.List<MacroCommand> { data.branches.Clone() }) }
+
+    fn SetBranches(self, value cells.List<MacroCommand>) void { self.cell.Edit(fn(&data macroCommandData) void capture(value) { data.branches = value.Clone() }) }
+
+    fn Raw(self) String { cells.Read(self.cell, fn(data macroCommandData) String { strings.Copy(data.raw) }) }
+
+    fn SetRaw(self, value String) void { self.cell.Edit(fn(&data macroCommandData) void capture(value) { data.raw = strings.Copy(value) }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data macroCommandData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data macroCommandData) void capture(value) { data.line = value }) }
+
+    fn Arg(self, i i32, fallback String) String {
+        return self.Args().At(i) if i < self.Args().Size() else strings.Copy(fallback)
+    }
+}
+
+fn NoMacroCommand() MacroCommand { MacroCommand { cell = cells.NullCell<macroCommandData>() } }
+
+fn macroCommandFields() macroCommandData {
+
+    macroCommandData {
+        name = ""
+        args = cells.Texts()
+        body = cells.Handles<MacroCommand>()
+        branches = cells.Handles<MacroCommand>()
+        raw = ""
+        line = 0
+    }
+}
+
+fn freshMacroCommand() MacroCommand {
+
+    MacroCommand { cell = cells.NewCell(macroCommandFields()) }
+}
+
+fn NewMacroCommand(name String, line i32) MacroCommand {
+    const made = freshMacroCommand()
+    made.SetName(strings.Copy(name))
+    made.SetLine(line)
+    made
+}
+
+struct macroEngineData {
+    steps i32
+    maxSteps i32
+    currentPage i32
+    vars cells.Map<String, MacroValue>
+    currentItem Item
+    currentStory Story
+    currentPara i32
+    breaking bool
+    activeHost MacroHost
+}
+
+struct MacroEngine implements cells.Handle<MacroEngine> {
+    cell cells.Cell<macroEngineData>
+
+    fn Clone(self) MacroEngine { MacroEngine { cell = self.cell.Clone() } }
+
+    fn Same(self, other MacroEngine) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Steps(self) i32 { cells.Read(self.cell, fn(data macroEngineData) i32 { data.steps }) }
+
+    fn SetSteps(self, value i32) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.steps = value }) }
+
+    fn MaxSteps(self) i32 { cells.Read(self.cell, fn(data macroEngineData) i32 { data.maxSteps }) }
+
+    fn SetMaxSteps(self, value i32) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.maxSteps = value }) }
+
+    fn CurrentPage(self) i32 { cells.Read(self.cell, fn(data macroEngineData) i32 { data.currentPage }) }
+
+    fn SetCurrentPage(self, value i32) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.currentPage = value }) }
+
+    fn Vars(self) cells.Map<String, MacroValue> { cells.Read(self.cell, fn(data macroEngineData) cells.Map<String, MacroValue> { data.vars.Clone() }) }
+
+    fn SetVars(self, value cells.Map<String, MacroValue>) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.vars = value.Clone() }) }
+
+    fn CurrentItem(self) Item { cells.Read(self.cell, fn(data macroEngineData) Item { data.currentItem.Clone() }) }
+
+    fn SetCurrentItem(self, value Item) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.currentItem = value.Clone() }) }
+
+    fn CurrentStory(self) Story { cells.Read(self.cell, fn(data macroEngineData) Story { data.currentStory.Clone() }) }
+
+    fn SetCurrentStory(self, value Story) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.currentStory = value.Clone() }) }
+
+    fn CurrentPara(self) i32 { cells.Read(self.cell, fn(data macroEngineData) i32 { data.currentPara }) }
+
+    fn SetCurrentPara(self, value i32) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.currentPara = value }) }
+
+    fn Breaking(self) bool { cells.Read(self.cell, fn(data macroEngineData) bool { data.breaking }) }
+
+    fn SetBreaking(self, value bool) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.breaking = value }) }
+
+    fn ActiveHost(self) MacroHost { cells.Read(self.cell, fn(data macroEngineData) MacroHost { data.activeHost.Clone() }) }
+
+    fn SetActiveHost(self, value MacroHost) void { self.cell.Edit(fn(&data macroEngineData) void capture(value) { data.activeHost = value.Clone() }) }
+
+    fn Run(self, host MacroHost, script String) Result<i32, values.Fault> {
+        const got = MacroEngineParse(script) else fault { return .Err(fault) }
+        const cmds = got.Clone()
+        self.SetSteps(0)
+        self.SetBreaking(false)
+        self.SetActiveHost(host.Clone())
+        const done = self.Exec(host, cmds) else fault { return .Err(fault) }
+        discard done
+        host.Changed()
+        return .Ok(self.Steps())
+    }
+
+    fn Exec(self, host MacroHost, cmds cells.List<MacroCommand>) Result<bool, values.Fault> {
+        for c in cmds.Items() {
+            if self.Breaking() return .Ok(true)
+            self.SetSteps(self.Steps() + 1)
+            if self.Steps() > self.MaxSteps() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "The macro stopped after %d steps"), format.I32(self.MaxSteps()))))
+            }
+            const got = self.Expand(c) else fault { return .Err(fault) }
+            const done = self.ExecOne(host, got) else fault { return .Err(fault) }
+            discard done
+        }
+        .Ok(true)
+    }
+
+    fn Expand(self, c MacroCommand) Result<MacroCommand, values.Fault> {
+        if MacroEngineExpressionCommand(c.Name()) || c.Name() == "else" return .Ok(c.Clone())
+        var any = false
+        for a in c.Args().Items() {
+            if strings.Contains(a, "{") || strings.StartsWith(a, "$") {
+                any = true
+            }
+        }
+        if !any return .Ok(c.Clone())
+        const e = NewMacroCommand(c.Name(), c.Line())
+        e.SetBody(c.Body())
+        e.SetBranches(c.Branches())
+        e.SetRaw(c.Raw())
+        for a2 in c.Args().Items() {
+            const got = self.Interpolate(a2, c.Line()) else fault { return .Err(fault) }
+            e.Args().Add(strings.Copy(got))
+        }
+        return .Ok(e)
+    }
+
+    fn Interpolate(self, a String, line i32) Result<String, values.Fault> {
+        if strings.StartsWith(a, "$") && !strings.Contains(a, "{") {
+            const n = cells.Substring(a, 1, -1)
+            if self.Vars().Has(n) return .Ok(values.ValueOr<MacroValue>(self.Vars().Get(n), NoMacroValue()).ToString())
+            return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: there is no variable \"%s\""), format.I32(line), n)))
+        }
+        const sb = cells.NewWriter()
+        var i = 0
+        while i < cells.Length(a) {
+            const open = cells.IndexOfChar(a, 123, i)
+            if open < 0 {
+                sb.Append(cells.Substring(a, i, -1))
+                break
+            }
+            const close = cells.IndexOfChar(a, 125, open)
+            if close < 0 {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: \"{\" without \"}\""), format.I32(line))))
+            }
+            sb.Append(cells.Substring(a, i, open - i))
+            const got = self.Eval(cells.Substring(a, open + 1, close - open - 1), line) else fault { return .Err(fault) }
+            sb.Append(got.ToString())
+            i = close + 1
+        }
+        return .Ok(sb.Text())
+    }
+
+    fn Eval(self, expr String, line i32) Result<MacroValue, values.Fault> {
+        const p = NewMacroExpr(self, expr, line)
+        const got = p.Parse() else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+
+    fn CurrentParagraphs(self) cells.List<Paragraph> {
+        if !self.CurrentStory().IsNull() return self.CurrentStory().Paras()
+        const t = self.CurrentItem().AsTextFrame()
+        if !t.IsNull() && !self.ActiveHost().IsNull() return self.ActiveHost().Publication().Story(t.Story()).Paras()
+        return cells.NullList<Paragraph>()
+    }
+
+    fn Resolve(self, name String, line i32) Result<MacroValue, values.Fault> {
+        if self.Vars().Has(name) return .Ok(values.ValueOr<MacroValue>(self.Vars().Get(name), NoMacroValue()))
+        const pubValue = self.ActiveHost().Publication()
+        if name == "true" return .Ok(NewMacroValueFlag(true))
+        if name == "false" return .Ok(NewMacroValueFlag(false))
+        if name == "doc.title" return .Ok(NewMacroValueText(pubValue.Meta().Title()))
+        if name == "doc.width" return .Ok(NewMacroValueNumber(pubValue.Settings().Width()))
+        if name == "doc.height" return .Ok(NewMacroValueNumber(pubValue.Settings().Height()))
+        if name == "doc.pages" || name == "pages.count" {
+            return .Ok(NewMacroValueNumber(f64.From(pubValue.Pages().Size())))
+        }
+        if name == "page.number" return .Ok(NewMacroValueNumber(f64.From(self.CurrentPage() + 1)))
+        if name == "page.items" {
+            return .Ok(NewMacroValueNumber(f64.From(pubValue.Pages().At(self.CurrentPage()).Items().Size()) if self.CurrentPage() < pubValue.Pages().Size() else 0.0))
+        }
+        if name == "styles.count" {
+            return .Ok(NewMacroValueNumber(f64.From(pubValue.Styles().Paragraph().Size())))
+        }
+        if strings.StartsWith(name, "item.") {
+            const it = self.CurrentItem()
+            const prop = cells.Substring(name, 5, -1)
+            if prop == "exists" return .Ok(NewMacroValueFlag(!it.IsNull()))
+            if it.IsNull() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: there is no current object; use for-each-item or select one"), format.I32(line))))
+            }
+            if prop == "kind" return .Ok(NewMacroValueText(it.Kind().ToString()))
+            if prop == "name" return .Ok(NewMacroValueText(it.Name()))
+            if prop == "x" return .Ok(NewMacroValueNumber(it.X()))
+            if prop == "y" return .Ok(NewMacroValueNumber(it.Y()))
+            if prop == "width" return .Ok(NewMacroValueNumber(it.W()))
+            if prop == "height" return .Ok(NewMacroValueNumber(it.H()))
+            if prop == "rotation" return .Ok(NewMacroValueNumber(it.Rotation()))
+            if prop == "alt" return .Ok(NewMacroValueText(it.AltText()))
+            if prop == "text" {
+                const t = it.AsTextFrame()
+                return .Ok(NewMacroValueText(pubValue.Story(t.Story()).PlainText() if !t.IsNull() else ""))
+            }
+            if prop == "overset" {
+                const t2 = it.AsTextFrame()
+                if t2.IsNull() return .Ok(NewMacroValueFlag(false))
+                return .Ok(NewMacroValueFlag(NewLayoutCache(pubValue, -1).Story(t2.Story()).Overset()))
+            }
+        }
+        if strings.StartsWith(name, "paragraph.") {
+            const paras = self.CurrentParagraphs()
+            if paras.IsNull() || self.CurrentPara() < 0 || self.CurrentPara() >= paras.Size() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: there is no current paragraph; use for-each-paragraph"), format.I32(line))))
+            }
+            const para = paras.At(self.CurrentPara())
+            const subject = cells.Substring(name, 10, -1)
+            if subject == "text" return .Ok(NewMacroValueText(para.Text()))
+            if subject == "style" return .Ok(NewMacroValueText(para.Style()))
+            if subject == "number" return .Ok(NewMacroValueNumber(f64.From(self.CurrentPara() + 1)))
+        }
+        return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: unknown name \"%s\""), format.I32(line), name)))
+    }
+
+    fn Call(self, fnValue String, a cells.List<MacroValue>, line i32) Result<MacroValue, values.Fault> {
+        const pubValue = self.ActiveHost().Publication()
+        const s0 = a.At(0).ToString() if a.Size() > 0 else ""
+        if fnValue == "len" return .Ok(NewMacroValueNumber(f64.From(cells.CharCount(s0))))
+        if fnValue == "upper" return .Ok(NewMacroValueText(values.Up(s0)))
+        if fnValue == "lower" return .Ok(NewMacroValueText(values.Down(s0)))
+        if fnValue == "trim" return .Ok(NewMacroValueText(cells.Strip(s0)))
+        if fnValue == "contains" {
+            return .Ok(NewMacroValueFlag(a.Size() > 1 && strings.Contains(s0, a.At(1).ToString())))
+        }
+        if fnValue == "starts" {
+            return .Ok(NewMacroValueFlag(a.Size() > 1 && strings.StartsWith(s0, a.At(1).ToString())))
+        }
+        if fnValue == "ends" {
+            return .Ok(NewMacroValueFlag(a.Size() > 1 && strings.EndsWith(s0, a.At(1).ToString())))
+        }
+        if fnValue == "round" {
+            return .Ok(NewMacroValueNumber(numeric.Round(a.At(0).ToNum() if a.Size() > 0 else 0.0)))
+        }
+        if fnValue == "floor" {
+            return .Ok(NewMacroValueNumber(numeric.Floor(a.At(0).ToNum() if a.Size() > 0 else 0.0)))
+        }
+        if fnValue == "num" {
+            return .Ok(NewMacroValueNumber(a.At(0).ToNum() if a.Size() > 0 else 0.0))
+        }
+        if fnValue == "str" return .Ok(NewMacroValueText(s0))
+        if fnValue == "has_style" return .Ok(NewMacroValueFlag(!pubValue.Styles().FindParagraph(s0).IsNull()))
+        if fnValue == "count" {
+            var n = 0
+            for pg in pubValue.Pages().Items() {
+                for it in pg.Items().Items() {
+                    if s0 == "" || it.Kind().ToString() == s0 {
+                        n += 1
+                    }
+                }
+            }
+            return .Ok(NewMacroValueNumber(f64.From(n)))
+        }
+        return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: unknown function \"%s\""), format.I32(line), fnValue)))
+    }
+
+    fn SetItemProp(self, pubValue Publication, it Item, prop String, v String, line i32) Result<bool, values.Fault> {
+        if prop == "name" {
+            it.SetName(strings.Copy(v))
+        }
+        if prop == "x" {
+            it.SetX(UnitsParseNum(.Some(strings.Copy(v)), it.X()))
+        }
+        if prop == "y" {
+            it.SetY(UnitsParseNum(.Some(strings.Copy(v)), it.Y()))
+        }
+        if prop == "width" {
+            it.SetW(numeric.Max(1.0, UnitsParseNum(.Some(strings.Copy(v)), it.W())))
+        }
+        if prop == "height" {
+            it.SetH(numeric.Max(1.0, UnitsParseNum(.Some(strings.Copy(v)), it.H())))
+        }
+        if prop == "rotation" {
+            it.SetRotation(UnitsParseNum(.Some(strings.Copy(v)), 0.0))
+        }
+        if prop == "opacity" {
+            it.SetOpacity(numeric.Clamp(UnitsParseNum(.Some(strings.Copy(v)), 100.0), 0.0, 100.0) / 100.0)
+        }
+        if prop == "fill" {
+            it.SetFill(NewFillSolid(MacroEngineColorSpec(v)))
+        }
+        if prop == "stroke" {
+            it.Stroke().SetColor(MacroEngineColorSpec(v))
+        }
+        if prop == "alt" {
+            it.SetAltText(strings.Copy(v))
+        }
+        if prop == "locked" {
+            it.SetLocked(MacroEngineOnValue(v))
+        }
+        if prop == "text" {
+            const t = it.AsTextFrame()
+            if t.IsNull() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: only text frames have text"), format.I32(line))))
+            }
+            const st = pubValue.Story(t.Story())
+            const style = st.Paras().At(0).Style() if st.Paras().Size() > 0 else StyleSheetBasic()
+            st.Paras().Clear()
+            for l in cells.Split(v, "\n", 0).Items() {
+                st.Paras().Add(NewParagraphWithText(l, style))
+            }
+        }
+        if prop != "name" && prop != "x" && prop != "y" && prop != "width" && prop != "height" && prop != "rotation" && prop != "opacity" && prop != "fill" && prop != "stroke" && prop != "alt" && prop != "locked" && prop != "text" {
+            return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: objects have no property \"%s\""), format.I32(line), prop)))
+        }
+        .Ok(true)
+    }
+
+    fn DefineStyle(self, pubValue Publication, c MacroCommand) Result<bool, values.Fault> {
+        const name = c.Arg(0, "")
+        if name == "" {
+            return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: define-style needs a name"), format.I32(c.Line()))))
+        }
+        var st = pubValue.Styles().FindParagraph(name)
+        if st.IsNull() {
+            st = NewParagraphStyle(name, StyleSheetBasic())
+            pubValue.Styles().Paragraph().Add(st.Clone())
+        }
+        var i = 1
+        while i + 1 < c.Args().Size() {
+            const v = c.Args().At(i + 1)
+            const subject = c.Args().At(i)
+            if subject == "font" {
+                st.Chars().SetFont(.Some(strings.Copy(v)))
+            }
+            if subject == "size" {
+                st.Chars().SetSize(UnitsParseNum(.Some(strings.Copy(v)), 11.0))
+            }
+            if subject == "color" {
+                st.Chars().SetColor(.Some(MacroEngineColorSpec(v)))
+            }
+            if subject == "bold" {
+                st.Chars().SetBold(1 if MacroEngineOnValue(v) else 0)
+            }
+            if subject == "italic" {
+                st.Chars().SetItalic(1 if MacroEngineOnValue(v) else 0)
+            }
+            if subject == "leading" {
+                st.Para().SetLeading(UnitsParseNum(.Some(strings.Copy(v)), 0.0))
+            }
+            if subject == "align" {
+                st.Para().SetAlign(MacroEngineAlignOf(v))
+            }
+            if subject == "space-before" {
+                st.Para().SetSpaceBefore(UnitsParseNum(.Some(strings.Copy(v)), 0.0))
+            }
+            if subject == "space-after" {
+                st.Para().SetSpaceAfter(UnitsParseNum(.Some(strings.Copy(v)), 0.0))
+            }
+            if subject == "based-on" {
+                if pubValue.Styles().FindParagraph(v).IsNull() {
+                    return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: there is no paragraph style \"%s\""), format.I32(c.Line()), v)))
+                }
+                st.SetBasedOn(strings.Copy(v))
+            }
+            if subject != "font" && subject != "size" && subject != "color" && subject != "bold" && subject != "italic" && subject != "leading" && subject != "align" && subject != "space-before" && subject != "space-after" && subject != "based-on" {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: styles have no property \"%s\""), format.I32(c.Line()), c.Args().At(i))))
+            }
+            i += 2
+        }
+        .Ok(true)
+    }
+
+    fn PageList(self, pubValue Publication) cells.List<Item> {
+        const pi = numeric.ClampInt(self.CurrentPage(), 0, numeric.MaxInt(0, pubValue.Pages().Size() - 1))
+        return pubValue.Pages().At(pi).Items()
+    }
+
+    fn ExecOne(self, host MacroHost, c MacroCommand) Result<bool, values.Fault> {
+        const pubValue = host.Publication()
+        self.SetActiveHost(host.Clone())
+        const subject = c.Name()
+        if subject == "action" {
+            if c.Args().Size() == 0 {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: action needs a name"), format.I32(c.Line()))))
+            }
+            if !host.RunAction(c.Arg(0, ""), .Some(c.Arg(1, "")) if c.Args().Size() > 1 else .None) {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: there is no command \"%s\""), format.I32(c.Line()), c.Arg(0, ""))))
+            }
+        }
+        if subject == "type" {
+            host.InsertText(cells.Join(" ", c.Args().Copy()))
+        }
+        if subject == "page" {
+            const n = numeric.ParseInt(c.Arg(0, "1"))
+            self.SetCurrentPage(numeric.ClampInt(n - 1, 0, pubValue.Pages().Size() - 1))
+            host.GoToPage(self.CurrentPage())
+        }
+        if subject == "replace" {
+            const mc = c.Args().Contains("case")
+            const ww = c.Args().Contains("word")
+            const total = values.NewIntVar(0)
+            for s in pubValue.Stories().Values().Items() {
+                total.Set(total.Get() + s.ReplaceAll(c.Arg(0, ""), c.Arg(1, ""), mc, ww))
+            }
+            const total2 = total.Clone()
+            const c2 = c.Clone()
+            pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($total2, $c2, mc, ww) {
+                const tb = r.Item().AsTableItem()
+                if !tb.IsNull() {
+                    for row in tb.Cells().Items() {
+                        for cell in row.Items() {
+                            total2.Set(total2.Get() + cell.Story().ReplaceAll(c2.Arg(0, ""), c2.Arg(1, ""), mc, ww))
+                        }
+                    }
+                }
+                return true
+            }))
+        }
+        if subject == "font" {
+            host.FormatChars("font", c.Arg(0, ""))
+        }
+        if subject == "size" {
+            host.FormatChars("size", c.Arg(0, ""))
+        }
+        if subject == "color" {
+            host.FormatChars("color", c.Arg(0, ""))
+        }
+        if subject == "bold" || subject == "italic" || subject == "underline" {
+            host.FormatChars(c.Name(), "1" if MacroEngineOnValue(c.Arg(0, "")) else "0")
+        }
+        if subject == "style" {
+            if pubValue.Styles().FindParagraph(c.Arg(0, "")).IsNull() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: there is no paragraph style \"%s\""), format.I32(c.Line()), c.Arg(0, ""))))
+            }
+            host.ApplyStyle(c.Arg(0, ""))
+        }
+        if subject == "select-all" {
+            discard host.RunAction("select-all", .None)
+        }
+        if subject == "deselect" {
+            discard host.RunAction("deselect", .None)
+        }
+        if subject == "new-page" {
+            discard host.RunAction("add-page", .None)
+        }
+        if subject == "repeat" {
+            const times = numeric.ClampInt(numeric.ParseInt(c.Arg(0, "1")), 0, 10000)
+            for i in range(0, times, 1) {
+                const done = self.Exec(host, c.Body()) else fault { return .Err(fault) }
+                discard done
+            }
+        }
+        if subject == "for-each-page" {
+            const count = pubValue.Pages().Size()
+            var i = 0
+            while i < count && i < pubValue.Pages().Size() {
+                self.SetCurrentPage(i)
+                host.GoToPage(i)
+                const done = self.Exec(host, c.Body()) else fault { return .Err(fault) }
+                discard done
+                i += 1
+            }
+        }
+        if subject == "for-each-text-frame" {
+            var i = 0
+            while i < pubValue.Pages().Size() {
+                const frames = cells.Handles<Item>()
+                for it in host.PageItems(i).Items() {
+                    if it.IsTextFrame() {
+                        frames.Add(it.Clone())
+                    }
+                }
+                for f in frames.Items() {
+                    host.GoToPage(i)
+                    const one = cells.Handles<Item>()
+                    one.Add(f.Clone())
+                    host.SelectItems(one)
+                    const done = self.Exec(host, c.Body()) else fault { return .Err(fault) }
+                    discard done
+                }
+                i += 1
+            }
+        }
+        if subject == "export-pdf" {
+            if c.Arg(0, "") == "" {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: export-pdf needs a file name"), format.I32(c.Line()))))
+            }
+            const done = host.ExportPdf(c.Arg(0, "")) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "save" {
+            discard host.RunAction("save", .None)
+        }
+        if subject == "message" {
+            host.Message(cells.Join(" ", c.Args().Copy()))
+        }
+        if subject == "set" {
+            const vname = c.Arg(0, "")
+            var expr = cells.Strip(cells.Substring(c.Raw(), cells.IndexOf(c.Raw(), vname, 0) + cells.Length(vname), -1))
+            if strings.StartsWith(expr, "=") {
+                expr = cells.Strip(cells.Substring(expr, 1, -1))
+            }
+            const got = self.Eval(expr, c.Line()) else fault { return .Err(fault) }
+            self.Vars().Set(strings.Copy(vname), got.Clone())
+        }
+        if subject == "if" {
+            const got = self.Eval(c.Raw(), c.Line()) else fault { return .Err(fault) }
+            if got.Truthy() {
+                const done = self.Exec(host, c.Body()) else fault { return .Err(fault) }
+                discard done
+            } else {
+                for b in c.Branches().Items() {
+                    var holds = b.Name() == "else"
+                    if !holds {
+                        const got2 = self.Eval(b.Raw(), b.Line()) else fault { return .Err(fault) }
+                        holds = got2.Truthy()
+                    }
+                    if holds {
+                        const done = self.Exec(host, b.Body()) else fault { return .Err(fault) }
+                        discard done
+                        break
+                    }
+                }
+            }
+        }
+        if subject == "while" {
+            while true {
+                var holds = !self.Breaking()
+                if holds {
+                    const got = self.Eval(c.Raw(), c.Line()) else fault { return .Err(fault) }
+                    holds = got.Truthy()
+                }
+                if !holds break
+                self.SetSteps(self.Steps() + 1)
+                if self.Steps() > self.MaxSteps() {
+                    return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "The macro stopped after %d steps"), format.I32(self.MaxSteps()))))
+                }
+                const done = self.Exec(host, c.Body()) else fault { return .Err(fault) }
+                discard done
+            }
+            self.SetBreaking(false)
+        }
+        if subject == "for" {
+            const fv = c.Arg(0, "")
+            const got = self.Eval(c.Arg(2, ""), c.Line()) else fault { return .Err(fault) }
+            const first = got.ToNum()
+            const got2 = self.Eval(c.Arg(4, ""), c.Line()) else fault { return .Err(fault) }
+            const last = got2.ToNum()
+            var chosen f64 = 0.0
+            if c.Args().Size() > 6 && values.Down(c.Arg(5, "")) == "step" {
+                const got3 = self.Eval(c.Arg(6, ""), c.Line()) else fault { return .Err(fault) }
+                chosen = got3.ToNum()
+            } else {
+                chosen = f64.From(1 if last >= first else -1)
+            }
+            const stepv = chosen
+            if stepv == 0.0 {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: step cannot be zero"), format.I32(c.Line()))))
+            }
+            var v = first
+            while v <= last if stepv > 0.0 else v >= last {
+                self.Vars().Set(strings.Copy(fv), NewMacroValueNumber(v))
+                const done = self.Exec(host, c.Body()) else fault { return .Err(fault) }
+                discard done
+                if self.Breaking() break
+                v += stepv
+            }
+            self.SetBreaking(false)
+        }
+        if subject == "break" {
+            self.SetBreaking(true)
+        }
+        if subject == "for-each-item" {
+            const kind = values.Down(c.Arg(0, ""))
+            const savedPage = self.CurrentPage()
+            const savedIt = self.CurrentItem()
+            var i = 0
+            while i < pubValue.Pages().Size() {
+                const list = cells.Handles<Item>()
+                for it in pubValue.Pages().At(i).Items().Items() {
+                    if kind == "" || it.Kind().ToString() == kind || kind == "text" && it.IsTextFrame() {
+                        list.Add(it.Clone())
+                    }
+                }
+                for it2 in list.Items() {
+                    self.SetCurrentPage(i)
+                    self.SetCurrentItem(it2.Clone())
+                    const done = self.Exec(host, c.Body()) else fault { return .Err(fault) }
+                    discard done
+                    if self.Breaking() break
+                }
+                if self.Breaking() break
+                i += 1
+            }
+            self.SetCurrentPage(savedPage)
+            self.SetCurrentItem(savedIt.Clone())
+            self.SetBreaking(false)
+        }
+        if subject == "for-each-paragraph" {
+            const targets = cells.Handles<Story>()
+            const curT = self.CurrentItem().AsTextFrame()
+            if !curT.IsNull() {
+                targets.Add(pubValue.Story(curT.Story()))
+            } else {
+                targets.AddAll(pubValue.Stories().Values())
+            }
+            const savedItem = self.CurrentItem()
+            for st in targets.Items() {
+                self.SetCurrentStory(st.Clone())
+                var i = 0
+                while i < st.Paras().Size() {
+                    self.SetCurrentPara(i)
+                    const done = self.Exec(host, c.Body()) else fault { return .Err(fault) }
+                    discard done
+                    if self.Breaking() break
+                    i += 1
+                }
+                if self.Breaking() break
+            }
+            self.SetCurrentStory(NoStory())
+            self.SetCurrentPara(-1)
+            self.SetCurrentItem(savedItem.Clone())
+            self.SetBreaking(false)
+        }
+        if subject == "set-item" {
+            if self.CurrentItem().IsNull() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: there is no current object; use for-each-item"), format.I32(c.Line()))))
+            }
+            const done = self.SetItemProp(pubValue, self.CurrentItem(), c.Arg(0, ""), c.Arg(1, ""), c.Line()) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "set-paragraph" {
+            const paras = self.CurrentParagraphs()
+            if paras.IsNull() || self.CurrentPara() < 0 || self.CurrentPara() >= paras.Size() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: there is no current paragraph; use for-each-paragraph"), format.I32(c.Line()))))
+            }
+            const para = paras.At(self.CurrentPara())
+            const subject2 = c.Arg(0, "")
+            if subject2 == "style" {
+                if pubValue.Styles().FindParagraph(c.Arg(1, "")).IsNull() {
+                    return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: there is no paragraph style \"%s\""), format.I32(c.Line()), c.Arg(1, ""))))
+                }
+                para.SetStyle(c.Arg(1, ""))
+            }
+            if subject2 == "align" {
+                para.Fmt().SetAlign(MacroEngineAlignOf(c.Arg(1, "")))
+            }
+            if subject2 == "text" {
+                const np = NewParagraphWithText(c.Arg(1, ""), para.Style())
+                np.SetFmt(para.Fmt())
+                paras.Set(self.CurrentPara(), np.Clone())
+            }
+            if subject2 != "style" && subject2 != "align" && subject2 != "text" {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: paragraphs have no property \"%s\""), format.I32(c.Line()), c.Arg(0, ""))))
+            }
+        }
+        if subject == "define-style" {
+            const done = self.DefineStyle(pubValue, c) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "add-text-frame" {
+            const tf = pubValue.AddTextFrame(self.PageList(pubValue), UnitsParseNum(.Some(c.Arg(0, "")), 36.0), UnitsParseNum(.Some(c.Arg(1, "")), 36.0), UnitsParseNum(.Some(c.Arg(2, "")), 200.0), UnitsParseNum(.Some(c.Arg(3, "")), 100.0), NoStory())
+            const tst = pubValue.Story(tf.Story())
+            tst.Paras().Clear()
+            for l in cells.Split(c.Arg(4, ""), "\n", 0).Items() {
+                tst.Paras().Add(NewParagraphWithText(l, c.Arg(5, "") if c.Args().Size() > 5 else StyleSheetBasic()))
+            }
+            self.SetCurrentItem(tf.base.Clone())
+        }
+        if subject == "add-shape" {
+            const sh = NewShapeItem(ShapeKindParse(c.Arg(0, "")))
+            sh.base.SetIdValue(pubValue.NextId())
+            sh.base.SetLayer(pubValue.DefaultLayer().IdValue())
+            sh.base.SetX(UnitsParseNum(.Some(c.Arg(1, "")), 36.0))
+            sh.base.SetY(UnitsParseNum(.Some(c.Arg(2, "")), 36.0))
+            sh.base.SetW(UnitsParseNum(.Some(c.Arg(3, "")), 100.0))
+            sh.base.SetH(UnitsParseNum(.Some(c.Arg(4, "")), 100.0))
+            sh.base.SetFill(NewFillSolid(MacroEngineColorSpec(c.Arg(5, "Cyan"))))
+            self.PageList(pubValue).Add(sh.base.Clone())
+            self.SetCurrentItem(sh.base.Clone())
+        }
+        if subject == "delete-item" {
+            if self.CurrentItem().IsNull() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: there is no current object"), format.I32(c.Line()))))
+            }
+            for pg in pubValue.Pages().Items() {
+                discard pg.Items().Remove(self.CurrentItem())
+            }
+            const dt = self.CurrentItem().AsTextFrame()
+            if !dt.IsNull() && pubValue.Stories().Has(dt.Story()) {
+                discard values.ValueOr<Story>(pubValue.Stories().Get(dt.Story()), NoStory()).Frames().Remove(dt.base.IdValue())
+                if values.ValueOr<Story>(pubValue.Stories().Get(dt.Story()), NoStory()).Frames().Size() == 0 {
+                    discard pubValue.Stories().Unset(dt.Story())
+                }
+            }
+            self.SetCurrentItem(NoItem())
+        }
+        .Ok(true)
+    }
+}
+
+fn NoMacroEngine() MacroEngine { MacroEngine { cell = cells.NullCell<macroEngineData>() } }
+
+fn macroEngineFields() macroEngineData {
+
+    macroEngineData {
+        steps = 0
+        maxSteps = 100000
+        currentPage = 0
+        vars = cells.TextMap<MacroValue>(fn(value MacroValue) MacroValue { value.Clone() })
+        currentItem = NoItem()
+        currentStory = NoStory()
+        currentPara = -1
+        breaking = false
+        activeHost = NoMacroHost()
+    }
+}
+
+fn freshMacroEngine() MacroEngine {
+
+    MacroEngine { cell = cells.NewCell(macroEngineFields()) }
+}
+
+fn NewMacroEngine() MacroEngine {
+    const made = freshMacroEngine()
+    made
+}
+
+fn MacroEngineCommands() cells.List<String> {
+    return cells.TextsOf(["action", "type", "page", "replace", "font", "size", "color", "bold", "italic", "underline", "style", "select-all", "deselect", "new-page", "repeat", "for-each-page", "for-each-text-frame", "export-pdf", "save", "message", "end", "set", "if", "elif", "else", "while", "for", "break", "for-each-item", "for-each-paragraph", "set-item", "set-paragraph", "define-style", "add-text-frame", "add-shape", "delete-item"])
+}
+
+fn MacroEngineEvents() cells.List<String> {
+    return cells.TextsOf(["open", "save", "print", "export", "new-page"])
+}
+
+fn MacroEngineEventLabel(e String) String {
+    if e == "open" return i18n.TrIn("singularity-publish", "When the Publication Opens")
+    if e == "save" return i18n.TrIn("singularity-publish", "Before Saving")
+    if e == "print" return i18n.TrIn("singularity-publish", "Before Printing")
+    if e == "export" return i18n.TrIn("singularity-publish", "Before Exporting")
+    if e == "new-page" return i18n.TrIn("singularity-publish", "When a Page Is Added")
+    return i18n.TrIn("singularity-publish", "Only When Run")
+}
+
+fn MacroEngineForEvent(pubValue Publication, ev String) MacroDef {
+    for m in pubValue.Macros().Items() {
+        if m.Event() == ev return m.Clone()
+    }
+    return NoMacroDef()
+}
+
+fn MacroEngineOpensBlock(name String) bool {
+    return name == "repeat" || name == "for-each-page" || name == "for-each-text-frame" || name == "if" || name == "while" || name == "for" || name == "for-each-item" || name == "for-each-paragraph"
+}
+
+fn MacroEngineExpressionCommand(name String) bool {
+    return name == "set" || name == "if" || name == "elif" || name == "while" || name == "for"
+}
+
+fn MacroEngineTokenize(line String) Result<cells.List<String>, values.Fault> {
+    const toks = cells.Texts()
+    const sb = cells.NewWriter()
+    var quoted = false
+    var any = false
+    var depth = 0
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(line, &i, &c) {
+        if !quoted && c == 123 {
+            depth += 1
+        }
+        if !quoted && c == 125 && depth > 0 {
+            depth -= 1
+        }
+        if depth > 0 && !quoted {
+            sb.AppendChar(c)
+            any = true
+            continue
+        }
+        if quoted {
+            if c == 92 && i < cells.Length(line) {
+                var n u32 = 0
+                discard cells.NextChar(line, &i, &n)
+                if n == 110 {
+                    sb.AppendChar(10)
+                } else {
+                    if n == 116 {
+                        sb.AppendChar(9)
+                    } else {
+                        sb.AppendChar(n)
+                    }
+                }
+            } else {
+                if c == 34 {
+                    quoted = false
+                } else {
+                    sb.AppendChar(c)
+                }
+            }
+            continue
+        }
+        if c == 34 {
+            quoted = true
+            any = true
+            continue
+        }
+        if c == 32 || c == 9 {
+            if any {
+                toks.Add(sb.Text())
+            }
+            sb.Truncate(0)
+            any = false
+            continue
+        }
+        sb.AppendChar(c)
+        any = true
+    }
+    if quoted {
+        return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.TrIn("singularity-publish", "Unclosed quotation mark")))
+    }
+    if any {
+        toks.Add(sb.Text())
+    }
+    return .Ok(toks)
+}
+
+fn MacroEngineParse(script String) Result<cells.List<MacroCommand>, values.Fault> {
+    const root = cells.Handles<MacroCommand>()
+    const stack = cells.Handles<cells.List<MacroCommand>>()
+    const owners = cells.Handles<MacroCommand>()
+    stack.Add(root.Clone())
+    owners.Add(NoMacroCommand())
+    const lines = cells.Split(values.Replaced(script, "\r\n", "\n"), "\n", 0)
+    for i in range(0, lines.Size(), 1) {
+        const l = cells.Strip(lines.At(i))
+        if l == "" || strings.StartsWith(l, "#") continue
+        var toks = cells.NullList<String>()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = MacroEngineTokenize(l) else fault {
+                failure = .Some(fault)
+                break
+            }
+            toks = got.Clone()
+            break
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("Singularity.Apps.Publish.MacroError") {
+                    const e = raised.Clone()
+                    return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: %s"), format.I32(i + 1), e.Message)))
+                } else {
+                    return .Err(raised.Clone())
+                }
+            }
+            None: {}
+        }
+        if toks.Size() == 0 continue
+        const name = values.Down(toks.At(0))
+        var known = false
+        for k in MacroEngineCommands().Items() {
+            if k == name {
+                known = true
+            }
+        }
+        if !known {
+            return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: unknown command \"%s\""), format.I32(i + 1), toks.At(0))))
+        }
+        if name == "end" {
+            if stack.Size() <= 1 {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: \"end\" without a matching block"), format.I32(i + 1))))
+            }
+            discard stack.RemoveAt(stack.Size() - 1)
+            discard owners.RemoveAt(owners.Size() - 1)
+            continue
+        }
+        const cmd = NewMacroCommand(name, i + 1)
+        for k2 in range(1, toks.Size(), 1) {
+            cmd.Args().Add(toks.At(k2))
+        }
+        const sp = cells.IndexOfChar(l, 32, 0)
+        cmd.SetRaw(cells.Strip(cells.Substring(l, sp + 1, -1)) if sp > 0 else "")
+        if MacroEngineExpressionCommand(name) && name != "set" && name != "for" && cmd.Raw() == "" {
+            return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: \"%s\" needs a condition"), format.I32(i + 1), name)))
+        }
+        if name == "elif" || name == "else" {
+            const owner = owners.At(owners.Size() - 1)
+            if owner.IsNull() || owner.Name() != "if" {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: \"%s\" without a matching \"if\""), format.I32(i + 1), name)))
+            }
+            if owner.Branches().Size() > 0 && owner.Branches().At(owner.Branches().Size() - 1).Name() == "else" {
+                return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: nothing can follow \"else\""), format.I32(i + 1))))
+            }
+            owner.Branches().Add(cmd.Clone())
+            stack.Set(stack.Size() - 1, cmd.Body())
+            continue
+        }
+        if name == "set" && cmd.Args().Size() < 2 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: set needs a name and a value"), format.I32(i + 1))))
+        }
+        if name == "for" && (cmd.Args().Size() < 5 || values.Down(cmd.Args().At(1)) != "from" || values.Down(cmd.Args().At(3)) != "to") {
+            return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: write for NAME from FIRST to LAST"), format.I32(i + 1))))
+        }
+        stack.At(stack.Size() - 1).Add(cmd.Clone())
+        if MacroEngineOpensBlock(name) {
+            stack.Add(cmd.Body())
+            owners.Add(cmd.Clone())
+        }
+    }
+    if stack.Size() > 1 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.TrIn("singularity-publish", "A block is missing its \"end\"")))
+    }
+    return .Ok(root)
+}
+
+fn MacroEngineColorSpec(v String) String {
+    if v == "" || values.Down(v) == "none" return ColorRefNone()
+    if strings.StartsWith(v, "#") || strings.StartsWith(v, "swatch:") || strings.StartsWith(v, "cmyk:") return strings.Copy(v)
+    return ColorRefSwatch(v, 100.0)
+}
+
+fn MacroEngineAlignOf(v String) i32 {
+    const subject = values.Down(v)
+    if subject == "center" return TextAlign.Center.Value()
+    if subject == "right" return TextAlign.Right.Value()
+    if subject == "justify" return TextAlign.Justify.Value()
+    return TextAlign.Left.Value()
+}
+
+fn MacroEngineOnValue(v String) bool {
+    const l = values.Down(v)
+    return l == "" || l == "on" || l == "yes" || l == "true" || l == "1"
+}
+
+fn MacroEngineLibraryPath() String {
+    return values.JoinPath([values.UserDataDirectory(), "singularity", "publish", "macros.ini"])
+}
+
+fn MacroEngineLibrary() cells.List<MacroDef> {
+    const l = cells.Handles<MacroDef>()
+    const kf = platform.NewKeyFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = kf.LoadFromFile(MacroEngineLibraryPath(), 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        for g in kf.GetGroups().Items() {
+            const got2 = kf.GetString(g, "script") else fault {
+                failure = .Some(fault)
+                break
+            }
+            l.Add(NewMacroDef(g, got2))
+        }
+        if !failure.IsNone() break
+        break
+    }
+    return l
+}
+
+fn MacroEngineSaveToLibrary(m MacroDef) Result<bool, values.Fault> {
+    const kf = platform.NewKeyFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = kf.LoadFromFile(MacroEngineLibraryPath(), 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    kf.SetString(m.Name(), "script", m.Script())
+    discard values.MakeDirectories(values.DirectoryName(MacroEngineLibraryPath()))
+    const got = kf.SaveToFile(MacroEngineLibraryPath()) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+fn MacroEngineRemoveFromLibrary(name String) Result<bool, values.Fault> {
+    const kf = platform.NewKeyFile()
+    const got = kf.LoadFromFile(MacroEngineLibraryPath(), 0) else fault { return .Err(fault) }
+    if kf.HasGroup(name) {
+        const done = kf.RemoveGroup(name) else fault { return .Err(fault) }
+        discard done
+    }
+    const got2 = kf.SaveToFile(MacroEngineLibraryPath()) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+struct macroExprData {
+    engine MacroEngine
+    src String
+    pos i32
+    line i32
+}
+
+struct MacroExpr implements cells.Handle<MacroExpr> {
+    cell cells.Cell<macroExprData>
+
+    fn Clone(self) MacroExpr { MacroExpr { cell = self.cell.Clone() } }
+
+    fn Same(self, other MacroExpr) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Engine(self) MacroEngine { cells.Read(self.cell, fn(data macroExprData) MacroEngine { data.engine.Clone() }) }
+
+    fn SetEngine(self, value MacroEngine) void { self.cell.Edit(fn(&data macroExprData) void capture(value) { data.engine = value.Clone() }) }
+
+    fn Src(self) String { cells.Read(self.cell, fn(data macroExprData) String { strings.Copy(data.src) }) }
+
+    fn SetSrc(self, value String) void { self.cell.Edit(fn(&data macroExprData) void capture(value) { data.src = strings.Copy(value) }) }
+
+    fn Pos(self) i32 { cells.Read(self.cell, fn(data macroExprData) i32 { data.pos }) }
+
+    fn SetPos(self, value i32) void { self.cell.Edit(fn(&data macroExprData) void capture(value) { data.pos = value }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data macroExprData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data macroExprData) void capture(value) { data.line = value }) }
+
+    fn Skip(self) void {
+        while self.Pos() < cells.Length(self.Src()) && (cells.ByteAt(self.Src(), self.Pos()) == 32 || cells.ByteAt(self.Src(), self.Pos()) == 9) {
+            self.SetPos(self.Pos() + 1)
+        }
+    }
+
+    fn Take(self, t String) bool {
+        self.Skip()
+        if strings.StartsWith(cells.Substring(self.Src(), self.Pos(), -1), t) {
+            if cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(t, 0)))) && self.Pos() + cells.Length(t) < cells.Length(self.Src()) && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos() + cells.Length(t))))) || cells.ByteAt(self.Src(), self.Pos() + cells.Length(t)) == 95) return false
+            self.SetPos(self.Pos() + cells.Length(t))
+            return true
+        }
+        return false
+    }
+
+    fn Err(self, msg String) values.Fault {
+        return values.NewFault("Singularity.Apps.Publish.MacroError.SYNTAX", i18n.Fill2(i18n.TrIn("singularity-publish", "Line %d: %s"), format.I32(self.Line()), msg))
+    }
+
+    fn Parse(self) Result<MacroValue, values.Fault> {
+        const got = self.OrExpr() else fault { return .Err(fault) }
+        const v = got.Clone()
+        self.Skip()
+        if self.Pos() < cells.Length(self.Src()) {
+            return .Err(self.Err(i18n.Fill1(i18n.TrIn("singularity-publish", "unexpected \"%s\""), cells.Substring(self.Src(), self.Pos(), -1))))
+        }
+        return .Ok(v)
+    }
+
+    fn OrExpr(self) Result<MacroValue, values.Fault> {
+        const got = self.AndExpr() else fault { return .Err(fault) }
+        var a = got.Clone()
+        while self.Take("or") {
+            const got2 = self.AndExpr() else fault { return .Err(fault) }
+            const b = got2.Clone()
+            a = NewMacroValueFlag(a.Truthy() || b.Truthy())
+        }
+        return .Ok(a)
+    }
+
+    fn AndExpr(self) Result<MacroValue, values.Fault> {
+        const got = self.NotExpr() else fault { return .Err(fault) }
+        var a = got.Clone()
+        while self.Take("and") {
+            const got2 = self.NotExpr() else fault { return .Err(fault) }
+            const b = got2.Clone()
+            a = NewMacroValueFlag(a.Truthy() && b.Truthy())
+        }
+        return .Ok(a)
+    }
+
+    fn NotExpr(self) Result<MacroValue, values.Fault> {
+        if self.Take("not") {
+            const got = self.NotExpr() else fault { return .Err(fault) }
+            return .Ok(NewMacroValueFlag(!got.Truthy()))
+        }
+        const got = self.Compare() else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+
+    fn Compare(self) Result<MacroValue, values.Fault> {
+        const got = self.Sum() else fault { return .Err(fault) }
+        const a = got.Clone()
+        const ops = cells.TextsOf(["==", "!=", "<=", ">=", "<", ">"])
+        for op in ops.Items() {
+            if self.Take(op) {
+                const got2 = self.Sum() else fault { return .Err(fault) }
+                const b = got2.Clone()
+                const numericValue = a.IsNum() || b.IsNum()
+                var c = 0
+                if numericValue {
+                    const x = a.ToNum()
+                    const y = b.ToNum()
+                    c = -1 if x < y else (1 if x > y else 0)
+                } else {
+                    c = strings.Compare(a.Str(), b.Str())
+                }
+                if op == "==" return .Ok(NewMacroValueFlag(c == 0))
+                if op == "!=" return .Ok(NewMacroValueFlag(c != 0))
+                if op == "<=" return .Ok(NewMacroValueFlag(c <= 0))
+                if op == ">=" return .Ok(NewMacroValueFlag(c >= 0))
+                if op == "<" return .Ok(NewMacroValueFlag(c < 0))
+                return .Ok(NewMacroValueFlag(c > 0))
+            }
+        }
+        return .Ok(a)
+    }
+
+    fn Sum(self) Result<MacroValue, values.Fault> {
+        const got = self.Product() else fault { return .Err(fault) }
+        var a = got.Clone()
+        while true {
+            if self.Take("+") {
+                const got2 = self.Product() else fault { return .Err(fault) }
+                const b = got2.Clone()
+                if a.IsNum() && b.IsNum() {
+                    a = NewMacroValueNumber(a.Num() + b.Num())
+                } else {
+                    a = NewMacroValueText(a.ToString() + b.ToString())
+                }
+            } else {
+                if self.Take("-") {
+                    const got2 = self.Product() else fault { return .Err(fault) }
+                    const b = got2.Clone()
+                    a = NewMacroValueNumber(a.ToNum() - b.ToNum())
+                } else {
+                    return .Ok(a.Clone())
+                }
+            }
+        }
+        panic("not reached")
+    }
+
+    fn Product(self) Result<MacroValue, values.Fault> {
+        const got = self.Unary() else fault { return .Err(fault) }
+        var a = got.Clone()
+        while true {
+            if self.Take("*") {
+                const got2 = self.Unary() else fault { return .Err(fault) }
+                a = NewMacroValueNumber(a.ToNum() * got2.ToNum())
+            } else {
+                if self.Take("/") {
+                    const got2 = self.Unary() else fault { return .Err(fault) }
+                    const d = got2.ToNum()
+                    if d == 0.0 {
+                        return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: division by zero"), format.I32(self.Line()))))
+                    }
+                    a = NewMacroValueNumber(a.ToNum() / d)
+                } else {
+                    if self.Take("%") {
+                        const got2 = self.Unary() else fault { return .Err(fault) }
+                        const d = got2.ToNum()
+                        if d == 0.0 {
+                            return .Err(values.NewFault("Singularity.Apps.Publish.MacroError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Line %d: division by zero"), format.I32(self.Line()))))
+                        }
+                        a = NewMacroValueNumber(numeric.Mod(a.ToNum(), d))
+                    } else {
+                        return .Ok(a.Clone())
+                    }
+                }
+            }
+        }
+        panic("not reached")
+    }
+
+    fn Unary(self) Result<MacroValue, values.Fault> {
+        if self.Take("-") {
+            const got = self.Unary() else fault { return .Err(fault) }
+            return .Ok(NewMacroValueNumber(-got.ToNum()))
+        }
+        const got = self.Primary() else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+
+    fn Primary(self) Result<MacroValue, values.Fault> {
+        self.Skip()
+        if self.Pos() >= cells.Length(self.Src()) {
+            return .Err(self.Err(i18n.TrIn("singularity-publish", "a value is missing")))
+        }
+        const ch = cells.ByteAt(self.Src(), self.Pos())
+        if self.Take("(") {
+            const got = self.OrExpr() else fault { return .Err(fault) }
+            const v = got.Clone()
+            if !self.Take(")") {
+                return .Err(self.Err(i18n.TrIn("singularity-publish", "\")\" is missing")))
+            }
+            return .Ok(v)
+        }
+        if ch == 34 || ch == 39 {
+            self.SetPos(self.Pos() + 1)
+            const sb = cells.NewWriter()
+            while self.Pos() < cells.Length(self.Src()) && cells.ByteAt(self.Src(), self.Pos()) != ch {
+                if cells.ByteAt(self.Src(), self.Pos()) == 92 && self.Pos() + 1 < cells.Length(self.Src()) {
+                    self.SetPos(self.Pos() + 1)
+                    sb.Append(values.ByteText(10 if cells.ByteAt(self.Src(), self.Pos()) == 110 else cells.ByteAt(self.Src(), self.Pos())))
+                } else {
+                    sb.Append(values.ByteText(cells.ByteAt(self.Src(), self.Pos())))
+                }
+                self.SetPos(self.Pos() + 1)
+            }
+            if self.Pos() >= cells.Length(self.Src()) {
+                return .Err(self.Err(i18n.TrIn("singularity-publish", "unclosed quotation mark")))
+            }
+            self.SetPos(self.Pos() + 1)
+            return .Ok(NewMacroValueText(sb.Text()))
+        }
+        if cells.IsDigit(values.UintOfI8(values.SmallOfU8(ch))) || ch == 46 && self.Pos() + 1 < cells.Length(self.Src()) && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos() + 1)))) {
+            const start = self.Pos()
+            while self.Pos() < cells.Length(self.Src()) && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) || cells.ByteAt(self.Src(), self.Pos()) == 46) {
+                self.SetPos(self.Pos() + 1)
+            }
+            return .Ok(NewMacroValueNumber(values.ParseReal(cells.Substring(self.Src(), start, self.Pos() - start))))
+        }
+        if ch == 36 {
+            self.SetPos(self.Pos() + 1)
+        }
+        if self.Pos() < cells.Length(self.Src()) && (cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) || cells.ByteAt(self.Src(), self.Pos()) == 95) {
+            const start = self.Pos()
+            while self.Pos() < cells.Length(self.Src()) && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) || cells.ByteAt(self.Src(), self.Pos()) == 95 || cells.ByteAt(self.Src(), self.Pos()) == 46 || cells.ByteAt(self.Src(), self.Pos()) == 45) {
+                self.SetPos(self.Pos() + 1)
+            }
+            const name = cells.Substring(self.Src(), start, self.Pos() - start)
+            if self.Take("(") {
+                const args = cells.Handles<MacroValue>()
+                if !self.Take(")") {
+                    while true {
+                        const got = self.OrExpr() else fault { return .Err(fault) }
+                        args.Add(got.Clone())
+                        if !self.Take(",") break
+                    }
+                    if !self.Take(")") {
+                        return .Err(self.Err(i18n.TrIn("singularity-publish", "\")\" is missing")))
+                    }
+                }
+                const got = self.Engine().Call(name, args, self.Line()) else fault { return .Err(fault) }
+                return .Ok(got.Clone())
+            }
+            const got = self.Engine().Resolve(name, self.Line()) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        return .Err(self.Err(i18n.Fill1(i18n.TrIn("singularity-publish", "unexpected \"%s\""), cells.Substring(self.Src(), self.Pos(), -1))))
+    }
+}
+
+fn NoMacroExpr() MacroExpr { MacroExpr { cell = cells.NullCell<macroExprData>() } }
+
+fn macroExprFields() macroExprData {
+
+    macroExprData {
+        engine = NoMacroEngine()
+        src = ""
+        pos = 0
+        line = 0
+    }
+}
+
+fn freshMacroExpr() MacroExpr {
+
+    MacroExpr { cell = cells.NewCell(macroExprFields()) }
+}
+
+fn NewMacroExpr(engine MacroEngine, src String, line i32) MacroExpr {
+    const made = freshMacroExpr()
+    made.SetEngine(engine.Clone())
+    made.SetSrc(strings.Copy(src))
+    made.SetLine(line)
+    made
+}
+
+fn hostPublication(call fn() Publication) Publication { call() }
+
+fn hostRunAction(call fn(String, Option<String>) bool, name String, param Option<String>) bool { call(name, param) }
+
+fn hostInsertText(call fn(String) void, text String) void { call(text) }
+
+fn hostGoToPage(call fn(i32) void, index i32) void { call(index) }
+
+fn hostSelectItems(call fn(cells.List<Item>) void, items cells.List<Item>) void { call(items) }
+
+fn hostPageItems(call fn(i32) cells.List<Item>, index i32) cells.List<Item> { call(index) }
+
+fn hostFormatChars(call fn(String, String) void, key String, value String) void { call(key, value) }
+
+fn hostApplyStyle(call fn(String) void, name String) void { call(name) }
+
+fn hostExportPdf(call fn(String) Result<bool, values.Fault>, path String) Result<bool, values.Fault> { call(path) }
+
+fn hostChanged(call fn() void) void { call() }
+
+fn hostMessage(call fn(String) void, text String) void { call(text) }
+
+/// Makes a host out of what a window or the command line does for each step of a macro.
+fn NewMacroHost(
+    $publication fn() Publication,
+    $runAction fn(String, Option<String>) bool,
+    $insertText fn(String) void,
+    $goToPage fn(i32) void,
+    $selectItems fn(cells.List<Item>) void,
+    $pageItems fn(i32) cells.List<Item>,
+    $formatChars fn(String, String) void,
+    $applyStyle fn(String) void,
+    $exportPdf fn(String) Result<bool, values.Fault>,
+    $changed fn() void,
+    $message fn(String) void
+) MacroHost {
+    MacroHost {
+        cell = cells.NewCell<macroHostData>(macroHostData {
+            publication = publication
+            runAction = runAction
+            insertText = insertText
+            goToPage = goToPage
+            selectItems = selectItems
+            pageItems = pageItems
+            formatChars = formatChars
+            applyStyle = applyStyle
+            exportPdf = exportPdf
+            changed = changed
+            message = message
+        })
+    }
+}

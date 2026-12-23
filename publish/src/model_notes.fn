@@ -1,0 +1,512 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+struct footnoteOptionsData {
+    numbering i32
+    start i32
+    restart i32
+    paraStyle String
+    refStyle String
+    prefix String
+    suffix String
+    separatorText String
+    rule bool
+    ruleWeight f64
+    ruleLength f64
+    ruleColor String
+    spaceBefore f64
+    spaceBetween f64
+    split bool
+}
+
+struct FootnoteOptions implements cells.Handle<FootnoteOptions> {
+    cell cells.Cell<footnoteOptionsData>
+
+    fn Clone(self) FootnoteOptions { FootnoteOptions { cell = self.cell.Clone() } }
+
+    fn Same(self, other FootnoteOptions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Numbering(self) i32 { cells.Read(self.cell, fn(data footnoteOptionsData) i32 { data.numbering }) }
+
+    fn SetNumbering(self, value i32) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.numbering = value }) }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data footnoteOptionsData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.start = value }) }
+
+    fn Restart(self) i32 { cells.Read(self.cell, fn(data footnoteOptionsData) i32 { data.restart }) }
+
+    fn SetRestart(self, value i32) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.restart = value }) }
+
+    fn ParaStyle(self) String { cells.Read(self.cell, fn(data footnoteOptionsData) String { strings.Copy(data.paraStyle) }) }
+
+    fn SetParaStyle(self, value String) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.paraStyle = strings.Copy(value) }) }
+
+    fn RefStyle(self) String { cells.Read(self.cell, fn(data footnoteOptionsData) String { strings.Copy(data.refStyle) }) }
+
+    fn SetRefStyle(self, value String) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.refStyle = strings.Copy(value) }) }
+
+    fn Prefix(self) String { cells.Read(self.cell, fn(data footnoteOptionsData) String { strings.Copy(data.prefix) }) }
+
+    fn SetPrefix(self, value String) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.prefix = strings.Copy(value) }) }
+
+    fn Suffix(self) String { cells.Read(self.cell, fn(data footnoteOptionsData) String { strings.Copy(data.suffix) }) }
+
+    fn SetSuffix(self, value String) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.suffix = strings.Copy(value) }) }
+
+    fn SeparatorText(self) String { cells.Read(self.cell, fn(data footnoteOptionsData) String { strings.Copy(data.separatorText) }) }
+
+    fn SetSeparatorText(self, value String) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.separatorText = strings.Copy(value) }) }
+
+    fn Rule(self) bool { cells.Read(self.cell, fn(data footnoteOptionsData) bool { data.rule }) }
+
+    fn SetRule(self, value bool) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.rule = value }) }
+
+    fn RuleWeight(self) f64 { cells.Read(self.cell, fn(data footnoteOptionsData) f64 { data.ruleWeight }) }
+
+    fn SetRuleWeight(self, value f64) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.ruleWeight = value }) }
+
+    fn RuleLength(self) f64 { cells.Read(self.cell, fn(data footnoteOptionsData) f64 { data.ruleLength }) }
+
+    fn SetRuleLength(self, value f64) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.ruleLength = value }) }
+
+    fn RuleColor(self) String { cells.Read(self.cell, fn(data footnoteOptionsData) String { strings.Copy(data.ruleColor) }) }
+
+    fn SetRuleColor(self, value String) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.ruleColor = strings.Copy(value) }) }
+
+    fn SpaceBefore(self) f64 { cells.Read(self.cell, fn(data footnoteOptionsData) f64 { data.spaceBefore }) }
+
+    fn SetSpaceBefore(self, value f64) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.spaceBefore = value }) }
+
+    fn SpaceBetween(self) f64 { cells.Read(self.cell, fn(data footnoteOptionsData) f64 { data.spaceBetween }) }
+
+    fn SetSpaceBetween(self, value f64) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.spaceBetween = value }) }
+
+    fn Split(self) bool { cells.Read(self.cell, fn(data footnoteOptionsData) bool { data.split }) }
+
+    fn SetSplit(self, value bool) void { self.cell.Edit(fn(&data footnoteOptionsData) void capture(value) { data.split = value }) }
+
+    fn Duplicate(self) FootnoteOptions {
+        const o = NewFootnoteOptions()
+        o.SetNumbering(self.Numbering())
+        o.SetStart(self.Start())
+        o.SetRestart(self.Restart())
+        o.SetParaStyle(self.ParaStyle())
+        o.SetRefStyle(self.RefStyle())
+        o.SetPrefix(self.Prefix())
+        o.SetSuffix(self.Suffix())
+        o.SetSeparatorText(self.SeparatorText())
+        o.SetRule(self.Rule())
+        o.SetRuleWeight(self.RuleWeight())
+        o.SetRuleLength(self.RuleLength())
+        o.SetRuleColor(self.RuleColor())
+        o.SetSpaceBefore(self.SpaceBefore())
+        o.SetSpaceBetween(self.SpaceBetween())
+        o.SetSplit(self.Split())
+        return o
+    }
+
+    fn IsDefault(self) bool {
+        const d = NewFootnoteOptions()
+        return self.Numbering() == d.Numbering() && self.Start() == d.Start() && self.Restart() == d.Restart() && self.ParaStyle() == d.ParaStyle() && self.RefStyle() == d.RefStyle() && self.Prefix() == d.Prefix() && self.Suffix() == d.Suffix() && self.SeparatorText() == d.SeparatorText() && self.Rule() == d.Rule() && self.RuleWeight() == d.RuleWeight() && self.RuleLength() == d.RuleLength() && self.RuleColor() == d.RuleColor() && self.SpaceBefore() == d.SpaceBefore() && self.SpaceBetween() == d.SpaceBetween() && self.Split() == d.Split()
+    }
+
+    fn Format(self, n i32) String {
+        const subject = self.Numbering()
+        if subject == 1 return values.Down(NumberFormatRoman(n))
+        if subject == 2 return NumberFormatRoman(n)
+        if subject == 3 return values.Down(NumberFormatAlpha(n))
+        if subject == 4 return NumberFormatAlpha(n)
+        if subject == 5 {
+            const marks = cells.TextsOf(["*", "†", "‡", "§", "‖", "¶"])
+            const k = (n - 1) % marks.Size()
+            const times = (n - 1) / marks.Size() + 1
+            const sb = cells.NewWriter()
+            for i in range(0, times, 1) {
+                sb.Append(marks.At(k))
+            }
+            return sb.Text()
+        }
+        return format.I32(n)
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("footnotes").Ai("numbering", i64.From(self.Numbering())).Ai("start", i64.From(self.Start())).Ai("restart", i64.From(self.Restart())).A("para-style", self.ParaStyle()).A("ref-style", self.RefStyle())
+        discard x.A("prefix", self.Prefix()).A("suffix", self.Suffix()).A("separator", self.SeparatorText()).Ai("rule", 1 if self.Rule() else 0).Ad("rule-weight", self.RuleWeight()).Ad("rule-length", self.RuleLength()).A("rule-color", self.RuleColor())
+        discard x.Ad("space-before", self.SpaceBefore()).Ad("space-between", self.SpaceBetween()).Ai("split", 1 if self.Split() else 0)
+        discard x.End()
+    }
+}
+
+fn NoFootnoteOptions() FootnoteOptions { FootnoteOptions { cell = cells.NullCell<footnoteOptionsData>() } }
+
+fn footnoteOptionsFields() footnoteOptionsData {
+
+    footnoteOptionsData {
+        numbering = 0
+        start = 1
+        restart = 0
+        paraStyle = FootnoteOptionsStyle()
+        refStyle = ""
+        prefix = ""
+        suffix = ""
+        separatorText = " "
+        rule = true
+        ruleWeight = 0.5
+        ruleLength = 72.0
+        ruleColor = ColorRefBlack()
+        spaceBefore = 8.0
+        spaceBetween = 2.0
+        split = true
+    }
+}
+
+fn freshFootnoteOptions() FootnoteOptions {
+
+    FootnoteOptions { cell = cells.NewCell(footnoteOptionsFields()) }
+}
+
+fn NewFootnoteOptions() FootnoteOptions {
+    const made = freshFootnoteOptions()
+    made
+}
+
+fn FootnoteOptionsStyle() String { "Footnote" }
+
+fn FootnoteOptionsField() String { "footnote" }
+
+fn FootnoteOptionsEndField() String { "endnote" }
+
+fn FootnoteOptionsEndStyle() String { "Endnote" }
+
+fn FootnoteOptionsNumberingLabels() cells.List<String> {
+    return cells.TextsOf(["1, 2, 3", "i, ii, iii", "I, II, III", "a, b, c", "A, B, C", "*, †, ‡"])
+}
+
+fn FootnoteOptionsRestartLabels() cells.List<String> {
+    return cells.TextsOf([i18n.TrIn("singularity-publish", "Never"), i18n.TrIn("singularity-publish", "Every Page"), i18n.TrIn("singularity-publish", "Every Section"), i18n.TrIn("singularity-publish", "Every Story")])
+}
+
+fn FootnoteOptionsRead(n xmldoc.Node) FootnoteOptions {
+    const o = NewFootnoteOptions()
+    if n.IsNull() return o
+    o.SetNumbering(XmlInIntAttr(n, "numbering", 0))
+    o.SetStart(XmlInIntAttr(n, "start", 1))
+    o.SetRestart(XmlInIntAttr(n, "restart", 0))
+    o.SetParaStyle(cells.Or(XmlInAttr(n, "para-style"), FootnoteOptionsStyle()))
+    o.SetRefStyle(cells.Or(XmlInAttr(n, "ref-style"), ""))
+    o.SetPrefix(cells.Or(XmlInAttr(n, "prefix"), ""))
+    o.SetSuffix(cells.Or(XmlInAttr(n, "suffix"), ""))
+    o.SetSeparatorText(cells.Or(XmlInAttr(n, "separator"), " "))
+    o.SetRule(XmlInIntAttr(n, "rule", 1) == 1)
+    o.SetRuleWeight(XmlInDoubleAttr(n, "rule-weight", 0.5))
+    o.SetRuleLength(XmlInDoubleAttr(n, "rule-length", 72.0))
+    o.SetRuleColor(cells.Or(XmlInAttr(n, "rule-color"), ColorRefBlack()))
+    o.SetSpaceBefore(XmlInDoubleAttr(n, "space-before", 8.0))
+    o.SetSpaceBetween(XmlInDoubleAttr(n, "space-between", 2.0))
+    o.SetSplit(XmlInIntAttr(n, "split", 1) == 1)
+    return o
+}
+
+struct noteRefData {
+    disp i32
+    note Story
+    number i32
+}
+
+struct NoteRef implements cells.Handle<NoteRef> {
+    cell cells.Cell<noteRefData>
+
+    fn Clone(self) NoteRef { NoteRef { cell = self.cell.Clone() } }
+
+    fn Same(self, other NoteRef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Disp(self) i32 { cells.Read(self.cell, fn(data noteRefData) i32 { data.disp }) }
+
+    fn SetDisp(self, value i32) void { self.cell.Edit(fn(&data noteRefData) void capture(value) { data.disp = value }) }
+
+    fn Note(self) Story { cells.Read(self.cell, fn(data noteRefData) Story { data.note.Clone() }) }
+
+    fn SetNote(self, value Story) void { self.cell.Edit(fn(&data noteRefData) void capture(value) { data.note = value.Clone() }) }
+
+    fn Number(self) i32 { cells.Read(self.cell, fn(data noteRefData) i32 { data.number }) }
+
+    fn SetNumber(self, value i32) void { self.cell.Edit(fn(&data noteRefData) void capture(value) { data.number = value }) }
+}
+
+fn NoNoteRef() NoteRef { NoteRef { cell = cells.NullCell<noteRefData>() } }
+
+fn noteRefFields() noteRefData {
+
+    noteRefData {
+        disp = 0
+        note = NoStory()
+        number = 0
+    }
+}
+
+fn freshNoteRef() NoteRef {
+
+    NoteRef { cell = cells.NewCell(noteRefFields()) }
+}
+
+fn NewNoteRef(disp i32, note Story, number i32) NoteRef {
+    const made = freshNoteRef()
+    made.SetDisp(disp)
+    made.SetNote(note.Clone())
+    made.SetNumber(number)
+    made
+}
+
+struct footnotesData {
+    made bool
+}
+
+struct Footnotes implements cells.Handle<Footnotes> {
+    cell cells.Cell<footnotesData>
+
+    fn Clone(self) Footnotes { Footnotes { cell = self.cell.Clone() } }
+
+    fn Same(self, other Footnotes) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFootnotes() Footnotes { Footnotes { cell = cells.NullCell<footnotesData>() } }
+
+fn footnotesFields() footnotesData {
+
+    footnotesData {
+        made = true
+    }
+}
+
+fn freshFootnotes() Footnotes {
+
+    Footnotes { cell = cells.NewCell(footnotesFields()) }
+}
+
+fn NewFootnotes() Footnotes {
+    const made = freshFootnotes()
+    made
+}
+
+fn FootnotesEnsureStyle(pubValue Publication) void {
+    if !pubValue.Styles().FindParagraph(FootnoteOptionsStyle()).IsNull() return
+    const s = NewParagraphStyle(FootnoteOptionsStyle(), "")
+    s.SetBasedOn(StyleSheetBasic())
+    s.Chars().SetSize(8.0)
+    s.Para().SetLeading(10.0)
+    s.Para().SetSpaceAfter(1.0)
+    pubValue.Styles().Paragraph().Add(s.Clone())
+}
+
+fn FootnotesMakeEndnote(pubValue Publication, text String) Run {
+    if pubValue.Styles().FindParagraph(FootnoteOptionsEndStyle()).IsNull() {
+        const s = NewParagraphStyle(FootnoteOptionsEndStyle(), "")
+        s.SetBasedOn(StyleSheetBasic())
+        s.Chars().SetSize(9.0)
+        s.Para().SetSpaceAfter(3.0)
+        pubValue.Styles().Paragraph().Add(s.Clone())
+    }
+    const r = NewRunFieldRun(FootnoteOptionsEndField())
+    r.SetNote(NewStoryFromText(0, text, FootnoteOptionsEndStyle()))
+    return r
+}
+
+fn FootnotesIsEndnote(r Run) bool {
+    return !r.Note().IsNull() && r.Field() == FootnoteOptionsEndField()
+}
+
+fn FootnotesNumberEndnotes(pubValue Publication) cells.Map<Story, i32> {
+    const map = cells.NewMap<Story, i32>(fn(value Story) Story { value.Clone() }, fn(left Story, right Story) bool { left.Same(right) }, fn(value Story) u64 { value.Id() }, fn(value i32) i32 { value })
+    var n = 0
+    for st in FootnotesStoriesInOrder(pubValue).Items() {
+        if st.IdValue() == pubValue.EndnoteStory() continue
+        for p in st.Paras().Items() {
+            for r in p.Runs().Items() {
+                if FootnotesIsEndnote(r) {
+                    n += 1
+                    map.Set(r.Note(), n)
+                }
+            }
+        }
+    }
+    return map
+}
+
+fn FootnotesUpdateEndnotes(pubValue Publication, heading String) i32 {
+    const nums = FootnotesNumberEndnotes(pubValue)
+    const ordered = cells.Handles<Story>()
+    for st in FootnotesStoriesInOrder(pubValue).Items() {
+        if st.IdValue() == pubValue.EndnoteStory() continue
+        for p in st.Paras().Items() {
+            for r in p.Runs().Items() {
+                if FootnotesIsEndnote(r) {
+                    ordered.Add(r.Note())
+                }
+            }
+        }
+    }
+    if ordered.Size() == 0 && pubValue.EndnoteStory() == 0 return 0
+    var target = NoStory()
+    if pubValue.EndnoteStory() == 0 || !pubValue.Stories().Has(pubValue.EndnoteStory()) || pubValue.ThreadFrames(pubValue.EndnoteStory()).Size() == 0 {
+        const master = pubValue.Pages().At(pubValue.Pages().Size() - 1).Master() if pubValue.Pages().Size() > 0 else (pubValue.Masters().At(0).IdValue() if pubValue.Masters().Size() > 0 else "")
+        const pg = pubValue.AddPage(-1, master)
+        const pi = pubValue.Pages().IndexOf(pg)
+        const m = pubValue.MarginRect(pi)
+        const frame = pubValue.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
+        pubValue.SetEndnoteStory(frame.Story())
+        frame.base.SetName(i18n.TrIn("singularity-publish", "Endnotes"))
+    }
+    target = pubValue.Story(pubValue.EndnoteStory())
+    target.Paras().Clear()
+    const head = NewParagraphWithText(heading, "Heading 2" if !pubValue.Styles().FindParagraph("Heading 2").IsNull() else StyleSheetBasic())
+    if head.Style() == StyleSheetBasic() {
+        head.Runs().At(0).Fmt().SetBold(1)
+    }
+    target.Paras().Add(head.Clone())
+    for note in ordered.Items() {
+        var first = true
+        for np in note.Paras().Items() {
+            const para = np.Duplicate()
+            if para.Style() == StyleSheetBasic() {
+                para.SetStyle(FootnoteOptionsEndStyle())
+            }
+            if first {
+                para.Runs().Insert(0, NewRun(format.I32(values.ValueOr<i32>(nums.Get(note), 0)) + ". "))
+            }
+            first = false
+            target.Paras().Add(para.Clone())
+        }
+    }
+    return ordered.Size()
+}
+
+fn FootnotesMakeRun(pubValue Publication, text String) Run {
+    FootnotesEnsureStyle(pubValue)
+    const note = NewStoryFromText(0, text, pubValue.Footnotes().ParaStyle())
+    const r = NewRunFieldRun(FootnoteOptionsField())
+    r.SetNote(note.Clone())
+    return r
+}
+
+fn FootnotesStoriesInOrder(pubValue Publication) cells.List<Story> {
+    const list = cells.Handles<Story>()
+    const seen = cells.IntSet()
+    const pi = values.NewIntVar(0)
+    while pi.Get() < pubValue.Pages().Size() {
+        const frames = cells.Handles<TextFrame>()
+        const pubValue2 = pubValue.Clone()
+        const pi2 = pi.Clone()
+        const frames2 = frames.Clone()
+        pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($pubValue2, $pi2, $frames2) {
+            const t = r.Item().AsTextFrame()
+            if !t.IsNull() && r.Page().Same(pubValue2.Pages().At(pi2.Get())) {
+                frames2.Add(t.Clone())
+            }
+            return true
+        }))
+        frames.Sort(fn(a TextFrame, b TextFrame) i32 {
+            if numeric.Abs(a.base.Y() - b.base.Y()) > 1.0 {
+                return -1 if a.base.Y() < b.base.Y() else 1
+            }
+            return -1 if a.base.X() < b.base.X() else (1 if a.base.X() > b.base.X() else 0)
+        })
+        for t in frames.Items() {
+            if !seen.Add(t.Story()) || !pubValue.Stories().Has(t.Story()) continue
+            list.Add(values.ValueOr<Story>(pubValue.Stories().Get(t.Story()), NoStory()))
+        }
+        pi.Set(pi.Get() + 1)
+    }
+    for s in pubValue.Stories().Values().Items() {
+        if seen.Add(s.IdValue()) {
+            list.Add(s.Clone())
+        }
+    }
+    return list
+}
+
+fn FootnotesNumberAll(pubValue Publication, pages cells.Map<Story, i32>) cells.Map<Story, i32> {
+    const map = cells.NewMap<Story, i32>(fn(value Story) Story { value.Clone() }, fn(left Story, right Story) bool { left.Same(right) }, fn(value Story) u64 { value.Id() }, fn(value i32) i32 { value })
+    const o = pubValue.Footnotes()
+    var n = o.Start() - 1
+    var lastSection = -1
+    var lastPage = -2
+    for st in FootnotesStoriesInOrder(pubValue).Items() {
+        if o.Restart() == 3 {
+            n = o.Start() - 1
+        }
+        for p in st.Paras().Items() {
+            for r in p.Runs().Items() {
+                if r.Note().IsNull() || FootnotesIsEndnote(r) continue
+                if !pages.IsNull() && pages.Has(r.Note()) {
+                    const pg = values.ValueOr<i32>(pages.Get(r.Note()), 0)
+                    if o.Restart() == 1 && pg != lastPage {
+                        n = o.Start() - 1
+                    }
+                    if o.Restart() == 2 {
+                        const sec = pubValue.Sections().IndexOf(pubValue.SectionFor(pg))
+                        if sec != lastSection {
+                            n = o.Start() - 1
+                        }
+                        lastSection = sec
+                    }
+                    lastPage = pg
+                }
+                n += 1
+                map.Set(r.Note(), n)
+            }
+        }
+    }
+    return map
+}
+
+fn FootnotesPrepared(pubValue Publication, note Story, number i32) Story {
+    const s = note.Duplicate()
+    const o = pubValue.Footnotes()
+    if s.Paras().Size() == 0 {
+        s.Paras().Add(NewParagraphWithText("", o.ParaStyle()))
+    }
+    for p in s.Paras().Items() {
+        if p.Style() == StyleSheetBasic() && !pubValue.Styles().FindParagraph(o.ParaStyle()).IsNull() {
+            p.SetStyle(o.ParaStyle())
+        }
+    }
+    const first = s.Paras().At(0)
+    const mark = NewRun(o.Prefix() + o.Format(number) + o.Suffix() + o.SeparatorText())
+    if o.RefStyle() != "" {
+        mark.SetCstyle(o.RefStyle())
+    }
+    first.Runs().Insert(0, mark.Clone())
+    return s
+}
+
+fn FootnotesCount(st Story) i32 {
+    var n = 0
+    for p in st.Paras().Items() {
+        for r in p.Runs().Items() {
+            if !r.Note().IsNull() {
+                n += 1
+            }
+        }
+    }
+    return n
+}

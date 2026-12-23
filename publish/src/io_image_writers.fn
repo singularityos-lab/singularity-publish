@@ -1,0 +1,889 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct byteWriterData {
+    b values.Octets
+}
+
+struct ByteWriter implements cells.Handle<ByteWriter> {
+    cell cells.Cell<byteWriterData>
+
+    fn Clone(self) ByteWriter { ByteWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other ByteWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn B(self) values.Octets { cells.Read(self.cell, fn(data byteWriterData) values.Octets { data.b.Clone() }) }
+
+    fn SetB(self, value values.Octets) void { self.cell.Edit(fn(&data byteWriterData) void capture(value) { data.b = value.Clone() }) }
+
+    fn U8(self, v u32) void {
+        const one = values.OctetsOfInts([i32.From(values.ByteOfU32(v & 0xff))])
+        self.B().AddAll(one)
+    }
+
+    fn U16(self, v u32) void {
+        self.U8(v)
+        self.U8(v >> 8)
+    }
+
+    fn U32(self, v u32) void {
+        self.U16(v & 0xffff)
+        self.U16(v >> 16)
+    }
+
+    fn Bytes(self, d values.Octets) void {
+        self.B().AddAll(d)
+    }
+
+    fn Ascii(self, s String) void {
+        self.B().AddAll(values.OctetsOfText(s))
+    }
+
+    fn Len(self) u32 {
+        return values.UintOfI32(self.B().Size())
+    }
+
+    fn SetU32(self, at u32, v u32) void {
+        self.B().Set(values.IntOfU32(at), values.ByteOfU32(v & 0xff))
+        self.B().Set(values.IntOfU32(values.AddU32(at, 1)), values.ByteOfU32((v >> 8) & 0xff))
+        self.B().Set(values.IntOfU32(values.AddU32(at, 2)), values.ByteOfU32((v >> 16) & 0xff))
+        self.B().Set(values.IntOfU32(values.AddU32(at, 3)), values.ByteOfU32((v >> 24) & 0xff))
+    }
+
+    fn Steal(self) values.Octets {
+        return self.B().Clone()
+    }
+}
+
+fn NoByteWriter() ByteWriter { ByteWriter { cell = cells.NullCell<byteWriterData>() } }
+
+fn byteWriterFields() byteWriterData {
+
+    byteWriterData {
+        b = values.NewOctets(0)
+    }
+}
+
+fn freshByteWriter() ByteWriter {
+
+    ByteWriter { cell = cells.NewCell(byteWriterFields()) }
+}
+
+fn NewByteWriter() ByteWriter {
+    const made = freshByteWriter()
+    made
+}
+
+struct rasterPixelsData {
+    width i32
+    height i32
+    channels i32
+    data values.Octets
+}
+
+struct RasterPixels implements cells.Handle<RasterPixels> {
+    cell cells.Cell<rasterPixelsData>
+
+    fn Clone(self) RasterPixels { RasterPixels { cell = self.cell.Clone() } }
+
+    fn Same(self, other RasterPixels) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data rasterPixelsData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data rasterPixelsData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data rasterPixelsData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data rasterPixelsData) void capture(value) { data.height = value }) }
+
+    fn Channels(self) i32 { cells.Read(self.cell, fn(data rasterPixelsData) i32 { data.channels }) }
+
+    fn SetChannels(self, value i32) void { self.cell.Edit(fn(&data rasterPixelsData) void capture(value) { data.channels = value }) }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data rasterPixelsData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data rasterPixelsData) void capture(value) { data.data = value.Clone() }) }
+}
+
+fn NoRasterPixels() RasterPixels { RasterPixels { cell = cells.NullCell<rasterPixelsData>() } }
+
+fn rasterPixelsFields() rasterPixelsData {
+
+    rasterPixelsData {
+        width = 0
+        height = 0
+        channels = 0
+        data = values.NoOctets()
+    }
+}
+
+fn freshRasterPixels() RasterPixels {
+
+    RasterPixels { cell = cells.NewCell(rasterPixelsFields()) }
+}
+
+fn NewRasterPixels() RasterPixels {
+    const made = freshRasterPixels()
+    made
+}
+
+fn RasterPixelsFromSurface(surf drawing.Picture, keepAlpha bool) RasterPixels {
+    const p = NewRasterPixels()
+    p.SetWidth(surf.Width())
+    p.SetHeight(surf.Height())
+    p.SetChannels(4 if keepAlpha else 3)
+    p.SetData(values.NewOctets(p.Width() * p.Height() * p.Channels()))
+    const s = PixelBytes(surf)
+    const stride = surf.Width() * 4
+    const le = 1234 == 1234
+    const hasAlpha = surf.Surface().Format() == sit.SurfaceFormat.Argb32
+    var y = 0
+    while y < p.Height() {
+        var x = 0
+        while x < p.Width() {
+            const si = y * stride + x * 4
+            var b = u32.From(s.At(si + (0 if le else 3)))
+            var g = u32.From(s.At(si + (1 if le else 2)))
+            var r = u32.From(s.At(si + (2 if le else 1)))
+            const a u32 = u32.From(s.At(si + (3 if le else 0))) if hasAlpha else 255
+            if a > 0 && a < 255 {
+                r = values.MinUint(255, values.MulU32(r, 255) / a)
+                g = values.MinUint(255, values.MulU32(g, 255) / a)
+                b = values.MinUint(255, values.MulU32(b, 255) / a)
+            }
+            if !keepAlpha && a < 255 {
+                r = values.AddU32(values.MulU32(r, a), values.MulU32(u32.From(255), values.SubU32(u32.From(255), a))) / 255
+                g = values.AddU32(values.MulU32(g, a), values.MulU32(u32.From(255), values.SubU32(u32.From(255), a))) / 255
+                b = values.AddU32(values.MulU32(b, a), values.MulU32(u32.From(255), values.SubU32(u32.From(255), a))) / 255
+            }
+            const di = (y * p.Width() + x) * p.Channels()
+            p.Data().Set(di, values.ByteOfU32(r))
+            p.Data().Set(di + 1, values.ByteOfU32(g))
+            p.Data().Set(di + 2, values.ByteOfU32(b))
+            if keepAlpha {
+                p.Data().Set(di + 3, values.ByteOfU32(a))
+            }
+            x += 1
+        }
+        y += 1
+    }
+    return p
+}
+
+struct tiffWriterData {
+    made bool
+}
+
+struct TiffWriter implements cells.Handle<TiffWriter> {
+    cell cells.Cell<tiffWriterData>
+
+    fn Clone(self) TiffWriter { TiffWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other TiffWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTiffWriter() TiffWriter { TiffWriter { cell = cells.NullCell<tiffWriterData>() } }
+
+fn tiffWriterFields() tiffWriterData {
+
+    tiffWriterData {
+        made = true
+    }
+}
+
+fn freshTiffWriter() TiffWriter {
+
+    TiffWriter { cell = cells.NewCell(tiffWriterFields()) }
+}
+
+fn NewTiffWriter() TiffWriter {
+    const made = freshTiffWriter()
+    made
+}
+
+fn TiffWriterPackbitsRow(o ByteWriter, d values.Octets, start i32, len i32) void {
+    var i = 0
+    while i < len {
+        var run = 1
+        while i + run < len && run < 128 && i32.From(d.At(start + i + run)) == i32.From(d.At(start + i)) {
+            run += 1
+        }
+        if run >= 3 {
+            o.U8(values.UintOfI32(257 - run))
+            o.U8(u32.From(d.At(start + i)))
+            i += run
+            continue
+        }
+        var lit = 0
+        while i + lit < len && lit < 128 {
+            if i + lit + 2 < len && i32.From(d.At(start + i + lit)) == i32.From(d.At(start + i + lit + 1)) && i32.From(d.At(start + i + lit)) == i32.From(d.At(start + i + lit + 2)) break
+            lit += 1
+        }
+        if lit == 0 {
+            lit = 1
+        }
+        o.U8(values.UintOfI32(lit - 1))
+        for k in range(0, lit, 1) {
+            o.U8(u32.From(d.At(start + i + k)))
+        }
+        i += lit
+    }
+}
+
+fn TiffWriterEncode(width i32, height i32, channels i32, pixels values.Octets, cmyk bool, dpi f64, compress bool) values.Octets {
+    const o = NewByteWriter()
+    o.Ascii("II")
+    o.U16(42)
+    o.U32(8)
+    const ntags = 14 if cmyk else 13
+    const ifdSize = values.UintOfI32(2 + ntags * 12 + 4)
+    const extra u32 = 8
+    const bitsOff = values.AddU32(extra, ifdSize)
+    const xresOff = values.AddU32(bitsOff, values.UintOfI32(channels * 2))
+    const yresOff = values.AddU32(xresOff, 8)
+    const dataOff = values.AddU32(yresOff, 8)
+    const rowsPerStrip = numeric.MaxInt(1, 16384 / numeric.MaxInt(1, width * channels))
+    const strips = (height + rowsPerStrip - 1) / rowsPerStrip
+    const offsetsOff = dataOff
+    const countsOff = values.AddU32(offsetsOff, values.UintOfI32(strips * 4))
+    const stripData = values.AddU32(countsOff, values.UintOfI32(strips * 4))
+    const stripBytes = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    for s in range(0, strips, 1) {
+        const sw = NewByteWriter()
+        const y0 = s * rowsPerStrip
+        const y1 = numeric.MinInt(height, y0 + rowsPerStrip)
+        for y in range(y0, y1, 1) {
+            const start = y * width * channels
+            if compress {
+                TiffWriterPackbitsRow(sw, pixels, start, width * channels)
+            } else {
+                sw.Bytes(pixels.Slice(start, start + width * channels))
+            }
+        }
+        stripBytes.Add(sw.Steal())
+    }
+    o.U16(values.UintOfI32(ntags))
+    TiffWriterTag(o, 256, 4, 1, values.UintOfI32(width))
+    TiffWriterTag(o, 257, 4, 1, values.UintOfI32(height))
+    TiffWriterTag(o, 258, 3, values.UintOfI32(channels), bitsOff)
+    TiffWriterTag(o, 259, 3, 1, 32773 if compress else 1)
+    TiffWriterTag(o, 262, 3, 1, 5 if cmyk else 2)
+    TiffWriterTag(o, 273, 4, values.UintOfI32(strips), stripData if strips == 1 else offsetsOff)
+    TiffWriterTag(o, 277, 3, 1, values.UintOfI32(channels))
+    TiffWriterTag(o, 278, 4, 1, values.UintOfI32(rowsPerStrip))
+    const firstCount u32 = values.UintOfI32(stripBytes.At(0).Size()) if stripBytes.Size() > 0 else 0
+    TiffWriterTag(o, 279, 4, values.UintOfI32(strips), firstCount if strips == 1 else countsOff)
+    TiffWriterTag(o, 282, 5, 1, xresOff)
+    TiffWriterTag(o, 283, 5, 1, yresOff)
+    TiffWriterTag(o, 284, 3, 1, 1)
+    TiffWriterTag(o, 296, 3, 1, 2)
+    if cmyk {
+        TiffWriterTag(o, 332, 3, 1, 1)
+    }
+    o.U32(0)
+    for i in range(0, channels, 1) {
+        o.U16(8)
+    }
+    const res = values.UintOfF64(numeric.Round(dpi * 100.0))
+    o.U32(res)
+    o.U32(100)
+    o.U32(res)
+    o.U32(100)
+    var off = stripData
+    for s in range(0, strips, 1) {
+        o.U32(off)
+        off = values.AddU32(off, values.UintOfI32(stripBytes.At(s).Size()))
+    }
+    for sb in stripBytes.Items() {
+        o.U32(values.UintOfI32(sb.Size()))
+    }
+    for sb2 in stripBytes.Items() {
+        o.Bytes(sb2)
+    }
+    return o.Steal()
+}
+
+fn TiffWriterTag(o ByteWriter, id u32, typeValue u32, count u32, val u32) void {
+    o.U16(id)
+    o.U16(typeValue)
+    o.U32(count)
+    if typeValue == 3 && count == 1 {
+        o.U16(val)
+        o.U16(0)
+    } else {
+        o.U32(val)
+    }
+}
+
+struct bmpWriterData {
+    made bool
+}
+
+struct BmpWriter implements cells.Handle<BmpWriter> {
+    cell cells.Cell<bmpWriterData>
+
+    fn Clone(self) BmpWriter { BmpWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other BmpWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoBmpWriter() BmpWriter { BmpWriter { cell = cells.NullCell<bmpWriterData>() } }
+
+fn bmpWriterFields() bmpWriterData {
+
+    bmpWriterData {
+        made = true
+    }
+}
+
+fn freshBmpWriter() BmpWriter {
+
+    BmpWriter { cell = cells.NewCell(bmpWriterFields()) }
+}
+
+fn NewBmpWriter() BmpWriter {
+    const made = freshBmpWriter()
+    made
+}
+
+fn BmpWriterEncode(p RasterPixels, dpi f64) values.Octets {
+    const row = (p.Width() * 3 + 3) & (~3)
+    const size = values.AddU32(u32.From(54), values.UintOfI32(row * p.Height()))
+    const o = NewByteWriter()
+    o.Ascii("BM")
+    o.U32(size)
+    o.U32(0)
+    o.U32(54)
+    o.U32(40)
+    o.U32(values.UintOfI32(p.Width()))
+    o.U32(values.UintOfI32(p.Height()))
+    o.U16(1)
+    o.U16(24)
+    o.U32(0)
+    o.U32(values.UintOfI32(row * p.Height()))
+    const ppm = values.UintOfF64(numeric.Round(dpi / 0.0254))
+    o.U32(ppm)
+    o.U32(ppm)
+    o.U32(0)
+    o.U32(0)
+    const line = values.NewOctets(row)
+    for y in range(p.Height() - 1, 0 - 1, -1) {
+        var x = 0
+        while x < p.Width() {
+            const i = (y * p.Width() + x) * p.Channels()
+            line.Set(x * 3, p.Data().At(i + 2))
+            line.Set(x * 3 + 1, p.Data().At(i + 1))
+            line.Set(x * 3 + 2, p.Data().At(i))
+            x += 1
+        }
+        o.Bytes(line)
+    }
+    return o.Steal()
+}
+
+struct boxData {
+    idx cells.List<i32>
+    lo i32
+    hi i32
+}
+
+struct Box implements cells.Handle<Box> {
+    cell cells.Cell<boxData>
+
+    fn Clone(self) Box { Box { cell = self.cell.Clone() } }
+
+    fn Same(self, other Box) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Idx(self) cells.List<i32> { cells.Read(self.cell, fn(data boxData) cells.List<i32> { data.idx.Clone() }) }
+
+    fn SetIdx(self, value cells.List<i32>) void { self.cell.Edit(fn(&data boxData) void capture(value) { data.idx = value.Clone() }) }
+
+    fn Lo(self) i32 { cells.Read(self.cell, fn(data boxData) i32 { data.lo }) }
+
+    fn SetLo(self, value i32) void { self.cell.Edit(fn(&data boxData) void capture(value) { data.lo = value }) }
+
+    fn Hi(self) i32 { cells.Read(self.cell, fn(data boxData) i32 { data.hi }) }
+
+    fn SetHi(self, value i32) void { self.cell.Edit(fn(&data boxData) void capture(value) { data.hi = value }) }
+}
+
+fn NoBox() Box { Box { cell = cells.NullCell<boxData>() } }
+
+fn boxFields() boxData {
+
+    boxData {
+        idx = cells.NullList<i32>()
+        lo = 0
+        hi = 0
+    }
+}
+
+fn freshBox() Box {
+
+    Box { cell = cells.NewCell(boxFields()) }
+}
+
+fn NewBox() Box {
+    const made = freshBox()
+    made
+}
+
+struct lzwOutData {
+    o ByteWriter
+    acc u32
+    bits i32
+    block values.Octets
+    fill i32
+}
+
+struct LzwOut implements cells.Handle<LzwOut> {
+    cell cells.Cell<lzwOutData>
+
+    fn Clone(self) LzwOut { LzwOut { cell = self.cell.Clone() } }
+
+    fn Same(self, other LzwOut) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn O(self) ByteWriter { cells.Read(self.cell, fn(data lzwOutData) ByteWriter { data.o.Clone() }) }
+
+    fn SetO(self, value ByteWriter) void { self.cell.Edit(fn(&data lzwOutData) void capture(value) { data.o = value.Clone() }) }
+
+    fn Acc(self) u32 { cells.Read(self.cell, fn(data lzwOutData) u32 { data.acc }) }
+
+    fn SetAcc(self, value u32) void { self.cell.Edit(fn(&data lzwOutData) void capture(value) { data.acc = value }) }
+
+    fn Bits(self) i32 { cells.Read(self.cell, fn(data lzwOutData) i32 { data.bits }) }
+
+    fn SetBits(self, value i32) void { self.cell.Edit(fn(&data lzwOutData) void capture(value) { data.bits = value }) }
+
+    fn Block(self) values.Octets { cells.Read(self.cell, fn(data lzwOutData) values.Octets { data.block.Clone() }) }
+
+    fn SetBlock(self, value values.Octets) void { self.cell.Edit(fn(&data lzwOutData) void capture(value) { data.block = value.Clone() }) }
+
+    fn Fill(self) i32 { cells.Read(self.cell, fn(data lzwOutData) i32 { data.fill }) }
+
+    fn SetFill(self, value i32) void { self.cell.Edit(fn(&data lzwOutData) void capture(value) { data.fill = value }) }
+
+    fn Put(self, code i32, size i32) void {
+        self.SetAcc(self.Acc() | values.ShlU32(values.UintOfI32(code), values.IntOfU32(values.UintOfI32(self.Bits()))))
+        self.SetBits(self.Bits() + size)
+        while self.Bits() >= 8 {
+            self.Push(values.ByteOfU32(self.Acc() & 0xff))
+            self.SetAcc(self.Acc() >> 8)
+            self.SetBits(self.Bits() - 8)
+        }
+    }
+
+    fn Push(self, v u8) void {
+        const before = self.Fill()
+        self.SetFill(self.Fill() + 1)
+        self.Block().Set(before, v)
+        if self.Fill() == 255 {
+            self.FlushBlock()
+        }
+    }
+
+    fn FlushBlock(self) void {
+        if self.Fill() == 0 return
+        self.O().U8(values.UintOfI32(self.Fill()))
+        self.O().Bytes(self.Block().Slice(0, self.Fill()))
+        self.SetFill(0)
+    }
+
+    fn Finish(self) void {
+        if self.Bits() > 0 {
+            self.Push(values.ByteOfU32(self.Acc() & 0xff))
+        }
+        self.SetAcc(0)
+        self.SetBits(0)
+        self.FlushBlock()
+        self.O().U8(0)
+    }
+}
+
+fn NoLzwOut() LzwOut { LzwOut { cell = cells.NullCell<lzwOutData>() } }
+
+fn lzwOutFields() lzwOutData {
+
+    lzwOutData {
+        o = NoByteWriter()
+        acc = 0
+        bits = 0
+        block = values.NewOctets(255)
+        fill = 0
+    }
+}
+
+fn freshLzwOut() LzwOut {
+
+    LzwOut { cell = cells.NewCell(lzwOutFields()) }
+}
+
+fn NewLzwOut(o ByteWriter) LzwOut {
+    const made = freshLzwOut()
+    made.SetO(o.Clone())
+    made
+}
+
+struct gifWriterData {
+    made bool
+}
+
+struct GifWriter implements cells.Handle<GifWriter> {
+    cell cells.Cell<gifWriterData>
+
+    fn Clone(self) GifWriter { GifWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other GifWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoGifWriter() GifWriter { GifWriter { cell = cells.NullCell<gifWriterData>() } }
+
+fn gifWriterFields() gifWriterData {
+
+    gifWriterData {
+        made = true
+    }
+}
+
+fn freshGifWriter() GifWriter {
+
+    GifWriter { cell = cells.NewCell(gifWriterFields()) }
+}
+
+fn NewGifWriter() GifWriter {
+    const made = freshGifWriter()
+    made
+}
+
+fn GifWriterPaletteMedianCut(p RasterPixels, colors i32, &count i32) values.Octets {
+    const n = p.Width() * p.Height()
+    const step = numeric.MaxInt(1, n / 60000)
+    const sample = cells.Ints()
+    var i = 0
+    while i < n {
+        if p.Channels() == 4 && i32.From(p.Data().At(i * 4 + 3)) < 128 {
+            i += step
+            continue
+        }
+        sample.Add(i)
+        i += step
+    }
+    const pal = values.NewOctets(colors * 3)
+    if sample.Size() == 0 {
+        count = 1
+        return pal.Copy()
+    }
+    const all = sample.Copy()
+    const boxes = cells.Handles<Box>()
+    const b0 = NewBox()
+    b0.SetIdx(all.Copy())
+    b0.SetLo(0)
+    b0.SetHi(all.Size())
+    boxes.Add(b0.Clone())
+    while boxes.Size() < colors {
+        var best = -1
+        var bestRange = -1
+        var bestCh = 0
+        for k in range(0, boxes.Size(), 1) {
+            const bx = boxes.At(k)
+            if bx.Hi() - bx.Lo() < 2 continue
+            for ch in range(0, 3, 1) {
+                var mn = 255
+                var mx = 0
+                var i2 = bx.Lo()
+                while i2 < bx.Hi() {
+                    const v = i32.From(p.Data().At(bx.Idx().At(i2) * p.Channels() + ch))
+                    if v < mn {
+                        mn = v
+                    }
+                    if v > mx {
+                        mx = v
+                    }
+                    i2 += 1
+                }
+                if mx - mn > bestRange {
+                    bestRange = mx - mn
+                    best = k
+                    bestCh = ch
+                }
+            }
+        }
+        if best < 0 || bestRange <= 0 break
+        const sel = boxes.At(best)
+        const chn = bestCh
+        const slice = cells.Ints()
+        var i2 = sel.Lo()
+        while i2 < sel.Hi() {
+            slice.Add(sel.Idx().At(i2))
+            i2 += 1
+        }
+        slice.Sort(fn(a i32, b i32) i32 capture(p, chn) {
+            i32.From(p.Data().At(a * p.Channels() + chn)) - i32.From(p.Data().At(b * p.Channels() + chn))
+        })
+        for i3 in range(0, slice.Size(), 1) {
+            sel.Idx().Set(sel.Lo() + i3, slice.At(i3))
+        }
+        const mid = sel.Lo() + (sel.Hi() - sel.Lo()) / 2
+        const nb = NewBox()
+        nb.SetIdx(sel.Idx().Copy())
+        nb.SetLo(mid)
+        nb.SetHi(sel.Hi())
+        sel.SetHi(mid)
+        boxes.Add(nb.Clone())
+    }
+    count = boxes.Size()
+    for k in range(0, boxes.Size(), 1) {
+        const bx = boxes.At(k)
+        var r i64 = 0
+        var g i64 = 0
+        var b i64 = 0
+        const cnt = numeric.MaxInt(1, bx.Hi() - bx.Lo())
+        var i2 = bx.Lo()
+        while i2 < bx.Hi() {
+            const o = bx.Idx().At(i2) * p.Channels()
+            r = r + i64.From(p.Data().At(o))
+            g = g + i64.From(p.Data().At(o + 1))
+            b = b + i64.From(p.Data().At(o + 2))
+            i2 += 1
+        }
+        pal.Set(k * 3, values.ByteOfI64(r / i64.From(cnt)))
+        pal.Set(k * 3 + 1, values.ByteOfI64(g / i64.From(cnt)))
+        pal.Set(k * 3 + 2, values.ByteOfI64(b / i64.From(cnt)))
+    }
+    return pal.Copy()
+}
+
+fn GifWriterLzw(o ByteWriter, indices values.Octets, minSize i32) void {
+    o.U8(values.UintOfI32(minSize))
+    const outBits = NewLzwOut(o)
+    const clear = values.ShlI32(1, minSize)
+    const eoi = clear + 1
+    const table = cells.IntMap<i32>(fn(value i32) i32 { value })
+    var next = eoi + 1
+    var size = minSize + 1
+    outBits.Put(clear, size)
+    if indices.Size() == 0 {
+        outBits.Put(eoi, size)
+        outBits.Finish()
+        return
+    }
+    var prefix = i32.From(indices.At(0))
+    for i in range(1, indices.Size(), 1) {
+        const k = i32.From(indices.At(i))
+        const key = values.ShlI32(prefix, 8) | k
+        if table.Has(key) {
+            prefix = values.ValueOr<i32>(table.Get(key), 0)
+            continue
+        }
+        outBits.Put(prefix, size)
+        if next < 4096 {
+            const before = next
+            next += 1
+            table.Set(key, before)
+            if next > values.ShlI32(1, size) && size < 12 {
+                size += 1
+            }
+        } else {
+            outBits.Put(clear, size)
+            table.Clear()
+            next = eoi + 1
+            size = minSize + 1
+        }
+        prefix = k
+    }
+    outBits.Put(prefix, size)
+    outBits.Put(eoi, size)
+    outBits.Finish()
+}
+
+fn GifWriterEncode(p RasterPixels, transparent bool) values.Octets {
+    const alpha = transparent && p.Channels() == 4
+    var count = 0
+    const pal = GifWriterPaletteMedianCut(p, 255 if alpha else 256, &count)
+    const tindex = count if alpha else -1
+    const total = count + 1 if alpha else count
+    var bits = 1
+    while values.ShlI32(1, bits) < total {
+        bits += 1
+    }
+    const tableSize = values.ShlI32(1, bits)
+    const lut = values.IntsFilled(32768, 0)
+    for i in range(0, lut.Size(), 1) {
+        lut.Set(i, -1)
+    }
+    const indices = values.NewOctets(p.Width() * p.Height())
+    var i = 0
+    while i < p.Width() * p.Height() {
+        const o = i * p.Channels()
+        if alpha && i32.From(p.Data().At(o + 3)) < 128 {
+            indices.Set(i, values.ByteOfI32(tindex))
+            i += 1
+            continue
+        }
+        const key = (values.ShlI32(i32.From(p.Data().At(o)) >> 3, 10) | values.ShlI32(i32.From(p.Data().At(o + 1)) >> 3, 5)) | (i32.From(p.Data().At(o + 2)) >> 3)
+        if lut.At(key) < 0 {
+            var best = 0
+            var bd = 2147483647
+            for k in range(0, count, 1) {
+                const dr = i32.From(pal.At(k * 3)) - i32.From(p.Data().At(o))
+                const dg = i32.From(pal.At(k * 3 + 1)) - i32.From(p.Data().At(o + 1))
+                const db = i32.From(pal.At(k * 3 + 2)) - i32.From(p.Data().At(o + 2))
+                const d = dr * dr * 3 + dg * dg * 4 + db * db * 2
+                if d < bd {
+                    bd = d
+                    best = k
+                }
+            }
+            lut.Set(key, best)
+        }
+        indices.Set(i, values.ByteOfI32(lut.At(key)))
+        i += 1
+    }
+    const w = NewByteWriter()
+    w.Ascii("GIF89a")
+    w.U16(values.UintOfI32(p.Width()))
+    w.U16(values.UintOfI32(p.Height()))
+    w.U8(values.UintOfI32((0x80 | 0x70) | (bits - 1)))
+    w.U8(0)
+    w.U8(0)
+    for k in range(0, tableSize, 1) {
+        if k < count {
+            w.U8(u32.From(pal.At(k * 3)))
+            w.U8(u32.From(pal.At(k * 3 + 1)))
+            w.U8(u32.From(pal.At(k * 3 + 2)))
+        } else {
+            w.U8(255)
+            w.U8(255)
+            w.U8(255)
+        }
+    }
+    if alpha {
+        w.U8(0x21)
+        w.U8(0xF9)
+        w.U8(4)
+        w.U8(1)
+        w.U16(0)
+        w.U8(values.UintOfI32(tindex))
+        w.U8(0)
+    }
+    w.U8(0x2C)
+    w.U16(0)
+    w.U16(0)
+    w.U16(values.UintOfI32(p.Width()))
+    w.U16(values.UintOfI32(p.Height()))
+    w.U8(0)
+    GifWriterLzw(w, indices, numeric.MaxInt(2, bits))
+    w.U8(0x3B)
+    return w.Steal()
+}
+
+struct imageExportData {
+    made bool
+}
+
+struct ImageExport implements cells.Handle<ImageExport> {
+    cell cells.Cell<imageExportData>
+
+    fn Clone(self) ImageExport { ImageExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other ImageExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoImageExport() ImageExport { ImageExport { cell = cells.NullCell<imageExportData>() } }
+
+fn imageExportFields() imageExportData {
+
+    imageExportData {
+        made = true
+    }
+}
+
+fn freshImageExport() ImageExport {
+
+    ImageExport { cell = cells.NewCell(imageExportFields()) }
+}
+
+fn NewImageExport() ImageExport {
+    const made = freshImageExport()
+    made
+}
+
+fn ImageExportExtension(formatValue String) String {
+    if formatValue == "jpeg" return "jpg"
+    if formatValue == "tiff" return "tif"
+    if formatValue == "gif" return "gif"
+    if formatValue == "bmp" return "bmp"
+    return "png"
+}
+
+fn ImageExportEncode(surf drawing.Picture, formatValue String, opts ExportOptions, cm ColorManager) values.Octets {
+    if formatValue == "tiff" {
+        if opts.ImageCmyk() && !cm.IsNull() {
+            const cmyk = cm.SurfaceToCmyk(surf)
+            return TiffWriterEncode(surf.Width(), surf.Height(), 4, cmyk, true, opts.Dpi(), true)
+        }
+        const rgb = RasterPixelsFromSurface(surf, false)
+        return TiffWriterEncode(rgb.Width(), rgb.Height(), 3, rgb.Data(), false, opts.Dpi(), true)
+    }
+    if formatValue == "gif" {
+        return GifWriterEncode(RasterPixelsFromSurface(surf, opts.Transparent()), opts.Transparent())
+    }
+    return BmpWriterEncode(RasterPixelsFromSurface(surf, false), opts.Dpi())
+}
+
+fn ImageExportExport(ex Exporter, dir String, baseName String, formatValue String) Result<cells.List<String>, values.Fault> {
+    const outFiles = cells.Texts()
+    const list = ex.Sheets()
+    const cm = ColorManagerForSettings(ex.Pub().Settings())
+    const ext = ImageExportExtension(formatValue)
+    for i in range(0, list.Size(), 1) {
+        const sh = list.At(i)
+        const surf = ex.RenderSheet(sh)
+        const label = ex.Pub().PageLabel(sh.Slots().At(0).Page()) if sh.Slots().Size() == 1 && ex.Opts().Impose() == ImposeMode.None else format.I32(i + 1)
+        const name = baseName + "." + ext if list.Size() == 1 else baseName + "-" + label + "." + ext
+        const p = values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+        const done = values.WriteFile(p, ImageExportEncode(surf, formatValue, ex.Opts(), cm)) else fault { return .Err(fault) }
+        discard done
+        outFiles.Add(strings.Copy(p))
+    }
+    return .Ok(outFiles)
+}

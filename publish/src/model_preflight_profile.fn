@@ -1,0 +1,349 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+struct preflightProfileData {
+    name String
+    description String
+    builtin bool
+    links bool
+    images bool
+    minPpi f64
+    errorPpi f64
+    maxPpi f64
+    text bool
+    fonts bool
+    minText f64
+    color bool
+    allowRgb bool
+    allowSpot bool
+    inkLimit f64
+    transparency bool
+    bleed bool
+    minBleed f64
+    pasteboard bool
+    empty bool
+    accessibility bool
+}
+
+struct PreflightProfile implements cells.Handle<PreflightProfile> {
+    cell cells.Cell<preflightProfileData>
+
+    fn Clone(self) PreflightProfile { PreflightProfile { cell = self.cell.Clone() } }
+
+    fn Same(self, other PreflightProfile) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data preflightProfileData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Description(self) String { cells.Read(self.cell, fn(data preflightProfileData) String { strings.Copy(data.description) }) }
+
+    fn SetDescription(self, value String) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.description = strings.Copy(value) }) }
+
+    fn Builtin(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.builtin }) }
+
+    fn SetBuiltin(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.builtin = value }) }
+
+    fn Links(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.links }) }
+
+    fn SetLinks(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.links = value }) }
+
+    fn Images(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.images }) }
+
+    fn SetImages(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.images = value }) }
+
+    fn MinPpi(self) f64 { cells.Read(self.cell, fn(data preflightProfileData) f64 { data.minPpi }) }
+
+    fn SetMinPpi(self, value f64) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.minPpi = value }) }
+
+    fn ErrorPpi(self) f64 { cells.Read(self.cell, fn(data preflightProfileData) f64 { data.errorPpi }) }
+
+    fn SetErrorPpi(self, value f64) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.errorPpi = value }) }
+
+    fn MaxPpi(self) f64 { cells.Read(self.cell, fn(data preflightProfileData) f64 { data.maxPpi }) }
+
+    fn SetMaxPpi(self, value f64) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.maxPpi = value }) }
+
+    fn Text(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.text }) }
+
+    fn SetText(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.text = value }) }
+
+    fn Fonts(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.fonts }) }
+
+    fn SetFonts(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.fonts = value }) }
+
+    fn MinText(self) f64 { cells.Read(self.cell, fn(data preflightProfileData) f64 { data.minText }) }
+
+    fn SetMinText(self, value f64) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.minText = value }) }
+
+    fn Color(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.color }) }
+
+    fn SetColor(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.color = value }) }
+
+    fn AllowRgb(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.allowRgb }) }
+
+    fn SetAllowRgb(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.allowRgb = value }) }
+
+    fn AllowSpot(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.allowSpot }) }
+
+    fn SetAllowSpot(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.allowSpot = value }) }
+
+    fn InkLimit(self) f64 { cells.Read(self.cell, fn(data preflightProfileData) f64 { data.inkLimit }) }
+
+    fn SetInkLimit(self, value f64) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.inkLimit = value }) }
+
+    fn Transparency(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.transparency }) }
+
+    fn SetTransparency(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.transparency = value }) }
+
+    fn Bleed(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.bleed }) }
+
+    fn SetBleed(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.bleed = value }) }
+
+    fn MinBleed(self) f64 { cells.Read(self.cell, fn(data preflightProfileData) f64 { data.minBleed }) }
+
+    fn SetMinBleed(self, value f64) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.minBleed = value }) }
+
+    fn Pasteboard(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.pasteboard }) }
+
+    fn SetPasteboard(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.pasteboard = value }) }
+
+    fn Empty(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.empty }) }
+
+    fn SetEmpty(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.empty = value }) }
+
+    fn Accessibility(self) bool { cells.Read(self.cell, fn(data preflightProfileData) bool { data.accessibility }) }
+
+    fn SetAccessibility(self, value bool) void { self.cell.Edit(fn(&data preflightProfileData) void capture(value) { data.accessibility = value }) }
+
+    fn Duplicate(self) PreflightProfile {
+        const p = NewPreflightProfile(self.Name())
+        p.SetDescription(self.Description())
+        p.SetBuiltin(self.Builtin())
+        p.SetLinks(self.Links())
+        p.SetImages(self.Images())
+        p.SetMinPpi(self.MinPpi())
+        p.SetErrorPpi(self.ErrorPpi())
+        p.SetMaxPpi(self.MaxPpi())
+        p.SetText(self.Text())
+        p.SetFonts(self.Fonts())
+        p.SetMinText(self.MinText())
+        p.SetColor(self.Color())
+        p.SetAllowRgb(self.AllowRgb())
+        p.SetAllowSpot(self.AllowSpot())
+        p.SetInkLimit(self.InkLimit())
+        p.SetTransparency(self.Transparency())
+        p.SetBleed(self.Bleed())
+        p.SetMinBleed(self.MinBleed())
+        p.SetPasteboard(self.Pasteboard())
+        p.SetEmpty(self.Empty())
+        p.SetAccessibility(self.Accessibility())
+        return p
+    }
+
+    fn Allows(self, k IssueKind) bool {
+        if k == IssueKind.MissingLink || k == IssueKind.ModifiedLink return self.Links()
+        if k == IssueKind.LowRes || k == IssueKind.HighRes return self.Images()
+        if k == IssueKind.Overset return self.Text()
+        if k == IssueKind.MissingFont return self.Fonts()
+        if k == IssueKind.RgbImage || k == IssueKind.RgbColor return self.Color() && !self.AllowRgb()
+        if k == IssueKind.SpotColor return self.Color()
+        if k == IssueKind.InkLimit return self.Color() && self.InkLimit() > 0.0
+        if k == IssueKind.Transparency return self.Transparency()
+        if k == IssueKind.OutsideBleed || k == IssueKind.BleedSetting return self.Bleed()
+        if k == IssueKind.OffPage return self.Pasteboard()
+        if k == IssueKind.EmptyFrame || k == IssueKind.EmptyPage return self.Empty()
+        if k == IssueKind.PrintTextSize return self.MinText() > 0.0
+        return self.Accessibility()
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("preflight-profile").A("name", self.Name()).A("description", self.Description())
+        discard x.Ai("links", 1 if self.Links() else 0).Ai("images", 1 if self.Images() else 0).Ad("min-ppi", self.MinPpi()).Ad("error-ppi", self.ErrorPpi()).Ad("max-ppi", self.MaxPpi())
+        discard x.Ai("text", 1 if self.Text() else 0).Ai("fonts", 1 if self.Fonts() else 0).Ad("min-text", self.MinText())
+        discard x.Ai("color", 1 if self.Color() else 0).Ai("allow-rgb", 1 if self.AllowRgb() else 0).Ai("allow-spot", 1 if self.AllowSpot() else 0).Ad("ink-limit", self.InkLimit())
+        discard x.Ai("transparency", 1 if self.Transparency() else 0).Ai("bleed", 1 if self.Bleed() else 0).Ad("min-bleed", self.MinBleed())
+        discard x.Ai("pasteboard", 1 if self.Pasteboard() else 0).Ai("empty", 1 if self.Empty() else 0).Ai("accessibility", 1 if self.Accessibility() else 0)
+        discard x.End()
+    }
+
+    fn ToFileText(self) String {
+        const x = NewXmlOut(true)
+        self.Write(x)
+        return x.Finish()
+    }
+}
+
+fn NoPreflightProfile() PreflightProfile { PreflightProfile { cell = cells.NullCell<preflightProfileData>() } }
+
+fn preflightProfileFields() preflightProfileData {
+
+    preflightProfileData {
+        name = ""
+        description = ""
+        builtin = false
+        links = true
+        images = true
+        minPpi = 250.0
+        errorPpi = 150.0
+        maxPpi = 0.0
+        text = true
+        fonts = true
+        minText = 0.0
+        color = true
+        allowRgb = false
+        allowSpot = true
+        inkLimit = 0.0
+        transparency = true
+        bleed = true
+        minBleed = 0.0
+        pasteboard = true
+        empty = true
+        accessibility = false
+    }
+}
+
+fn freshPreflightProfile() PreflightProfile {
+
+    PreflightProfile { cell = cells.NewCell(preflightProfileFields()) }
+}
+
+fn NewPreflightProfile(name String) PreflightProfile {
+    const made = freshPreflightProfile()
+    made.SetName(strings.Copy(name))
+    made
+}
+
+fn PreflightProfileBasic() String { "Basic" }
+
+fn PreflightProfilePrint() String { "Commercial Print" }
+
+fn PreflightProfileDigital() String { "Digital Publishing" }
+
+fn PreflightProfileNewspaper() String { "Newspaper" }
+
+fn PreflightProfileAccessible() String { "Accessible PDF" }
+
+fn PreflightProfileBuiltins() cells.List<PreflightProfile> {
+    const list = cells.Handles<PreflightProfile>()
+    const basic = NewPreflightProfile(PreflightProfileBasic())
+    basic.SetDescription(i18n.TrIn("singularity-publish", "Missing links, overset text and missing fonts"))
+    basic.SetImages(false)
+    basic.SetColor(false)
+    basic.SetTransparency(false)
+    basic.SetBleed(false)
+    basic.SetPasteboard(false)
+    basic.SetEmpty(false)
+    list.Add(basic.Clone())
+    const printValue = NewPreflightProfile(PreflightProfilePrint())
+    printValue.SetDescription(i18n.TrIn("singularity-publish", "Offset printing: 300 ppi pictures, CMYK and spot colours only, 3 mm bleed, 320% total ink"))
+    printValue.SetMinPpi(300.0)
+    printValue.SetErrorPpi(200.0)
+    printValue.SetInkLimit(320.0)
+    printValue.SetMinBleed(UnitsFromUnit(3.0, "mm"))
+    printValue.SetMinText(5.0)
+    list.Add(printValue.Clone())
+    const paper = NewPreflightProfile(PreflightProfileNewspaper())
+    paper.SetDescription(i18n.TrIn("singularity-publish", "Newsprint: 200 ppi pictures, 240% total ink, no spot colours"))
+    paper.SetMinPpi(200.0)
+    paper.SetErrorPpi(120.0)
+    paper.SetInkLimit(240.0)
+    paper.SetAllowSpot(false)
+    paper.SetMinText(6.0)
+    list.Add(paper.Clone())
+    const digital = NewPreflightProfile(PreflightProfileDigital())
+    digital.SetDescription(i18n.TrIn("singularity-publish", "Screens: RGB allowed, 144 ppi pictures, no bleed checks, accessibility included"))
+    digital.SetMinPpi(144.0)
+    digital.SetErrorPpi(72.0)
+    digital.SetAllowRgb(true)
+    digital.SetBleed(false)
+    digital.SetTransparency(false)
+    digital.SetAccessibility(true)
+    list.Add(digital.Clone())
+    const a11y = NewPreflightProfile(PreflightProfileAccessible())
+    a11y.SetDescription(i18n.TrIn("singularity-publish", "Accessibility only: alternative text, contrast, table headers, link text and title"))
+    a11y.SetLinks(false)
+    a11y.SetImages(false)
+    a11y.SetText(false)
+    a11y.SetFonts(false)
+    a11y.SetColor(false)
+    a11y.SetTransparency(false)
+    a11y.SetBleed(false)
+    a11y.SetPasteboard(false)
+    a11y.SetEmpty(false)
+    a11y.SetAccessibility(true)
+    list.Add(a11y.Clone())
+    for p in list.Items() {
+        p.SetBuiltin(true)
+    }
+    return list
+}
+
+fn PreflightProfileAll(pubValue Publication) cells.List<PreflightProfile> {
+    const list = PreflightProfileBuiltins()
+    for p in pubValue.PreflightProfiles().Items() {
+        list.Add(p.Clone())
+    }
+    return list
+}
+
+fn PreflightProfileFind(pubValue Publication, name String) PreflightProfile {
+    const list = PreflightProfileAll(pubValue)
+    for p in list.Items() {
+        if p.Name() == name return p.Clone()
+    }
+    return list.At(0)
+}
+
+fn PreflightProfileDisplayName(name String) String {
+    if name == PreflightProfileBasic() return i18n.TrIn("singularity-publish", "Basic")
+    if name == PreflightProfilePrint() return i18n.TrIn("singularity-publish", "Commercial Print")
+    if name == PreflightProfileDigital() return i18n.TrIn("singularity-publish", "Digital Publishing")
+    if name == PreflightProfileNewspaper() return i18n.TrIn("singularity-publish", "Newspaper")
+    if name == PreflightProfileAccessible() return i18n.TrIn("singularity-publish", "Accessible PDF")
+    return strings.Copy(name)
+}
+
+fn PreflightProfileRead(n xmldoc.Node) PreflightProfile {
+    const p = NewPreflightProfile(cells.Or(XmlInAttr(n, "name"), i18n.TrIn("singularity-publish", "Profile")))
+    p.SetDescription(cells.Or(XmlInAttr(n, "description"), ""))
+    p.SetLinks(XmlInIntAttr(n, "links", 1) == 1)
+    p.SetImages(XmlInIntAttr(n, "images", 1) == 1)
+    p.SetMinPpi(XmlInDoubleAttr(n, "min-ppi", 250.0))
+    p.SetErrorPpi(XmlInDoubleAttr(n, "error-ppi", 150.0))
+    p.SetMaxPpi(XmlInDoubleAttr(n, "max-ppi", 0.0))
+    p.SetText(XmlInIntAttr(n, "text", 1) == 1)
+    p.SetFonts(XmlInIntAttr(n, "fonts", 1) == 1)
+    p.SetMinText(XmlInDoubleAttr(n, "min-text", 0.0))
+    p.SetColor(XmlInIntAttr(n, "color", 1) == 1)
+    p.SetAllowRgb(XmlInIntAttr(n, "allow-rgb", 0) == 1)
+    p.SetAllowSpot(XmlInIntAttr(n, "allow-spot", 1) == 1)
+    p.SetInkLimit(XmlInDoubleAttr(n, "ink-limit", 0.0))
+    p.SetTransparency(XmlInIntAttr(n, "transparency", 1) == 1)
+    p.SetBleed(XmlInIntAttr(n, "bleed", 1) == 1)
+    p.SetMinBleed(XmlInDoubleAttr(n, "min-bleed", 0.0))
+    p.SetPasteboard(XmlInIntAttr(n, "pasteboard", 1) == 1)
+    p.SetEmpty(XmlInIntAttr(n, "empty", 1) == 1)
+    p.SetAccessibility(XmlInIntAttr(n, "accessibility", 0) == 1)
+    return p
+}
+
+fn PreflightProfileFromFileText(text String) Result<PreflightProfile, values.Fault> {
+    const got = XmlInParse(text) else fault { return .Err(fault) }
+    const doc = got.Clone()
+    const root = doc.Root()
+    if root.IsNull() || root.Name() != "preflight-profile" {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "This is not a preflight profile")))
+    }
+    const p = PreflightProfileRead(root)
+    return .Ok(p)
+}

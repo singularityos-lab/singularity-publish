@@ -1,0 +1,1658 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+struct slaReaderFrameLinkData {
+    frame TextFrame
+    story Story
+    itemId i32
+    index i32
+    next i32
+    back i32
+}
+
+struct SlaReaderFrameLink implements cells.Handle<SlaReaderFrameLink> {
+    cell cells.Cell<slaReaderFrameLinkData>
+
+    fn Clone(self) SlaReaderFrameLink { SlaReaderFrameLink { cell = self.cell.Clone() } }
+
+    fn Same(self, other SlaReaderFrameLink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Frame(self) TextFrame { cells.Read(self.cell, fn(data slaReaderFrameLinkData) TextFrame { data.frame.Clone() }) }
+
+    fn SetFrame(self, value TextFrame) void { self.cell.Edit(fn(&data slaReaderFrameLinkData) void capture(value) { data.frame = value.Clone() }) }
+
+    fn Story(self) Story { cells.Read(self.cell, fn(data slaReaderFrameLinkData) Story { data.story.Clone() }) }
+
+    fn SetStory(self, value Story) void { self.cell.Edit(fn(&data slaReaderFrameLinkData) void capture(value) { data.story = value.Clone() }) }
+
+    fn ItemId(self) i32 { cells.Read(self.cell, fn(data slaReaderFrameLinkData) i32 { data.itemId }) }
+
+    fn SetItemId(self, value i32) void { self.cell.Edit(fn(&data slaReaderFrameLinkData) void capture(value) { data.itemId = value }) }
+
+    fn Index(self) i32 { cells.Read(self.cell, fn(data slaReaderFrameLinkData) i32 { data.index }) }
+
+    fn SetIndex(self, value i32) void { self.cell.Edit(fn(&data slaReaderFrameLinkData) void capture(value) { data.index = value }) }
+
+    fn Next(self) i32 { cells.Read(self.cell, fn(data slaReaderFrameLinkData) i32 { data.next }) }
+
+    fn SetNext(self, value i32) void { self.cell.Edit(fn(&data slaReaderFrameLinkData) void capture(value) { data.next = value }) }
+
+    fn Back(self) i32 { cells.Read(self.cell, fn(data slaReaderFrameLinkData) i32 { data.back }) }
+
+    fn SetBack(self, value i32) void { self.cell.Edit(fn(&data slaReaderFrameLinkData) void capture(value) { data.back = value }) }
+}
+
+fn NoSlaReaderFrameLink() SlaReaderFrameLink { SlaReaderFrameLink { cell = cells.NullCell<slaReaderFrameLinkData>() } }
+
+fn slaReaderFrameLinkFields() slaReaderFrameLinkData {
+
+    slaReaderFrameLinkData {
+        frame = NoTextFrame()
+        story = NoStory()
+        itemId = 0
+        index = 0
+        next = 0
+        back = 0
+    }
+}
+
+fn freshSlaReaderFrameLink() SlaReaderFrameLink {
+
+    SlaReaderFrameLink { cell = cells.NewCell(slaReaderFrameLinkFields()) }
+}
+
+fn NewSlaReaderFrameLink() SlaReaderFrameLink {
+    const made = freshSlaReaderFrameLink()
+    made
+}
+
+struct slaReaderData {
+    warnings cells.List<String>
+    baseDir String
+    pubValue Publication
+    layerMap cells.Map<i32, i32>
+    pageX cells.List<f64>
+    pageY cells.List<f64>
+    masterByName cells.Map<String, MasterPage>
+    masterLeft cells.Map<String, bool>
+    masterX cells.Map<String, f64>
+    masterY cells.Map<String, f64>
+    masterNames cells.List<String>
+    links cells.List<SlaReaderFrameLink>
+    warned cells.Set<String>
+    defaultPara String
+    defaultChar String
+    objectIndex i32
+}
+
+struct SlaReader implements cells.Handle<SlaReader> {
+    cell cells.Cell<slaReaderData>
+
+    fn Clone(self) SlaReader { SlaReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other SlaReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Warnings(self) cells.List<String> { cells.Read(self.cell, fn(data slaReaderData) cells.List<String> { data.warnings.Clone() }) }
+
+    fn SetWarnings(self, value cells.List<String>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.warnings = value.Clone() }) }
+
+    fn BaseDir(self) String { cells.Read(self.cell, fn(data slaReaderData) String { strings.Copy(data.baseDir) }) }
+
+    fn SetBaseDir(self, value String) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.baseDir = strings.Copy(value) }) }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data slaReaderData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn LayerMap(self) cells.Map<i32, i32> { cells.Read(self.cell, fn(data slaReaderData) cells.Map<i32, i32> { data.layerMap.Clone() }) }
+
+    fn SetLayerMap(self, value cells.Map<i32, i32>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.layerMap = value.Clone() }) }
+
+    fn PageX(self) cells.List<f64> { cells.Read(self.cell, fn(data slaReaderData) cells.List<f64> { data.pageX.Clone() }) }
+
+    fn SetPageX(self, value cells.List<f64>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.pageX = value.Clone() }) }
+
+    fn PageY(self) cells.List<f64> { cells.Read(self.cell, fn(data slaReaderData) cells.List<f64> { data.pageY.Clone() }) }
+
+    fn SetPageY(self, value cells.List<f64>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.pageY = value.Clone() }) }
+
+    fn MasterByName(self) cells.Map<String, MasterPage> { cells.Read(self.cell, fn(data slaReaderData) cells.Map<String, MasterPage> { data.masterByName.Clone() }) }
+
+    fn SetMasterByName(self, value cells.Map<String, MasterPage>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.masterByName = value.Clone() }) }
+
+    fn MasterLeft(self) cells.Map<String, bool> { cells.Read(self.cell, fn(data slaReaderData) cells.Map<String, bool> { data.masterLeft.Clone() }) }
+
+    fn SetMasterLeft(self, value cells.Map<String, bool>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.masterLeft = value.Clone() }) }
+
+    fn MasterX(self) cells.Map<String, f64> { cells.Read(self.cell, fn(data slaReaderData) cells.Map<String, f64> { data.masterX.Clone() }) }
+
+    fn SetMasterX(self, value cells.Map<String, f64>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.masterX = value.Clone() }) }
+
+    fn MasterY(self) cells.Map<String, f64> { cells.Read(self.cell, fn(data slaReaderData) cells.Map<String, f64> { data.masterY.Clone() }) }
+
+    fn SetMasterY(self, value cells.Map<String, f64>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.masterY = value.Clone() }) }
+
+    fn MasterNames(self) cells.List<String> { cells.Read(self.cell, fn(data slaReaderData) cells.List<String> { data.masterNames.Clone() }) }
+
+    fn SetMasterNames(self, value cells.List<String>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.masterNames = value.Clone() }) }
+
+    fn Links(self) cells.List<SlaReaderFrameLink> { cells.Read(self.cell, fn(data slaReaderData) cells.List<SlaReaderFrameLink> { data.links.Clone() }) }
+
+    fn SetLinks(self, value cells.List<SlaReaderFrameLink>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.links = value.Clone() }) }
+
+    fn Warned(self) cells.Set<String> { cells.Read(self.cell, fn(data slaReaderData) cells.Set<String> { data.warned.Clone() }) }
+
+    fn SetWarned(self, value cells.Set<String>) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.warned = value.Clone() }) }
+
+    fn DefaultPara(self) String { cells.Read(self.cell, fn(data slaReaderData) String { strings.Copy(data.defaultPara) }) }
+
+    fn SetDefaultPara(self, value String) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.defaultPara = strings.Copy(value) }) }
+
+    fn DefaultChar(self) String { cells.Read(self.cell, fn(data slaReaderData) String { strings.Copy(data.defaultChar) }) }
+
+    fn SetDefaultChar(self, value String) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.defaultChar = strings.Copy(value) }) }
+
+    fn ObjectIndex(self) i32 { cells.Read(self.cell, fn(data slaReaderData) i32 { data.objectIndex }) }
+
+    fn SetObjectIndex(self, value i32) void { self.cell.Edit(fn(&data slaReaderData) void capture(value) { data.objectIndex = value }) }
+
+    fn Notes(self) String {
+        return cells.Join("\n", self.Warnings().Copy())
+    }
+
+    fn Warn(self, msg String) void {
+        if self.Warned().Has(msg) return
+        discard self.Warned().Add(strings.Copy(msg))
+        self.Warnings().Add(strings.Copy(msg))
+    }
+
+    fn Read(self, input values.Octets) Result<Publication, values.Fault> {
+        var data = input.Copy()
+        if data.Size() >= 2 && i32.From(data.At(0)) == 0x1f && i32.From(data.At(1)) == 0x8b {
+            const got = SlaReaderGunzip(data) else fault { return .Err(fault) }
+            data = got.Clone()
+        }
+        const sb = cells.NewWriter()
+        sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+        var text = sb.Text()
+        if !values.IsUtf8(text) {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = platform.Convert(values.OctetsOfText(text), "UTF-8", "ISO-8859-1") else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                text = got.Text()
+                break
+            }
+            match failure {
+                Some(raised): {
+                    if raised.Matches("GLib.ConvertError") {
+                        const e = raised.Clone()
+                        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not a Scribus document.")))
+                    } else {
+                        return .Err(raised.Clone())
+                    }
+                }
+                None: {}
+            }
+        }
+        const got = XmlInParse(text) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const root = doc.Root()
+        if !strings.StartsWith(root.Name(), "SCRIBUS") {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not a Scribus document.")))
+        }
+        if root.Name() != "SCRIBUSUTF8NEW" {
+            self.Warn(i18n.TrIn("singularity-publish", "This is an old Scribus 1.2 or 1.3 document; only the basic content is imported."))
+        }
+        const dn = XmlInChild(root, "DOCUMENT")
+        if dn.IsNull() {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The Scribus document has no content.")))
+        }
+        return .Ok(self.ReadDocument(dn))
+        panic("not reached")
+    }
+
+    fn ReadDocument(self, dn xmldoc.Node) Publication {
+        self.SetPub(NewPublication())
+        self.Pub().SetBaseDir(self.BaseDir())
+        self.Pub().SetStyles(NewStyleSheet())
+        const s = self.Pub().Settings()
+        s.SetWidth(SlaReaderNum(dn, "PAGEWIDTH", s.Width()))
+        s.SetHeight(SlaReaderNum(dn, "PAGEHEIGHT", s.Height()))
+        s.SetMarginInside(SlaReaderNum(dn, "BORDERLEFT", s.MarginInside()))
+        s.SetMarginOutside(SlaReaderNum(dn, "BORDERRIGHT", s.MarginOutside()))
+        s.SetMarginTop(SlaReaderNum(dn, "BORDERTOP", s.MarginTop()))
+        s.SetMarginBottom(SlaReaderNum(dn, "BORDERBOTTOM", s.MarginBottom()))
+        s.SetBleedTop(SlaReaderNum(dn, "BleedTop", 0.0))
+        s.SetBleedBottom(SlaReaderNum(dn, "BleedBottom", 0.0))
+        s.SetBleedInside(SlaReaderNum(dn, "BleedLeft", 0.0))
+        s.SetBleedOutside(SlaReaderNum(dn, "BleedRight", 0.0))
+        s.SetFacing(SlaReaderInum(dn, "BOOK", 0) > 0)
+        s.SetStartLeft(SlaReaderInum(dn, "FIRSTLEFT", 0) == 1)
+        const units = cells.TextsOf(["pt", "mm", "in", "pc", "cm", "pt"])
+        const u = SlaReaderInum(dn, "UNITS", 0)
+        s.SetUnits(units.At(u) if u >= 0 && u < units.Size() else "pt")
+        const ps = XmlInAttr(dn, "PAGESIZE")
+        const matchValue = PageSizeMatch(s.Width(), s.Height())
+        if !matchValue.IsNull() {
+            s.SetPageSize(matchValue.IdValue())
+        } else {
+            s.SetPageSize(values.Down(cells.OrEmpty(ps)) if !ps.IsNone() else "custom")
+        }
+        s.SetCmyk(true)
+        s.SetBaselineStep(SlaReaderNum(dn, "BaseGridSpace", s.BaselineStep()))
+        s.SetBaselineStart(SlaReaderNum(dn, "BaseGridOffset", s.BaselineStart()))
+        self.Pub().Meta().SetTitle(cells.Or(XmlInAttr(dn, "TITLE"), ""))
+        self.Pub().Meta().SetAuthor(cells.Or(XmlInAttr(dn, "AUTHOR"), ""))
+        self.Pub().Meta().SetSubject(cells.Or(XmlInAttr(dn, "SUBJECT"), ""))
+        self.Pub().Meta().SetKeywords(cells.Or(XmlInAttr(dn, "KEYWORDS"), ""))
+        for cn in XmlInElements(dn, .Some("COLOR")).Items() {
+            self.ReadColor(cn)
+        }
+        for std in cells.TextsOf(["Paper", "Black", "Registration"]).Items() {
+            if !self.Pub().Swatch(std).IsNull() continue
+            if std == "Paper" {
+                self.Pub().Swatches().Add(NewSwatchCmyk("Paper", 0.0, 0.0, 0.0, 0.0, false))
+            } else {
+                if std == "Black" {
+                    self.Pub().Swatches().Add(NewSwatchCmyk("Black", 0.0, 0.0, 0.0, 1.0, false))
+                } else {
+                    self.Pub().Swatches().Add(NewSwatchCmyk("Registration", 1.0, 1.0, 1.0, 1.0, false))
+                }
+            }
+        }
+        const layerNodes = XmlInElements(dn, .Some("LAYERS"))
+        layerNodes.Sort(fn(a xmldoc.Node, b xmldoc.Node) i32 {
+            SlaReaderInum(a, "LEVEL", 0) - SlaReaderInum(b, "LEVEL", 0)
+        })
+        for ln in layerNodes.Items() {
+            const l = NewLayer(self.Pub().NextId(), cells.Or(XmlInAttr(ln, "NAME"), i18n.TrIn("singularity-publish", "Layer")))
+            l.SetVisible(SlaReaderInum(ln, "SICHTBAR", 1) == 1)
+            l.SetPrintable(SlaReaderInum(ln, "DRUCKEN", 1) == 1)
+            l.SetLocked(SlaReaderInum(ln, "EDIT", 1) == 0)
+            const lc = XmlInAttr(ln, "LAYERC")
+            if !lc.IsNone() && strings.StartsWith(cells.OrEmpty(lc), "#") {
+                l.SetColor(cells.OrEmpty(lc))
+            }
+            self.LayerMap().Set(SlaReaderInum(ln, "NUMMER", self.Pub().Layers().Size()), l.IdValue())
+            self.Pub().Layers().Add(l.Clone())
+        }
+        if self.Pub().Layers().Size() == 0 {
+            const l = NewLayer(self.Pub().NextId(), i18n.TrIn("singularity-publish", "Layer 1"))
+            self.LayerMap().Set(0, l.IdValue())
+            self.Pub().Layers().Add(l.Clone())
+        }
+        self.ReadStyles(dn)
+        for mn in XmlInElements(dn, .Some("MASTERPAGE")).Items() {
+            self.ReadMaster(mn)
+        }
+        const pageNodes = XmlInElements(dn, .Some("PAGE"))
+        pageNodes.Sort(fn(a xmldoc.Node, b xmldoc.Node) i32 {
+            SlaReaderInum(a, "NUM", 0) - SlaReaderInum(b, "NUM", 0)
+        })
+        var guidesDone = false
+        for pn in pageNodes.Items() {
+            const pg = NewPage(self.Pub().NextId())
+            const mname = cells.Or(XmlInAttr(pn, "MNAM"), "")
+            pg.SetMaster(self.MasterIdFor(mname))
+            self.PageX().Add(SlaReaderNum(pn, "PAGEXPOS", 0.0))
+            self.PageY().Add(SlaReaderNum(pn, "PAGEYPOS", 0.0))
+            self.ReadGuides(pn, pg.Guides())
+            if !guidesDone {
+                const cols = SlaReaderInum(pn, "AGverticalAutoCount", 0)
+                if cols > 1 {
+                    s.SetColumns(cols)
+                    s.SetGutter(SlaReaderNum(pn, "AGverticalAutoGap", s.Gutter()))
+                }
+                guidesDone = true
+            }
+            self.Pub().Pages().Add(pg.Clone())
+        }
+        if self.Pub().Pages().Size() == 0 {
+            const pg = NewPage(self.Pub().NextId())
+            pg.SetMaster(self.Pub().Masters().At(0).IdValue() if self.Pub().Masters().Size() > 0 else "")
+            self.Pub().Pages().Add(pg.Clone())
+            self.PageX().Add(0.0)
+            self.PageY().Add(0.0)
+        }
+        if self.Pub().Masters().Size() == 0 {
+            self.Pub().Masters().Add(NewMasterPage("A", i18n.TrIn("singularity-publish", "Master")))
+        }
+        self.ReadSections(dn)
+        self.SetObjectIndex(0)
+        var c = dn.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            if c.Name() == "PAGEOBJECT" {
+                self.PlacePageObject(c)
+            } else {
+                if c.Name() == "MASTEROBJECT" {
+                    self.PlaceMasterObject(c)
+                } else {
+                    if c.Name() == "FRAMEOBJECT" {
+                        self.Warn(i18n.TrIn("singularity-publish", "Inline objects anchored in text are not imported."))
+                    } else {
+                        if c.Name() == "PDF" || c.Name() == "Printer" {
+                            c = c.Next()
+                            continue
+                        }
+                    }
+                }
+            }
+            c = c.Next()
+        }
+        self.ResolveThreads()
+        for st in self.Pub().Stories().Values().Items() {
+            for p in st.Paras().Items() {
+                p.Normalize()
+            }
+        }
+        if self.Pub().Sections().Size() == 0 {
+            self.Pub().Sections().Add(NewSection(0))
+        }
+        return self.Pub()
+    }
+
+    fn ReadGuides(self, n xmldoc.Node, guides cells.List<Guide>) void {
+        const v = XmlInAttr(n, "VerticalGuides")
+        if !v.IsNone() {
+            for p in cells.Split(cells.OrEmpty(v), " ", 0).Items() {
+                if cells.Strip(p) != "" {
+                    guides.Add(NewGuide(true, UnitsParseNum(.Some(strings.Copy(p)), 0.0)))
+                }
+            }
+        }
+        const h = XmlInAttr(n, "HorizontalGuides")
+        if !h.IsNone() {
+            for p in cells.Split(cells.OrEmpty(h), " ", 0).Items() {
+                if cells.Strip(p) != "" {
+                    guides.Add(NewGuide(false, UnitsParseNum(.Some(strings.Copy(p)), 0.0)))
+                }
+            }
+        }
+    }
+
+    fn ReadSections(self, dn xmldoc.Node) void {
+        const sn = XmlInChild(dn, "Sections")
+        if sn.IsNull() return
+        for sec in XmlInElements(sn, .Some("Section")).Items() {
+            if SlaReaderInum(sec, "Active", 1) == 0 continue
+            const s = NewSection(numeric.ClampInt(SlaReaderInum(sec, "From", 0), 0, numeric.MaxInt(0, self.Pub().Pages().Size() - 1)))
+            s.SetName(cells.Or(XmlInAttr(sec, "Name"), ""))
+            s.SetStartNumber(SlaReaderInum(sec, "Start", 1))
+            const subject = cells.Or(XmlInAttr(sec, "Type"), "")
+            if subject == "Type_i_ii_iii" {
+                s.SetStyle(NumberStyle.RomanLower)
+            }
+            if subject == "Type_I_II_III" {
+                s.SetStyle(NumberStyle.RomanUpper)
+            }
+            if subject == "Type_a_b_c" {
+                s.SetStyle(NumberStyle.AlphaLower)
+            }
+            if subject == "Type_A_B_C" {
+                s.SetStyle(NumberStyle.AlphaUpper)
+            }
+            if subject != "Type_i_ii_iii" && subject != "Type_I_II_III" && subject != "Type_a_b_c" && subject != "Type_A_B_C" {
+                s.SetStyle(NumberStyle.Arabic)
+            }
+            var dup = false
+            for o in self.Pub().Sections().Items() {
+                if o.StartPage() == s.StartPage() {
+                    dup = true
+                }
+            }
+            if !dup {
+                self.Pub().Sections().Add(s.Clone())
+            }
+        }
+        self.Pub().Sections().Sort(fn(a Section, b Section) i32 {
+            a.StartPage() - b.StartPage()
+        })
+        if self.Pub().Sections().Size() > 0 && self.Pub().Sections().At(0).StartPage() != 0 {
+            self.Pub().Sections().Insert(0, NewSection(0))
+        }
+    }
+
+    fn ReadMaster(self, mn xmldoc.Node) void {
+        const name = cells.Or(XmlInAttr(mn, "NAM"), i18n.TrIn("singularity-publish", "Master"))
+        var left = false
+        var paired = false
+        var baseName = SlaReaderBaseMasterName(name, &left, &paired)
+        if !self.Pub().Settings().Facing() {
+            paired = false
+            baseName = strings.Copy(name)
+            left = false
+        }
+        if SlaReaderInum(mn, "LEFT", 0) == 1 && self.Pub().Settings().Facing() {
+            left = true
+        }
+        var m = NoMasterPage()
+        const table = self.MasterByName()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if entry.Name() == baseName && paired {
+                m = entry.Clone()
+            }
+        }
+        if m.IsNull() {
+            m = NewMasterPage(self.Pub().NextMasterId(), baseName)
+            self.Pub().Masters().Add(m.Clone())
+            self.ReadGuides(mn, m.Guides())
+        }
+        self.MasterByName().Set(strings.Copy(name), m.Clone())
+        self.MasterLeft().Set(strings.Copy(name), left)
+        self.MasterX().Set(strings.Copy(name), SlaReaderNum(mn, "PAGEXPOS", 0.0))
+        self.MasterY().Set(strings.Copy(name), SlaReaderNum(mn, "PAGEYPOS", 0.0))
+        self.MasterNames().Add(strings.Copy(name))
+    }
+
+    fn MasterIdFor(self, mname String) String {
+        if mname == "" return ""
+        if self.MasterByName().Has(mname) return values.ValueOr<MasterPage>(self.MasterByName().Get(mname), NoMasterPage()).IdValue()
+        return self.Pub().Masters().At(0).IdValue() if self.Pub().Masters().Size() > 0 else ""
+    }
+
+    fn ReadColor(self, cn xmldoc.Node) void {
+        const name = XmlInAttr(cn, "NAME")
+        if name.IsNone() || cells.IsText(name, "") || cells.IsText(name, "None") return
+        if strings.StartsWith(cells.OrEmpty(name), "FromPublish ") return
+        var sw = NoSwatch()
+        const space = cells.Or(XmlInAttr(cn, "SPACE"), "")
+        const cmykHex = XmlInAttr(cn, "CMYK")
+        const rgbHex = XmlInAttr(cn, "RGB")
+        const spot = SlaReaderInum(cn, "Spot", 0) == 1
+        if space == "CMYK" {
+            sw = NewSwatchCmyk(cells.OrEmpty(name), SlaReaderNum(cn, "C", 0.0) / 100.0, SlaReaderNum(cn, "M", 0.0) / 100.0, SlaReaderNum(cn, "Y", 0.0) / 100.0, SlaReaderNum(cn, "K", 0.0) / 100.0, spot)
+        } else {
+            if space == "RGB" {
+                sw = NewSwatchRgb(cells.OrEmpty(name), SlaReaderNum(cn, "R", 0.0) / 255.0, SlaReaderNum(cn, "G", 0.0) / 255.0, SlaReaderNum(cn, "B", 0.0) / 255.0)
+                sw.SetSpot(spot)
+            } else {
+                if space == "Lab" {
+                    self.Warn(i18n.TrIn("singularity-publish", "Lab colours are converted to CMYK."))
+                    sw = NewSwatchCmyk(cells.OrEmpty(name), 0.0, 0.0, 0.0, 1.0 - SlaReaderNum(cn, "L", 0.0) / 100.0, spot)
+                } else {
+                    if !cmykHex.IsNone() && strings.StartsWith(cells.OrEmpty(cmykHex), "#") && cells.Length(cells.OrEmpty(cmykHex)) >= 9 {
+                        var v u64 = 0
+                        discard values.TryUlongIn(cells.Substring(cells.OrEmpty(cmykHex), 1, 8), 16, &v)
+                        sw = NewSwatchCmyk(cells.OrEmpty(name), values.RealOfU64((v >> 24) & 0xff) / 255.0, values.RealOfU64((v >> 16) & 0xff) / 255.0, values.RealOfU64((v >> 8) & 0xff) / 255.0, values.RealOfU64(v & 0xff) / 255.0, spot)
+                    } else {
+                        if !rgbHex.IsNone() {
+                            sw = NewSwatchHex(cells.OrEmpty(name), cells.OrEmpty(rgbHex))
+                            sw.SetSpot(spot)
+                        } else {
+                            return
+                        }
+                    }
+                }
+            }
+        }
+        if !self.Pub().Swatch(cells.OrEmpty(name)).IsNull() return
+        self.Pub().Swatches().Add(sw.Clone())
+    }
+
+    fn ColorSpec(self, name Option<String>, shade f64) String {
+        if name.IsNone() || cells.IsText(name, "") || cells.IsText(name, "None") return ColorRefNone()
+        if strings.StartsWith(cells.OrEmpty(name), "#") return cells.OrEmpty(name)
+        if strings.StartsWith(cells.OrEmpty(name), "FromPublish ") {
+            const v = cells.Substring(cells.OrEmpty(name), 12, -1)
+            if strings.StartsWith(v, "#") return v
+            return "cmyk:" + v
+        }
+        return ColorRefSwatch(cells.OrEmpty(name), numeric.Clamp(shade, 0.0, 100.0))
+    }
+
+    fn ReadChar(self, n xmldoc.Node, f CharFormat) void {
+        const font = XmlInAttr(n, "FONT")
+        if !font.IsNone() && !cells.IsText(font, "") {
+            SlaReaderApplyFont(cells.OrEmpty(font), f)
+        }
+        const size = XmlInAttr(n, "FONTSIZE")
+        if !size.IsNone() {
+            f.SetSize(UnitsParseNum(size, 12.0))
+        }
+        const colValue = XmlInAttr(n, "FCOLOR")
+        if !colValue.IsNone() {
+            f.SetColor(.Some(self.ColorSpec(colValue, SlaReaderNum(n, "FSHADE", 100.0))))
+        }
+        const feats = XmlInAttr(n, "FEATURES")
+        if !feats.IsNone() {
+            var inherit = false
+            const set = cells.TextSet()
+            for w in cells.Split(cells.OrEmpty(feats), " ", 0).Items() {
+                if w == "inherit" {
+                    inherit = true
+                } else {
+                    if w != "" {
+                        discard set.Add(strings.Copy(w))
+                    }
+                }
+            }
+            if !inherit {
+                f.SetUnderline(0)
+                f.SetStrike(0)
+                f.SetCaps(0)
+                f.SetPosition(0)
+            }
+            if set.Has("underline") || set.Has("underlinewords") {
+                f.SetUnderline(1)
+            }
+            if set.Has("strike") {
+                f.SetStrike(1)
+            }
+            if set.Has("superscript") {
+                f.SetPosition(1)
+            }
+            if set.Has("subscript") {
+                f.SetPosition(2)
+            }
+            if set.Has("allcaps") {
+                f.SetCaps(1)
+            }
+            if set.Has("smallcaps") {
+                f.SetCaps(2)
+            }
+            if set.Has("outline") || set.Has("shadowed") {
+                self.Warn(i18n.TrIn("singularity-publish", "Outlined and shadowed text effects are not supported."))
+            }
+        }
+        const kern = XmlInAttr(n, "KERN")
+        if !kern.IsNone() {
+            f.SetTracking(UnitsParseNum(kern, 0.0) * 10.0)
+        }
+        const baseo = XmlInAttr(n, "BASEO")
+        if !baseo.IsNone() {
+            const v = UnitsParseNum(baseo, 0.0)
+            if v != 0.0 {
+                f.SetBaselineShift(v / 1000.0 * (12.0 if numeric.IsNaN(f.Size()) else f.Size()))
+            }
+        }
+        const lang = XmlInAttr(n, "LANGUAGE")
+        if !lang.IsNone() && !cells.IsText(lang, "") {
+            f.SetLang(.Some(cells.Split(values.Replaced(cells.OrEmpty(lang), "_", "-"), "-", 0).At(0)))
+        }
+        const scale = XmlInAttr(n, "SCALEH")
+        if !scale.IsNone() && numeric.Abs(UnitsParseNum(scale, 100.0) - 100.0) > 0.5 {
+            self.Warn(i18n.TrIn("singularity-publish", "Horizontal and vertical character scaling is not supported."))
+        }
+    }
+
+    fn ReadPara(self, n xmldoc.Node, p ParaFormat) void {
+        const al = XmlInAttr(n, "ALIGN")
+        if !al.IsNone() {
+            p.SetAlign(numeric.ClampInt(SlaReaderInum(n, "ALIGN", 0), 0, 4))
+        }
+        const mode = XmlInAttr(n, "LINESPMode")
+        const ls = XmlInAttr(n, "LINESP")
+        if !mode.IsNone() {
+            const m = SlaReaderInum(n, "LINESPMode", 0)
+            if m == 1 {
+                p.SetLeading(0.0)
+            } else {
+                if m == 2 {
+                    p.SetAlignGrid(1)
+                    if !ls.IsNone() {
+                        p.SetLeading(UnitsParseNum(ls, 0.0))
+                    }
+                } else {
+                    p.SetAlignGrid(0)
+                    if !ls.IsNone() {
+                        p.SetLeading(UnitsParseNum(ls, 0.0))
+                    }
+                }
+            }
+        } else {
+            if !ls.IsNone() {
+                p.SetLeading(UnitsParseNum(ls, 0.0))
+            }
+        }
+        if !XmlInAttr(n, "INDENT").IsNone() {
+            p.SetLeftIndent(SlaReaderNum(n, "INDENT", 0.0))
+        }
+        if !XmlInAttr(n, "RMARGIN").IsNone() {
+            p.SetRightIndent(SlaReaderNum(n, "RMARGIN", 0.0))
+        }
+        if !XmlInAttr(n, "FIRST").IsNone() {
+            p.SetFirstIndent(SlaReaderNum(n, "FIRST", 0.0))
+        }
+        if !XmlInAttr(n, "VOR").IsNone() {
+            p.SetSpaceBefore(SlaReaderNum(n, "VOR", 0.0))
+        }
+        if !XmlInAttr(n, "NACH").IsNone() {
+            p.SetSpaceAfter(SlaReaderNum(n, "NACH", 0.0))
+        }
+        if !XmlInAttr(n, "DROP").IsNone() {
+            if SlaReaderInum(n, "DROP", 0) == 1 {
+                p.SetDropLines(numeric.MaxInt(2, SlaReaderInum(n, "DROPLIN", 2)))
+                p.SetDropChars(1)
+            } else {
+                p.SetDropLines(0)
+            }
+        }
+        if !XmlInAttr(n, "KeepWithNext").IsNone() {
+            p.SetKeepNext(SlaReaderInum(n, "KeepWithNext", 0))
+        }
+        if !XmlInAttr(n, "KeepTogether").IsNone() {
+            p.SetKeepLines(SlaReaderInum(n, "KeepTogether", 0))
+        }
+        if !XmlInAttr(n, "Bullet").IsNone() && SlaReaderInum(n, "Bullet", 0) == 1 {
+            p.SetListType(1)
+            const b = XmlInAttr(n, "BulletStr")
+            if !b.IsNone() && !cells.IsText(b, "") {
+                p.SetBullet(cells.CopyOption(b))
+            }
+        }
+        if !XmlInAttr(n, "Numeration").IsNone() && SlaReaderInum(n, "Numeration", 0) == 1 {
+            p.SetListType(2)
+            if !XmlInAttr(n, "NumerationStart").IsNone() {
+                p.SetNumberStart(SlaReaderInum(n, "NumerationStart", 1))
+            }
+            if !XmlInAttr(n, "NumerationLevel").IsNone() {
+                p.SetListLevel(SlaReaderInum(n, "NumerationLevel", 0))
+            }
+            const subject = SlaReaderInum(n, "NumerationFormat", 0)
+            if subject == 1 {
+                p.SetNumberFormat(5)
+            }
+            if subject == 2 {
+                p.SetNumberFormat(4)
+            }
+            if subject == 3 {
+                p.SetNumberFormat(3)
+            }
+            if subject == 4 {
+                p.SetNumberFormat(2)
+            }
+            if subject != 1 && subject != 2 && subject != 3 && subject != 4 {
+                p.SetNumberFormat(0)
+            }
+        }
+        if !XmlInAttr(n, "Bullet").IsNone() && SlaReaderInum(n, "Bullet", 0) == 0 && (XmlInAttr(n, "Numeration").IsNone() || SlaReaderInum(n, "Numeration", 0) == 0) {
+            p.SetListType(0)
+        }
+        const tabs = XmlInElements(n, .Some("Tabs"))
+        if tabs.Size() > 0 {
+            const list = cells.Handles<TabStop>()
+            for t in tabs.Items() {
+                var k = TabKind.Left
+                const subject = SlaReaderInum(t, "Type", 0)
+                if subject == 1 {
+                    k = TabKind.Right
+                }
+                if subject == 2 || subject == 3 {
+                    k = TabKind.Decimal
+                }
+                if subject == 4 {
+                    k = TabKind.Center
+                }
+                if subject != 1 && subject != 2 && subject != 3 && subject != 4 {
+                    k = TabKind.Left
+                }
+                var fill = cells.Or(XmlInAttr(t, "Fill"), "")
+                if fill == " " {
+                    fill = ""
+                }
+                list.Add(NewTabStop(SlaReaderNum(t, "Pos", 0.0), k, fill))
+            }
+            p.SetTabs(.Some(TabStopSerialize(list)))
+        }
+    }
+
+    fn MapParaName(self, name Option<String>) String {
+        if name.IsNone() || cells.IsText(name, "") || cells.IsText(name, self.DefaultPara()) return StyleSheetBasic()
+        return cells.OrEmpty(name)
+    }
+
+    fn MapCharName(self, name Option<String>) String {
+        if name.IsNone() || cells.IsText(name, "") || cells.IsText(name, self.DefaultChar()) return ""
+        return cells.OrEmpty(name)
+    }
+
+    fn ReadStyles(self, dn xmldoc.Node) void {
+        const cstyles = XmlInElements(dn, .Some("CHARSTYLE"))
+        var defaultChars = NoCharFormat()
+        for cn in cstyles.Items() {
+            const name = cells.Or(XmlInAttr(cn, "CNAME"), cells.Or(XmlInAttr(cn, "NAME"), ""))
+            if SlaReaderInum(cn, "DefaultStyle", 0) == 1 || name == "Default Character Style" {
+                self.SetDefaultChar(strings.Copy(name))
+                defaultChars = NewCharFormat()
+                self.ReadChar(cn, defaultChars)
+            }
+        }
+        for cn2 in cstyles.Items() {
+            const name = cells.Or(XmlInAttr(cn2, "CNAME"), cells.Or(XmlInAttr(cn2, "NAME"), ""))
+            if name == "" || name == self.DefaultChar() continue
+            const cs = NewCharacterStyle(name, self.MapCharName(XmlInAttr(cn2, "CPARENT")))
+            self.ReadChar(cn2, cs.Chars())
+            self.Pub().Styles().Character().Add(cs.Clone())
+        }
+        const pstyles = XmlInElements(dn, .Some("STYLE"))
+        for sn in pstyles.Items() {
+            const name = cells.Or(XmlInAttr(sn, "NAME"), "")
+            if SlaReaderInum(sn, "DefaultStyle", 0) == 1 || name == "Default Paragraph Style" {
+                self.SetDefaultPara(strings.Copy(name))
+            }
+        }
+        const basic = NewParagraphStyle(StyleSheetBasic(), "")
+        const std = StyleSheetStandard().FindParagraph(StyleSheetBasic())
+        basic.SetChars(std.Chars().Duplicate())
+        basic.SetPara(std.Para().Duplicate())
+        self.Pub().Styles().Paragraph().Add(basic.Clone())
+        for sn2 in pstyles.Items() {
+            const name = cells.Or(XmlInAttr(sn2, "NAME"), "")
+            if name == self.DefaultPara() && self.DefaultPara() != "" {
+                self.ReadPara(sn2, basic.Para())
+                self.ReadChar(sn2, basic.Chars())
+                continue
+            }
+            if name == "" continue
+            const ps = NewParagraphStyle(name, self.MapParaName(XmlInAttr(sn2, "PARENT")))
+            self.ReadPara(sn2, ps.Para())
+            self.ReadChar(sn2, ps.Chars())
+            self.Pub().Styles().Paragraph().Add(ps.Clone())
+        }
+        if !defaultChars.IsNull() {
+            const merged = defaultChars.Duplicate()
+            merged.Apply(basic.Chars())
+            basic.SetChars(merged.Clone())
+        }
+        for ps in self.Pub().Styles().Paragraph().Items() {
+            if ps.BasedOn() != "" && self.Pub().Styles().FindParagraph(ps.BasedOn()).IsNull() {
+                ps.SetBasedOn(StyleSheetBasic())
+            }
+            if ps.Name() != StyleSheetBasic() && self.Pub().Styles().WouldCycle(ps.Name(), ps.BasedOn()) {
+                ps.SetBasedOn(StyleSheetBasic())
+            }
+        }
+    }
+
+    fn ReadStory(self, st xmldoc.Node) Story {
+        const story = NewStory(self.Pub().NextId())
+        story.Paras().Clear()
+        var defaultStyle = StyleSheetBasic()
+        const def = XmlInChild(st, "DefaultStyle")
+        var defFmt = NoParaFormat()
+        if !def.IsNull() {
+            defaultStyle = self.MapParaName(XmlInAttr(def, "PARENT"))
+            defFmt = NewParaFormat()
+            self.ReadPara(def, defFmt)
+        }
+        var cur = NewParagraph(defaultStyle)
+        if !defFmt.IsNull() {
+            cur.SetFmt(defFmt.Duplicate())
+        }
+        for c in XmlInElements(st, .None).Items() {
+            const subject = c.Name()
+            if subject == "ITEXT" {
+                const ch = values.Replaced(values.Replaced(cells.Or(XmlInAttr(c, "CH"), ""), "\r\n", "\n"), "\r", "\n")
+                const parts = cells.Split(ch, "\n", 0)
+                for k in range(0, parts.Size(), 1) {
+                    if k > 0 {
+                        story.Paras().Add(cur.Clone())
+                        cur = NewParagraph(defaultStyle)
+                        if !defFmt.IsNull() {
+                            cur.SetFmt(defFmt.Duplicate())
+                        }
+                    }
+                    const r = NewRun(parts.At(k))
+                    r.SetCstyle(self.MapCharName(XmlInAttr(c, "CPARENT")))
+                    self.ReadChar(c, r.Fmt())
+                    if r.Text() != "" {
+                        cur.Runs().Add(r.Clone())
+                    }
+                }
+            }
+            if subject == "tab" {
+                cur.Runs().Add(self.SpecialRun(cur, c, "\t"))
+            }
+            if subject == "breakline" {
+                cur.Runs().Add(self.SpecialRun(cur, c, " "))
+            }
+            if subject == "nbspace" {
+                cur.Runs().Add(self.SpecialRun(cur, c, " "))
+            }
+            if subject == "nbhyphen" {
+                cur.Runs().Add(self.SpecialRun(cur, c, "‑"))
+            }
+            if subject == "zwspace" {
+                cur.Runs().Add(self.SpecialRun(cur, c, "​"))
+            }
+            if subject == "zwnbspace" {
+                cur.Runs().Add(self.SpecialRun(cur, c, "⁠"))
+            }
+            if subject == "var" {
+                const vn = cells.Or(XmlInAttr(c, "name"), "")
+                if vn == "pgno" {
+                    cur.Runs().Add(NewRunFieldRun(FieldsPage()))
+                } else {
+                    if vn == "pgco" {
+                        cur.Runs().Add(NewRunFieldRun(FieldsPages()))
+                    } else {
+                        self.Warn(i18n.TrIn("singularity-publish", "Some Scribus text variables are not supported."))
+                    }
+                }
+            }
+            if subject == "para" {
+                self.ApplyParaNode(cur, c, defaultStyle)
+                story.Paras().Add(cur.Clone())
+                cur = NewParagraph(defaultStyle)
+                if !defFmt.IsNull() {
+                    cur.SetFmt(defFmt.Duplicate())
+                }
+            }
+            if subject == "trail" {
+                self.ApplyParaNode(cur, c, defaultStyle)
+            }
+            if subject == "column" || subject == "frame" {
+                self.Warn(i18n.TrIn("singularity-publish", "Column and frame breaks become paragraph breaks."))
+                story.Paras().Add(cur.Clone())
+                cur = NewParagraph(defaultStyle)
+            }
+            if subject == "DefaultStyle" || subject == "MARK" {
+            }
+        }
+        story.Paras().Add(cur.Clone())
+        for p in story.Paras().Items() {
+            if p.Runs().Size() == 0 {
+                p.Runs().Add(NewRun(""))
+            }
+            p.Normalize()
+        }
+        self.Pub().Stories().Set(story.IdValue(), story.Clone())
+        return story
+    }
+
+    fn SpecialRun(self, p Paragraph, n xmldoc.Node, t String) Run {
+        const r = NewRun(t)
+        if !n.Properties().IsNull() {
+            self.ReadChar(n, r.Fmt())
+            const cp = XmlInAttr(n, "CPARENT")
+            if !cp.IsNone() {
+                r.SetCstyle(self.MapCharName(cp))
+            }
+        }
+        return r
+    }
+
+    fn ApplyParaNode(self, p Paragraph, n xmldoc.Node, defaultStyle String) void {
+        const parent = XmlInAttr(n, "PARENT")
+        if !parent.IsNone() {
+            p.SetStyle(self.MapParaName(parent))
+        } else {
+            p.SetStyle(strings.Copy(defaultStyle))
+        }
+        self.ReadPara(n, p.Fmt())
+    }
+
+    fn LayerId(self, n xmldoc.Node) i32 {
+        const l = SlaReaderInum(n, "LAYER", 0)
+        if self.LayerMap().Has(l) return values.ValueOr<i32>(self.LayerMap().Get(l), 0)
+        return self.Pub().Layers().At(0).IdValue()
+    }
+
+    fn PlacePageObject(self, n xmldoc.Node) void {
+        const before = self.ObjectIndex()
+        self.SetObjectIndex(self.ObjectIndex() + 1)
+        const idx = before
+        var ownValue = SlaReaderInum(n, "OwnPage", 0)
+        const cx = SlaReaderNum(n, "XPOS", 0.0)
+        const cy = SlaReaderNum(n, "YPOS", 0.0)
+        if ownValue < 0 || ownValue >= self.Pub().Pages().Size() {
+            ownValue = 0
+            for i in range(0, self.Pub().Pages().Size(), 1) {
+                if cx >= self.PageX().At(i) - 1.0 && cx < self.PageX().At(i) + self.Pub().Settings().Width() && cy >= self.PageY().At(i) - 1.0 && cy < self.PageY().At(i) + self.Pub().Settings().Height() {
+                    ownValue = i
+                }
+            }
+        }
+        const it = self.Convert(n, self.PageX().At(ownValue), self.PageY().At(ownValue), idx)
+        if !it.IsNull() {
+            self.Pub().Pages().At(ownValue).Items().Add(it.Clone())
+        }
+    }
+
+    fn PlaceMasterObject(self, n xmldoc.Node) void {
+        const before = self.ObjectIndex()
+        self.SetObjectIndex(self.ObjectIndex() + 1)
+        const idx = before
+        const on = XmlInAttr(n, "OnMasterPage")
+        var name Option<String> = .Some(cells.Or(on, ""))
+        if !self.MasterByName().Has(cells.OrEmpty(name)) {
+            const ownValue = SlaReaderInum(n, "OwnPage", 0)
+            name = .Some(self.MasterNames().At(ownValue)) if ownValue >= 0 && ownValue < self.MasterNames().Size() else .Some(self.MasterNames().At(0) if self.MasterNames().Size() > 0 else "")
+        }
+        if !self.MasterByName().Has(cells.OrEmpty(name)) {
+            self.Warn(i18n.TrIn("singularity-publish", "Some master page objects could not be placed."))
+            return
+        }
+        const m = values.ValueOr<MasterPage>(self.MasterByName().Get(cells.OrEmpty(name)), NoMasterPage())
+        const it = self.Convert(n, values.ValueOr<f64>(self.MasterX().Get(cells.OrEmpty(name)), values.Gap()), values.ValueOr<f64>(self.MasterY().Get(cells.OrEmpty(name)), values.Gap()), idx)
+        if it.IsNull() return
+        if values.ValueOr<bool>(self.MasterLeft().Get(cells.OrEmpty(name)), false) {
+            m.LeftItems().Add(it.Clone())
+        } else {
+            m.Items().Add(it.Clone())
+        }
+    }
+
+    fn ParsePath(self, d String) cells.List<Point> {
+        const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        const toks = cells.Texts()
+        const sb = cells.NewWriter()
+        for i in range(0, cells.Length(d), 1) {
+            const c = cells.ByteAt(d, i)
+            if cells.IsLetter(values.UintOfI8(values.SmallOfU8(c))) && c != 101 && c != 69 {
+                if sb.Len() > 0 {
+                    toks.Add(sb.Text())
+                }
+                sb.Truncate(0)
+                toks.Add(values.ByteText(c))
+            } else {
+                if c == 32 || c == 44 || c == 10 || c == 9 {
+                    if sb.Len() > 0 {
+                        toks.Add(sb.Text())
+                    }
+                    sb.Truncate(0)
+                } else {
+                    if c == 45 && sb.Len() > 0 && cells.ByteAt(sb.Text(), sb.Len() - 1) != 101 && cells.ByteAt(sb.Text(), sb.Len() - 1) != 69 {
+                        toks.Add(sb.Text())
+                        sb.Truncate(0)
+                        sb.Append(values.ByteText(c))
+                    } else {
+                        sb.Append(values.ByteText(c))
+                    }
+                }
+            }
+        }
+        if sb.Len() > 0 {
+            toks.Add(sb.Text())
+        }
+        var cmd Option<String> = .Some("M")
+        var px = 0.0
+        var py = 0.0
+        var i = 0
+        while i < toks.Size() {
+            const t = toks.At(i)
+            if cells.Length(t) == 1 && cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(t, 0)))) {
+                cmd = .Some(strings.Copy(t))
+                i += 1
+                if cells.IsText(cmd, "Z") || cells.IsText(cmd, "z") continue
+            }
+            const rel = cells.IsText(cmd, values.Down(cells.OrEmpty(cmd)))
+            const up = values.Up(cells.OrEmpty(cmd))
+            const ox = px if rel else 0.0
+            const oy = py if rel else 0.0
+            if up == "M" || up == "L" || up == "T" {
+                if i + 1 >= toks.Size() break
+                px = ox + UnitsParseNum(.Some(toks.At(i)), 0.0)
+                py = oy + UnitsParseNum(.Some(toks.At(i + 1)), 0.0)
+                pts.Add(NewPoint(px, py))
+                i += 2
+                if up == "M" {
+                    cmd = .Some("l") if rel else .Some("L")
+                }
+            } else {
+                if up == "H" {
+                    px = ox + UnitsParseNum(.Some(toks.At(i)), 0.0)
+                    pts.Add(NewPoint(px, py))
+                    i += 1
+                } else {
+                    if up == "V" {
+                        py = oy + UnitsParseNum(.Some(toks.At(i)), 0.0)
+                        pts.Add(NewPoint(px, py))
+                        i += 1
+                    } else {
+                        if up == "C" {
+                            if i + 5 >= toks.Size() break
+                            const x1 = ox + UnitsParseNum(.Some(toks.At(i)), 0.0)
+                            const y1 = oy + UnitsParseNum(.Some(toks.At(i + 1)), 0.0)
+                            const x2 = ox + UnitsParseNum(.Some(toks.At(i + 2)), 0.0)
+                            const y2 = oy + UnitsParseNum(.Some(toks.At(i + 3)), 0.0)
+                            const x3 = ox + UnitsParseNum(.Some(toks.At(i + 4)), 0.0)
+                            const y3 = oy + UnitsParseNum(.Some(toks.At(i + 5)), 0.0)
+                            for k in range(1, 8 + 1, 1) {
+                                const t2 = f64.From(k) / 8.0
+                                const mt = 1.0 - t2
+                                pts.Add(NewPoint(mt * mt * mt * px + 3.0 * mt * mt * t2 * x1 + 3.0 * mt * t2 * t2 * x2 + t2 * t2 * t2 * x3, mt * mt * mt * py + 3.0 * mt * mt * t2 * y1 + 3.0 * mt * t2 * t2 * y2 + t2 * t2 * t2 * y3))
+                            }
+                            px = x3
+                            py = y3
+                            i += 6
+                        } else {
+                            if up == "Q" || up == "S" {
+                                if i + 3 >= toks.Size() break
+                                px = ox + UnitsParseNum(.Some(toks.At(i + 2)), 0.0)
+                                py = oy + UnitsParseNum(.Some(toks.At(i + 3)), 0.0)
+                                pts.Add(NewPoint(px, py))
+                                i += 4
+                            } else {
+                                i += 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        const clean = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        for p in pts.Items() {
+            if clean.Size() > 0 {
+                const l Option<Point> = .Some(clean.At(clean.Size() - 1))
+                if numeric.Abs(valuePoint(l).X - p.X) < 0.001 && numeric.Abs(valuePoint(l).Y - p.Y) < 0.001 continue
+            }
+            clean.Add(p)
+        }
+        if clean.Size() > 2 {
+            const a Option<Point> = .Some(clean.At(0))
+            const b Option<Point> = .Some(clean.At(clean.Size() - 1))
+            if numeric.Abs(valuePoint(a).X - valuePoint(b).X) < 0.001 && numeric.Abs(valuePoint(a).Y - valuePoint(b).Y) < 0.001 {
+                discard clean.RemoveAt(clean.Size() - 1)
+            }
+        }
+        return clean
+    }
+
+    fn SetGeometry(self, it Item, n xmldoc.Node, ox f64, oy f64) void {
+        const xp = SlaReaderNum(n, "XPOS", 0.0) - ox
+        const yp = SlaReaderNum(n, "YPOS", 0.0) - oy
+        const w = SlaReaderNum(n, "WIDTH", 1.0)
+        const h = SlaReaderNum(n, "HEIGHT", 1.0)
+        const rot = SlaReaderNum(n, "ROT", 0.0)
+        const a = rot * numeric.Pi() / 180.0
+        const cxp = xp + numeric.Cos(a) * w / 2.0 - numeric.Sin(a) * h / 2.0
+        const cyp = yp + numeric.Sin(a) * w / 2.0 + numeric.Cos(a) * h / 2.0
+        it.SetW(w)
+        it.SetH(h)
+        it.SetX(cxp - w / 2.0)
+        it.SetY(cyp - h / 2.0)
+        it.SetRotation(0.0 if numeric.Abs(rot) < 1e-9 else rot)
+    }
+
+    fn ReadCommon(self, it Item, n xmldoc.Node) void {
+        it.SetIdValue(self.Pub().NextId())
+        it.SetLayer(self.LayerId(n))
+        it.SetName(cells.Or(XmlInAttr(n, "ANNAME"), ""))
+        it.SetLocked(SlaReaderInum(n, "LOCK", 0) == 1)
+        it.SetNonprinting(SlaReaderInum(n, "PRINTABLE", 1) == 0)
+        it.SetFlipH(SlaReaderInum(n, "FLIPPEDH", 0) == 1)
+        it.SetFlipV(SlaReaderInum(n, "FLIPPEDV", 0) == 1)
+        const trans = SlaReaderNum(n, "TransValue", 0.0)
+        it.SetOpacity(numeric.Clamp(1.0 - trans, 0.0, 1.0))
+        const fill = cells.Or(XmlInAttr(n, "PCOLOR"), "None")
+        const grtyp = SlaReaderInum(n, "GRTYP", 0)
+        const stops = XmlInElements(n, .Some("CSTOP"))
+        if (grtyp == 6 || grtyp == 7 || grtyp == 1 || grtyp == 2) && stops.Size() >= 2 {
+            const f = NewFill()
+            f.SetKind(FillKind.Radial if grtyp == 7 else FillKind.Linear)
+            for sn in stops.Items() {
+                f.Stops().Add(NewGradientStop(SlaReaderNum(sn, "RAMP", 0.0), self.ColorSpec(XmlInAttr(sn, "NAME"), SlaReaderNum(sn, "SHADE", 100.0)), SlaReaderNum(sn, "TRANS", 1.0)))
+            }
+            f.SetColor(f.Stops().At(0).Color())
+            const sx = SlaReaderNum(n, "GRSTARTX", 0.0)
+            const sy = SlaReaderNum(n, "GRSTARTY", 0.0)
+            const ex = SlaReaderNum(n, "GRENDX", it.W())
+            const ey = SlaReaderNum(n, "GRENDY", 0.0)
+            f.SetAngle(numeric.Atan2(ey - sy, ex - sx) * 180.0 / numeric.Pi())
+            it.SetFill(f.Clone())
+        } else {
+            if grtyp != 0 {
+                self.Warn(i18n.TrIn("singularity-publish", "Some Scribus gradients and patterns are imported as solid fills."))
+            }
+            it.SetFill(NewFillSolid(self.ColorSpec(.Some(strings.Copy(fill)), SlaReaderNum(n, "SHADE", 100.0))))
+        }
+        const stroke = cells.Or(XmlInAttr(n, "PCOLOR2"), "None")
+        const s = NewStrokeWith(self.ColorSpec(.Some(strings.Copy(stroke)), SlaReaderNum(n, "SHADE2", 100.0)), SlaReaderNum(n, "PWIDTH", 1.0))
+        const subject = SlaReaderInum(n, "PLINEART", 1)
+        if subject == 2 {
+            s.SetDash(DashKind.Dash)
+        }
+        if subject == 3 {
+            s.SetDash(DashKind.Dot)
+        }
+        if subject == 4 || subject == 5 {
+            s.SetDash(DashKind.DashDot)
+        }
+        if subject != 2 && subject != 3 && subject != 4 && subject != 5 {
+            s.SetDash(DashKind.Solid)
+        }
+        const cap = SlaReaderInum(n, "PLINEEND", 0)
+        s.SetCap(1 if cap == 32 else (2 if cap == 16 else 0))
+        const join = SlaReaderInum(n, "PLINEJOIN", 0)
+        s.SetJoin(1 if join == 128 else (2 if join == 64 else 0))
+        s.SetArrowStart(1 if SlaReaderInum(n, "startArrowIndex", 0) > 0 else 0)
+        s.SetArrowEnd(1 if SlaReaderInum(n, "endArrowIndex", 0) > 0 else 0)
+        if s.Width() <= 0.0 && s.Color() != ColorRefNone() {
+            s.SetWidth(0.1)
+        }
+        it.SetStroke(s.Clone())
+        const subject2 = SlaReaderInum(n, "TEXTFLOWMODE", 0)
+        if subject2 == 1 || subject2 == 2 {
+            it.SetWrap(WrapMode.BoundingBox)
+            it.SetWrapOffset(0.0)
+        }
+        if subject2 == 3 || subject2 == 4 {
+            it.SetWrap(WrapMode.Contour)
+            it.SetWrapOffset(0.0)
+        }
+        if subject2 != 1 && subject2 != 2 && subject2 != 3 && subject2 != 4 {
+            it.SetWrap(WrapMode.None)
+        }
+        if !XmlInAttr(n, "WRAPOFFSET").IsNone() {
+            it.SetWrapOffset(SlaReaderNum(n, "WRAPOFFSET", 0.0))
+        }
+        if SlaReaderInum(n, "HASSOFTSHADOW", 0) == 1 {
+            it.Shadow().SetEnabled(true)
+            it.Shadow().SetDx(SlaReaderNum(n, "SOFTSHADOWXOFFSET", 3.0))
+            it.Shadow().SetDy(SlaReaderNum(n, "SOFTSHADOWYOFFSET", 3.0))
+            it.Shadow().SetBlur(SlaReaderNum(n, "SOFTSHADOWBLURRADIUS", 6.0))
+            const sc = cells.Or(XmlInAttr(n, "SOFTSHADOWCOLOR"), "Black")
+            it.Shadow().SetColor(self.ColorSpec(.Some(strings.Copy(sc)), SlaReaderNum(n, "SOFTSHADOWSHADE", 100.0)))
+            if it.Shadow().Color() == ColorRefNone() {
+                it.Shadow().SetColor(ColorRefBlack())
+            }
+            it.Shadow().SetOpacity(numeric.Clamp(1.0 - SlaReaderNum(n, "SOFTSHADOWOPACITY", 0.65), 0.0, 1.0))
+        }
+        const frtype = SlaReaderInum(n, "FRTYPE", 0)
+        if frtype == 1 {
+            it.SetShapeEllipse(true)
+        }
+        if frtype == 2 {
+            const r = SlaReaderNum(n, "RADRECT", 0.0)
+            if r > 0.0 {
+                it.SetCorner(CornerKind.Rounded)
+                it.SetCornerRadius(r)
+            }
+        }
+    }
+
+    fn Convert(self, n xmldoc.Node, ox f64, oy f64, index i32) Item {
+        const ptype = SlaReaderInum(n, "PTYPE", 6)
+        if ptype == 4 {
+            const t = NewTextFrame()
+            self.SetGeometry(t.base, n, ox, oy)
+            self.ReadCommon(t.base, n)
+            t.base.SetFill(NewFillSolid(self.ColorSpec(.Some(cells.Or(XmlInAttr(n, "PCOLOR"), "None")), SlaReaderNum(n, "SHADE", 100.0))))
+            t.SetColumns(numeric.MaxInt(1, SlaReaderInum(n, "COLUMNS", 1)))
+            t.SetGutter(SlaReaderNum(n, "COLGAP", 0.0))
+            t.SetInsetLeft(SlaReaderNum(n, "EXTRA", 0.0))
+            t.SetInsetTop(SlaReaderNum(n, "TEXTRA", 0.0))
+            t.SetInsetBottom(SlaReaderNum(n, "BEXTRA", 0.0))
+            t.SetInsetRight(SlaReaderNum(n, "REXTRA", 0.0))
+            t.SetValign(numeric.ClampInt(SlaReaderInum(n, "VAlign", 0), 0, 3))
+            const link = NewSlaReaderFrameLink()
+            link.SetFrame(t.Clone())
+            link.SetItemId(SlaReaderInum(n, "ItemID", -1))
+            link.SetIndex(index)
+            link.SetNext(SlaReaderInum(n, "NEXTITEM", -1))
+            link.SetBack(SlaReaderInum(n, "BACKITEM", -1))
+            const stn = XmlInChild(n, "StoryText")
+            if !stn.IsNull() && link.Back() < 0 {
+                link.SetStory(self.ReadStory(stn))
+            } else {
+                if !stn.IsNull() && link.Back() >= 0 {
+                    link.SetStory(NoStory())
+                } else {
+                    link.SetStory(NoStory())
+                    self.ReadLegacyText(n, link)
+                }
+            }
+            self.Links().Add(link.Clone())
+            return t.base.Clone()
+        }
+        if ptype == 2 {
+            const im = NewImageFrame()
+            self.SetGeometry(im.base, n, ox, oy)
+            self.ReadCommon(im.base, n)
+            self.ReadImage(im, n)
+            return im.base.Clone()
+        }
+        if ptype == 5 {
+            const line = NewShapeItem(ShapeKind.Line)
+            self.ReadCommon(line.base, n)
+            line.base.SetFill(NewFill())
+            const xp = SlaReaderNum(n, "XPOS", 0.0) - ox
+            const yp = SlaReaderNum(n, "YPOS", 0.0) - oy
+            const len = SlaReaderNum(n, "WIDTH", 1.0)
+            const a = SlaReaderNum(n, "ROT", 0.0) * numeric.Pi() / 180.0
+            const x2 = xp + numeric.Cos(a) * len
+            const y2 = yp + numeric.Sin(a) * len
+            line.base.SetX(numeric.Min(xp, x2))
+            line.base.SetY(numeric.Min(yp, y2))
+            line.base.SetW(numeric.Abs(x2 - xp))
+            line.base.SetH(numeric.Abs(y2 - yp))
+            line.SetLineReverse((x2 - xp) * (y2 - yp) < 0.0)
+            line.base.SetFlipH(false)
+            line.base.SetFlipV(false)
+            return line.base.Clone()
+        }
+        if ptype == 12 {
+            const g = NewGroupItem()
+            self.ReadCommon(g.base, n)
+            g.base.SetFill(NewFill())
+            g.base.SetStroke(NewStroke())
+            const gx = SlaReaderNum(n, "XPOS", 0.0) - ox
+            const gy = SlaReaderNum(n, "YPOS", 0.0) - oy
+            if numeric.Abs(SlaReaderNum(n, "ROT", 0.0)) > 0.001 {
+                self.Warn(i18n.TrIn("singularity-publish", "Rotated groups are imported without their rotation."))
+            }
+            for cn in XmlInElements(n, .Some("PAGEOBJECT")).Items() {
+                const before = self.ObjectIndex()
+                self.SetObjectIndex(self.ObjectIndex() + 1)
+                const c = self.Convert(cn, -gx, -gy, before)
+                if !c.IsNull() {
+                    g.Children().Add(c.Clone())
+                }
+            }
+            if g.Children().Size() == 0 {
+                self.Warn(i18n.TrIn("singularity-publish", "Groups stored in the old Scribus format are imported as separate objects."))
+                return NoItem()
+            }
+            g.FitChildren()
+            return g.base.Clone()
+        }
+        if ptype == 16 return self.ReadTable(n, ox, oy)
+        if ptype == 6 || ptype == 7 || ptype == 13 || ptype == 14 || ptype == 15 {
+            const frtype = SlaReaderInum(n, "FRTYPE", 0)
+            var s = NoShapeItem()
+            if ptype == 6 && frtype == 1 {
+                s = NewShapeItem(ShapeKind.Ellipse)
+            } else {
+                if ptype == 6 && (frtype == 0 || frtype == 2) {
+                    s = NewShapeItem(ShapeKind.Rect)
+                } else {
+                    s = NewShapeItem(ShapeKind.Path)
+                }
+            }
+            self.SetGeometry(s.base, n, ox, oy)
+            self.ReadCommon(s.base, n)
+            if s.Shape() == ShapeKind.Path {
+                s.base.SetShapeEllipse(false)
+                s.SetClosed(ptype != 7 && ptype != 15)
+                const pts = self.ParsePath(cells.Or(XmlInAttr(n, "path"), ""))
+                if pts.Size() < 2 {
+                    s.SetShape(ShapeKind.Rect)
+                } else {
+                    for p in pts.Items() {
+                        s.Points().Add(NewPoint(p.X / s.base.W() if s.base.W() > 0.0 else 0.0, p.Y / s.base.H() if s.base.H() > 0.0 else 0.0))
+                    }
+                }
+                if !s.Closed() {
+                    s.base.SetFill(NewFill())
+                }
+            }
+            return s.base.Clone()
+        }
+        if ptype == 8 {
+            self.Warn(i18n.TrIn("singularity-publish", "Text on a path is imported as a plain text frame."))
+            const tp = NewTextFrame()
+            self.SetGeometry(tp.base, n, ox, oy)
+            self.ReadCommon(tp.base, n)
+            const pl = NewSlaReaderFrameLink()
+            pl.SetFrame(tp.Clone())
+            pl.SetItemId(SlaReaderInum(n, "ItemID", -1))
+            pl.SetIndex(index)
+            pl.SetNext(-1)
+            pl.SetBack(-1)
+            const pst = XmlInChild(n, "StoryText")
+            pl.SetStory(self.ReadStory(pst) if !pst.IsNull() else NoStory())
+            self.Links().Add(pl.Clone())
+            return tp.base.Clone()
+        }
+        if ptype == 9 {
+            self.Warn(i18n.TrIn("singularity-publish", "Scribus render frames are not supported."))
+            return NoItem()
+        }
+        if ptype == 11 {
+            self.Warn(i18n.TrIn("singularity-publish", "Scribus symbols are not supported."))
+            return NoItem()
+        }
+        self.Warn(i18n.TrIn("singularity-publish", "Some Scribus object types are not supported."))
+        return NoItem()
+    }
+
+    fn ReadLegacyText(self, n xmldoc.Node, link SlaReaderFrameLink) void {
+        if XmlInElements(n, .Some("ITEXT")).Size() == 0 return
+        link.SetStory(self.ReadStory(n))
+    }
+
+    fn ReadImage(self, im ImageFrame, n xmldoc.Node) void {
+        if SlaReaderInum(n, "isInlineImage", 0) == 1 {
+            const data = XmlInAttr(n, "ImageData")
+            const ext = cells.Or(XmlInAttr(n, "inlineImageExt"), "png")
+            if !data.IsNone() && !cells.IsText(data, "") {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = SlaReaderQtUncompress(values.DecodeBase64(cells.OrEmpty(data))) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const raw = got.Clone()
+                    im.SetMedia(self.Pub().AddMedia(raw, "image." + ext))
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        self.Warn(i18n.TrIn("singularity-publish", "Couldn't decode an embedded image."))
+                    }
+                    None: {}
+                }
+            }
+        } else {
+            const file = cells.Or(XmlInAttr(n, "PFILE"), "")
+            if file != "" {
+                const full = values.JoinPath([self.BaseDir(), strings.Copy(file)]) if !strings.StartsWith(file, "/") && self.BaseDir() != "" else strings.Copy(file)
+                im.SetLink(cells.OrEmpty(values.EitherText(platform.FileForPath(full).GetPath(), .Some(strings.Copy(full)))))
+                if values.IsRegularFile(im.Link()) {
+                    im.SetLinkStamp(ImageStoreStampFor(im.Link()))
+                } else {
+                    self.Warn(i18n.TrIn("singularity-publish", "Some linked images are missing."))
+                }
+            }
+        }
+        const free = SlaReaderInum(n, "SCALETYPE", 1) == 1
+        const ratio = SlaReaderInum(n, "RATIO", 1) == 1
+        if free {
+            im.SetFit(FitMode.Manual)
+            const sx = SlaReaderNum(n, "LOCALSCX", 1.0)
+            const sy = SlaReaderNum(n, "LOCALSCY", sx)
+            if numeric.Abs(sx - sy) > 1e-6 {
+                self.Warn(i18n.TrIn("singularity-publish", "Non-proportional image scaling is imported as proportional."))
+            }
+            im.SetImgScale(sx)
+            im.SetImgX(SlaReaderNum(n, "LOCALX", 0.0) * sx)
+            im.SetImgY(SlaReaderNum(n, "LOCALY", 0.0) * sy)
+        } else {
+            im.SetFit(FitMode.Fit if ratio else FitMode.Stretch)
+        }
+        if numeric.Abs(SlaReaderNum(n, "LOCALROT", 0.0)) > 0.001 {
+            self.Warn(i18n.TrIn("singularity-publish", "Rotated images inside frames are imported without the inner rotation."))
+        }
+    }
+
+    fn ReadTable(self, n xmldoc.Node, ox f64, oy f64) Item {
+        const rh = cells.Reals()
+        const cw = cells.Reals()
+        const rs = XmlInAttr(n, "RowHeights")
+        const cs = XmlInAttr(n, "ColumnWidths")
+        if !rs.IsNone() {
+            for p in cells.Split(cells.OrEmpty(rs), " ", 0).Items() {
+                if cells.Strip(p) != "" {
+                    rh.Add(UnitsParseNum(.Some(strings.Copy(p)), 20.0))
+                }
+            }
+        }
+        if !cs.IsNone() {
+            for p in cells.Split(cells.OrEmpty(cs), " ", 0).Items() {
+                if cells.Strip(p) != "" {
+                    cw.Add(UnitsParseNum(.Some(strings.Copy(p)), 60.0))
+                }
+            }
+        }
+        const rows = numeric.MaxInt(1, SlaReaderInum(n, "Rows", rh.Size()))
+        const cols = numeric.MaxInt(1, SlaReaderInum(n, "Columns", cw.Size()))
+        const tb = NewTableItem(rows, cols)
+        self.SetGeometry(tb.base, n, ox, oy)
+        self.ReadCommon(tb.base, n)
+        tb.Cells().Clear()
+        for r in range(0, rows, 1) {
+            const row = cells.Handles<Cell>()
+            for c in range(0, cols, 1) {
+                row.Add(NewCell(self.Pub().NextId()))
+            }
+            tb.Cells().Add(row.Clone())
+        }
+        for r in range(0, rows, 1) {
+            tb.RowH().Add(rh.At(r) if r < rh.Size() else tb.base.H() / f64.From(rows))
+        }
+        for c in range(0, cols, 1) {
+            tb.ColW().Add(cw.At(c) if c < cw.Size() else tb.base.W() / f64.From(cols))
+        }
+        tb.SetHeaderRows(0)
+        tb.SetBorderColor(ColorRefBlack())
+        tb.SetBorderWidth(0.5)
+        const data = XmlInChild(n, "TableData")
+        if !data.IsNull() {
+            const fc = XmlInAttr(data, "FillColor")
+            if !fc.IsNone() && !cells.IsText(fc, "None") {
+                tb.base.SetFill(NewFillSolid(self.ColorSpec(fc, 100.0)))
+            }
+            for cn in XmlInElements(data, .Some("Cell")).Items() {
+                const r = SlaReaderInum(cn, "Row", 0)
+                const c = SlaReaderInum(cn, "Column", 0)
+                if r < 0 || r >= rows || c < 0 || c >= cols continue
+                const cell = tb.Cells().At(r).At(c)
+                const cf = XmlInAttr(cn, "FillColor")
+                if !cf.IsNone() && !cells.IsText(cf, "None") {
+                    cell.SetFill(self.ColorSpec(cf, SlaReaderNum(cn, "FillShade", 100.0)))
+                }
+                const rsp = SlaReaderInum(cn, "RowSpan", 1)
+                const csp = SlaReaderInum(cn, "ColumnSpan", 1)
+                const stn = XmlInChild(cn, "StoryText")
+                if !stn.IsNull() {
+                    const st = self.ReadStory(stn)
+                    discard self.Pub().Stories().Unset(st.IdValue())
+                    cell.SetStory(st.Clone())
+                }
+                if rsp > 1 || csp > 1 {
+                    cell.SetRowSpan(numeric.MinInt(rsp, rows - r))
+                    cell.SetColSpan(numeric.MinInt(csp, cols - c))
+                }
+            }
+            for r in range(0, rows, 1) {
+                for c in range(0, cols, 1) {
+                    const cell = tb.Cells().At(r).At(c)
+                    if cell.RowSpan() > 1 || cell.ColSpan() > 1 {
+                        var i = r
+                        while i < r + cell.RowSpan() {
+                            var j = c
+                            while j < c + cell.ColSpan() {
+                                if i != r || j != c {
+                                    tb.Cells().At(i).At(j).SetCovered(true)
+                                }
+                                j += 1
+                            }
+                            i += 1
+                        }
+                    }
+                }
+            }
+        }
+        return tb.base.Clone()
+    }
+
+    fn ResolveThreads(self) void {
+        const byId = cells.IntMap<SlaReaderFrameLink>(fn(value SlaReaderFrameLink) SlaReaderFrameLink { value.Clone() })
+        const byIndex = cells.IntMap<SlaReaderFrameLink>(fn(value SlaReaderFrameLink) SlaReaderFrameLink { value.Clone() })
+        for l in self.Links().Items() {
+            if l.ItemId() >= 0 {
+                byId.Set(l.ItemId(), l.Clone())
+            }
+            byIndex.Set(l.Index(), l.Clone())
+        }
+        var idMode = true
+        for l2 in self.Links().Items() {
+            if l2.Next() >= 0 && !byId.Has(l2.Next()) {
+                idMode = false
+            }
+            if l2.Back() >= 0 && !byId.Has(l2.Back()) {
+                idMode = false
+            }
+        }
+        const done = cells.NewSet<SlaReaderFrameLink>(fn(value SlaReaderFrameLink) SlaReaderFrameLink { value.Clone() }, fn(left SlaReaderFrameLink, right SlaReaderFrameLink) bool { left.Same(right) }, fn(value SlaReaderFrameLink) u64 { value.Id() })
+        for l3 in self.Links().Items() {
+            const known = byId.Has(l3.Back()) if idMode else byIndex.Has(l3.Back())
+            const head = l3.Back() < 0 || !known
+            if !head continue
+            var story = l3.Story()
+            if story.IsNull() {
+                story = NewStory(self.Pub().NextId())
+                self.Pub().Stories().Set(story.IdValue(), story.Clone())
+            }
+            var cur = l3.Clone()
+            var guard = 0
+            while true {
+                var holds = !cur.IsNull() && !done.Has(cur)
+                if holds {
+                    const before = guard
+                    guard += 1
+                    holds = before < 10000
+                }
+                if !holds break
+                discard done.Add(cur.Clone())
+                cur.Frame().SetStory(story.IdValue())
+                story.Frames().Add(cur.Frame().base.IdValue())
+                if !cur.Same(l3) && !cur.Story().IsNull() && !cur.Story().IsEmpty() {
+                    self.Warn(i18n.TrIn("singularity-publish", "Text found in a linked frame after the first one was appended to its story."))
+                    var end = story.EndPos()
+                    end = story.SplitParagraph(end)
+                    discard story.InsertStory(end, cur.Story())
+                    discard self.Pub().Stories().Unset(cur.Story().IdValue())
+                }
+                if cur.Next() < 0 break
+                const nx = (values.ValueOr<SlaReaderFrameLink>(byId.Get(cur.Next()), NoSlaReaderFrameLink()) if byId.Has(cur.Next()) else NoSlaReaderFrameLink()) if idMode else (values.ValueOr<SlaReaderFrameLink>(byIndex.Get(cur.Next()), NoSlaReaderFrameLink()) if byIndex.Has(cur.Next()) else NoSlaReaderFrameLink())
+                cur = nx.Clone()
+            }
+        }
+        for l4 in self.Links().Items() {
+            if done.Has(l4) continue
+            const found = l4.Story()
+            const story = found.Clone() if !found.IsNull() else NewStory(self.Pub().NextId())
+            self.Pub().Stories().Set(story.IdValue(), story.Clone())
+            l4.Frame().SetStory(story.IdValue())
+            story.Frames().Add(l4.Frame().base.IdValue())
+        }
+    }
+}
+
+fn NoSlaReader() SlaReader { SlaReader { cell = cells.NullCell<slaReaderData>() } }
+
+fn slaReaderFields() slaReaderData {
+
+    slaReaderData {
+        warnings = cells.Texts()
+        baseDir = ""
+        pubValue = NoPublication()
+        layerMap = cells.IntMap<i32>(fn(value i32) i32 { value })
+        pageX = cells.Reals()
+        pageY = cells.Reals()
+        masterByName = cells.TextMap<MasterPage>(fn(value MasterPage) MasterPage { value.Clone() })
+        masterLeft = cells.TextMap<bool>(fn(value bool) bool { value })
+        masterX = cells.TextMap<f64>(fn(value f64) f64 { value })
+        masterY = cells.TextMap<f64>(fn(value f64) f64 { value })
+        masterNames = cells.Texts()
+        links = cells.Handles<SlaReaderFrameLink>()
+        warned = cells.TextSet()
+        defaultPara = ""
+        defaultChar = ""
+        objectIndex = 0
+    }
+}
+
+fn freshSlaReader() SlaReader {
+
+    SlaReader { cell = cells.NewCell(slaReaderFields()) }
+}
+
+fn NewSlaReader() SlaReader {
+    const made = freshSlaReader()
+    made
+}
+
+fn SlaReaderGunzip(data values.Octets) Result<values.Octets, values.Fault> {
+    const conv = streams.ZipSettings { Format = streams.ZipFormat.Gzip Level = -1 }
+    const input = streams.InputFromOctets(data.Copy())
+    const stream = streams.InflateInput(input, conv.Format)
+    const outp = streams.NewMemoryOutput()
+    const got = outp.Splice(stream, true, true, streams.NoCancellable()) else fault { return .Err(fault) }
+    const b = outp.StealData()
+    return .Ok(b.Copy())
+}
+
+fn SlaReaderQtUncompress(data values.Octets) Result<values.Octets, values.Fault> {
+    if data.Size() < 5 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The embedded image data is damaged.")))
+    }
+    const body = data.Slice(4, data.Size())
+    const conv = streams.ZipSettings { Format = streams.ZipFormat.Zlib Level = -1 }
+    const input = streams.InputFromOctets(body.Copy())
+    const stream = streams.InflateInput(input, conv.Format)
+    const outp = streams.NewMemoryOutput()
+    const got = outp.Splice(stream, true, true, streams.NoCancellable()) else fault { return .Err(fault) }
+    return .Ok(outp.StealData().Copy())
+}
+
+fn SlaReaderNum(n xmldoc.Node, name String, fallback f64) f64 {
+    const v = XmlInAttr(n, name)
+    if v.IsNone() return fallback
+    return UnitsParseNum(v, fallback)
+}
+
+fn SlaReaderInum(n xmldoc.Node, name String, fallback i32) i32 {
+    const v = XmlInAttr(n, name)
+    if v.IsNone() return fallback
+    var d = 0.0
+    if values.TryReal(cells.Strip(cells.OrEmpty(v)), &d) return values.IntOfF64(numeric.Round(d))
+    return fallback
+}
+
+fn SlaReaderBaseMasterName(name String, &left bool, &paired bool) String {
+    left = false
+    paired = false
+    if strings.EndsWith(name, " Left") {
+        left = true
+        paired = true
+        return cells.Substring(name, 0, cells.Length(name) - 5)
+    }
+    if strings.EndsWith(name, " Right") {
+        paired = true
+        return cells.Substring(name, 0, cells.Length(name) - 6)
+    }
+    return strings.Copy(name)
+}
+
+fn SlaReaderApplyFont(font String, f CharFormat) void {
+    const words = cells.Split(cells.Strip(font), " ", 0)
+    var end = words.Size()
+    var bold = false
+    var italic = false
+    while end > 1 {
+        const w = values.Down(words.At(end - 1))
+        if w == "bold" || w == "semibold" || w == "black" || w == "heavy" || w == "extrabold" {
+            bold = true
+        } else {
+            if w == "italic" || w == "oblique" {
+                italic = true
+            } else {
+                if w == "regular" || w == "roman" || w == "book" || w == "normal" || w == "medium" {
+                } else {
+                    break
+                }
+            }
+        }
+        end -= 1
+    }
+    f.SetFont(.Some(cells.Join(" ", words.Slice(0, end))))
+    f.SetBold(1 if bold else 0)
+    f.SetItalic(1 if italic else 0)
+}

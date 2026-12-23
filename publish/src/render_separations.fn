@@ -1,0 +1,195 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import sit
+import std.text as strings
+
+struct separationPreviewData {
+    pubValue Publication
+    enabled cells.Set<String>
+    scale f64
+    page i32
+    plates cells.Map<String, drawing.Picture>
+    composite drawing.Picture
+}
+
+struct SeparationPreview implements cells.Handle<SeparationPreview> {
+    cell cells.Cell<separationPreviewData>
+
+    fn Clone(self) SeparationPreview { SeparationPreview { cell = self.cell.Clone() } }
+
+    fn Same(self, other SeparationPreview) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data separationPreviewData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data separationPreviewData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Enabled(self) cells.Set<String> { cells.Read(self.cell, fn(data separationPreviewData) cells.Set<String> { data.enabled.Clone() }) }
+
+    fn SetEnabled(self, value cells.Set<String>) void { self.cell.Edit(fn(&data separationPreviewData) void capture(value) { data.enabled = value.Clone() }) }
+
+    fn Scale(self) f64 { cells.Read(self.cell, fn(data separationPreviewData) f64 { data.scale }) }
+
+    fn SetScale(self, value f64) void { self.cell.Edit(fn(&data separationPreviewData) void capture(value) { data.scale = value }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data separationPreviewData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data separationPreviewData) void capture(value) { data.page = value }) }
+
+    fn Plates(self) cells.Map<String, drawing.Picture> { cells.Read(self.cell, fn(data separationPreviewData) cells.Map<String, drawing.Picture> { data.plates.Clone() }) }
+
+    fn SetPlates(self, value cells.Map<String, drawing.Picture>) void { self.cell.Edit(fn(&data separationPreviewData) void capture(value) { data.plates = value.Clone() }) }
+
+    fn Composite(self) drawing.Picture { cells.Read(self.cell, fn(data separationPreviewData) drawing.Picture { data.composite.Clone() }) }
+
+    fn SetComposite(self, value drawing.Picture) void { self.cell.Edit(fn(&data separationPreviewData) void capture(value) { data.composite = value.Clone() }) }
+
+    fn InkRgb(self, plate String) Rgba {
+        if plate == InksCyan() return NewRgba(0.0, 0.68, 0.94, 1.0)
+        if plate == InksMagenta() return NewRgba(0.93, 0.0, 0.55, 1.0)
+        if plate == InksYellow() return NewRgba(1.0, 0.95, 0.0, 1.0)
+        if plate == InksBlack() return NewRgba(0.14, 0.12, 0.13, 1.0)
+        const sw = self.Pub().Swatch(plate)
+        if !sw.IsNull() return self.Pub().ResolveScreen(ColorRefSwatch(plate, 100.0))
+        return NewRgba(0.5, 0.5, 0.5, 1.0)
+    }
+
+    fn RenderPlate(self, plate String, w i32, h i32) drawing.Picture {
+        const pp = PrepressExportPlatePublication(self.Pub(), plate)
+        const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, w, h)
+        const cr = surf.Canvas()
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        cr.Paint()
+        cr.Scale(self.Scale(), self.Scale())
+        const r = NewRenderer(pp, NoLayoutCache())
+        r.Opts().SetPrint(true)
+        r.Opts().SetPlaceholders(false)
+        r.Opts().SetOversetMarks(false)
+        r.DrawPage(cr, self.Page(), true)
+        return surf
+    }
+
+    fn Render(self, pageIndex i32, pxPerPt f64) void {
+        self.SetPage(pageIndex)
+        self.SetScale(pxPerPt)
+        const w = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(self.Pub().PageW(self.Page()) * self.Scale())))
+        const h = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(self.Pub().PageH(self.Page()) * self.Scale())))
+        self.Plates().Clear()
+        for p in PrepressExportPlates(self.Pub()).Items() {
+            self.Plates().Set(strings.Copy(p), self.RenderPlate(p, w, h))
+        }
+        self.BuildComposite()
+    }
+
+    fn BuildComposite(self) void {
+        if self.Plates().Size() == 0 return
+        var any = drawing.NoPicture()
+        for s in self.Plates().Values().Items() {
+            any = s.Clone()
+        }
+        const w = any.Width()
+        const h = any.Height()
+        const outS = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, w, h)
+        const d = PixelBytes(outS)
+        const ds = outS.Width() * 4
+        const le = 1234 == 1234
+        const ri = 2 if le else 1
+        const gi = 1 if le else 2
+        const bi = 0 if le else 3
+        const acc = values.RealsFilled(w * h * 3, 0.0)
+        for i in range(0, w * h * 3, 1) {
+            acc.Set(i, 1.0)
+        }
+        const table = self.Plates()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if !self.Enabled().Has(key) continue
+            const ink = self.InkRgb(key)
+            const s2 = entry.Clone()
+            const sd = PixelBytes(s2)
+            const ss = s2.Width() * 4
+            for y in range(0, h, 1) {
+                for x in range(0, w, 1) {
+                    const v = 1.0 - f64.From(sd.At(y * ss + x * 4 + ri)) / 255.0
+                    if v <= 0.001 continue
+                    const o = (y * w + x) * 3
+                    acc.Set(o, acc.At(o) * (1.0 - v * (1.0 - ink.R)))
+                    acc.Set(o + 1, acc.At(o + 1) * (1.0 - v * (1.0 - ink.G)))
+                    acc.Set(o + 2, acc.At(o + 2) * (1.0 - v * (1.0 - ink.B)))
+                }
+            }
+        }
+        for y in range(0, h, 1) {
+            for x in range(0, w, 1) {
+                const o = (y * w + x) * 3
+                const di = y * ds + x * 4
+                d.Set(di + ri, values.ByteOfF64(numeric.Round(acc.At(o) * 255.0)))
+                d.Set(di + gi, values.ByteOfF64(numeric.Round(acc.At(o + 1) * 255.0)))
+                d.Set(di + bi, values.ByteOfF64(numeric.Round(acc.At(o + 2) * 255.0)))
+            }
+        }
+        PixelsPut(outS, d)
+        self.SetComposite(outS.Clone())
+    }
+
+    fn InkAt(self, pageX f64, pageY f64) cells.Map<String, f64> {
+        const map = cells.TextMap<f64>(fn(value f64) f64 { value })
+        const x = values.IntOfF64(pageX * self.Scale())
+        const y = values.IntOfF64(pageY * self.Scale())
+        const le = 1234 == 1234
+        const table = self.Plates()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            const s = entry.Clone()
+            if x < 0 || y < 0 || x >= s.Width() || y >= s.Height() continue
+            const sd = PixelBytes(s)
+            map.Set(strings.Copy(key), 100.0 * (1.0 - f64.From(sd.At(y * (s.Width() * 4) + x * 4 + (2 if le else 1))) / 255.0))
+        }
+        return map
+    }
+
+    fn TotalAt(self, pageX f64, pageY f64) f64 {
+        var t = 0.0
+        const table = self.InkAt(pageX, pageY)
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            t += entry
+        }
+        return t
+    }
+}
+
+fn NoSeparationPreview() SeparationPreview { SeparationPreview { cell = cells.NullCell<separationPreviewData>() } }
+
+fn separationPreviewFields() separationPreviewData {
+
+    separationPreviewData {
+        pubValue = NoPublication()
+        enabled = cells.TextSet()
+        scale = 1.0
+        page = -1
+        plates = cells.TextMap<drawing.Picture>(fn(value drawing.Picture) drawing.Picture { value.Clone() })
+        composite = drawing.NoPicture()
+    }
+}
+
+fn freshSeparationPreview() SeparationPreview {
+
+    SeparationPreview { cell = cells.NewCell(separationPreviewFields()) }
+}
+
+fn NewSeparationPreview(pubValue Publication) SeparationPreview {
+    const made = freshSeparationPreview()
+    made.SetPub(pubValue.Clone())
+    for p in PrepressExportPlates(pubValue).Items() {
+        discard made.Enabled().Add(strings.Copy(p))
+    }
+    made
+}

@@ -1,0 +1,495 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct iccProfileInfoData {
+    path String
+    description String
+    cmyk bool
+}
+
+struct IccProfileInfo implements cells.Handle<IccProfileInfo> {
+    cell cells.Cell<iccProfileInfoData>
+
+    fn Clone(self) IccProfileInfo { IccProfileInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other IccProfileInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data iccProfileInfoData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data iccProfileInfoData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Description(self) String { cells.Read(self.cell, fn(data iccProfileInfoData) String { strings.Copy(data.description) }) }
+
+    fn SetDescription(self, value String) void { self.cell.Edit(fn(&data iccProfileInfoData) void capture(value) { data.description = strings.Copy(value) }) }
+
+    fn Cmyk(self) bool { cells.Read(self.cell, fn(data iccProfileInfoData) bool { data.cmyk }) }
+
+    fn SetCmyk(self, value bool) void { self.cell.Edit(fn(&data iccProfileInfoData) void capture(value) { data.cmyk = value }) }
+}
+
+fn NoIccProfileInfo() IccProfileInfo { IccProfileInfo { cell = cells.NullCell<iccProfileInfoData>() } }
+
+fn iccProfileInfoFields() iccProfileInfoData {
+
+    iccProfileInfoData {
+        path = ""
+        description = ""
+        cmyk = false
+    }
+}
+
+fn freshIccProfileInfo() IccProfileInfo {
+
+    IccProfileInfo { cell = cells.NewCell(iccProfileInfoFields()) }
+}
+
+fn NewIccProfileInfo(path String, description String, cmyk bool) IccProfileInfo {
+    const made = freshIccProfileInfo()
+    made.SetPath(strings.Copy(path))
+    made.SetDescription(strings.Copy(description))
+    made.SetCmyk(cmyk)
+    made
+}
+
+struct colorManagerData {
+    path String
+    intent i32
+    desc String
+    data values.Octets
+    proofCache cells.Map<String, Rgba>
+    engine cells.Cell<colorEngine>
+}
+
+struct ColorManager implements cells.Handle<ColorManager> {
+    cell cells.Cell<colorManagerData>
+
+    fn Clone(self) ColorManager { ColorManager { cell = self.cell.Clone() } }
+
+    fn Same(self, other ColorManager) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data colorManagerData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data colorManagerData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Intent(self) i32 { cells.Read(self.cell, fn(data colorManagerData) i32 { data.intent }) }
+
+    fn SetIntent(self, value i32) void { self.cell.Edit(fn(&data colorManagerData) void capture(value) { data.intent = value }) }
+
+    fn Desc(self) String { cells.Read(self.cell, fn(data colorManagerData) String { strings.Copy(data.desc) }) }
+
+    fn SetDesc(self, value String) void { self.cell.Edit(fn(&data colorManagerData) void capture(value) { data.desc = strings.Copy(value) }) }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data colorManagerData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data colorManagerData) void capture(value) { data.data = value.Clone() }) }
+
+    fn ProofCache(self) cells.Map<String, Rgba> { cells.Read(self.cell, fn(data colorManagerData) cells.Map<String, Rgba> { data.proofCache.Clone() }) }
+
+    fn SetProofCache(self, value cells.Map<String, Rgba>) void { self.cell.Edit(fn(&data colorManagerData) void capture(value) { data.proofCache = value.Clone() }) }
+
+    fn setEngine(self, $engine colorEngine) void {
+        const kept = cells.NewCell<colorEngine>($engine)
+        self.cell.Edit(fn(&data colorManagerData) void capture(kept) { data.engine = kept.Clone() })
+    }
+    fn engine(self) cells.Cell<colorEngine> { cells.Read(self.cell, fn(data colorManagerData) cells.Cell<colorEngine> { data.engine.Clone() }) }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    fn HasIcc(self) bool {
+        return self.Path() != ""
+    }
+
+    fn ColorManaged(self) bool {
+        return true
+    }
+
+    fn Description(self) String {
+        return self.Desc()
+    }
+
+    fn ProfileData(self) values.Octets {
+        return self.Data().Copy()
+    }
+
+    fn OutputCondition(self) String {
+        return self.Desc() if self.Path() != "" else "Custom"
+    }
+
+    fn RgbToCmyk(self, r f64, g f64, b f64, &c f64, &m f64, &y f64, &k f64) void {
+        const inks = cells.Read(self.engine(), fn(engine colorEngine) cells.List<f64> capture(r, g, b) {
+            var cyan = 0.0
+            var magenta = 0.0
+            var yellow = 0.0
+            var black = 0.0
+            if !engine.ToInks(numeric.Clamp(r, 0.0, 1.0), numeric.Clamp(g, 0.0, 1.0), numeric.Clamp(b, 0.0, 1.0), &cyan, &magenta, &yellow, &black) return cells.NullList<f64>()
+            cells.RealsOf([cyan, magenta, yellow, black])
+        })
+        if inks.IsNull() {
+            ColorMathRgbToCmyk(r, g, b, &c, &m, &y, &k)
+            return
+        }
+        c = numeric.Clamp(inks.At(0) / 100.0, 0.0, 1.0)
+        m = numeric.Clamp(inks.At(1) / 100.0, 0.0, 1.0)
+        y = numeric.Clamp(inks.At(2) / 100.0, 0.0, 1.0)
+        k = numeric.Clamp(inks.At(3) / 100.0, 0.0, 1.0)
+    }
+
+    fn CmykToRgb(self, c f64, m f64, y f64, k f64) Rgba {
+        const key = values.Fixed(c, 4) + "," + values.Fixed(m, 4) + "," + values.Fixed(y, 4) + "," + values.Fixed(k, 4)
+        const cache = self.ProofCache()
+        match cache.Get(key) {
+            Some(kept): { return kept }
+            None: {}
+        }
+        const proof = cells.Read(self.engine(), fn(engine colorEngine) Option<Rgba> capture(c, m, y, k) {
+            var red = 0.0
+            var green = 0.0
+            var blue = 0.0
+            if !engine.ToScreen(numeric.Clamp(c, 0.0, 1.0) * 100.0, numeric.Clamp(m, 0.0, 1.0) * 100.0, numeric.Clamp(y, 0.0, 1.0) * 100.0, numeric.Clamp(k, 0.0, 1.0) * 100.0, &red, &green, &blue) return .None
+            .Some(NewRgba(numeric.Clamp(red, 0.0, 1.0), numeric.Clamp(green, 0.0, 1.0), numeric.Clamp(blue, 0.0, 1.0), 1.0))
+        })
+        const shown = proof else { return ColorMathCmykToRgb(c, m, y, k) }
+        if cache.Size() > 4096 { cache.Clear() }
+        cache.Set($key, $NewRgba(shown.R, shown.G, shown.B, shown.A))
+        shown
+    }
+
+    fn Rgb8ToCmyk8(self, rgb values.Octets, pixels i32) values.Octets {
+        const outData = values.NewOctets(pixels * 4)
+        if cells.Read(self.engine(), fn(engine colorEngine) bool capture(rgb, outData, pixels) { engine.Separate(rgb, outData, pixels) }) return outData
+        for i in range(0, pixels, 1) {
+            var c = 0.0
+            var m = 0.0
+            var y = 0.0
+            var k = 0.0
+            ColorMathRgbToCmyk(f64.From(rgb.At(i * 3)) / 255.0, f64.From(rgb.At(i * 3 + 1)) / 255.0, f64.From(rgb.At(i * 3 + 2)) / 255.0, &c, &m, &y, &k)
+            outData.Set(i * 4, values.ByteOfF64(numeric.Round(c * 255.0)))
+            outData.Set(i * 4 + 1, values.ByteOfF64(numeric.Round(m * 255.0)))
+            outData.Set(i * 4 + 2, values.ByteOfF64(numeric.Round(y * 255.0)))
+            outData.Set(i * 4 + 3, values.ByteOfF64(numeric.Round(k * 255.0)))
+        }
+        return outData.Copy()
+    }
+
+    fn SurfaceToCmyk(self, surf drawing.Picture) values.Octets {
+        const w = surf.Width()
+        const h = surf.Height()
+        const d = PixelBytes(surf)
+        const hasAlpha = surf.Surface().Format() == .Argb32
+        const rgb = values.NewOctets(w * h * 3)
+        for at in range(0, w * h, 1) {
+            const si = at * 4
+            const di = at * 3
+            var b = u32.From(d.At(si))
+            var g = u32.From(d.At(si + 1))
+            var r = u32.From(d.At(si + 2))
+            const a = u32.From(d.At(si + 3)) if hasAlpha else 255
+            if a > 0 && a < 255 {
+                r = values.MinUint(255, r * 255 / a)
+                g = values.MinUint(255, g * 255 / a)
+                b = values.MinUint(255, b * 255 / a)
+            }
+            if a == 0 {
+                r = 255
+                g = 255
+                b = 255
+            }
+            rgb.Set(di, values.ByteOfU32(r))
+            rgb.Set(di + 1, values.ByteOfU32(g))
+            rgb.Set(di + 2, values.ByteOfU32(b))
+        }
+        self.Rgb8ToCmyk8(rgb, w * h)
+    }
+}
+
+fn NoColorManager() ColorManager { ColorManager { cell = cells.NullCell<colorManagerData>() } }
+
+fn colorManagerFields() colorManagerData {
+    colorManagerData {
+        path = ""
+        intent = 1
+        desc = ColorManagerGenericName()
+        data = values.NewOctets(0)
+        proofCache = cells.TextMap<Rgba>(fn(value Rgba) Rgba { value })
+        engine = cells.NullCell<colorEngine>()
+    }
+}
+
+fn freshColorManager() ColorManager {
+
+    ColorManager { cell = cells.NewCell(colorManagerFields()) }
+}
+
+fn NewColorManager(profilePath String, intent i32) ColorManager {
+    const made = freshColorManager()
+    made.SetIntent(numeric.ClampInt(intent, 0, 3))
+    var engine = colorEngine { handle = 0 }
+    if profilePath != "" {
+        match values.ReadFile(profilePath) {
+            Ok(data): {
+                const opened = openColorEngine(data)
+                if opened.IsCmyk() {
+                    const d = opened.Description()
+                    made.SetData(data)
+                    made.SetPath(profilePath)
+                    made.SetDesc(d if d != "" else values.BaseName(profilePath))
+                    engine = opened
+                }
+            }
+            Err(_problem): {}
+        }
+    }
+    if !engine.Known() {
+        engine = genericColorEngine()
+        made.SetData(engine.Saved())
+    }
+    engine.Link(made.Intent())
+    made.setEngine($engine)
+    made
+}
+
+fn ColorManagerGenericName() String { "Generic CMYK (Publish)" }
+
+@threadlocal
+var colorManagerSrgbToXyzD50Kept cells.List<f64> = cells.RealsOf([0.4360747, 0.3850649, 0.1430804, 0.2225045, 0.7168786, 0.0606169, 0.0139322, 0.0971045, 0.7141733])
+
+fn ColorManagerSrgbToXyzD50() cells.List<f64> { colorManagerSrgbToXyzD50Kept.With(fn(value cells.List<f64>) cells.List<f64> { value.Clone() }) }
+
+@threadlocal
+var colorManagerXyzD50ToSrgbKept cells.List<f64> = cells.RealsOf([3.1338561, -1.6168667, -0.4906146, -0.9787684, 1.9161415, 0.0334540, 0.0719453, -0.2289914, 1.4052427])
+
+fn ColorManagerXyzD50ToSrgb() cells.List<f64> { colorManagerXyzD50ToSrgbKept.With(fn(value cells.List<f64>) cells.List<f64> { value.Clone() }) }
+
+fn ColorManagerWx() f64 { 0.9642 }
+
+fn ColorManagerWy() f64 { 1.0 }
+
+fn ColorManagerWz() f64 { 0.8249 }
+
+@threadlocal
+var colorManagerCacheKept cells.Map<String, ColorManager> = cells.NullMap<String, ColorManager>()
+
+fn ColorManagerCache() cells.Map<String, ColorManager> { colorManagerCacheKept.With(fn(value cells.Map<String, ColorManager>) cells.Map<String, ColorManager> { value.Clone() }) }
+
+fn SetColorManagerCache(fresh cells.Map<String, ColorManager>) void {
+    colorManagerCacheKept.Edit(fn(&value cells.Map<String, ColorManager>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ColorManagerForSettings(s DocSettings) ColorManager {
+    return ColorManagerGet(s.IccProfile(), s.Intent())
+}
+
+fn ColorManagerGet(profilePath String, intent i32) ColorManager {
+    if ColorManagerCache().IsNull() {
+        SetColorManagerCache(cells.TextMap<ColorManager>(fn(value ColorManager) ColorManager { value.Clone() }))
+    }
+    const key = profilePath + "|" + format.I32(intent)
+    if !ColorManagerCache().Has(key) {
+        ColorManagerCache().Set(strings.Copy(key), NewColorManager(profilePath, intent))
+    }
+    return values.ValueOr<ColorManager>(ColorManagerCache().Get(key), NoColorManager())
+}
+
+fn ColorManagerProfileDirs() cells.List<String> {
+    const l = cells.Texts()
+    l.Add(values.JoinPath([values.UserDataDirectory(), "color", "icc"]))
+    l.Add(values.JoinPath([values.UserDataDirectory(), "icc"]))
+    l.Add(values.JoinPath([values.HomeDirectory(), ".color", "icc"]))
+    for d in values.SystemDataDirectories().Items() {
+        l.Add(values.JoinPath([strings.Copy(d), "color", "icc"]))
+    }
+    const extra = values.EnvironmentText("PUBLISH_ICC_PATH")
+    if !extra.IsNone() {
+        for d2 in cells.Split(cells.OrEmpty(extra), ":", 0).Items() {
+            if d2 != "" {
+                l.Add(strings.Copy(d2))
+            }
+        }
+    }
+    return l.Copy()
+}
+
+fn ColorManagerScan(dir String, list cells.List<IccProfileInfo>, seen cells.Set<String>, depth i32) void {
+    if depth > 3 return
+    const names = values.ListDirectory(dir) else { return }
+    for n in names.Items() {
+        const p = values.JoinPath([strings.Copy(dir), strings.Copy(n)])
+        if values.IsDirectory(p) {
+            ColorManagerScan(p, list, seen, depth + 1)
+            continue
+        }
+        const low = values.Down(n)
+        if !strings.EndsWith(low, ".icc") && !strings.EndsWith(low, ".icm") continue
+        const info = ColorManagerInspect(p)
+        if info.IsNull() || !seen.Add($p) continue
+        list.Add($info)
+    }
+}
+
+fn ColorManagerInspect(path String) IccProfileInfo {
+    var head = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        head = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            return NoIccProfileInfo()
+        }
+        None: {}
+    }
+    if head.Size() < 132 || i32.From(head.At(36)) != 97 || i32.From(head.At(37)) != 99 || i32.From(head.At(38)) != 115 || i32.From(head.At(39)) != 112 return NoIccProfileInfo()
+    const cmyk = i32.From(head.At(16)) == 67 && i32.From(head.At(17)) == 77 && i32.From(head.At(18)) == 89 && i32.From(head.At(19)) == 75
+    var desc = values.BaseName(path)
+    const described = openColorEngine(head).Description()
+    if described != "" { desc = described }
+    return NewIccProfileInfo(path, desc, cmyk)
+}
+
+fn ColorManagerAvailableProfiles() cells.List<IccProfileInfo> {
+    const list = cells.Handles<IccProfileInfo>()
+    const seen = cells.TextSet()
+    for d in ColorManagerProfileDirs().Items() {
+        ColorManagerScan(d, list, seen, 0)
+    }
+    list.Sort(fn(a IccProfileInfo, b IccProfileInfo) i32 {
+        values.Collate(a.Description(), b.Description())
+    })
+    return list
+}
+
+fn ColorManagerCmykProfiles() cells.List<IccProfileInfo> {
+    const list = cells.Handles<IccProfileInfo>()
+    for p in ColorManagerAvailableProfiles().Items() {
+        if p.Cmyk() {
+            list.Add(p.Clone())
+        }
+    }
+    return list
+}
+
+fn ColorManagerLin(v f64) f64 {
+    return v / 12.92 if v <= 0.04045 else numeric.Pow((v + 0.055) / 1.055, 2.4)
+}
+
+fn ColorManagerGam(v f64) f64 {
+    var v2 = v
+    v2 = numeric.Clamp(v2, 0.0, 1.0)
+    return v2 * 12.92 if v2 <= 0.0031308 else 1.055 * numeric.Pow(v2, 1.0 / 2.4) - 0.055
+}
+
+fn ColorManagerFLab(t f64) f64 {
+    return numeric.Cbrt(t) if t > 216.0 / 24389.0 else (24389.0 / 27.0 * t + 16.0) / 116.0
+}
+
+fn ColorManagerFInv(t f64) f64 {
+    const t3 = t * t * t
+    return t3 if t3 > 216.0 / 24389.0 else (116.0 * t - 16.0) / (24389.0 / 27.0)
+}
+
+fn ColorManagerRgbToLab(r f64, g f64, b f64, &l f64, &a f64, &bb f64) void {
+    const lr = ColorManagerLin(r)
+    const lg = ColorManagerLin(g)
+    const lb = ColorManagerLin(b)
+    const m = ColorManagerSrgbToXyzD50().Copy()
+    const x = m.At(0) * lr + m.At(1) * lg + m.At(2) * lb
+    const y = m.At(3) * lr + m.At(4) * lg + m.At(5) * lb
+    const z = m.At(6) * lr + m.At(7) * lg + m.At(8) * lb
+    const fx = ColorManagerFLab(x / ColorManagerWx())
+    const fy = ColorManagerFLab(y / ColorManagerWy())
+    const fz = ColorManagerFLab(z / ColorManagerWz())
+    l = 116.0 * fy - 16.0
+    a = 500.0 * (fx - fy)
+    bb = 200.0 * (fy - fz)
+}
+
+fn ColorManagerLabToRgb(l f64, a f64, bb f64, &r f64, &g f64, &b f64) void {
+    const fy = (l + 16.0) / 116.0
+    const fx = fy + a / 500.0
+    const fz = fy - bb / 200.0
+    const x = ColorManagerFInv(fx) * ColorManagerWx()
+    const y = (fy * fy * fy if l > 8.0 else l / (24389.0 / 27.0)) * ColorManagerWy()
+    const z = ColorManagerFInv(fz) * ColorManagerWz()
+    const m = ColorManagerXyzD50ToSrgb().Copy()
+    r = ColorManagerGam(m.At(0) * x + m.At(1) * y + m.At(2) * z)
+    g = ColorManagerGam(m.At(3) * x + m.At(4) * y + m.At(5) * z)
+    b = ColorManagerGam(m.At(6) * x + m.At(7) * y + m.At(8) * z)
+}
+
+fn ColorManagerGenericRgbToCmyk(r f64, g f64, b f64, &c f64, &m f64, &y f64, &k f64) void {
+    ColorMathRgbToCmyk(numeric.Clamp(r, 0.0, 1.0), numeric.Clamp(g, 0.0, 1.0), numeric.Clamp(b, 0.0, 1.0), &c, &m, &y, &k)
+    const total = c + m + y + k
+    if total > 3.0 {
+        const f = (3.0 - k) / numeric.Max(0.001, c + m + y)
+        c *= f
+        m *= f
+        y *= f
+    }
+}
+
+
+
+fn ColorManagerSampleForward(cyan f64, magenta f64, yellow f64, black f64, &lightness f64, &first f64, &second f64) void {
+    const rgb = ColorMathCmykToRgb(cyan / 65535.0, magenta / 65535.0, yellow / 65535.0, black / 65535.0)
+    var l = 0.0
+    var a = 0.0
+    var b = 0.0
+    ColorManagerRgbToLab(rgb.R, rgb.G, rgb.B, &l, &a, &b)
+    lightness = numeric.Round(numeric.Clamp(l / 100.0, 0.0, 1.0) * 65535.0)
+    first = numeric.Round(numeric.Clamp((a + 128.0) * 257.0, 0.0, 65535.0))
+    second = numeric.Round(numeric.Clamp((b + 128.0) * 257.0, 0.0, 65535.0))
+}
+
+fn ColorManagerSampleReverse(lightness f64, first f64, second f64, &cyan f64, &magenta f64, &yellow f64, &black f64) void {
+    var r = 0.0
+    var g = 0.0
+    var bl = 0.0
+    ColorManagerLabToRgb(lightness / 65535.0 * 100.0, first / 257.0 - 128.0, second / 257.0 - 128.0, &r, &g, &bl)
+    var c = 0.0
+    var m = 0.0
+    var y = 0.0
+    var k = 0.0
+    ColorManagerGenericRgbToCmyk(r, g, bl, &c, &m, &y, &k)
+    cyan = numeric.Round(c * 65535.0)
+    magenta = numeric.Round(m * 65535.0)
+    yellow = numeric.Round(y * 65535.0)
+    black = numeric.Round(k * 65535.0)
+}
+
+

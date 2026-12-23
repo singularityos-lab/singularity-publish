@@ -1,0 +1,468 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+struct sheetReaderData {
+    made bool
+}
+
+struct SheetReader implements cells.Handle<SheetReader> {
+    cell cells.Cell<sheetReaderData>
+
+    fn Clone(self) SheetReader { SheetReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other SheetReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoSheetReader() SheetReader { SheetReader { cell = cells.NullCell<sheetReaderData>() } }
+
+fn sheetReaderFields() sheetReaderData {
+
+    sheetReaderData {
+        made = true
+    }
+}
+
+fn freshSheetReader() SheetReader {
+
+    SheetReader { cell = cells.NewCell(sheetReaderFields()) }
+}
+
+fn NewSheetReader() SheetReader {
+    const made = freshSheetReader()
+    made
+}
+
+fn SheetReaderSheetNames(path String) Result<cells.List<String>, values.Fault> {
+    var data = values.NoOctets()
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    data = got.Clone()
+    const got2 = NewZipReader(data) else fault { return .Err(fault) }
+    const zip = got2.Clone()
+    const names = cells.Texts()
+    if zip.Has("xl/workbook.xml") {
+        const got3 = zip.ReadText("xl/workbook.xml") else fault { return .Err(fault) }
+        const got4 = XmlInParse(cells.OrEmpty(got3)) else fault { return .Err(fault) }
+        const d = got4.Clone()
+        for s in XmlInElements(XmlInChild(d.Root(), "sheets"), .Some("sheet")).Items() {
+            names.Add(cells.Or(XmlInAttrAny(s, "name"), ""))
+        }
+        return .Ok(names)
+    }
+    if zip.Has("content.xml") {
+        const got3 = zip.ReadText("content.xml") else fault { return .Err(fault) }
+        const got4 = XmlInParse(cells.OrEmpty(got3)) else fault { return .Err(fault) }
+        const d = got4.Clone()
+        const sheet = XmlInChild(XmlInChild(d.Root(), "body"), "spreadsheet")
+        for t in XmlInElements(sheet, .Some("table")).Items() {
+            names.Add(cells.Or(XmlInAttrAny(t, "name"), ""))
+        }
+        return .Ok(names)
+    }
+    return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not an Excel or OpenDocument spreadsheet.")))
+}
+
+fn SheetReaderRead(path String, sheet i32, header bool) Result<DataTable, values.Fault> {
+    var data = values.NoOctets()
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    data = got.Clone()
+    const got2 = SheetReaderReadRows(data, sheet) else fault { return .Err(fault) }
+    const rows = got2.Clone()
+    return .Ok(SheetReaderToTable(rows, header))
+}
+
+fn SheetReaderReadRows(data values.Octets, sheet i32) Result<cells.List<cells.List<String>>, values.Fault> {
+    const got = NewZipReader(data) else fault { return .Err(fault) }
+    const zip = got.Clone()
+    if zip.Has("xl/workbook.xml") {
+        const got2 = SheetReaderXlsxRows(zip, sheet) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+    if zip.Has("content.xml") {
+        const got2 = SheetReaderOdsRows(zip, sheet) else fault { return .Err(fault) }
+        return .Ok(got2.Clone())
+    }
+    return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not an Excel or OpenDocument spreadsheet.")))
+}
+
+fn SheetReaderToTable(rows cells.List<cells.List<String>>, header bool) DataTable {
+    const sb = cells.NewWriter()
+    const t = NewDataTable()
+    while rows.Size() > 0 {
+        var empty = true
+        for v in rows.At(rows.Size() - 1).Items() {
+            if cells.Strip(v) != "" {
+                empty = false
+            }
+        }
+        if !empty break
+        discard rows.RemoveAt(rows.Size() - 1)
+    }
+    var width = 0
+    for r in rows.Items() {
+        var last = -1
+        for i in range(0, r.Size(), 1) {
+            if cells.Strip(r.At(i)) != "" {
+                last = i
+            }
+        }
+        width = numeric.MaxInt(width, last + 1)
+    }
+    if rows.Size() == 0 || width == 0 return t
+    var start = 0
+    if header {
+        for i in range(0, width, 1) {
+            var name = cells.Strip(rows.At(0).At(i)) if i < rows.At(0).Size() else ""
+            if name == "" {
+                name = i18n.Fill1(i18n.TrIn("singularity-publish", "Field %d"), format.I32(i + 1))
+            }
+            var unique = strings.Copy(name)
+            var k = 2
+            while t.Fields().Contains(unique) {
+                const before = k
+                k += 1
+                unique = name + " " + format.I32(before)
+            }
+            t.Fields().Add(strings.Copy(unique))
+        }
+        start = 1
+    } else {
+        for i in range(0, width, 1) {
+            t.Fields().Add(i18n.Fill1(i18n.TrIn("singularity-publish", "Field %d"), format.I32(i + 1)))
+        }
+    }
+    for r2 in range(start, rows.Size(), 1) {
+        const rec = cells.Texts()
+        var any = false
+        for i in range(0, width, 1) {
+            const v Option<String> = .Some(rows.At(r2).At(i)) if i < rows.At(r2).Size() else .Some("")
+            if cells.Strip(cells.OrEmpty(v)) != "" {
+                any = true
+            }
+            rec.Add(cells.OrEmpty(v))
+        }
+        if any {
+            t.Records().Add(rec.Clone())
+        }
+    }
+    sb.Truncate(0)
+    return t
+}
+
+fn SheetReaderColumnIndex(cellRef String) i32 {
+    var colValue = 0
+    for i in range(0, cells.Length(cellRef), 1) {
+        const c = cells.ByteAt(cellRef, i)
+        if i32.From(values.SmallOfU8(c)) >= 65 && i32.From(values.SmallOfU8(c)) <= 90 {
+            colValue = values.AddI32(values.MulI32(colValue, 26), i32.From(values.SmallOfU8(c)) - 65 + 1)
+        } else {
+            if i32.From(values.SmallOfU8(c)) >= 97 && i32.From(values.SmallOfU8(c)) <= 122 {
+                colValue = values.AddI32(values.MulI32(colValue, 26), i32.From(values.SmallOfU8(c)) - 97 + 1)
+            } else {
+                break
+            }
+        }
+    }
+    return colValue - 1
+}
+
+fn SheetReaderIsDateFormat(id i32, code Option<String>) bool {
+    if id >= 14 && id <= 22 || id >= 45 && id <= 47 || id >= 27 && id <= 36 || id >= 50 && id <= 58 return true
+    if code.IsNone() return false
+    const sb = cells.NewWriter()
+    var quoted = false
+    var i = 0
+    while i < cells.Length(cells.OrEmpty(code)) {
+        const c = cells.ByteAt(cells.OrEmpty(code), i)
+        if c == 34 {
+            quoted = !quoted
+            i += 1
+            continue
+        }
+        if quoted || c == 92 {
+            i += 1
+            continue
+        }
+        if c == 91 {
+            while i < cells.Length(cells.OrEmpty(code)) && cells.ByteAt(cells.OrEmpty(code), i) != 93 {
+                i += 1
+            }
+            i += 1
+            continue
+        }
+        sb.Append(values.ByteText(values.ByteOfU32(values.LowerChar(values.UintOfI8(values.SmallOfU8(c))))))
+        i += 1
+    }
+    const s = sb.Text()
+    return strings.Contains(s, "d") || strings.Contains(s, "yy") || strings.Contains(s, "m") && (strings.Contains(s, "h") || strings.Contains(s, "s"))
+}
+
+fn SheetReaderExcelDate(serial f64, date1904 bool) String {
+    const days = serial
+    const epoch = platform.DateTimeUtc(1904, 1, 1, 0, 0, 0.0) if date1904 else platform.DateTimeUtc(1899, 12, 30, 0, 0, 0.0)
+    const dt = epoch.AddSeconds(days * 86400.0)
+    const hasTime = numeric.Abs(serial - numeric.Floor(serial)) > 1e-9
+    const hasDate = serial >= 1.0
+    if hasDate && hasTime return dt.Format("%Y-%m-%d %H:%M")
+    if hasTime && !hasDate return dt.Format("%H:%M")
+    return dt.Format("%Y-%m-%d")
+}
+
+fn SheetReaderNumberText(v String) String {
+    var d = 0.0
+    if !values.TryReal(v, &d) return strings.Copy(v)
+    if d == numeric.Floor(d) && numeric.Abs(d) < 1e15 return values.Fixed(d, 0)
+    const s = values.General(d, 10)
+    return s
+}
+
+fn SheetReaderRichText(si xmldoc.Node) String {
+    const sb = cells.NewWriter()
+    for c in XmlInElements(si, .None).Items() {
+        if c.Name() == "t" {
+            sb.Append(XmlInText(c))
+        } else {
+            if c.Name() == "r" {
+                const t = XmlInChild(c, "t")
+                if !t.IsNull() {
+                    sb.Append(XmlInText(t))
+                }
+            }
+        }
+    }
+    return sb.Text()
+}
+
+fn SheetReaderXlsxRows(zip ZipReader, sheet i32) Result<cells.List<cells.List<String>>, values.Fault> {
+    const rows = cells.Handles<cells.List<String>>()
+    const got = zip.ReadText("xl/workbook.xml") else fault { return .Err(fault) }
+    const got2 = XmlInParse(cells.OrEmpty(got)) else fault { return .Err(fault) }
+    const wb = got2.Clone()
+    const wroot = wb.Root()
+    var date1904 = false
+    const pr = XmlInChild(wroot, "workbookPr")
+    if !pr.IsNull() {
+        date1904 = cells.Or(XmlInAttrAny(pr, "date1904"), "0") == "1" || cells.Or(XmlInAttrAny(pr, "date1904"), "") == "true"
+    }
+    const sheets = XmlInElements(XmlInChild(wroot, "sheets"), .Some("sheet"))
+    if sheets.Size() == 0 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The workbook has no sheets.")))
+    }
+    const targetSheet = sheets.At(numeric.ClampInt(sheet, 0, sheets.Size() - 1))
+    const rid = cells.Or(XmlInAttrAny(targetSheet, "id"), "")
+    var target = "worksheets/sheet" + format.I32(sheet + 1) + ".xml"
+    const got3 = zip.ReadText("xl/_rels/workbook.xml.rels") else fault { return .Err(fault) }
+    const rels = cells.CopyOption(got3)
+    if !rels.IsNone() {
+        const got4 = XmlInParse(cells.OrEmpty(rels)) else fault { return .Err(fault) }
+        const rd = got4.Clone()
+        for r in XmlInElements(rd.Root(), .Some("Relationship")).Items() {
+            if cells.Or(XmlInAttrAny(r, "Id"), "") == rid {
+                target = cells.OrEmpty(values.EitherText(XmlInAttrAny(r, "Target"), .Some(strings.Copy(target))))
+            }
+        }
+    }
+    const path = cells.Substring(target, 1, -1) if strings.StartsWith(target, "/") else "xl/" + target
+    const shared = cells.Texts()
+    const got4 = zip.ReadText("xl/sharedStrings.xml") else fault { return .Err(fault) }
+    const ss = cells.CopyOption(got4)
+    if !ss.IsNone() {
+        const got5 = NativeFormatParseKeepSpace(cells.OrEmpty(ss)) else fault { return .Err(fault) }
+        const sd = got5.Clone()
+        for si in XmlInElements(sd.Root(), .Some("si")).Items() {
+            shared.Add(SheetReaderRichText(si))
+        }
+    }
+    const dateStyles = cells.Flags()
+    const got5 = zip.ReadText("xl/styles.xml") else fault { return .Err(fault) }
+    const styles = cells.CopyOption(got5)
+    if !styles.IsNone() {
+        const got6 = XmlInParse(cells.OrEmpty(styles)) else fault { return .Err(fault) }
+        const st = got6.Clone()
+        const codes = cells.IntMap<String>(fn(value String) String { strings.Copy(value) })
+        for nf in XmlInElements(XmlInChild(st.Root(), "numFmts"), .Some("numFmt")).Items() {
+            codes.Set(XmlInIntAttr(nf, "numFmtId", 0), cells.Or(XmlInAttrAny(nf, "formatCode"), ""))
+        }
+        for xf in XmlInElements(XmlInChild(st.Root(), "cellXfs"), .Some("xf")).Items() {
+            const id = XmlInIntAttr(xf, "numFmtId", 0)
+            dateStyles.Add(SheetReaderIsDateFormat(id, codes.Get(id) if codes.Has(id) else .None))
+        }
+    }
+    const got6 = zip.ReadText(path) else fault { return .Err(fault) }
+    const xml = cells.CopyOption(got6)
+    if xml.IsNone() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "The sheet \"%s\" could not be read."), path)))
+    }
+    const got7 = NativeFormatParseKeepSpace(cells.OrEmpty(xml)) else fault { return .Err(fault) }
+    const d = got7.Clone()
+    const data = XmlInChild(d.Root(), "sheetData")
+    var nextRow = 0
+    for rn in XmlInElements(data, .Some("row")).Items() {
+        const rnum = XmlInIntAttr(rn, "r", nextRow + 1) - 1
+        while rows.Size() < rnum && rows.Size() < 100000 {
+            rows.Add(cells.Texts())
+        }
+        const row = cells.Texts()
+        var nextCol = 0
+        for cn in XmlInElements(rn, .Some("c")).Items() {
+            const r = XmlInAttrAny(cn, "r")
+            const colValue = SheetReaderColumnIndex(cells.OrEmpty(r)) if !r.IsNone() else nextCol
+            while row.Size() < colValue && row.Size() < 16384 {
+                row.Add("")
+            }
+            const typeValue = cells.Or(XmlInAttrAny(cn, "t"), "n")
+            const vn = XmlInChild(cn, "v")
+            const v = XmlInText(vn) if !vn.IsNull() else ""
+            var text Option<String> = .None
+            if typeValue == "s" {
+                const idx = numeric.ParseInt(v)
+                text = .Some(shared.At(idx)) if idx >= 0 && idx < shared.Size() else .Some("")
+            }
+            if typeValue == "inlineStr" {
+                const isn = XmlInChild(cn, "is")
+                text = .Some(SheetReaderRichText(isn)) if !isn.IsNull() else .Some("")
+            }
+            if typeValue == "b" {
+                text = .Some("TRUE") if v == "1" else .Some("FALSE")
+            }
+            if typeValue == "str" || typeValue == "e" {
+                text = .Some(strings.Copy(v))
+            }
+            if typeValue != "s" && typeValue != "inlineStr" && typeValue != "b" && typeValue != "str" && typeValue != "e" {
+                const sidx = XmlInIntAttr(cn, "s", 0)
+                if v != "" && sidx >= 0 && sidx < dateStyles.Size() && dateStyles.At(sidx) {
+                    text = .Some(SheetReaderExcelDate(UnitsParseNum(.Some(strings.Copy(v)), 0.0), date1904))
+                } else {
+                    text = .Some(SheetReaderNumberText(v))
+                }
+            }
+            row.Add(cells.OrEmpty(text))
+            nextCol = colValue + 1
+        }
+        rows.Add(row.Clone())
+        nextRow = rnum + 1
+    }
+    return .Ok(rows)
+}
+
+fn SheetReaderOdsCellText(cell xmldoc.Node) String {
+    const typeValue = cells.Or(XmlInAttrAny(cell, "value-type"), "")
+    if typeValue == "date" {
+        const dv = XmlInAttrAny(cell, "date-value")
+        if !dv.IsNone() {
+            return cells.Substring(cells.OrEmpty(dv), 0, 10) if cells.Length(cells.OrEmpty(dv)) > 10 && strings.EndsWith(cells.OrEmpty(dv), "T00:00:00") else values.Replaced(cells.OrEmpty(dv), "T", " ")
+        }
+    }
+    const sb = cells.NewWriter()
+    var first = true
+    for p in XmlInElements(cell, .Some("p")).Items() {
+        if !first {
+            sb.Append("\n")
+        }
+        first = false
+        sb.Append(SheetReaderOdsText(p))
+    }
+    if sb.Len() == 0 {
+        const v = XmlInAttrAny(cell, "value")
+        if !v.IsNone() return SheetReaderNumberText(cells.OrEmpty(v))
+    }
+    return sb.Text()
+}
+
+fn SheetReaderOdsText(n xmldoc.Node) String {
+    const sb = cells.NewWriter()
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() == xmldoc.TextNode() {
+            sb.Append(cells.Or(c.Text(), ""))
+        } else {
+            if c.Kind() == xmldoc.ElementNode() {
+                if c.Name() == "s" {
+                    sb.Append(values.RepeatText(32, numeric.MaxInt(1, numeric.ParseInt(cells.Or(XmlInAttrAny(c, "c"), "1")))))
+                } else {
+                    if c.Name() == "tab" {
+                        sb.Append("\t")
+                    } else {
+                        if c.Name() == "line-break" {
+                            sb.Append("\n")
+                        } else {
+                            sb.Append(SheetReaderOdsText(c))
+                        }
+                    }
+                }
+            }
+        }
+        c = c.Next()
+    }
+    return sb.Text()
+}
+
+fn SheetReaderOdsRows(zip ZipReader, sheet i32) Result<cells.List<cells.List<String>>, values.Fault> {
+    const rows = cells.Handles<cells.List<String>>()
+    const got = zip.ReadText("content.xml") else fault { return .Err(fault) }
+    const got2 = NativeFormatParseKeepSpace(cells.OrEmpty(got)) else fault { return .Err(fault) }
+    const d = got2.Clone()
+    const ss = XmlInChild(XmlInChild(d.Root(), "body"), "spreadsheet")
+    const tables = XmlInElements(ss, .Some("table"))
+    if tables.Size() == 0 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The spreadsheet has no sheets.")))
+    }
+    const table = tables.At(numeric.ClampInt(sheet, 0, tables.Size() - 1))
+    const rowNodes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+    for c in XmlInElements(table, .None).Items() {
+        if c.Name() == "table-row" {
+            rowNodes.Add(c)
+        } else {
+            if c.Name() == "table-header-rows" || c.Name() == "table-row-group" || c.Name() == "table-rows" {
+                for r in XmlInElements(c, .Some("table-row")).Items() {
+                    rowNodes.Add(r)
+                }
+            }
+        }
+    }
+    for rn in rowNodes.Items() {
+        var repeat = numeric.ClampInt(numeric.ParseInt(cells.Or(XmlInAttrAny(rn, "number-rows-repeated"), "1")), 1, 100000)
+        const row = cells.Texts()
+        for cn in XmlInElements(rn, .None).Items() {
+            if cn.Name() != "table-cell" && cn.Name() != "covered-table-cell" continue
+            var crep = numeric.ClampInt(numeric.ParseInt(cells.Or(XmlInAttrAny(cn, "number-columns-repeated"), "1")), 1, 16384)
+            const text = SheetReaderOdsCellText(cn) if cn.Name() == "table-cell" else ""
+            if text == "" && crep > 64 {
+                crep = 1
+            }
+            var k = 0
+            while k < crep && row.Size() < 16384 {
+                row.Add(strings.Copy(text))
+                k += 1
+            }
+        }
+        var empty = true
+        for v in row.Items() {
+            if v != "" {
+                empty = false
+            }
+        }
+        if empty && repeat > 64 {
+            repeat = 1
+        }
+        var k = 0
+        while k < repeat && rows.Size() < 200000 {
+            const copy = cells.Texts()
+            copy.AddAll(row)
+            rows.Add(copy.Clone())
+            k += 1
+        }
+    }
+    return .Ok(rows)
+}

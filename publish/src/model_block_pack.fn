@@ -1,0 +1,142 @@
+package publish
+
+import sinty.cells
+import sinty.values
+import std.text as strings
+
+struct blockPackData {
+    made bool
+}
+
+struct BlockPack implements cells.Handle<BlockPack> {
+    cell cells.Cell<blockPackData>
+
+    fn Clone(self) BlockPack { BlockPack { cell = self.cell.Clone() } }
+
+    fn Same(self, other BlockPack) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoBlockPack() BlockPack { BlockPack { cell = cells.NullCell<blockPackData>() } }
+
+fn blockPackFields() blockPackData {
+
+    blockPackData {
+        made = true
+    }
+}
+
+fn freshBlockPack() BlockPack {
+
+    BlockPack { cell = cells.NewCell(blockPackFields()) }
+}
+
+fn NewBlockPack() BlockPack {
+    const made = freshBlockPack()
+    made
+}
+
+fn BlockPackPack(src Publication, items cells.List<Item>) Result<values.Octets, values.Fault> {
+    const p = PublicationCreate(src.Settings().Duplicate(), 1)
+    p.SetStyles(src.Styles().Duplicate())
+    p.Swatches().Clear()
+    for sw in src.Swatches().Items() {
+        p.Swatches().Add(sw.Duplicate())
+    }
+    const page = p.Pages().At(0)
+    for it in items.Items() {
+        const c = it.Duplicate()
+        BlockPackCopyRefs(src, p, c)
+        page.Items().Add(c.Clone())
+    }
+    const got = NativeFormatWrite(p, false) else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn BlockPackCopyRefs(src Publication, dst Publication, it Item) void {
+    const t = it.AsTextFrame()
+    if !t.IsNull() && src.Stories().Has(t.Story()) {
+        const st = values.ValueOr<Story>(src.Stories().Get(t.Story()), NoStory()).Duplicate()
+        st.Frames().Clear()
+        st.Frames().Add(t.base.IdValue())
+        dst.Stories().Set(t.Story(), st.Clone())
+    }
+    const im = it.AsImageFrame()
+    if !im.IsNull() && im.Media() != "" && src.Media().Has(im.Media()) {
+        dst.Media().Set(im.Media(), values.ValueOr<values.Octets>(src.Media().Get(im.Media()), values.NoOctets()))
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            BlockPackCopyRefs(src, dst, c)
+        }
+    }
+}
+
+fn BlockPackUnpack(dst Publication, data values.Octets, target cells.List<Item>) Result<cells.List<Item>, values.Fault> {
+    const got = NativeFormatRead(data) else fault { return .Err(fault) }
+    const p = got.Clone()
+    const made = cells.Handles<Item>()
+    for ps in p.Styles().Paragraph().Items() {
+        if dst.Styles().FindParagraph(ps.Name()).IsNull() {
+            dst.Styles().Paragraph().Add(ps.Duplicate())
+        }
+    }
+    for cs in p.Styles().Character().Items() {
+        if dst.Styles().FindCharacter(cs.Name()).IsNull() {
+            dst.Styles().Character().Add(cs.Duplicate())
+        }
+    }
+    for sw in p.Swatches().Items() {
+        if dst.Swatch(sw.Name()).IsNull() {
+            dst.Swatches().Add(sw.Duplicate())
+        }
+    }
+    const table = p.Media()
+    for key in table.Keys().Items() {
+        const entry = table.At(key)
+        if !dst.Media().Has(key) {
+            dst.Media().Set(strings.Copy(key), entry.Clone())
+        }
+    }
+    if p.Pages().Size() == 0 return .Ok(made)
+    for it in p.Pages().At(0).Items().Items() {
+        const c = it.Duplicate()
+        BlockPackBring(p, dst, c)
+        c.SetLayer(dst.DefaultLayer().IdValue())
+        target.Add(c.Clone())
+        made.Add(c.Clone())
+    }
+    return .Ok(made)
+}
+
+fn BlockPackBring(src Publication, dst Publication, it Item) void {
+    const oldStory = it.AsTextFrame().Story() if it.IsTextFrame() else -1
+    it.SetIdValue(dst.NextId())
+    const t = it.AsTextFrame()
+    if !t.IsNull() {
+        const st = values.ValueOr<Story>(src.Stories().Get(oldStory), NoStory()).Duplicate() if src.Stories().Has(oldStory) else NewStory(0)
+        st.SetIdValue(dst.NextId())
+        st.Frames().Clear()
+        st.Frames().Add(t.base.IdValue())
+        dst.Stories().Set(st.IdValue(), st.Clone())
+        t.SetStory(st.IdValue())
+    }
+    const tb = it.AsTableItem()
+    if !tb.IsNull() {
+        for row in tb.Cells().Items() {
+            for c in row.Items() {
+                c.Story().SetIdValue(dst.NextId())
+            }
+        }
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            BlockPackBring(src, dst, c)
+        }
+    }
+}

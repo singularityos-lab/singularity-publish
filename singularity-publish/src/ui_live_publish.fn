@@ -1,0 +1,502 @@
+package main
+
+import publish
+import sinty.cells
+import sinty.collab
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.values
+import sinty.xmldoc
+import sit
+import std.format
+import std.text as strings
+
+struct publishCollabBusData {
+    app weakPublishApp
+}
+
+struct PublishCollabBus implements cells.Handle<PublishCollabBus> {
+    cell cells.Cell<publishCollabBusData>
+
+    fn Clone(self) PublishCollabBus { PublishCollabBus { cell = self.cell.Clone() } }
+
+    fn Same(self, other PublishCollabBus) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn App(self) PublishApp { cells.Read(self.cell, fn(data publishCollabBusData) PublishApp { data.app.Get() }) }
+
+    fn SetApp(self, value PublishApp) void { self.cell.Edit(fn(&data publishCollabBusData) void capture(value) { data.app = value.Weak() }) }
+
+    fn Receive(self, title String, payload String, from String) Result<bool, values.Fault> {
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", "publications are shared in a session"))
+    }
+
+    fn Join(self, session String, title String, snapshot String, role String, from String) Result<bool, values.Fault> {
+        const w = NewPublishWindow(self.App())
+        w.base().Present()
+        PublishLiveJoin(w, session, snapshot, from)
+        .Ok(true)
+    }
+}
+
+fn NoPublishCollabBus() PublishCollabBus { PublishCollabBus { cell = cells.NullCell<publishCollabBusData>() } }
+
+fn publishCollabBusFields() publishCollabBusData {
+
+    publishCollabBusData {
+        app = NoPublishApp().Weak()
+    }
+}
+
+fn freshPublishCollabBus() PublishCollabBus {
+
+    PublishCollabBus { cell = cells.NewCell(publishCollabBusFields()) }
+}
+
+fn NewPublishCollabBus(app PublishApp) PublishCollabBus {
+    const made = freshPublishCollabBus()
+    made.SetApp(app.Clone())
+    made
+}
+
+struct publishLiveData {
+    win weakPublishWindow
+    session Option<Unported_Singularity_LiveSession>
+    units collab.Document
+    binding collab.UnitsBinding
+    knownMedia cells.Set<String>
+    changedId u64
+    watched publish.Document
+    flushId u32
+    applying bool
+    idFloor i32
+}
+
+struct PublishLive implements cells.Handle<PublishLive> {
+    cell cells.Cell<publishLiveData>
+
+    fn Clone(self) PublishLive { PublishLive { cell = self.cell.Clone() } }
+
+    fn Same(self, other PublishLive) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data publishLiveData) PublishWindow { data.win.Get() }) }
+
+    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.win = value.Weak() }) }
+
+    fn Session(self) Unported_Singularity_LiveSession { cells.Read(self.cell, fn(data publishLiveData) Unported_Singularity_LiveSession { values.Must(data.session) }) }
+
+    fn SetSession(self, value Unported_Singularity_LiveSession) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.session = .Some(value) }) }
+
+    fn Units(self) collab.Document { cells.Read(self.cell, fn(data publishLiveData) collab.Document { data.units.Clone() }) }
+
+    fn SetUnits(self, value collab.Document) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.units = value.Clone() }) }
+
+    fn Binding(self) collab.UnitsBinding { cells.Read(self.cell, fn(data publishLiveData) collab.UnitsBinding { data.binding.Clone() }) }
+
+    fn SetBinding(self, value collab.UnitsBinding) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.binding = value.Clone() }) }
+
+    fn KnownMedia(self) cells.Set<String> { cells.Read(self.cell, fn(data publishLiveData) cells.Set<String> { data.knownMedia.Clone() }) }
+
+    fn SetKnownMedia(self, value cells.Set<String>) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.knownMedia = value.Clone() }) }
+
+    fn ChangedId(self) u64 { cells.Read(self.cell, fn(data publishLiveData) u64 { data.changedId }) }
+
+    fn SetChangedId(self, value u64) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.changedId = value }) }
+
+    fn Watched(self) publish.Document { cells.Read(self.cell, fn(data publishLiveData) publish.Document { data.watched.Clone() }) }
+
+    fn SetWatched(self, value publish.Document) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.watched = value.Clone() }) }
+
+    fn FlushId(self) u32 { cells.Read(self.cell, fn(data publishLiveData) u32 { data.flushId }) }
+
+    fn SetFlushId(self, value u32) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.flushId = value }) }
+
+    fn Applying(self) bool { cells.Read(self.cell, fn(data publishLiveData) bool { data.applying }) }
+
+    fn SetApplying(self, value bool) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.applying = value }) }
+
+    fn IdFloor(self) i32 { cells.Read(self.cell, fn(data publishLiveData) i32 { data.idFloor }) }
+
+    fn SetIdFloor(self, value i32) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.idFloor = value }) }
+
+    fn CurrentXml(self) String {
+        return publish.NativeFormatToXml(self.Win().Doc().Pub()) if !self.Win().Doc().IsNull() else ""
+    }
+
+    fn MediaJson(self, only cells.List<String>) jsondoc.Object {
+        const o = jsondoc.NewObject()
+        if self.Win().Doc().IsNull() return o
+        const table = self.Win().Doc().Pub().Media()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if !only.IsNull() && !only.Contains(key) continue
+            o.SetStringMember(key, values.EncodeBase64(entry))
+        }
+        return o
+    }
+
+    fn State(self) jsondoc.Object {
+        const o = jsondoc.NewObject()
+        o.SetStringMember("units", self.Units().Snapshot())
+        o.SetObjectMember("media", self.MediaJson(cells.NullList<String>()))
+        return o
+    }
+
+    fn ClaimIds(self) void {
+        if self.Win().Doc().IsNull() return
+        if self.IdFloor() == 0 {
+            self.SetIdFloor(values.MulI32(values.RandomBetween(1, 20000), 100000))
+        }
+        if self.Win().Doc().Pub().IdCounter() < self.IdFloor() {
+            self.Win().Doc().Pub().SetIdCounter(self.IdFloor())
+        }
+    }
+
+    fn Rebuild(self) void {
+        if self.Win().Doc().IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const counter = self.Win().Doc().Pub().IdCounter()
+            const got = publish.NativeFormatFromXml(PublishLiveAssemble(self.Units().Values(), counter)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const p = got.Clone()
+            const table = self.Win().Doc().Pub().Media()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                if !p.Media().Has(key) {
+                    p.Media().Set(strings.Copy(key), entry.Clone())
+                }
+            }
+            p.SetBaseDir(self.Win().Doc().Pub().BaseDir())
+            p.SetIdCounter(numeric.MaxInt(counter, p.IdCounter()))
+            self.SetApplying(true)
+            self.Win().Doc().ReplacePublication(p)
+            self.Win().Doc().SetModified(true)
+            self.SetApplying(false)
+            break
+        }
+        match failure {
+            Some(e): {
+                self.SetApplying(false)
+                values.Warn("publish: remote change skipped: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn Watch(self) void {
+        if !self.Watched().IsNull() && self.ChangedId() != 0 {
+            self.Watched().DisconnectHandler(self.ChangedId())
+        }
+        self.SetWatched(self.Win().Doc())
+        self.SetChangedId(0)
+        if self.Watched().IsNull() return
+        for k in self.Watched().Pub().Media().Keys().Items() {
+            discard self.KnownMedia().Add(strings.Copy(k))
+        }
+        const owner2 = self.Clone()
+        self.SetChangedId(self.Watched().OnChanged(fn() void capture($owner2) {
+            if owner2.Applying() || owner2.FlushId() != 0 return
+            const owner = owner2.Clone()
+            owner2.SetFlushId(sit.AddTimeout(0, 300, fn() bool capture($owner) {
+                owner.SetFlushId(0)
+                owner.Flush()
+                return false
+            }))
+        }))
+    }
+
+    fn Flush(self) void {
+        if self.Win().Doc().IsNull() return
+        const fresh = cells.Texts()
+        for k in self.Win().Doc().Pub().Media().Keys().Items() {
+            if !self.KnownMedia().Has(k) {
+                fresh.Add(strings.Copy(k))
+            }
+        }
+        if fresh.Size() > 0 {
+            const m = jsondoc.NewObject()
+            m.SetStringMember("t", "media")
+            m.SetObjectMember("media", self.MediaJson(fresh))
+            unported("ui_live_publish:193", "call Singularity.LiveSession.send on Singularity.LiveSession")
+            values.AddKeys(self.KnownMedia(), fresh)
+        }
+        self.Binding().LocalChanged()
+        const ops = self.Units().base.TakeOutgoing()
+        if ops.IsNone() return
+        const o = jsondoc.NewObject()
+        o.SetStringMember("t", "units")
+        o.SetStringMember("ops", cells.OrEmpty(ops))
+        unported("ui_live_publish:202", "call Singularity.LiveSession.send on Singularity.LiveSession")
+    }
+
+    fn OnMessage(self, o jsondoc.Object) void {
+        const t = o.GetStringMember("t") if o.HasMember("t") else ""
+        if t == "media" && !self.Win().Doc().IsNull() {
+            const mediaValue = o.GetObjectMember("media")
+            for k in mediaValue.GetMembers().Items() {
+                self.Win().Doc().Pub().Media().Set(strings.Copy(k), values.DecodeBase64(mediaValue.GetStringMember(k)))
+                discard self.KnownMedia().Add(strings.Copy(k))
+            }
+        } else {
+            if t == "units" {
+                self.Units().base.Merge(o.GetStringMember("who") if o.HasMember("who") else "", o.GetStringMember("ops"))
+            }
+        }
+    }
+}
+
+fn NoPublishLive() PublishLive { PublishLive { cell = cells.NullCell<publishLiveData>() } }
+
+fn publishLiveFields() publishLiveData {
+
+    publishLiveData {
+        win = NoPublishWindow().Weak()
+        session = .None
+        units = collab.NoDocument()
+        binding = collab.NoUnitsBinding()
+        knownMedia = cells.TextSet()
+        changedId = 0
+        watched = publish.NoDocument()
+        flushId = 0
+        applying = false
+        idFloor = 0
+    }
+}
+
+fn freshPublishLive() PublishLive {
+
+    PublishLive { cell = cells.NewCell(publishLiveFields()) }
+}
+
+fn NewPublishLive(win PublishWindow) PublishLive {
+    const made = freshPublishLive()
+    made.SetWin(win.Clone())
+    made.SetUnits(collab.NewDocument())
+    made.SetSession(unported("ui_live_publish:41", "new Singularity.LiveSession (Singularity.LiveSession)"))
+    const owner = made.Clone()
+    const owner2 = made.Clone()
+    made.SetBinding(collab.NewUnitsBinding(made.Units(), collab.NewUnitsGetter(fn() cells.Map<String, String> capture($owner) {
+        PublishLiveSplit(owner.CurrentXml())
+    }), collab.NewUnitsSetter(fn(changed cells.Map<String, Option<String>>, who String) void capture($owner2) {
+        owner2.Rebuild()
+    })))
+    unported("ui_live_publish:43", "signal Singularity.LiveSession.message")
+    unported("ui_live_publish:44", "signal Singularity.LiveSession.state_requested")
+    unported("ui_live_publish:45", "signal Singularity.LiveSession.peer_joined")
+    unported("ui_live_publish:46", "signal Singularity.LiveSession.peer_left")
+    unported("ui_live_publish:47", "signal Singularity.LiveSession.ended")
+    made
+}
+
+@threadlocal
+var publishLiveOrderKept cells.List<String> = cells.TextsOf(["settings", "meta", "layers", "swatches", "styles", "sections", "masters", "stories", "pages", "bookmarks", "schemes", "object-styles", "table-styles", "endnotes", "xml-map"])
+
+fn PublishLiveOrder() cells.List<String> { publishLiveOrderKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+@threadlocal
+var publishLiveKeyedKept cells.List<String> = cells.TextsOf(["masters", "stories", "pages"])
+
+fn PublishLiveKeyed() cells.List<String> { publishLiveKeyedKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+fn PublishLiveOf(win PublishWindow) PublishLive {
+    return unported("ui_live_publish:54", "call GLib.Object.get_data on Singularity.Widgets.Window")
+}
+
+fn PublishLiveChildKey(n xmldoc.Node, group String) String {
+    const id = cells.Or(n.Prop("id"), "")
+    return group + "/" + id
+}
+
+fn PublishLiveSplit(xml String) cells.Map<String, String> {
+    const map = cells.TextTable()
+    if xml == "" return map
+    var doc = xmldoc.NoDocument()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = publish.NativeFormatParseKeepSpace(xml) else fault {
+            failure = .Some(fault)
+            break
+        }
+        doc = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            return map
+        }
+        None: {}
+    }
+    const root = doc.Root()
+    map.Set("root", cells.Or(root.Prop("version"), "1"))
+    var n = root.Children()
+    while !n.IsNull() {
+        if n.Kind() != xmldoc.ElementNode() {
+            n = n.Next()
+            continue
+        }
+        if PublishLiveKeyed().Contains(n.Name()) {
+            var order = cells.Texts()
+            var c = n.Children()
+            while !c.IsNull() {
+                if c.Kind() != xmldoc.ElementNode() {
+                    c = c.Next()
+                    continue
+                }
+                const key = PublishLiveChildKey(c, n.Name())
+                order.Add(strings.Copy(key))
+                const buf = cells.NewWriter()
+                buf.Append(c.Dump(0, 0 != 0))
+                map.Set(strings.Copy(key), buf.Text())
+                c = c.Next()
+            }
+            map.Set("order/" + n.Name(), cells.Join("\n", order))
+            n = n.Next()
+            continue
+        }
+        const buf = cells.NewWriter()
+        buf.Append(n.Dump(0, 0 != 0))
+        map.Set("el/" + n.Name(), buf.Text())
+        n = n.Next()
+    }
+    return map
+}
+
+fn PublishLiveAssemble(map cells.Map<String, String>, nextId i32) String {
+    const sb = cells.NewWriter()
+    sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+    sb.Append("<publication version=\"" + cells.Or(map.Get("root"), "1") + "\" next-id=\"" + format.I32(nextId) + "\">")
+    for name in PublishLiveOrder().Items() {
+        if PublishLiveKeyed().Contains(name) {
+            sb.Append("<" + name + ">")
+            const placed = cells.TextSet()
+            const order = cells.Or(map.Get("order/" + name), "")
+            for key in cells.Split(order, "\n", 0).Items() {
+                if key == "" || placed.Has(key) || !map.Has(key) continue
+                sb.Append(cells.OrEmpty(map.Get(key)))
+                discard placed.Add(strings.Copy(key))
+            }
+            const rest = cells.Texts()
+            for key2 in map.Keys().Items() {
+                if strings.StartsWith(key2, name + "/") && !placed.Has(key2) {
+                    rest.Add(strings.Copy(key2))
+                }
+            }
+            rest.Sort(strings.Compare)
+            for key3 in rest.Items() {
+                sb.Append(cells.OrEmpty(map.Get(key3)))
+            }
+            sb.Append("</" + name + ">")
+            continue
+        }
+        const el = map.Get("el/" + name)
+        if !el.IsNone() {
+            sb.Append(cells.OrEmpty(el))
+        }
+    }
+    sb.Append("</publication>")
+    return sb.Text()
+}
+
+fn PublishLiveShare(win PublishWindow, anchor sit.WidgetRef) void {
+    if win.Doc().IsNull() return
+    const win2 = win.Clone()
+    const win3 = win.Clone()
+    collab.ClientPick(anchor, true, collab.NewPersonPicked(fn(person collab.Person) void capture($win2, anchor) {
+        PublishLiveHost(win2, anchor, person)
+    }), collab.NewLinkWanted(fn() void capture($win3, anchor) {
+        PublishLiveHost(win3, anchor, collab.NoPerson())
+    }))
+}
+
+fn PublishLiveHost(win PublishWindow, anchor sit.WidgetRef, person collab.Person) void {
+    const live = values.NewVar<PublishLive>(PublishLiveOf(win), fn(value PublishLive) PublishLive { value.Clone() })
+    const fresh = live.Get().IsNull()
+    if fresh {
+        live.Set(NewPublishLive(win))
+        live.Get().Units().LoadValues(PublishLiveSplit(live.Get().CurrentXml()))
+        unported("ui_live_publish:230", "call GLib.Object.set_data on Singularity.Widgets.Window")
+    }
+    const title = win.Doc().Pub().Meta().Title() if win.Doc().Pub().Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")
+    if person.IsNull() {
+        const live2 = live.Clone()
+        const win2 = win.Clone()
+        fibers.Start(fn() void capture($live2, anchor, fresh, $win2) {
+            unported("ui_live_publish:234", "call Singularity.LiveSession.collab_link on Singularity.LiveSession")
+            var failure Option<values.Fault> = .None
+            while true {
+                collab.ClientShowLink(anchor, )
+                if fresh {
+                    live2.Get().ClaimIds()
+                    live2.Get().Watch()
+                }
+                break
+            }
+            match failure {
+                Some(e): {
+                    win2.Toast(e.Message)
+                    if fresh {
+                        PublishLiveStop(win2)
+                    }
+                }
+                None: {}
+            }
+        })
+        return
+    }
+    const live2 = live.Clone()
+    const win2 = win.Clone()
+    const person2 = person.Clone()
+    fibers.Start(fn() void capture($live2, fresh, $win2, $person2) {
+        unported("ui_live_publish:248", "call Singularity.LiveSession.host_collab on Singularity.LiveSession")
+        var failure Option<values.Fault> = .None
+        while true {
+            if fresh {
+                live2.Get().ClaimIds()
+                live2.Get().Watch()
+            }
+            win2.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Invitation sent to %s"), person2.Name()))
+            break
+        }
+        match failure {
+            Some(e): {
+                win2.Toast(e.Message)
+                if fresh {
+                    PublishLiveStop(win2)
+                }
+            }
+            None: {}
+        }
+    })
+}
+
+fn PublishLiveJoin(win PublishWindow, sessionId String, snapshot String, from String) void {
+    const live = NewPublishLive(win)
+    unported("ui_live_publish:265", "call GLib.Object.set_data on Singularity.Widgets.Window")
+    unported("ui_live_publish:266", "signal Singularity.LiveSession.welcome")
+    unported("ui_live_publish:284", "call Singularity.LiveSession.join_collab on Singularity.LiveSession")
+}
+
+fn PublishLiveStop(win PublishWindow) void {
+    const live = PublishLiveOf(win)
+    if live.IsNull() return
+    unported("ui_live_publish:290", "call GLib.Object.set_data on Singularity.Widgets.Window")
+    if !live.Watched().IsNull() && live.ChangedId() != 0 {
+        live.Watched().DisconnectHandler(live.ChangedId())
+    }
+    if live.FlushId() != 0 {
+        discard sit.RemoveSource(live.FlushId())
+    }
+    unported("ui_live_publish:293", "call Singularity.LiveSession.leave on Singularity.LiveSession")
+}

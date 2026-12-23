@@ -1,0 +1,816 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct idmlWriterData {
+    pubValue Publication
+    cache LayoutCache
+    colorIds cells.Map<String, String>
+    colorsXml cells.List<String>
+    storiesUsed cells.Set<i32>
+    serial i32
+    tableStoryFiles cells.List<String>
+    tableStoryXml cells.List<String>
+}
+
+struct IdmlWriter implements cells.Handle<IdmlWriter> {
+    cell cells.Cell<idmlWriterData>
+
+    fn Clone(self) IdmlWriter { IdmlWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other IdmlWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data idmlWriterData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data idmlWriterData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Cache(self) LayoutCache { cells.Read(self.cell, fn(data idmlWriterData) LayoutCache { data.cache.Clone() }) }
+
+    fn SetCache(self, value LayoutCache) void { self.cell.Edit(fn(&data idmlWriterData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn ColorIds(self) cells.Map<String, String> { cells.Read(self.cell, fn(data idmlWriterData) cells.Map<String, String> { data.colorIds.Clone() }) }
+
+    fn SetColorIds(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data idmlWriterData) void capture(value) { data.colorIds = value.Clone() }) }
+
+    fn ColorsXml(self) cells.List<String> { cells.Read(self.cell, fn(data idmlWriterData) cells.List<String> { data.colorsXml.Clone() }) }
+
+    fn SetColorsXml(self, value cells.List<String>) void { self.cell.Edit(fn(&data idmlWriterData) void capture(value) { data.colorsXml = value.Clone() }) }
+
+    fn StoriesUsed(self) cells.Set<i32> { cells.Read(self.cell, fn(data idmlWriterData) cells.Set<i32> { data.storiesUsed.Clone() }) }
+
+    fn SetStoriesUsed(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data idmlWriterData) void capture(value) { data.storiesUsed = value.Clone() }) }
+
+    fn Serial(self) i32 { cells.Read(self.cell, fn(data idmlWriterData) i32 { data.serial }) }
+
+    fn SetSerial(self, value i32) void { self.cell.Edit(fn(&data idmlWriterData) void capture(value) { data.serial = value }) }
+
+    fn TableStoryFiles(self) cells.List<String> { cells.Read(self.cell, fn(data idmlWriterData) cells.List<String> { data.tableStoryFiles.Clone() }) }
+
+    fn SetTableStoryFiles(self, value cells.List<String>) void { self.cell.Edit(fn(&data idmlWriterData) void capture(value) { data.tableStoryFiles = value.Clone() }) }
+
+    fn TableStoryXml(self) cells.List<String> { cells.Read(self.cell, fn(data idmlWriterData) cells.List<String> { data.tableStoryXml.Clone() }) }
+
+    fn SetTableStoryXml(self, value cells.List<String>) void { self.cell.Edit(fn(&data idmlWriterData) void capture(value) { data.tableStoryXml = value.Clone() }) }
+
+    fn Uid(self) String {
+        const before = self.Serial()
+        self.SetSerial(self.Serial() + 1)
+        return "u" + values.Hex(values.UlongOfI32(before), 0)
+    }
+
+    fn Color(self, spec String) String {
+        if spec == ColorRefNone() return "Swatch/None"
+        var name Option<String> = .None
+        var tint = 100.0
+        if ColorRefIsSwatch(spec) {
+            name = .Some(ColorRefSwatchName(spec))
+            tint = ColorRefTintOf(spec)
+        } else {
+            name = .Some("C" + values.Replaced(cells.Substring(spec, 5, -1), ",", " ")) if strings.StartsWith(spec, "cmyk:") else .Some(values.Up(self.Pub().ResolveScreen(spec).ToHex()))
+        }
+        var baseSelf Option<String> = .None
+        if cells.IsText(name, "Paper") || cells.IsText(name, "Black") || cells.IsText(name, "Registration") {
+            baseSelf = .Some("Color/" + cells.OrEmpty(name))
+        } else {
+            const key = "c:" + cells.OrEmpty(name)
+            if !self.ColorIds().Has(key) {
+                const selfValue = "Color/" + values.Replaced(cells.OrEmpty(name), "/", "_")
+                const sw = self.Pub().Swatch(cells.OrEmpty(name)) if ColorRefIsSwatch(spec) else NoSwatch()
+                if !sw.IsNull() && sw.Model() == ColorModel.Rgb {
+                    self.ColorsXml().Add("<Color Self=\"" + XmlOutEsc(selfValue) + "\" Model=\"" + ("Spot" if sw.Spot() else "Process") + "\" Space=\"RGB\" ColorValue=\"" + IdmlWriterN(sw.R() * 255.0) + " " + IdmlWriterN(sw.G() * 255.0) + " " + IdmlWriterN(sw.B() * 255.0) + "\" Name=\"" + XmlOutEsc(cells.OrEmpty(name)) + "\" ColorEditable=\"true\" ColorRemovable=\"true\" Visible=\"true\"/>")
+                } else {
+                    if !sw.IsNull() {
+                        self.ColorsXml().Add("<Color Self=\"" + XmlOutEsc(selfValue) + "\" Model=\"" + ("Spot" if sw.Spot() else "Process") + "\" Space=\"CMYK\" ColorValue=\"" + IdmlWriterN(sw.C() * 100.0) + " " + IdmlWriterN(sw.M() * 100.0) + " " + IdmlWriterN(sw.Y() * 100.0) + " " + IdmlWriterN(sw.K() * 100.0) + "\" Name=\"" + XmlOutEsc(cells.OrEmpty(name)) + "\" ColorEditable=\"true\" ColorRemovable=\"true\" Visible=\"true\"/>")
+                    } else {
+                        if strings.StartsWith(spec, "cmyk:") {
+                            const f = cells.Split(cells.Substring(spec, 5, -1), ",", 0)
+                            self.ColorsXml().Add("<Color Self=\"" + XmlOutEsc(selfValue) + "\" Model=\"Process\" Space=\"CMYK\" ColorValue=\"" + IdmlWriterN(UnitsParseNum(.Some(f.At(0)), 0.0) * 100.0) + " " + IdmlWriterN(UnitsParseNum(.Some(f.At(1)), 0.0) * 100.0) + " " + IdmlWriterN(UnitsParseNum(.Some(f.At(2)), 0.0) * 100.0) + " " + IdmlWriterN(UnitsParseNum(.Some(f.At(3)), 0.0) * 100.0) + "\" Name=\"" + XmlOutEsc(cells.OrEmpty(name)) + "\" Visible=\"true\"/>")
+                        } else {
+                            const c = self.Pub().ResolveScreen(spec)
+                            self.ColorsXml().Add("<Color Self=\"" + XmlOutEsc(selfValue) + "\" Model=\"Process\" Space=\"RGB\" ColorValue=\"" + IdmlWriterN(c.R * 255.0) + " " + IdmlWriterN(c.G * 255.0) + " " + IdmlWriterN(c.B * 255.0) + "\" Name=\"" + XmlOutEsc(cells.OrEmpty(name)) + "\" Visible=\"true\"/>")
+                        }
+                    }
+                }
+                self.ColorIds().Set(strings.Copy(key), strings.Copy(selfValue))
+            }
+            baseSelf = self.ColorIds().Get(key)
+        }
+        if tint >= 99.99 return cells.OrEmpty(baseSelf)
+        const tkey = "t:" + cells.OrEmpty(baseSelf) + ":" + IdmlWriterN(tint)
+        if !self.ColorIds().Has(tkey) {
+            const selfValue = "Tint/" + cells.Substring(cells.OrEmpty(baseSelf), 6, -1) + " " + IdmlWriterN(tint) + "%"
+            self.ColorsXml().Add("<Tint Self=\"" + XmlOutEsc(selfValue) + "\" BaseColor=\"" + XmlOutEsc(cells.OrEmpty(baseSelf)) + "\" TintValue=\"" + IdmlWriterN(tint) + "\"/>")
+            self.ColorIds().Set(strings.Copy(tkey), strings.Copy(selfValue))
+        }
+        return cells.OrEmpty(self.ColorIds().Get(tkey))
+    }
+
+    fn Transform(self, it Item) String {
+        const a = it.Rotation() * numeric.Pi() / 180.0
+        const sx = -1.0 if it.FlipH() else 1.0
+        const sy = -1.0 if it.FlipV() else 1.0
+        const c = it.Center()
+        return IdmlWriterN(numeric.Cos(a) * sx) + " " + IdmlWriterN(numeric.Sin(a) * sx) + " " + IdmlWriterN(-numeric.Sin(a) * sy) + " " + IdmlWriterN(numeric.Cos(a) * sy) + " " + IdmlWriterN(c.X) + " " + IdmlWriterN(c.Y)
+    }
+
+    fn Path(self, sb cells.Writer, pts cells.List<Point>, w f64, h f64, open bool) void {
+        sb.Append("<Properties><PathGeometry><GeometryPathType PathOpen=\"" + ("true" if open else "false") + "\"><PathPointArray>")
+        for p in pts.Items() {
+            const xy = IdmlWriterN(p.X - w / 2.0) + " " + IdmlWriterN(p.Y - h / 2.0)
+            sb.Append("<PathPointType Anchor=\"" + xy + "\" LeftDirection=\"" + xy + "\" RightDirection=\"" + xy + "\"/>")
+        }
+        sb.Append("</PathPointArray></GeometryPathType></PathGeometry></Properties>")
+    }
+
+    fn BoxPoints(self, w f64, h f64) cells.List<Point> {
+        const l = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        l.Add(NewPoint(0.0, 0.0))
+        l.Add(NewPoint(0.0, h))
+        l.Add(NewPoint(w, h))
+        l.Add(NewPoint(w, 0.0))
+        return l
+    }
+
+    fn EllipsePoints(self, w f64, h f64) cells.List<Point> {
+        const l = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        for i in range(0, 32, 1) {
+            const t = 2.0 * numeric.Pi() * f64.From(i) / 32.0
+            l.Add(NewPoint(w / 2.0 + w / 2.0 * numeric.Cos(t), h / 2.0 + h / 2.0 * numeric.Sin(t)))
+        }
+        return l
+    }
+
+    fn Common(self, it Item, selfValue String) String {
+        const sb = cells.NewWriter()
+        sb.Append(" Self=\"" + selfValue + "\"")
+        if it.Name() != "" {
+            sb.Append(" Name=\"" + XmlOutEsc(it.Name()) + "\"")
+        }
+        sb.Append(" ItemLayer=\"u" + values.Hex(values.UlongOfI32(it.Layer()), 0) + "\"")
+        sb.Append(" ItemTransform=\"" + self.Transform(it) + "\"")
+        sb.Append(" FillColor=\"" + (self.Color(it.Fill().Color()) if it.Fill().Kind() == FillKind.Solid else (self.Color(it.Fill().Stops().At(0).Color()) if (it.Fill().Kind() == FillKind.Linear || it.Fill().Kind() == FillKind.Radial) && it.Fill().Stops().Size() > 0 else "Swatch/None")) + "\"")
+        if it.Stroke().Visible() {
+            sb.Append(" StrokeColor=\"" + self.Color(it.Stroke().Color()) + "\" StrokeWeight=\"" + IdmlWriterN(it.Stroke().Width()) + "\"")
+        } else {
+            sb.Append(" StrokeColor=\"Swatch/None\" StrokeWeight=\"0\"")
+        }
+        if it.ObjectStyle() != "" {
+            sb.Append(" AppliedObjectStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("ObjectStyle", it.ObjectStyle())) + "\"")
+        }
+        if it.Locked() {
+            sb.Append(" Locked=\"true\"")
+        }
+        if it.Hidden() {
+            sb.Append(" Visible=\"false\"")
+        }
+        if it.Nonprinting() {
+            sb.Append(" Nonprinting=\"true\"")
+        }
+        if it.Corner() == CornerKind.Rounded && it.CornerRadius() > 0.0 {
+            sb.Append(" TopLeftCornerOption=\"RoundedCorner\" TopRightCornerOption=\"RoundedCorner\" BottomLeftCornerOption=\"RoundedCorner\" BottomRightCornerOption=\"RoundedCorner\" TopLeftCornerRadius=\"" + IdmlWriterN(it.CornerRadius()) + "\" TopRightCornerRadius=\"" + IdmlWriterN(it.CornerRadius()) + "\" BottomLeftCornerRadius=\"" + IdmlWriterN(it.CornerRadius()) + "\" BottomRightCornerRadius=\"" + IdmlWriterN(it.CornerRadius()) + "\"")
+        }
+        return sb.Text()
+    }
+
+    fn WrapPref(self, it Item) String {
+        if !it.Wrap().Wraps() return ""
+        const mode = "JumpObjectTextWrap" if it.Wrap() == WrapMode.Jump else ("Contour" if it.Wrap() == WrapMode.Contour || it.Wrap() == WrapMode.Through else "BoundingBoxTextWrap")
+        const o = IdmlWriterN(it.WrapOffset())
+        return "<TextWrapPreference TextWrapMode=\"" + mode + "\" TextWrapOffset=\"" + o + " " + o + " " + o + " " + o + "\"/>"
+    }
+
+    fn Item(self, sb cells.Writer, it Item) void {
+        const selfValue = "u" + values.Hex(values.UlongOfI32(it.IdValue()), 0)
+        const g = it.AsGroupItem()
+        if !g.IsNull() {
+            sb.Append("<Group Self=\"" + selfValue + "\" ItemLayer=\"u" + values.Hex(values.UlongOfI32(g.base.Layer()), 0) + "\" ItemTransform=\"1 0 0 1 0 0\">")
+            for c in g.Children().Items() {
+                self.Item(sb, c)
+            }
+            sb.Append("</Group>")
+            return
+        }
+        const t = it.AsTextFrame()
+        if !t.IsNull() {
+            const st = self.Pub().Story(t.Story())
+            discard self.StoriesUsed().Add(t.Story())
+            const idx = st.Frames().IndexOf(t.base.IdValue())
+            const prev = "u" + values.Hex(values.UlongOfI32(st.Frames().At(idx - 1)), 0) if idx > 0 else "n"
+            const next = "u" + values.Hex(values.UlongOfI32(st.Frames().At(idx + 1)), 0) if idx >= 0 && idx < st.Frames().Size() - 1 else "n"
+            sb.Append("<TextFrame" + self.Common(it, selfValue) + " ParentStory=\"u" + values.Hex(values.UlongOfI32(t.Story()), 0) + "\" PreviousTextFrame=\"" + prev + "\" NextTextFrame=\"" + next + "\" ContentType=\"TextType\">")
+            self.Path(sb, self.BoxPoints(t.base.W(), t.base.H()), t.base.W(), t.base.H(), false)
+            const vj = "CenterAlign" if t.Valign() == 1 else ("BottomAlign" if t.Valign() == 2 else ("JustifyAlign" if t.Valign() == 3 else "TopAlign"))
+            sb.Append("<TextFramePreference TextColumnCount=\"" + format.I32(t.Columns()) + "\" TextColumnGutter=\"" + IdmlWriterN(t.Gutter()) + "\" InsetSpacing=\"" + IdmlWriterN(t.InsetTop()) + " " + IdmlWriterN(t.InsetLeft()) + " " + IdmlWriterN(t.InsetBottom()) + " " + IdmlWriterN(t.InsetRight()) + "\" VerticalJustification=\"" + vj + "\" IgnoreWrap=\"" + ("true" if t.IgnoreWrap() else "false") + "\"/>")
+            sb.Append(self.WrapPref(it))
+            sb.Append("</TextFrame>")
+            return
+        }
+        const im = it.AsImageFrame()
+        if !im.IsNull() {
+            sb.Append("<Rectangle" + self.Common(it, selfValue) + " ContentType=\"GraphicType\">")
+            self.Path(sb, self.EllipsePoints(im.base.W(), im.base.H()) if im.base.ShapeEllipse() || im.ClipShape() == "ellipse" else self.BoxPoints(im.base.W(), im.base.H()), im.base.W(), im.base.H(), false)
+            sb.Append(self.WrapPref(it))
+            const inf = ImageStoreGetDefault().Info(self.Pub(), im)
+            const data = ImageStoreGetDefault().BytesFor(self.Pub(), im)
+            if !inf.IsNull() {
+                const pl = ImageStorePlace(im, inf)
+                const iw = f64.From(inf.Width())
+                const ih = f64.From(inf.Height())
+                const gw = iw * 72.0 / inf.Dpi()
+                const gh = ih * 72.0 / inf.Dpi()
+                const sx = pl.Sx() * inf.Dpi() / 72.0
+                const sy = pl.Sy() * inf.Dpi() / 72.0
+                sb.Append("<Image Self=\"" + self.Uid() + "\" ItemTransform=\"" + IdmlWriterN(sx) + " 0 0 " + IdmlWriterN(sy) + " " + IdmlWriterN(pl.Ox() - im.base.W() / 2.0) + " " + IdmlWriterN(pl.Oy() - im.base.H() / 2.0) + "\">")
+                sb.Append("<Properties><GraphicBounds Left=\"0\" Top=\"0\" Right=\"" + IdmlWriterN(gw) + "\" Bottom=\"" + IdmlWriterN(gh) + "\"/>")
+                if im.Link() == "" && !data.IsNull() {
+                    sb.Append("<Contents><![CDATA[" + values.EncodeBase64(data) + "]]></Contents>")
+                }
+                sb.Append("</Properties>")
+                if im.Link() != "" {
+                    const pathS = ImageStoreResolveLink(self.Pub(), im.Link())
+                    const uri = values.ValueOr<String>(platform.UriOfPath(pathS), "file:" + pathS)
+                    sb.Append("<Link Self=\"" + self.Uid() + "\" LinkResourceURI=\"" + XmlOutEsc(uri) + "\" StoredState=\"Normal\"/>")
+                }
+                sb.Append("</Image>")
+            }
+            sb.Append("</Rectangle>")
+            return
+        }
+        const s = it.AsShapeItem()
+        if !s.IsNull() {
+            const subject = s.Shape()
+            match subject {
+                Rect: {
+                    sb.Append("<Rectangle" + self.Common(it, selfValue) + ">")
+                    self.Path(sb, self.BoxPoints(s.base.W(), s.base.H()), s.base.W(), s.base.H(), false)
+                    sb.Append(self.WrapPref(it))
+                    sb.Append("</Rectangle>")
+                    return
+                }
+                Ellipse: {
+                    sb.Append("<Oval" + self.Common(it, selfValue) + ">")
+                    self.Path(sb, self.EllipsePoints(s.base.W(), s.base.H()), s.base.W(), s.base.H(), false)
+                    sb.Append(self.WrapPref(it))
+                    sb.Append("</Oval>")
+                    return
+                }
+                Line: {
+                    sb.Append("<GraphicLine" + self.Common(it, selfValue) + ">")
+                    self.Path(sb, s.LocalPoints(), s.base.W(), s.base.H(), true)
+                    sb.Append("</GraphicLine>")
+                    return
+                }
+                _: {
+                    sb.Append("<Polygon" + self.Common(it, selfValue) + ">")
+                    self.Path(sb, s.LocalPoints(), s.base.W(), s.base.H(), s.Shape() == ShapeKind.Path && !s.Closed())
+                    sb.Append(self.WrapPref(it))
+                    sb.Append("</Polygon>")
+                    return
+                }
+            }
+        }
+        const tb = it.AsTableItem()
+        if !tb.IsNull() {
+            const sid = "ut" + values.Hex(values.UlongOfI32(tb.base.IdValue()), 0)
+            sb.Append("<TextFrame" + self.Common(it, selfValue) + " ParentStory=\"" + sid + "\" PreviousTextFrame=\"n\" NextTextFrame=\"n\" ContentType=\"TextType\">")
+            self.Path(sb, self.BoxPoints(tb.base.W(), tb.base.H()), tb.base.W(), tb.base.H(), false)
+            sb.Append("<TextFramePreference TextColumnCount=\"1\" InsetSpacing=\"0 0 0 0\"/>")
+            sb.Append(self.WrapPref(it))
+            sb.Append("</TextFrame>")
+            const ts = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+            ts.Append("<idPkg:Story xmlns:idPkg=\"" + IdmlWriterPkg() + "\" DOMVersion=\"8.0\"><Story Self=\"" + sid + "\"><ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/$ID/NormalParagraphStyle\"><CharacterStyleRange AppliedCharacterStyle=\"CharacterStyle/$ID/[No character style]\">")
+            ts.Append(self.TableXml(tb))
+            ts.Append("</CharacterStyleRange></ParagraphStyleRange></Story></idPkg:Story>")
+            self.TableStoryFiles().Add("Stories/Story_" + sid + ".xml")
+            self.TableStoryXml().Add(ts.Text())
+        }
+    }
+
+    fn TableXml(self, tb TableItem) String {
+        const sb = cells.NewWriter()
+        const hdr = numeric.ClampInt(tb.HeaderRows(), 0, tb.Rows())
+        sb.Append("<Table Self=\"" + self.Uid() + "\" HeaderRowCount=\"" + format.I32(hdr) + "\" BodyRowCount=\"" + format.I32(tb.Rows() - hdr) + "\" ColumnCount=\"" + format.I32(tb.Cols()) + "\"")
+        if tb.TableStyle() != "" {
+            sb.Append(" AppliedTableStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("TableStyle", tb.TableStyle())) + "\"")
+        }
+        sb.Append(">")
+        var r = 0
+        while r < tb.Rows() {
+            sb.Append("<Row Self=\"" + self.Uid() + "\" Name=\"" + format.I32(r) + "\" SingleRowHeight=\"" + IdmlWriterN(tb.RowH().At(r)) + "\"/>")
+            r += 1
+        }
+        var c = 0
+        while c < tb.Cols() {
+            sb.Append("<Column Self=\"" + self.Uid() + "\" Name=\"" + format.I32(c) + "\" SingleColumnWidth=\"" + IdmlWriterN(tb.ColW().At(c)) + "\"/>")
+            c += 1
+        }
+        var r2 = 0
+        while r2 < tb.Rows() {
+            var c2 = 0
+            while c2 < tb.Cols() {
+                const cell = tb.Cells().At(r2).At(c2)
+                if cell.Covered() {
+                    c2 += 1
+                    continue
+                }
+                sb.Append("<Cell Self=\"" + self.Uid() + "\" Name=\"" + format.I32(c2) + ":" + format.I32(r2) + "\" RowSpan=\"" + format.I32(cell.RowSpan()) + "\" ColumnSpan=\"" + format.I32(cell.ColSpan()) + "\"")
+                if cell.Fill() != ColorRefNone() && cell.Fill() != "" {
+                    sb.Append(" FillColor=\"" + XmlOutEsc(self.Color(cell.Fill())) + "\"")
+                }
+                if cell.Valign() > 0 {
+                    sb.Append(" VerticalJustification=\"" + ("CenterAlign" if cell.Valign() == 1 else "BottomAlign") + "\"")
+                }
+                if cell.CellStyle() != "" {
+                    sb.Append(" AppliedCellStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("CellStyle", cell.CellStyle())) + "\"")
+                }
+                sb.Append(">")
+                sb.Append(self.ParasXml(cell.Story(), NewFieldContext(self.Pub())))
+                sb.Append("</Cell>")
+                c2 += 1
+            }
+            r2 += 1
+        }
+        sb.Append("</Table>")
+        return sb.Text()
+    }
+
+    fn CharAttrs(self, f CharFormat) String {
+        const sb = cells.NewWriter()
+        if !numeric.IsNaN(f.Size()) {
+            sb.Append(" PointSize=\"" + IdmlWriterN(f.Size()) + "\"")
+        }
+        const fs = "Bold Italic" if f.Bold() == 1 && f.Italic() == 1 else ("Bold" if f.Bold() == 1 else ("Italic" if f.Italic() == 1 else ("Regular" if f.Bold() == 0 || f.Italic() == 0 else "")))
+        if fs != "" {
+            sb.Append(" FontStyle=\"" + fs + "\"")
+        }
+        if !f.Color().IsNone() {
+            sb.Append(" FillColor=\"" + XmlOutEsc(self.Color(cells.OrEmpty(f.Color()))) + "\"")
+        }
+        if f.Underline() >= 0 {
+            sb.Append(" Underline=\"" + ("true" if f.Underline() == 1 else "false") + "\"")
+        }
+        if f.Strike() >= 0 {
+            sb.Append(" StrikeThru=\"" + ("true" if f.Strike() == 1 else "false") + "\"")
+        }
+        if f.Caps() == 1 {
+            sb.Append(" Capitalization=\"AllCaps\"")
+        }
+        if f.Caps() == 2 {
+            sb.Append(" Capitalization=\"SmallCaps\"")
+        }
+        if f.Position() == 1 {
+            sb.Append(" Position=\"Superscript\"")
+        }
+        if f.Position() == 2 {
+            sb.Append(" Position=\"Subscript\"")
+        }
+        if !numeric.IsNaN(f.Tracking()) {
+            sb.Append(" Tracking=\"" + IdmlWriterN(f.Tracking()) + "\"")
+        }
+        if !numeric.IsNaN(f.BaselineShift()) {
+            sb.Append(" BaselineShift=\"" + IdmlWriterN(f.BaselineShift()) + "\"")
+        }
+        return sb.Text()
+    }
+
+    fn ParaAttrs(self, p ParaFormat) String {
+        const sb = cells.NewWriter()
+        const just = cells.TextsOf(["LeftAlign", "CenterAlign", "RightAlign", "LeftJustified", "FullyJustified"])
+        if p.Align() >= 0 {
+            sb.Append(" Justification=\"" + just.At(numeric.ClampInt(p.Align(), 0, 4)) + "\"")
+        }
+        if !numeric.IsNaN(p.LeftIndent()) {
+            sb.Append(" LeftIndent=\"" + IdmlWriterN(p.LeftIndent()) + "\"")
+        }
+        if !numeric.IsNaN(p.RightIndent()) {
+            sb.Append(" RightIndent=\"" + IdmlWriterN(p.RightIndent()) + "\"")
+        }
+        if !numeric.IsNaN(p.FirstIndent()) {
+            sb.Append(" FirstLineIndent=\"" + IdmlWriterN(p.FirstIndent()) + "\"")
+        }
+        if !numeric.IsNaN(p.SpaceBefore()) {
+            sb.Append(" SpaceBefore=\"" + IdmlWriterN(p.SpaceBefore()) + "\"")
+        }
+        if !numeric.IsNaN(p.SpaceAfter()) {
+            sb.Append(" SpaceAfter=\"" + IdmlWriterN(p.SpaceAfter()) + "\"")
+        }
+        if p.DropLines() >= 2 {
+            sb.Append(" DropCapLines=\"" + format.I32(p.DropLines()) + "\" DropCapCharacters=\"" + format.I32(numeric.MaxInt(1, p.DropChars())) + "\"")
+        }
+        if p.KeepNext() == 1 {
+            sb.Append(" KeepWithNext=\"1\"")
+        }
+        if p.Hyphenate() >= 0 {
+            sb.Append(" Hyphenation=\"" + ("true" if p.Hyphenate() == 1 else "false") + "\"")
+        }
+        if p.ListType() == 1 {
+            sb.Append(" BulletsAndNumberingListType=\"BulletList\"")
+        }
+        if p.ListType() == 2 {
+            sb.Append(" BulletsAndNumberingListType=\"NumberedList\"")
+        }
+        return sb.Text()
+    }
+
+    fn LeadingProps(self, p ParaFormat) String {
+        if numeric.IsNaN(p.Leading()) || p.Leading() <= 0.01 return ""
+        return "<Leading type=\"unit\">" + IdmlWriterN(p.Leading()) + "</Leading>"
+    }
+
+    fn ParasXml(self, st Story, fc FieldContext) String {
+        const sb = cells.NewWriter()
+        var i = 0
+        while i < st.Paras().Size() {
+            const p = st.Paras().At(i)
+            sb.Append("<ParagraphStyleRange AppliedParagraphStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("ParagraphStyle", p.Style())) + "\"" + self.ParaAttrs(p.Fmt()) + ">")
+            const lp = self.LeadingProps(p.Fmt())
+            if lp != "" {
+                sb.Append("<Properties>" + lp + "</Properties>")
+            }
+            var k = 0
+            while k < p.Runs().Size() {
+                const r = p.Runs().At(k)
+                if !r.Note().IsNull() && !FootnotesIsEndnote(r) {
+                    sb.Append("<CharacterStyleRange AppliedCharacterStyle=\"CharacterStyle/$ID/[No character style]\"><Footnote>")
+                    const inner = r.Note().Duplicate()
+                    if inner.Paras().Size() > 0 {
+                        inner.Paras().At(0).Runs().Insert(0, NewRun("\t"))
+                    }
+                    sb.Append(values.Replaced(self.ParasXml(inner, fc), "<Content>\t", "<Content><?ACE 4?>\t"))
+                    sb.Append("</Footnote>")
+                    if k == p.Runs().Size() - 1 && i < st.Paras().Size() - 1 {
+                        sb.Append("<Br/>")
+                    }
+                    sb.Append("</CharacterStyleRange>")
+                    k += 1
+                    continue
+                }
+                if !r.Anchor().IsNull() {
+                    sb.Append("<CharacterStyleRange AppliedCharacterStyle=\"CharacterStyle/$ID/[No character style]\">")
+                    const asb = cells.NewWriter()
+                    self.Item(asb, r.Anchor())
+                    var axml = asb.Text()
+                    const gt = cells.IndexOf(axml, ">", 0)
+                    const selfclosing = gt > 0 && cells.ByteAt(axml, gt - 1) == 47
+                    const setting = "<AnchoredObjectSetting AnchoredPosition=\"Anchored\" HorizontalReferencePoint=\"" + ("TextFrame" if r.AnchorSpec().XRef() == 1 else "AnchorLocation") + "\" AnchorXoffset=\"" + IdmlWriterN(r.AnchorSpec().XOffset()) + "\" AnchorYoffset=\"" + IdmlWriterN(r.AnchorSpec().YOffset()) + "\"/>" if !r.AnchorSpec().IsNull() && !r.AnchorSpec().Inline() else "<AnchoredObjectSetting AnchoredPosition=\"InlinePosition\" AnchorYoffset=\"" + IdmlWriterN(-r.AnchorSpec().YOffset() if !r.AnchorSpec().IsNull() else 0.0) + "\"/>"
+                    if !selfclosing && gt > 0 {
+                        axml = cells.Substring(axml, 0, gt + 1) + setting + cells.Substring(axml, gt + 1, -1)
+                    }
+                    sb.Append(axml)
+                    if k == p.Runs().Size() - 1 && i < st.Paras().Size() - 1 {
+                        sb.Append("<Br/>")
+                    }
+                    sb.Append("</CharacterStyleRange>")
+                    k += 1
+                    continue
+                }
+                if strings.StartsWith(r.Field(), IndexMarkerPrefix()) {
+                    k += 1
+                    continue
+                }
+                const text = fc.Resolve(r.Field()) if r.Field() != "" else r.Text()
+                const cs = IdmlWriterStyleSelf("CharacterStyle", r.Cstyle()) if r.Cstyle() != "" else "CharacterStyle/$ID/[No character style]"
+                sb.Append("<CharacterStyleRange AppliedCharacterStyle=\"" + XmlOutEsc(cs) + "\"" + self.CharAttrs(r.Fmt()) + ">")
+                if !r.Fmt().Font().IsNone() {
+                    sb.Append("<Properties><AppliedFont type=\"string\">" + XmlOutEsc(cells.OrEmpty(r.Fmt().Font())) + "</AppliedFont></Properties>")
+                }
+                const lines = cells.Split(values.Replaced(text, "​", ""), " ", 0)
+                for li in range(0, lines.Size(), 1) {
+                    if li > 0 {
+                        sb.Append("<Content>&#x2028;</Content>")
+                    }
+                    if lines.At(li) != "" {
+                        sb.Append("<Content>" + XmlOutEsc(lines.At(li)) + "</Content>")
+                    }
+                }
+                if k == p.Runs().Size() - 1 && i < st.Paras().Size() - 1 {
+                    sb.Append("<Br/>")
+                }
+                sb.Append("</CharacterStyleRange>")
+                k += 1
+            }
+            if p.Runs().Size() == 0 && i < st.Paras().Size() - 1 {
+                sb.Append("<CharacterStyleRange AppliedCharacterStyle=\"CharacterStyle/$ID/[No character style]\"><Br/></CharacterStyleRange>")
+            }
+            sb.Append("</ParagraphStyleRange>")
+            i += 1
+        }
+        return sb.Text()
+    }
+
+    fn StoryXml(self, st Story) String {
+        const sb = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+        sb.Append("<idPkg:Story xmlns:idPkg=\"" + IdmlWriterPkg() + "\" DOMVersion=\"8.0\"><Story Self=\"u" + values.Hex(values.UlongOfI32(st.IdValue()), 0) + "\" AppliedTOCStyle=\"n\" TrackChanges=\"false\" StoryTitle=\"$ID/\" AppliedNamedGrid=\"n\">")
+        const fc = NewFieldContext(self.Pub())
+        var page = -1
+        const frames = self.Pub().ThreadFrames(st.IdValue())
+        if frames.Size() > 0 {
+            const r = self.Pub().FindItem(frames.At(0).base.IdValue())
+            if !r.IsNull() && !r.Page().IsNull() {
+                page = self.Pub().Pages().IndexOf(r.Page())
+            }
+        }
+        fc.SetPageIndex(page)
+        sb.Append(self.ParasXml(st, fc))
+        sb.Append("</Story></idPkg:Story>")
+        return sb.Text()
+    }
+
+    fn StylesXml(self) String {
+        const sb = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+        sb.Append("<idPkg:Styles xmlns:idPkg=\"" + IdmlWriterPkg() + "\" DOMVersion=\"8.0\">")
+        sb.Append("<RootCharacterStyleGroup Self=\"u79\"><CharacterStyle Self=\"CharacterStyle/$ID/[No character style]\" Name=\"$ID/[No character style]\"/>")
+        for cs in self.Pub().Styles().Character().Items() {
+            sb.Append("<CharacterStyle Self=\"" + XmlOutEsc(IdmlWriterStyleSelf("CharacterStyle", cs.Name())) + "\" Name=\"" + XmlOutEsc(cs.Name()) + "\"" + self.CharAttrs(cs.Chars()) + ">")
+            const props = cells.NewWriter()
+            if cs.BasedOn() != "" {
+                props.Append("<BasedOn type=\"object\">" + XmlOutEsc(IdmlWriterStyleSelf("CharacterStyle", cs.BasedOn())) + "</BasedOn>")
+            }
+            if !cs.Chars().Font().IsNone() {
+                props.Append("<AppliedFont type=\"string\">" + XmlOutEsc(cells.OrEmpty(cs.Chars().Font())) + "</AppliedFont>")
+            }
+            if props.Len() > 0 {
+                sb.Append("<Properties>" + props.Text() + "</Properties>")
+            }
+            sb.Append("</CharacterStyle>")
+        }
+        sb.Append("</RootCharacterStyleGroup>")
+        sb.Append("<RootParagraphStyleGroup Self=\"u78\"><ParagraphStyle Self=\"ParagraphStyle/$ID/NormalParagraphStyle\" Name=\"$ID/NormalParagraphStyle\"/>")
+        for ps in self.Pub().Styles().Paragraph().Items() {
+            sb.Append("<ParagraphStyle Self=\"" + XmlOutEsc(IdmlWriterStyleSelf("ParagraphStyle", ps.Name())) + "\" Name=\"" + XmlOutEsc(ps.Name()) + "\"" + self.ParaAttrs(ps.Para()) + self.CharAttrs(ps.Chars()) + ">")
+            const props = cells.NewWriter()
+            if ps.BasedOn() != "" {
+                props.Append("<BasedOn type=\"object\">" + XmlOutEsc(IdmlWriterStyleSelf("ParagraphStyle", ps.BasedOn())) + "</BasedOn>")
+            }
+            if ps.Next() != "" {
+                props.Append("<NextStyle type=\"object\">" + XmlOutEsc(IdmlWriterStyleSelf("ParagraphStyle", ps.Next())) + "</NextStyle>")
+            }
+            if !ps.Chars().Font().IsNone() {
+                props.Append("<AppliedFont type=\"string\">" + XmlOutEsc(cells.OrEmpty(ps.Chars().Font())) + "</AppliedFont>")
+            }
+            props.Append(self.LeadingProps(ps.Para()))
+            if ps.Nested().Size() > 0 {
+                props.Append("<AllNestedStyles type=\"list\">")
+                const units = cells.TextsOf(["AnyCharacter", "AnyWord", "Sentence", "Tabs", "", "Digits", "Letters"])
+                for ns in ps.Nested().Items() {
+                    props.Append("<ListItem type=\"record\"><AppliedCharacterStyle type=\"object\">" + XmlOutEsc(IdmlWriterStyleSelf("CharacterStyle", ns.Cstyle())) + "</AppliedCharacterStyle>")
+                    if ns.Unit() == NestedUnit.Character {
+                        props.Append("<Delimiter type=\"string\">" + XmlOutEsc(ns.Character()) + "</Delimiter>")
+                    } else {
+                        props.Append("<Delimiter type=\"enumeration\">" + units.At(ns.Unit().Value()) + "</Delimiter>")
+                    }
+                    props.Append("<Repetition type=\"long\">" + format.I32(ns.Count()) + "</Repetition><Inclusive type=\"boolean\">" + ("true" if ns.Through() else "false") + "</Inclusive></ListItem>")
+                }
+                props.Append("</AllNestedStyles>")
+            }
+            if ps.Grep().Size() > 0 {
+                props.Append("<AllGREPStyles type=\"list\">")
+                for gs in ps.Grep().Items() {
+                    props.Append("<ListItem type=\"record\"><AppliedCharacterStyle type=\"object\">" + XmlOutEsc(IdmlWriterStyleSelf("CharacterStyle", gs.Cstyle())) + "</AppliedCharacterStyle><GrepExpression type=\"string\">" + XmlOutEsc(gs.Pattern()) + "</GrepExpression></ListItem>")
+                }
+                props.Append("</AllGREPStyles>")
+            }
+            if props.Len() > 0 {
+                sb.Append("<Properties>" + props.Text() + "</Properties>")
+            }
+            sb.Append("</ParagraphStyle>")
+        }
+        sb.Append("</RootParagraphStyleGroup>")
+        sb.Append("<RootCellStyleGroup Self=\"u7c\"><CellStyle Self=\"CellStyle/$ID/[None]\" Name=\"$ID/[None]\"/>")
+        for cs2 in self.Pub().CellStyles().Items() {
+            sb.Append("<CellStyle Self=\"" + XmlOutEsc(IdmlWriterStyleSelf("CellStyle", cs2.Name())) + "\" Name=\"" + XmlOutEsc(cs2.Name()) + "\"")
+            if cs2.Fill() != "" {
+                sb.Append(" FillColor=\"" + XmlOutEsc(self.Color(cs2.Fill())) + "\"")
+            }
+            if cs2.Valign() >= 0 {
+                sb.Append(" VerticalJustification=\"" + ("CenterAlign" if cs2.Valign() == 1 else ("BottomAlign" if cs2.Valign() == 2 else "TopAlign")) + "\"")
+            }
+            if cs2.ParaStyle() != "" {
+                sb.Append(" AppliedParagraphStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("ParagraphStyle", cs2.ParaStyle())) + "\"")
+            }
+            if cs2.Diagonal() == 1 {
+                sb.Append(" LeftToRightDiagonalLineStrokeWeight=\"1\"")
+            }
+            sb.Append(">")
+            if cs2.BasedOn() != "" {
+                sb.Append("<Properties><BasedOn type=\"object\">" + XmlOutEsc(IdmlWriterStyleSelf("CellStyle", cs2.BasedOn())) + "</BasedOn></Properties>")
+            }
+            sb.Append("</CellStyle>")
+        }
+        sb.Append("</RootCellStyleGroup><RootTableStyleGroup Self=\"u7d\"><TableStyle Self=\"TableStyle/$ID/[No Table Style]\" Name=\"$ID/[No Table Style]\"/>")
+        for ts in self.Pub().TableStyles().Items() {
+            sb.Append("<TableStyle Self=\"" + XmlOutEsc(IdmlWriterStyleSelf("TableStyle", ts.Name())) + "\" Name=\"" + XmlOutEsc(ts.Name()) + "\"")
+            if ts.HeaderCell() != "" {
+                sb.Append(" HeaderRegionCellStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("CellStyle", ts.HeaderCell())) + "\"")
+            }
+            if ts.BodyCell() != "" {
+                sb.Append(" BodyRegionCellStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("CellStyle", ts.BodyCell())) + "\"")
+            }
+            if ts.FirstColCell() != "" {
+                sb.Append(" LeftColumnRegionCellStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("CellStyle", ts.FirstColCell())) + "\"")
+            }
+            if ts.AltFill() != "" {
+                sb.Append(" EndRowFillColor=\"" + XmlOutEsc(self.Color(ts.AltFill())) + "\"")
+            }
+            if ts.BorderColor() != "" {
+                sb.Append(" TopBorderStrokeColor=\"" + XmlOutEsc(self.Color(ts.BorderColor())) + "\"")
+            }
+            if ts.BorderWidth() >= 0.0 {
+                sb.Append(" TopBorderStrokeWeight=\"" + IdmlWriterN(ts.BorderWidth()) + "\"")
+            }
+            sb.Append(">")
+            if ts.BasedOn() != "" {
+                sb.Append("<Properties><BasedOn type=\"object\">" + XmlOutEsc(IdmlWriterStyleSelf("TableStyle", ts.BasedOn())) + "</BasedOn></Properties>")
+            }
+            sb.Append("</TableStyle>")
+        }
+        sb.Append("</RootTableStyleGroup><RootObjectStyleGroup Self=\"u7e\"><ObjectStyle Self=\"ObjectStyle/$ID/[None]\" Name=\"$ID/[None]\"/>")
+        for os in self.Pub().ObjectStyles().Items() {
+            const proto = os.Proto()
+            sb.Append("<ObjectStyle Self=\"" + XmlOutEsc(IdmlWriterStyleSelf("ObjectStyle", os.Name())) + "\" Name=\"" + XmlOutEsc(os.Name()) + "\"")
+            if proto.base.Fill().Kind() == FillKind.Solid {
+                sb.Append(" FillColor=\"" + XmlOutEsc(self.Color(proto.base.Fill().Color())) + "\"")
+            }
+            if proto.base.Stroke().Visible() {
+                sb.Append(" StrokeColor=\"" + XmlOutEsc(self.Color(proto.base.Stroke().Color())) + "\" StrokeWeight=\"" + IdmlWriterN(proto.base.Stroke().Width()) + "\"")
+            }
+            if os.UsePara() && os.ParaStyle() != "" {
+                sb.Append(" AppliedParagraphStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("ParagraphStyle", os.ParaStyle())) + "\"")
+            }
+            sb.Append(">")
+            if os.BasedOn() != "" {
+                sb.Append("<Properties><BasedOn type=\"object\">" + XmlOutEsc(IdmlWriterStyleSelf("ObjectStyle", os.BasedOn())) + "</BasedOn></Properties>")
+            }
+            sb.Append("</ObjectStyle>")
+        }
+        sb.Append("</RootObjectStyleGroup>")
+        sb.Append("</idPkg:Styles>")
+        return sb.Text()
+    }
+
+    fn PageXml(self, selfValue String, name String, master String, pi i32) String {
+        const s = self.Pub().Settings()
+        return "<Page Self=\"" + selfValue + "\" Name=\"" + XmlOutEsc(name) + "\" AppliedMaster=\"" + master + "\" GeometricBounds=\"0 0 " + IdmlWriterN(self.Pub().PageH(pi)) + " " + IdmlWriterN(self.Pub().PageW(pi)) + "\" ItemTransform=\"1 0 0 1 0 0\"><MarginPreference ColumnCount=\"" + format.I32(s.Columns()) + "\" ColumnGutter=\"" + IdmlWriterN(s.Gutter()) + "\" Top=\"" + IdmlWriterN(s.MarginTop()) + "\" Bottom=\"" + IdmlWriterN(s.MarginBottom()) + "\" Left=\"" + IdmlWriterN(s.MarginInside()) + "\" Right=\"" + IdmlWriterN(s.MarginOutside()) + "\"/></Page>"
+    }
+
+    fn Write(self) Result<values.Octets, values.Fault> {
+        const zip = NewZipWriter()
+        const done = zip.AddText("mimetype", "application/vnd.adobe.indesign-idml-package", false) else fault { return .Err(fault) }
+        discard done
+        const done2 = zip.AddText("META-INF/container.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"designmap.xml\" media-type=\"text/xml\"/></rootfiles></container>", true) else fault { return .Err(fault) }
+        discard done2
+        const dm = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<?aid style=\"50\" type=\"document\" readerVersion=\"6.0\" featureSet=\"257\" product=\"8.0(370)\" ?>\n")
+        dm.Append("<Document xmlns:idPkg=\"" + IdmlWriterPkg() + "\" DOMVersion=\"8.0\" Self=\"d\" StoryList=\"\" ZeroPoint=\"0 0\" ActiveLayer=\"u" + values.Hex(values.UlongOfI32(self.Pub().Layers().At(0).IdValue() if self.Pub().Layers().Size() > 0 else 0), 0) + "\" CMYKProfile=\"" + XmlOutEsc(ColorManagerForSettings(self.Pub().Settings()).Description()) + "\" RGBProfile=\"sRGB IEC61966-2.1\">")
+        dm.Append("<idPkg:Graphic src=\"Resources/Graphic.xml\"/><idPkg:Styles src=\"Resources/Styles.xml\"/><idPkg:Preferences src=\"Resources/Preferences.xml\"/>")
+        for l in self.Pub().Layers().Items() {
+            dm.Append("<Layer Self=\"u" + values.Hex(values.UlongOfI32(l.IdValue()), 0) + "\" Name=\"" + XmlOutEsc(l.Name()) + "\" Visible=\"" + ("true" if l.Visible() else "false") + "\" Locked=\"" + ("true" if l.Locked() else "false") + "\" Printable=\"" + ("true" if l.Printable() else "false") + "\"/>")
+        }
+        const masterSelfs = cells.TextTable()
+        for m in self.Pub().Masters().Items() {
+            const mself = "um" + values.Down(m.IdValue())
+            masterSelfs.Set(m.IdValue(), strings.Copy(mself))
+            const sb = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+            sb.Append("<idPkg:MasterSpread xmlns:idPkg=\"" + IdmlWriterPkg() + "\" DOMVersion=\"8.0\"><MasterSpread Self=\"" + mself + "\" Name=\"" + XmlOutEsc(m.DisplayName()) + "\" NamePrefix=\"" + XmlOutEsc(m.IdValue()) + "\" BaseName=\"" + XmlOutEsc(m.Name()) + "\" PageCount=\"1\" ItemTransform=\"1 0 0 1 0 0\">")
+            sb.Append(self.PageXml(mself + "p", m.IdValue(), "n", -1))
+            for it in m.Items().Items() {
+                self.Item(sb, it)
+            }
+            sb.Append("</MasterSpread></idPkg:MasterSpread>")
+            const file = "MasterSpreads/MasterSpread_" + mself + ".xml"
+            const done3 = zip.AddText(file, sb.Text(), true) else fault { return .Err(fault) }
+            discard done3
+            dm.Append("<idPkg:MasterSpread src=\"" + file + "\"/>")
+        }
+        var pi = 0
+        while pi < self.Pub().Pages().Size() {
+            const pg = self.Pub().Pages().At(pi)
+            const sself = "us" + values.Hex(values.UlongOfI32(pg.IdValue()), 0)
+            const sb = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+            sb.Append("<idPkg:Spread xmlns:idPkg=\"" + IdmlWriterPkg() + "\" DOMVersion=\"8.0\"><Spread Self=\"" + sself + "\" PageCount=\"1\" BindingLocation=\"0\" ItemTransform=\"1 0 0 1 0 0\">")
+            const master = masterSelfs.Get(pg.Master()) if pg.Master() != "" && !pg.HideMaster() && masterSelfs.Has(pg.Master()) else .Some("n")
+            sb.Append(self.PageXml("up" + values.Hex(values.UlongOfI32(pg.IdValue()), 0), self.Pub().PageLabel(pi), cells.OrEmpty(master), pi))
+            for it in pg.Items().Items() {
+                self.Item(sb, it)
+            }
+            sb.Append("</Spread></idPkg:Spread>")
+            const file = "Spreads/Spread_" + sself + ".xml"
+            const done3 = zip.AddText(file, sb.Text(), true) else fault { return .Err(fault) }
+            discard done3
+            dm.Append("<idPkg:Spread src=\"" + file + "\"/>")
+            pi += 1
+        }
+        const ids = cells.Ints()
+        ids.AddAll(self.StoriesUsed().Keys())
+        ids.Sort(fn(a i32, b i32) i32 {
+            a - b
+        })
+        for sid in ids.Items() {
+            const file = "Stories/Story_u" + values.Hex(values.UlongOfI32(sid), 0) + ".xml"
+            const done3 = zip.AddText(file, self.StoryXml(self.Pub().Story(sid)), true) else fault { return .Err(fault) }
+            discard done3
+            dm.Append("<idPkg:Story src=\"" + file + "\"/>")
+        }
+        var i = 0
+        while i < self.TableStoryFiles().Size() {
+            const done3 = zip.AddText(self.TableStoryFiles().At(i), self.TableStoryXml().At(i), true) else fault { return .Err(fault) }
+            discard done3
+            dm.Append("<idPkg:Story src=\"" + self.TableStoryFiles().At(i) + "\"/>")
+            i += 1
+        }
+        dm.Append("</Document>")
+        const styles = self.StylesXml()
+        const gr = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+        gr.Append("<idPkg:Graphic xmlns:idPkg=\"" + IdmlWriterPkg() + "\" DOMVersion=\"8.0\">")
+        gr.Append("<Color Self=\"Color/Black\" Model=\"Process\" Space=\"CMYK\" ColorValue=\"0 0 0 100\" Name=\"Black\"/><Color Self=\"Color/Paper\" Model=\"Process\" Space=\"CMYK\" ColorValue=\"0 0 0 0\" Name=\"Paper\"/><Color Self=\"Color/Registration\" Model=\"Registration\" Space=\"CMYK\" ColorValue=\"100 100 100 100\" Name=\"Registration\"/>")
+        for sw in self.Pub().Swatches().Items() {
+            if sw.Name() != "Black" && sw.Name() != "Paper" && sw.Name() != "Registration" {
+                discard self.Color(ColorRefSwatch(sw.Name(), 100.0))
+            }
+        }
+        for c in self.ColorsXml().Items() {
+            gr.Append(c)
+        }
+        gr.Append("<Swatch Self=\"Swatch/None\" Name=\"None\" ColorEditable=\"false\" ColorRemovable=\"false\" Visible=\"true\"/>")
+        gr.Append("</idPkg:Graphic>")
+        const s = self.Pub().Settings()
+        const pr = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+        pr.Append("<idPkg:Preferences xmlns:idPkg=\"" + IdmlWriterPkg() + "\" DOMVersion=\"8.0\">")
+        pr.Append("<DocumentPreference PageHeight=\"" + IdmlWriterN(s.Height()) + "\" PageWidth=\"" + IdmlWriterN(s.Width()) + "\" PagesPerDocument=\"" + format.I32(self.Pub().Pages().Size()) + "\" FacingPages=\"" + ("true" if s.Facing() else "false") + "\" DocumentBleedTopOffset=\"" + IdmlWriterN(s.BleedTop()) + "\" DocumentBleedBottomOffset=\"" + IdmlWriterN(s.BleedBottom()) + "\" DocumentBleedInsideOrLeftOffset=\"" + IdmlWriterN(s.BleedInside()) + "\" DocumentBleedOutsideOrRightOffset=\"" + IdmlWriterN(s.BleedOutside()) + "\" DocumentBleedUniformSize=\"false\" SlugTopOffset=\"" + IdmlWriterN(s.Slug()) + "\" PageBinding=\"LeftToRight\"/>")
+        pr.Append("<MarginPreference ColumnCount=\"" + format.I32(s.Columns()) + "\" ColumnGutter=\"" + IdmlWriterN(s.Gutter()) + "\" Top=\"" + IdmlWriterN(s.MarginTop()) + "\" Bottom=\"" + IdmlWriterN(s.MarginBottom()) + "\" Left=\"" + IdmlWriterN(s.MarginInside()) + "\" Right=\"" + IdmlWriterN(s.MarginOutside()) + "\"/>")
+        pr.Append("<GridPreference BaselineStart=\"" + IdmlWriterN(s.BaselineStart()) + "\" BaselineDivision=\"" + IdmlWriterN(s.BaselineStep()) + "\"/>")
+        pr.Append("</idPkg:Preferences>")
+        const done3 = zip.AddText("designmap.xml", dm.Text(), true) else fault { return .Err(fault) }
+        discard done3
+        const done4 = zip.AddText("Resources/Graphic.xml", gr.Text(), true) else fault { return .Err(fault) }
+        discard done4
+        const done5 = zip.AddText("Resources/Styles.xml", styles, true) else fault { return .Err(fault) }
+        discard done5
+        const done6 = zip.AddText("Resources/Preferences.xml", pr.Text(), true) else fault { return .Err(fault) }
+        discard done6
+        const meta = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"><xmp:CreatorTool>Singularity Publish</xmp:CreatorTool>")
+        if self.Pub().Meta().Title() != "" {
+            meta.Append("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + XmlOutEsc(self.Pub().Meta().Title()) + "</rdf:li></rdf:Alt></dc:title>")
+        }
+        if self.Pub().Meta().Author() != "" {
+            meta.Append("<dc:creator><rdf:Seq><rdf:li>" + XmlOutEsc(self.Pub().Meta().Author()) + "</rdf:li></rdf:Seq></dc:creator>")
+        }
+        meta.Append("</rdf:Description></rdf:RDF></x:xmpmeta>")
+        const done7 = zip.AddText("META-INF/metadata.xml", meta.Text(), true) else fault { return .Err(fault) }
+        discard done7
+        return .Ok(zip.Finish())
+    }
+}
+
+fn NoIdmlWriter() IdmlWriter { IdmlWriter { cell = cells.NullCell<idmlWriterData>() } }
+
+fn idmlWriterFields() idmlWriterData {
+
+    idmlWriterData {
+        pubValue = NoPublication()
+        cache = NoLayoutCache()
+        colorIds = cells.TextTable()
+        colorsXml = cells.Texts()
+        storiesUsed = cells.IntSet()
+        serial = 1000
+        tableStoryFiles = cells.Texts()
+        tableStoryXml = cells.Texts()
+    }
+}
+
+fn freshIdmlWriter() IdmlWriter {
+
+    IdmlWriter { cell = cells.NewCell(idmlWriterFields()) }
+}
+
+fn NewIdmlWriter(pubValue Publication) IdmlWriter {
+    const made = freshIdmlWriter()
+    made.SetPub(pubValue.Clone())
+    made.SetCache(NewLayoutCache(pubValue, -1))
+    made
+}
+
+fn IdmlWriterPkg() String { "http://ns.adobe.com/AdobeInDesign/idml/1.0/packaging" }
+
+fn IdmlWriterN(v f64) String {
+    return XmlOutNum(numeric.Round(v * 1000.0) / 1000.0)
+}
+
+fn IdmlWriterStyleSelf(kind String, name String) String {
+    return kind + "/" + values.Replaced(values.Replaced(name, "/", "\\/"), ":", "\\:")
+}
+
+fn IdmlWriterExport(pubValue Publication, path String) Result<bool, values.Fault> {
+    const got = NewIdmlWriter(pubValue).Write() else fault { return .Err(fault) }
+    const done = values.WriteFile(path, got) else fault { return .Err(fault) }
+    discard done
+    .Ok(true)
+}

@@ -1,0 +1,522 @@
+package publish
+
+import sinty
+import sinty.cells
+import sinty.collections
+import sinty.i18n
+import sinty.numeric
+import sinty.pdf
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+enum FormKind {
+    None
+    Text
+    Checkbox
+    Button
+    Choice
+}
+
+methods FormKind {
+    fn Value(self) i32 {
+        match self {
+            None: 0
+            Text: 1
+            Checkbox: 2
+            Button: 3
+            Choice: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn FormKindOf(value i32) FormKind {
+    if value == 1 return FormKind.Text
+    if value == 2 return FormKind.Checkbox
+    if value == 3 return FormKind.Button
+    if value == 4 return FormKind.Choice
+    FormKind.None
+}
+
+fn FormKindLabels() cells.List<String> {
+    return cells.TextsOf([i18n.TrIn("singularity-publish", "None"), i18n.TrIn("singularity-publish", "Text Field"), i18n.TrIn("singularity-publish", "Check Box"), i18n.TrIn("singularity-publish", "Button"), i18n.TrIn("singularity-publish", "Drop-down List")])
+}
+
+struct formSpecData {
+    kind FormKind
+    name String
+    tooltip String
+    options String
+    actionValue String
+    required bool
+    multiline bool
+}
+
+struct FormSpec implements cells.Handle<FormSpec> {
+    cell cells.Cell<formSpecData>
+
+    fn Clone(self) FormSpec { FormSpec { cell = self.cell.Clone() } }
+
+    fn Same(self, other FormSpec) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) FormKind { cells.Read(self.cell, fn(data formSpecData) FormKind { data.kind }) }
+
+    fn SetKind(self, value FormKind) void { self.cell.Edit(fn(&data formSpecData) void capture(value) { data.kind = value }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data formSpecData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data formSpecData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Tooltip(self) String { cells.Read(self.cell, fn(data formSpecData) String { strings.Copy(data.tooltip) }) }
+
+    fn SetTooltip(self, value String) void { self.cell.Edit(fn(&data formSpecData) void capture(value) { data.tooltip = strings.Copy(value) }) }
+
+    fn Options(self) String { cells.Read(self.cell, fn(data formSpecData) String { strings.Copy(data.options) }) }
+
+    fn SetOptions(self, value String) void { self.cell.Edit(fn(&data formSpecData) void capture(value) { data.options = strings.Copy(value) }) }
+
+    fn Action(self) String { cells.Read(self.cell, fn(data formSpecData) String { strings.Copy(data.actionValue) }) }
+
+    fn SetAction(self, value String) void { self.cell.Edit(fn(&data formSpecData) void capture(value) { data.actionValue = strings.Copy(value) }) }
+
+    fn Required(self) bool { cells.Read(self.cell, fn(data formSpecData) bool { data.required }) }
+
+    fn SetRequired(self, value bool) void { self.cell.Edit(fn(&data formSpecData) void capture(value) { data.required = value }) }
+
+    fn Multiline(self) bool { cells.Read(self.cell, fn(data formSpecData) bool { data.multiline }) }
+
+    fn SetMultiline(self, value bool) void { self.cell.Edit(fn(&data formSpecData) void capture(value) { data.multiline = value }) }
+
+    fn Duplicate(self) FormSpec {
+        const f = NewFormSpec()
+        f.SetKind(self.Kind())
+        f.SetName(self.Name())
+        f.SetTooltip(self.Tooltip())
+        f.SetOptions(self.Options())
+        f.SetAction(self.Action())
+        f.SetRequired(self.Required())
+        f.SetMultiline(self.Multiline())
+        return f
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("form").Ai("kind", i64.From(self.Kind().Value())).A("name", self.Name()).A("tooltip", self.Tooltip()).A("options", self.Options()).A("action", self.Action()).Ai("required", 1 if self.Required() else 0).Ai("multiline", 1 if self.Multiline() else 0).End()
+    }
+}
+
+fn NoFormSpec() FormSpec { FormSpec { cell = cells.NullCell<formSpecData>() } }
+
+fn formSpecFields() formSpecData {
+
+    formSpecData {
+        kind = FormKind.None
+        name = ""
+        tooltip = ""
+        options = ""
+        actionValue = ""
+        required = false
+        multiline = false
+    }
+}
+
+fn freshFormSpec() FormSpec {
+
+    FormSpec { cell = cells.NewCell(formSpecFields()) }
+}
+
+fn NewFormSpec() FormSpec {
+    const made = freshFormSpec()
+    made
+}
+
+fn FormSpecRead(n xmldoc.Node) FormSpec {
+    const c = XmlInChild(n, "form")
+    if c.IsNull() return NoFormSpec()
+    const f = NewFormSpec()
+    f.SetKind(FormKindOf(numeric.ClampInt(XmlInIntAttr(c, "kind", 0), 0, 4)))
+    f.SetName(cells.Or(XmlInAttr(c, "name"), ""))
+    f.SetTooltip(cells.Or(XmlInAttr(c, "tooltip"), ""))
+    f.SetOptions(cells.Or(XmlInAttr(c, "options"), ""))
+    f.SetAction(cells.Or(XmlInAttr(c, "action"), ""))
+    f.SetRequired(XmlInIntAttr(c, "required", 0) == 1)
+    f.SetMultiline(XmlInIntAttr(c, "multiline", 0) == 1)
+    return f
+}
+
+struct pageTransitionData {
+    made bool
+}
+
+struct PageTransition implements cells.Handle<PageTransition> {
+    cell cells.Cell<pageTransitionData>
+
+    fn Clone(self) PageTransition { PageTransition { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageTransition) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPageTransition() PageTransition { PageTransition { cell = cells.NullCell<pageTransitionData>() } }
+
+fn pageTransitionFields() pageTransitionData {
+
+    pageTransitionData {
+        made = true
+    }
+}
+
+fn freshPageTransition() PageTransition {
+
+    PageTransition { cell = cells.NewCell(pageTransitionFields()) }
+}
+
+fn NewPageTransition() PageTransition {
+    const made = freshPageTransition()
+    made
+}
+
+fn PageTransitionStyles() cells.List<String> {
+    return cells.TextsOf(["", "Dissolve", "Fade", "Wipe", "Split", "Blinds", "Box", "Glitter", "Fly", "Push", "Cover", "Uncover"])
+}
+
+fn PageTransitionLabels() cells.List<String> {
+    return cells.TextsOf([i18n.TrIn("singularity-publish", "None"), i18n.TrIn("singularity-publish", "Dissolve"), i18n.TrIn("singularity-publish", "Fade"), i18n.TrIn("singularity-publish", "Wipe"), i18n.TrIn("singularity-publish", "Split"), i18n.TrIn("singularity-publish", "Blinds"), i18n.TrIn("singularity-publish", "Box"), i18n.TrIn("singularity-publish", "Glitter"), i18n.TrIn("singularity-publish", "Fly"), i18n.TrIn("singularity-publish", "Push"), i18n.TrIn("singularity-publish", "Cover"), i18n.TrIn("singularity-publish", "Uncover")])
+}
+
+struct placementData {
+    pdfPage i32
+    x f64
+    y f64
+    scale f64
+    sheetH f64
+}
+
+struct Placement implements cells.Handle<Placement> {
+    cell cells.Cell<placementData>
+
+    fn Clone(self) Placement { Placement { cell = self.cell.Clone() } }
+
+    fn Same(self, other Placement) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn PdfPage(self) i32 { cells.Read(self.cell, fn(data placementData) i32 { data.pdfPage }) }
+
+    fn SetPdfPage(self, value i32) void { self.cell.Edit(fn(&data placementData) void capture(value) { data.pdfPage = value }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data placementData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data placementData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data placementData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data placementData) void capture(value) { data.y = value }) }
+
+    fn Scale(self) f64 { cells.Read(self.cell, fn(data placementData) f64 { data.scale }) }
+
+    fn SetScale(self, value f64) void { self.cell.Edit(fn(&data placementData) void capture(value) { data.scale = value }) }
+
+    fn SheetH(self) f64 { cells.Read(self.cell, fn(data placementData) f64 { data.sheetH }) }
+
+    fn SetSheetH(self, value f64) void { self.cell.Edit(fn(&data placementData) void capture(value) { data.sheetH = value }) }
+}
+
+fn NoPlacement() Placement { Placement { cell = cells.NullCell<placementData>() } }
+
+fn placementFields() placementData {
+
+    placementData {
+        pdfPage = 0
+        x = 0.0
+        y = 0.0
+        scale = 0.0
+        sheetH = 0.0
+    }
+}
+
+fn freshPlacement() Placement {
+
+    Placement { cell = cells.NewCell(placementFields()) }
+}
+
+fn NewPlacement() Placement {
+    const made = freshPlacement()
+    made
+}
+
+struct pdfFinishData {
+    made bool
+}
+
+struct PdfFinish implements cells.Handle<PdfFinish> {
+    cell cells.Cell<pdfFinishData>
+
+    fn Clone(self) PdfFinish { PdfFinish { cell = self.cell.Clone() } }
+
+    fn Same(self, other PdfFinish) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPdfFinish() PdfFinish { PdfFinish { cell = cells.NullCell<pdfFinishData>() } }
+
+fn pdfFinishFields() pdfFinishData {
+
+    pdfFinishData {
+        made = true
+    }
+}
+
+fn freshPdfFinish() PdfFinish {
+
+    PdfFinish { cell = cells.NewCell(pdfFinishFields()) }
+}
+
+fn NewPdfFinish() PdfFinish {
+    const made = freshPdfFinish()
+    made
+}
+
+fn PdfFinishRoleFor(pubValue Publication, p Paragraph) String {
+    var st = pubValue.Styles().FindParagraph(p.Style())
+    while !st.IsNull() {
+        if st.Tag() != "" return st.Tag()
+        if st.Name() == StyleSheetBasic() break
+        st = pubValue.Styles().FindParagraph(st.BasedOn()) if st.BasedOn() != "" else NoParagraphStyle()
+    }
+    const n = values.Down(p.Style())
+    if strings.Contains(n, "title") && !strings.Contains(n, "sub") return "H1"
+    for lv in range(1, 6 + 1, 1) {
+        if strings.Contains(n, "heading " + format.I32(lv)) || strings.Contains(n, "head " + format.I32(lv)) || strings.Contains(n, "h" + format.I32(lv)) return "H" + format.I32(lv)
+    }
+    if strings.Contains(n, "head") return "H2"
+    if strings.Contains(n, "caption") return "Caption"
+    if strings.Contains(n, "quote") return "BlockQuote"
+    const pf = ParaFormatDefaults()
+    const cf = CharFormatDefaults()
+    pubValue.Styles().ResolveParagraph(p.Style(), pf, cf)
+    pf.Apply(p.Fmt())
+    if pf.ListType() > 0 return "LI"
+    return "P"
+}
+
+fn PdfFinishPlacements(sheets cells.List<Sheet>) cells.Map<i32, Placement> {
+    const map = cells.IntMap<Placement>(fn(value Placement) Placement { value.Clone() })
+    for i in range(0, sheets.Size(), 1) {
+        for s in sheets.At(i).Slots().Items() {
+            if map.Has(s.Page()) continue
+            const pl = NewPlacement()
+            pl.SetPdfPage(i)
+            pl.SetX(s.X())
+            pl.SetY(s.Y())
+            pl.SetScale(s.Scale())
+            pl.SetSheetH(sheets.At(i).H())
+            map.Set(s.Page(), pl.Clone())
+        }
+    }
+    return map
+}
+
+fn PdfFinishNeeds(pubValue Publication, opts ExportOptions) bool {
+    if opts.Tagged() return true
+    for pg in pubValue.Pages().Items() {
+        if pg.Transition() != "" return true
+    }
+    const forms = values.NewFlagVar(false)
+    const forms2 = forms.Clone()
+    pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($forms2) {
+        if !r.Item().Form().IsNull() && r.Item().Form().Kind() != FormKind.None {
+            forms2.Set(true)
+        }
+        return !forms2.Get()
+    }))
+    return forms.Get()
+}
+
+fn PdfFinishApply(path String, pubValue Publication, opts ExportOptions, sheets cells.List<Sheet>, alts cells.List<String>) Result<bool, values.Fault> {
+    if !PdfFinishNeeds(pubValue, opts) return .Ok(true)
+    const opened = pdf.OpenFile(path, "") else fault { return .Err(pdfFault(fault)) }
+    var doc = opened
+    doc.LoadAll()
+    const cat = doc.Catalog()
+    const place = PdfFinishPlacements(sheets)
+    if opts.Tagged() {
+        const mark = doc.Objects.Dictionary()
+        doc.Objects.Set(mark, "Marked", doc.Objects.Boolean(true))
+        doc.Objects.Set(cat, "MarkInfo", mark)
+        var lang = "en"
+        const basic = pubValue.Styles().FindParagraph(StyleSheetBasic())
+        if !basic.IsNull() && !basic.Chars().Lang().IsNone() && !cells.IsText(basic.Chars().Lang(), "") {
+            lang = values.Replaced(cells.OrEmpty(basic.Chars().Lang()), "_", "-")
+        }
+        doc.Objects.Set(cat, "Lang", doc.Objects.Text(lang))
+        pdfFinishWrapDocument(&doc, cat)
+        const viewer = doc.Objects.Dictionary()
+        doc.Objects.Set(viewer, "DisplayDocTitle", doc.Objects.Boolean(true))
+        doc.Objects.Set(cat, "ViewerPreferences", viewer)
+        const nodes = pdf.ReadTags(&doc)
+        var figure = 0
+        for at in range(0, nodes.Len(), 1) {
+            const node = collections.At<pdf.TagNode>(nodes, at)
+            if node.Role != "Figure" continue
+            if figure < alts.Size() && alts.At(figure) != "" { pdf.SetTagAlt(&doc, node, alts.At(figure)) }
+            figure += 1
+        }
+    }
+    for pi in range(0, pubValue.Pages().Size(), 1) {
+        const pg = pubValue.Pages().At(pi)
+        if pg.Transition() == "" || !place.Has(pi) continue
+        const trans = doc.Objects.Dictionary()
+        doc.Objects.Set(trans, "Type", doc.Objects.Name("Trans"))
+        const known = cells.TextsOf(["Dissolve", "Fade", "Wipe", "Split", "Blinds", "Box", "Glitter", "Fly", "Push", "Cover", "Uncover"])
+        doc.Objects.Set(trans, "S", doc.Objects.Name(pg.Transition() if known.Contains(pg.Transition()) else "R"))
+        doc.Objects.Set(trans, "D", doc.Objects.Number(numeric.Max(0.1, pg.TransitionDuration())))
+        const page = doc.Page(values.ValueOr<Placement>(place.Get(pi), NoPlacement()).PdfPage())
+        doc.Objects.Set(page, "Trans", trans)
+    }
+    const fields = cells.Handles<ItemRef>()
+    const fields2 = fields.Clone()
+    pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($fields2) {
+        if !r.Page().IsNull() && !r.Item().Form().IsNull() && r.Item().Form().Kind() != FormKind.None {
+            fields2.Add(r.Clone())
+        }
+        return true
+    }))
+    var autoN = 1
+    for r in fields.Items() {
+        const pi = pubValue.Pages().IndexOf(r.Page())
+        if !place.Has(pi) continue
+        const pl = values.ValueOr<Placement>(place.Get(pi), NoPlacement())
+        const b = r.Item().Bounds()
+        const x1 = pl.X() + b.X * pl.Scale()
+        const x2 = pl.X() + (b.X + b.W) * pl.Scale()
+        const y1 = pl.SheetH() - (pl.Y() + (b.Y + b.H) * pl.Scale())
+        const y2 = pl.SheetH() - (pl.Y() + b.Y * pl.Scale())
+        const f = r.Item().Form()
+        var name = f.Name()
+        if name == "" {
+            var chosen String = ""
+            if r.Item().Name() != "" {
+                chosen = r.Item().Name()
+            } else {
+                const before = autoN
+                autoN += 1
+                chosen = "Field" + format.I32(before)
+            }
+            name = strings.Copy(chosen)
+        }
+        const kind = pdfFinishFieldType(f.Kind())
+        var options = collections.NewVec<String>()
+        for o in cells.Split(f.Options(), ",", 0).Items() {
+            if cells.Strip(o) != "" {
+                options.Push(cells.Strip(o))
+            }
+        }
+        const flags = (2 if f.Required() else 0) | (1 << 12 if f.Kind() == FormKind.Text && f.Multiline() else 0)
+        const info = pdf.CreateField(&doc, pdf.NewField { Page = pl.PdfPage() Kind = kind Name = name Box = pdf.Rect { Left = x1 Bottom = y1 Right = x2 Top = y2 } Options = options Tooltip = f.Tooltip() Flags = flags })
+        if f.Kind() == FormKind.Button && info.Widgets.Len() > 0 {
+            const w = collections.At<pdf.FieldWidget>(info.Widgets, 0).Dictionary
+            doc.Objects.Remove(w, "MK")
+            doc.Objects.Set(w, "F", doc.Objects.Integer(4))
+            const border = doc.Objects.Dictionary()
+            doc.Objects.Set(border, "W", doc.Objects.Integer(0))
+            doc.Objects.Set(w, "BS", border)
+            const act = pdfFinishActionFor(&doc, place, f.Action())
+            if act >= 0 { doc.Objects.Set(w, "A", act) }
+        }
+    }
+    const temporary = path + ".fin"
+    pdf.SaveToFile(&doc, temporary, pdf.NewSaveOptions()) else fault { return .Err(pdfFault(fault)) }
+    discard values.RenameFile(temporary, path)
+    .Ok(true)
+}
+
+fn pdfFinishFieldType(kind FormKind) pdf.FieldType {
+    match kind {
+        Text: pdf.FieldType.Text
+        Checkbox: pdf.FieldType.Checkbox
+        Choice: pdf.FieldType.Combo
+        _: pdf.FieldType.Pushbutton
+    }
+}
+
+/// Turns a failure of the PDF package into one of this library.
+fn pdfFault(fault pdf.PdfError) values.Fault { values.NewFault("Singularity.Pdf.Error.FAILED", fault.Message) }
+
+fn pdfFinishWrapDocument(&doc pdf.Document, cat i32) void {
+    const root = doc.Lookup(cat, "StructTreeRoot")
+    if !doc.Objects.IsDictionary(root) return
+    const kids = doc.Objects.Get(root, "K")
+    if kids < 0 return
+    const list = doc.Resolve(kids)
+    if doc.Objects.IsDictionary(list) {
+        const role = doc.Lookup(list, "S")
+        if doc.Objects.IsName(role, "Document") return
+    }
+    const tree = doc.Objects.Get(cat, "StructTreeRoot")
+    const element = doc.Objects.Dictionary()
+    doc.Objects.Set(element, "Type", doc.Objects.Name("StructElem"))
+    doc.Objects.Set(element, "S", doc.Objects.Name("Document"))
+    doc.Objects.Set(element, "P", tree)
+    doc.Objects.Set(element, "K", kids)
+    const reference = doc.AddReference(element)
+    if doc.Objects.Is(list, .Array) {
+        for index in range(0, doc.Objects.Len(list), 1) {
+            const kid = doc.Resolve(doc.Objects.At(list, index))
+            if doc.Objects.IsDictionary(kid) { doc.Objects.Set(kid, "P", reference) }
+        }
+    } else {
+        if doc.Objects.IsDictionary(list) { doc.Objects.Set(list, "P", reference) }
+    }
+    doc.Objects.Set(root, "K", reference)
+}
+
+fn pdfFinishActionFor(&doc pdf.Document, place cells.Map<i32, Placement>, link String) i32 {
+    if link == "" return -1
+    const made = doc.Objects.Dictionary()
+    doc.Objects.Set(made, "Type", doc.Objects.Name("Action"))
+    if strings.StartsWith(link, "page:") {
+        const page = numeric.ParseInt(cells.Substring(link, 5, -1)) - 1
+        if !place.Has(page) return -1
+        doc.Objects.Set(made, "S", doc.Objects.Name("GoTo"))
+        const target = doc.Objects.Array()
+        const pages = doc.PageReferences()
+        doc.Objects.Add(target, numeric.Int(pages.At(values.ValueOr<Placement>(place.Get(page), NoPlacement()).PdfPage())))
+        doc.Objects.Add(target, doc.Objects.Name("Fit"))
+        doc.Objects.Set(made, "D", target)
+        return made
+    }
+    const named = pdfFinishNamedAction(link)
+    if named != "" {
+        doc.Objects.Set(made, "S", doc.Objects.Name("Named"))
+        doc.Objects.Set(made, "N", doc.Objects.Name(named))
+        return made
+    }
+    var address = numeric.NewOctets(0)
+    address.AppendText(link)
+    doc.Objects.Set(made, "S", doc.Objects.Name("URI"))
+    doc.Objects.Set(made, "URI", doc.Objects.String(address, 0, address.Len(), false))
+    made
+}
+
+fn pdfFinishNamedAction(link String) String {
+    if link == "next" return "NextPage"
+    if link == "previous" return "PrevPage"
+    if link == "first" return "FirstPage"
+    if link == "last" return "LastPage"
+    if link == "print" return "Print"
+    ""
+}

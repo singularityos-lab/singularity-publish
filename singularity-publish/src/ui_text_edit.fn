@@ -1,0 +1,280 @@
+package main
+
+import publish
+import sinty.cells
+import sinty.values
+
+struct lineGroupData {
+    item publish.Item
+    ox f64
+    oy f64
+    lines cells.List<publish.LaidLine>
+    page i32
+    left bool
+}
+
+struct LineGroup implements cells.Handle<LineGroup> {
+    cell cells.Cell<lineGroupData>
+
+    fn Clone(self) LineGroup { LineGroup { cell = self.cell.Clone() } }
+
+    fn Same(self, other LineGroup) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Item(self) publish.Item { cells.Read(self.cell, fn(data lineGroupData) publish.Item { data.item.Clone() }) }
+
+    fn SetItem(self, value publish.Item) void { self.cell.Edit(fn(&data lineGroupData) void capture(value) { data.item = value.Clone() }) }
+
+    fn Ox(self) f64 { cells.Read(self.cell, fn(data lineGroupData) f64 { data.ox }) }
+
+    fn SetOx(self, value f64) void { self.cell.Edit(fn(&data lineGroupData) void capture(value) { data.ox = value }) }
+
+    fn Oy(self) f64 { cells.Read(self.cell, fn(data lineGroupData) f64 { data.oy }) }
+
+    fn SetOy(self, value f64) void { self.cell.Edit(fn(&data lineGroupData) void capture(value) { data.oy = value }) }
+
+    fn Lines(self) cells.List<publish.LaidLine> { cells.Read(self.cell, fn(data lineGroupData) cells.List<publish.LaidLine> { data.lines.Clone() }) }
+
+    fn SetLines(self, value cells.List<publish.LaidLine>) void { self.cell.Edit(fn(&data lineGroupData) void capture(value) { data.lines = value.Clone() }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data lineGroupData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data lineGroupData) void capture(value) { data.page = value }) }
+
+    fn Left(self) bool { cells.Read(self.cell, fn(data lineGroupData) bool { data.left }) }
+
+    fn SetLeft(self, value bool) void { self.cell.Edit(fn(&data lineGroupData) void capture(value) { data.left = value }) }
+}
+
+fn NoLineGroup() LineGroup { LineGroup { cell = cells.NullCell<lineGroupData>() } }
+
+fn lineGroupFields() lineGroupData {
+
+    lineGroupData {
+        item = publish.NoItem()
+        ox = 0.0
+        oy = 0.0
+        lines = cells.NullList<publish.LaidLine>()
+        page = 0
+        left = false
+    }
+}
+
+fn freshLineGroup() LineGroup {
+
+    LineGroup { cell = cells.NewCell(lineGroupFields()) }
+}
+
+fn NewLineGroup(item publish.Item, ox f64, oy f64, lines cells.List<publish.LaidLine>, page i32, left bool) LineGroup {
+    const made = freshLineGroup()
+    made.SetItem(item.Clone())
+    made.SetOx(ox)
+    made.SetOy(oy)
+    made.SetLines(lines.Clone())
+    made.SetPage(page)
+    made.SetLeft(left)
+    made
+}
+
+struct editStateData {
+    story publish.Story
+    frame publish.TextFrame
+    table publish.TableItem
+    row i32
+    col i32
+    page i32
+    left bool
+    caret publish.TextPos
+    anchor publish.TextPos
+    pending publish.Run
+    goalX f64
+}
+
+struct EditState implements cells.Handle<EditState> {
+    cell cells.Cell<editStateData>
+
+    fn Clone(self) EditState { EditState { cell = self.cell.Clone() } }
+
+    fn Same(self, other EditState) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Story(self) publish.Story { cells.Read(self.cell, fn(data editStateData) publish.Story { data.story.Clone() }) }
+
+    fn SetStory(self, value publish.Story) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.story = value.Clone() }) }
+
+    fn Frame(self) publish.TextFrame { cells.Read(self.cell, fn(data editStateData) publish.TextFrame { data.frame.Clone() }) }
+
+    fn SetFrame(self, value publish.TextFrame) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.frame = value.Clone() }) }
+
+    fn Table(self) publish.TableItem { cells.Read(self.cell, fn(data editStateData) publish.TableItem { data.table.Clone() }) }
+
+    fn SetTable(self, value publish.TableItem) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.table = value.Clone() }) }
+
+    fn Row(self) i32 { cells.Read(self.cell, fn(data editStateData) i32 { data.row }) }
+
+    fn SetRow(self, value i32) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.row = value }) }
+
+    fn Col(self) i32 { cells.Read(self.cell, fn(data editStateData) i32 { data.col }) }
+
+    fn SetCol(self, value i32) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.col = value }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data editStateData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.page = value }) }
+
+    fn Left(self) bool { cells.Read(self.cell, fn(data editStateData) bool { data.left }) }
+
+    fn SetLeft(self, value bool) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.left = value }) }
+
+    fn Caret(self) publish.TextPos { cells.Read(self.cell, fn(data editStateData) publish.TextPos { data.caret }) }
+
+    fn SetCaret(self, value publish.TextPos) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.caret = value }) }
+
+    fn Anchor(self) publish.TextPos { cells.Read(self.cell, fn(data editStateData) publish.TextPos { data.anchor }) }
+
+    fn SetAnchor(self, value publish.TextPos) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.anchor = value }) }
+
+    fn Pending(self) publish.Run { cells.Read(self.cell, fn(data editStateData) publish.Run { data.pending.Clone() }) }
+
+    fn SetPending(self, value publish.Run) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.pending = value.Clone() }) }
+
+    fn GoalX(self) f64 { cells.Read(self.cell, fn(data editStateData) f64 { data.goalX }) }
+
+    fn SetGoalX(self, value f64) void { self.cell.Edit(fn(&data editStateData) void capture(value) { data.goalX = value }) }
+
+    fn HasSelection(self) bool {
+        return !self.Caret().Equals(self.Anchor())
+    }
+
+    fn Ordered(self, &a publish.TextPos, &b publish.TextPos) void {
+        if self.Caret().Compare(self.Anchor()) <= 0 {
+            a = self.Caret()
+            b = self.Anchor()
+        } else {
+            a = self.Anchor()
+            b = self.Caret()
+        }
+    }
+
+    fn Collapse(self, p publish.TextPos) void {
+        self.SetCaret(self.Story().Clamp(p))
+        self.SetAnchor(self.Caret())
+        self.SetGoalX(values.Gap())
+    }
+
+    fn Extend(self, p publish.TextPos) void {
+        self.SetCaret(self.Story().Clamp(p))
+        self.SetGoalX(values.Gap())
+    }
+}
+
+fn NoEditState() EditState { EditState { cell = cells.NullCell<editStateData>() } }
+
+fn editStateFields() editStateData {
+
+    editStateData {
+        story = publish.NoStory()
+        frame = publish.NoTextFrame()
+        table = publish.NoTableItem()
+        row = 0
+        col = 0
+        page = -1
+        left = false
+        caret = publish.ZeroTextPos()
+        anchor = publish.ZeroTextPos()
+        pending = publish.NoRun()
+        goalX = values.Gap()
+    }
+}
+
+fn freshEditState() EditState {
+
+    EditState { cell = cells.NewCell(editStateFields()) }
+}
+
+fn NewEditState(story publish.Story) EditState {
+    const made = freshEditState()
+    made.SetStory(story.Clone())
+    made.SetCaret(publish.NewTextPos(0, 0))
+    made.SetAnchor(publish.NewTextPos(0, 0))
+    made
+}
+
+struct textNavData {
+    made bool
+}
+
+struct TextNav implements cells.Handle<TextNav> {
+    cell cells.Cell<textNavData>
+
+    fn Clone(self) TextNav { TextNav { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextNav) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTextNav() TextNav { TextNav { cell = cells.NullCell<textNavData>() } }
+
+fn textNavFields() textNavData {
+
+    textNavData {
+        made = true
+    }
+}
+
+fn freshTextNav() TextNav {
+
+    TextNav { cell = cells.NewCell(textNavFields()) }
+}
+
+fn NewTextNav() TextNav {
+    const made = freshTextNav()
+    made
+}
+
+fn TextNavLeft(s publish.Story, p publish.TextPos, word bool) publish.TextPos {
+    if !word {
+        if p.Offset > 0 return publish.NewTextPos(p.Para, p.Offset - 1)
+        if p.Para > 0 return publish.NewTextPos(p.Para - 1, s.Paras().At(p.Para - 1).Length())
+        return p
+    }
+    const cur = p
+    if cur.Offset == 0 return TextNavLeft(s, cur, false)
+    const t = s.Paras().At(cur.Para).Text()
+    var o = cur.Offset
+    while o > 0 && !publish.StoryIsWordChar(cells.CharAt(t, cells.CharOffset(t, o - 1))) {
+        o -= 1
+    }
+    while o > 0 && publish.StoryIsWordChar(cells.CharAt(t, cells.CharOffset(t, o - 1))) {
+        o -= 1
+    }
+    return publish.NewTextPos(cur.Para, o)
+}
+
+fn TextNavRight(s publish.Story, p publish.TextPos, word bool) publish.TextPos {
+    const len = s.Paras().At(p.Para).Length()
+    if !word {
+        if p.Offset < len return publish.NewTextPos(p.Para, p.Offset + 1)
+        if p.Para < s.Paras().Size() - 1 return publish.NewTextPos(p.Para + 1, 0)
+        return p
+    }
+    if p.Offset >= len return TextNavRight(s, p, false)
+    const t = s.Paras().At(p.Para).Text()
+    var o = p.Offset
+    while o < len && publish.StoryIsWordChar(cells.CharAt(t, cells.CharOffset(t, o))) {
+        o += 1
+    }
+    while o < len && !publish.StoryIsWordChar(cells.CharAt(t, cells.CharOffset(t, o))) {
+        o += 1
+    }
+    return publish.NewTextPos(p.Para, o)
+}

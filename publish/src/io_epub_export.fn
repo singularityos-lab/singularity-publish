@@ -1,0 +1,530 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct epubExportData {
+    pubValue Publication
+    fixedLayout bool
+    identifier String
+    images cells.List<HtmlAsset>
+    imageNames cells.Map<String, String>
+    navEntries cells.List<String>
+    noteN i32
+}
+
+struct EpubExport implements cells.Handle<EpubExport> {
+    cell cells.Cell<epubExportData>
+
+    fn Clone(self) EpubExport { EpubExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other EpubExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data epubExportData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data epubExportData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn FixedLayout(self) bool { cells.Read(self.cell, fn(data epubExportData) bool { data.fixedLayout }) }
+
+    fn SetFixedLayout(self, value bool) void { self.cell.Edit(fn(&data epubExportData) void capture(value) { data.fixedLayout = value }) }
+
+    fn Identifier(self) String { cells.Read(self.cell, fn(data epubExportData) String { strings.Copy(data.identifier) }) }
+
+    fn SetIdentifier(self, value String) void { self.cell.Edit(fn(&data epubExportData) void capture(value) { data.identifier = strings.Copy(value) }) }
+
+    fn Images(self) cells.List<HtmlAsset> { cells.Read(self.cell, fn(data epubExportData) cells.List<HtmlAsset> { data.images.Clone() }) }
+
+    fn SetImages(self, value cells.List<HtmlAsset>) void { self.cell.Edit(fn(&data epubExportData) void capture(value) { data.images = value.Clone() }) }
+
+    fn ImageNames(self) cells.Map<String, String> { cells.Read(self.cell, fn(data epubExportData) cells.Map<String, String> { data.imageNames.Clone() }) }
+
+    fn SetImageNames(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data epubExportData) void capture(value) { data.imageNames = value.Clone() }) }
+
+    fn NavEntries(self) cells.List<String> { cells.Read(self.cell, fn(data epubExportData) cells.List<String> { data.navEntries.Clone() }) }
+
+    fn SetNavEntries(self, value cells.List<String>) void { self.cell.Edit(fn(&data epubExportData) void capture(value) { data.navEntries = value.Clone() }) }
+
+    fn NoteN(self) i32 { cells.Read(self.cell, fn(data epubExportData) i32 { data.noteN }) }
+
+    fn SetNoteN(self, value i32) void { self.cell.Edit(fn(&data epubExportData) void capture(value) { data.noteN = value }) }
+
+    fn Lang(self) String {
+        const basic = self.Pub().Styles().FindParagraph(StyleSheetBasic())
+        if !basic.IsNull() && !basic.Chars().Lang().IsNone() && !cells.IsText(basic.Chars().Lang(), "") return values.Replaced(cells.OrEmpty(basic.Chars().Lang()), "_", "-")
+        return "en"
+    }
+
+    fn ColorCss(self, spec Option<String>) String {
+        const c = self.Pub().ResolveScreen(cells.Or(spec, ColorRefBlack()))
+        return "#" + values.Hex(values.UlongOfI32(values.IntOfF64(numeric.Round(c.R * 255.0))), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(numeric.Round(c.G * 255.0))), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(numeric.Round(c.B * 255.0))), 2)
+    }
+
+    fn Stylesheet(self) String {
+        const sb = cells.NewWriter()
+        sb.Append("body{margin:0 5%;line-height:1.4}\nimg{max-width:100%;height:auto}\nfigure{margin:1em 0;text-align:center}\nfigcaption{font-size:.85em}\naside.footnote{font-size:.85em;border-top:1px solid #888;margin-top:1em;padding-top:.3em}\ntable{border-collapse:collapse;margin:1em 0}\ntd,th{border:1px solid #888;padding:.2em .4em}\n")
+        var baseSize = 10.0
+        const bp = ParaFormatDefaults()
+        const bc = CharFormatDefaults()
+        self.Pub().Styles().ResolveParagraph(StyleSheetBasic(), bp, bc)
+        if !numeric.IsNaN(bc.Size()) && bc.Size() > 0.0 {
+            baseSize = bc.Size()
+        }
+        for ps in self.Pub().Styles().Paragraph().Items() {
+            const pf = ParaFormatDefaults()
+            const cf = CharFormatDefaults()
+            self.Pub().Styles().ResolveParagraph(ps.Name(), pf, cf)
+            sb.Append("." + EpubExportCssName(ps.Name()) + "{")
+            if !cf.Font().IsNone() {
+                sb.Append("font-family:'" + values.Replaced(cells.OrEmpty(cf.Font()), "'", "") + "',serif;")
+            }
+            sb.Append("font-size:" + XmlOutNum(numeric.Round(cf.Size() / baseSize * 100.0) / 100.0) + "em;")
+            if cf.Bold() == 1 {
+                sb.Append("font-weight:bold;")
+            }
+            if cf.Italic() == 1 {
+                sb.Append("font-style:italic;")
+            }
+            if !cf.Color().IsNone() {
+                sb.Append("color:" + self.ColorCss(cf.Color()) + ";")
+            }
+            const aligns = cells.TextsOf(["left", "center", "right", "justify", "justify"])
+            sb.Append("text-align:" + aligns.At(numeric.ClampInt(pf.Align(), 0, 4)) + ";")
+            if numeric.Abs(pf.FirstIndent()) > 0.01 {
+                sb.Append("text-indent:" + XmlOutNum(numeric.Round(pf.FirstIndent() / baseSize * 100.0) / 100.0) + "em;")
+            }
+            if pf.LeftIndent() > 0.01 {
+                sb.Append("margin-left:" + XmlOutNum(numeric.Round(pf.LeftIndent() / baseSize * 100.0) / 100.0) + "em;")
+            }
+            sb.Append("margin-top:" + XmlOutNum(numeric.Round(pf.SpaceBefore() / baseSize * 100.0) / 100.0) + "em;margin-bottom:" + XmlOutNum(numeric.Round(pf.SpaceAfter() / baseSize * 100.0) / 100.0) + "em;")
+            sb.Append("}\n")
+        }
+        return sb.Text()
+    }
+
+    fn RunHtml(self, r Run, baseCf CharFormat) String {
+        const text = values.Replaced(values.Replaced(EpubExportEsc(r.Text()), " ", "<br/>"), "\t", "&#8195;")
+        const f = ParaBuildResolveRun(self.Pub(), baseCf, r, 1.0)
+        const css = cells.NewWriter()
+        if f.Bold() == 1 && baseCf.Bold() != 1 {
+            css.Append("font-weight:bold;")
+        }
+        if f.Italic() == 1 && baseCf.Italic() != 1 {
+            css.Append("font-style:italic;")
+        }
+        if f.Underline() == 1 {
+            css.Append("text-decoration:underline;")
+        }
+        if !f.Color().IsNone() && !cells.SameOption(f.Color(), baseCf.Color()) {
+            css.Append("color:" + self.ColorCss(f.Color()) + ";")
+        }
+        if f.Caps() == 2 {
+            css.Append("font-variant:small-caps;")
+        }
+        var inner = "<span style=\"" + css.Text() + "\">" + text + "</span>" if css.Len() > 0 else strings.Copy(text)
+        if f.Position() == 1 {
+            inner = "<sup>" + inner + "</sup>"
+        } else {
+            if f.Position() == 2 {
+                inner = "<sub>" + inner + "</sub>"
+            }
+        }
+        if !f.Link().IsNone() && !cells.IsText(f.Link(), "") && !strings.StartsWith(cells.OrEmpty(f.Link()), "page:") && !strings.StartsWith(cells.OrEmpty(f.Link()), "bookmark:") {
+            inner = "<a href=\"" + cells.EscapeMarkup(HtmlExportLinkHref(cells.OrEmpty(f.Link()))) + "\">" + inner + "</a>"
+        }
+        return inner
+    }
+
+    fn ParagraphHtml(self, p Paragraph, notes cells.Writer, file String) String {
+        const pf = ParaFormatDefaults()
+        const cf = CharFormatDefaults()
+        self.Pub().Styles().ResolveParagraph(p.Style(), pf, cf)
+        pf.Apply(p.Fmt())
+        const role = PdfFinishRoleFor(self.Pub(), p)
+        var tag Option<String> = .None
+        if role == "H1" || role == "H2" || role == "H3" || role == "H4" || role == "H5" || role == "H6" {
+            tag = .Some(values.Down(role))
+        }
+        if role == "BlockQuote" {
+            tag = .Some("blockquote")
+        }
+        if role == "LI" {
+            tag = .Some("li")
+        }
+        if role != "H1" && role != "H2" && role != "H3" && role != "H4" && role != "H5" && role != "H6" && role != "BlockQuote" && role != "LI" {
+            tag = .Some("p")
+        }
+        const sb = cells.NewWriter()
+        for r in p.Runs().Items() {
+            if r.Condition() != "" && ConditionsHidden(self.Pub(), r.Condition()) continue
+            if !r.Note().IsNull() {
+                self.SetNoteN(self.NoteN() + 1)
+                const id = "fn" + format.I32(self.NoteN())
+                sb.Append("<a epub:type=\"noteref\" href=\"#" + id + "\" id=\"ref-" + id + "\"><sup>" + format.I32(self.NoteN()) + "</sup></a>")
+                notes.Append("<aside epub:type=\"footnote\" class=\"footnote\" id=\"" + id + "\"><p><a href=\"#ref-" + id + "\">" + format.I32(self.NoteN()) + "</a> " + EpubExportEsc(r.Note().PlainText()) + "</p></aside>\n")
+                continue
+            }
+            if !r.Anchor().IsNull() {
+                const im = r.Anchor().AsImageFrame()
+                if !im.IsNull() {
+                    sb.Append(self.ImageHtml(im))
+                }
+                continue
+            }
+            if r.Field() != "" {
+                if strings.StartsWith(r.Field(), IndexMarkerPrefix()) continue
+                const fc = NewFieldContext(self.Pub())
+                const v = fc.Resolve(r.Field())
+                if r.Field() == FieldsPage() || r.Field() == FieldsPages() continue
+                sb.Append(EpubExportEsc(v))
+                continue
+            }
+            sb.Append(self.RunHtml(r, cf))
+        }
+        var body = sb.Text()
+        var idattr = ""
+        if strings.StartsWith(cells.OrEmpty(tag), "h") && cells.Length(cells.OrEmpty(tag)) == 2 {
+            const anchor = p.Anchor() if p.Anchor() != "" else "h" + format.I32(self.NavEntries().Size() + 1)
+            idattr = " id=\"" + cells.EscapeMarkup(anchor) + "\""
+            const level = numeric.ParseInt(cells.Substring(cells.OrEmpty(tag), 1, -1))
+            const plain = cells.Strip(values.Replaced(p.Text(), ObjStr(), ""))
+            if plain != "" {
+                self.NavEntries().Add(format.I32(level) + "\t" + file + "#" + anchor + "\t" + plain)
+            }
+        } else {
+            if p.Anchor() != "" {
+                idattr = " id=\"" + cells.EscapeMarkup(p.Anchor()) + "\""
+            }
+        }
+        if body == "" {
+            body = "<br/>"
+        }
+        return "<" + cells.OrEmpty(tag) + " class=\"" + EpubExportCssName(p.Style()) + "\"" + idattr + ">" + body + "</" + cells.OrEmpty(tag) + ">"
+    }
+
+    fn ImageHtml(self, im ImageFrame) String {
+        const data = ImageStoreGetDefault().BytesFor(self.Pub(), im)
+        if data.IsNull() return ""
+        const kind = ImageStoreSniff(data)
+        const ext = "jpg" if kind == "jpeg" else ("svg" if kind == "svg" else ("gif" if kind == "gif" else "png"))
+        const key = im.Link() if im.Link() != "" else im.Media()
+        if !self.ImageNames().Has(key) {
+            var bytes = data.Copy()
+            if ext == "png" && kind != "png" {
+                const inf = ImageStoreGetDefault().Info(self.Pub(), im)
+                if inf.IsNull() || inf.Surface().IsNull() return ""
+                const pb = ExporterSurfaceToPixbuf(inf.Surface(), true)
+                var failure Option<values.Fault> = .None
+                while true {
+                    bytes = pb.Png()
+                    break
+                }
+                match failure {
+                    Some(e): {
+                        return ""
+                    }
+                    None: {}
+                }
+            }
+            const name = "img" + format.I32(self.Images().Size() + 1) + "." + ext
+            var mime = "image/png"
+            if ext == "jpg" {
+                mime = "image/jpeg"
+            } else {
+                if ext == "svg" {
+                    mime = "image/svg+xml"
+                } else {
+                    if ext == "gif" {
+                        mime = "image/gif"
+                    }
+                }
+            }
+            self.Images().Add(NewHtmlAsset(name, mime, bytes))
+            self.ImageNames().Set(strings.Copy(key), strings.Copy(name))
+        }
+        if im.base.AltDecorative() return "<img src=\"images/" + cells.OrEmpty(self.ImageNames().Get(key)) + "\" alt=\"\" role=\"presentation\"/>"
+        return "<figure><img src=\"images/" + cells.OrEmpty(self.ImageNames().Get(key)) + "\" alt=\"" + cells.EscapeMarkup(im.base.AltText()) + "\"/></figure>"
+    }
+
+    fn TableHtml(self, t TableItem, notes cells.Writer, file String) String {
+        const sb = cells.NewWriterWith("<table>")
+        var r = 0
+        while r < t.Rows() {
+            sb.Append("<tr>")
+            var c = 0
+            while c < t.Cols() {
+                const cell = t.Cells().At(r).At(c)
+                if cell.Covered() {
+                    c += 1
+                    continue
+                }
+                const ct = "th" if r < t.HeaderRows() else "td"
+                sb.Append("<" + ct)
+                if cell.ColSpan() > 1 {
+                    sb.Append(" colspan=\"" + format.I32(cell.ColSpan()) + "\"")
+                }
+                if cell.RowSpan() > 1 {
+                    sb.Append(" rowspan=\"" + format.I32(cell.RowSpan()) + "\"")
+                }
+                sb.Append(">")
+                for p in cell.Story().Paras().Items() {
+                    sb.Append(EpubExportEsc(p.Text()))
+                }
+                sb.Append("</" + ct + ">")
+                c += 1
+            }
+            sb.Append("</tr>")
+            r += 1
+        }
+        sb.Append("</table>")
+        return sb.Text()
+    }
+
+    fn PageDoc(self, title String, body String, extraHead String) String {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"" + self.Lang() + "\" lang=\"" + self.Lang() + "\">\n<head>\n<meta charset=\"utf-8\"/>\n" + extraHead + "<title>" + cells.EscapeMarkup(title) + "</title>\n<link rel=\"stylesheet\" type=\"text/css\" href=\"style.css\"/>\n</head>\n<body>\n" + body + "</body>\n</html>\n"
+    }
+
+    fn ReflowChapters(self) cells.List<String> {
+        const chapters = cells.Texts()
+        const current = cells.NewWriter()
+        const notes = cells.NewWriter()
+        const doneStories = cells.IntSet()
+        var file = "chapter1.xhtml"
+        var pi = 0
+        while pi < self.Pub().Pages().Size() {
+            const items = cells.Handles<Item>()
+            for it in self.Pub().Pages().At(pi).Items().Items() {
+                if !it.Hidden() && !it.Nonprinting() {
+                    items.Add(it.Clone())
+                }
+            }
+            items.Sort(fn(a Item, b Item) i32 {
+                const ba = a.Bounds()
+                const bb = b.Bounds()
+                if numeric.Abs(ba.Y - bb.Y) > 12.0 {
+                    return -1 if ba.Y < bb.Y else 1
+                }
+                return -1 if ba.X < bb.X else (1 if ba.X > bb.X else 0)
+            })
+            for it2 in items.Items() {
+                const tf = it2.AsTextFrame()
+                if !tf.IsNull() {
+                    if !doneStories.Add(tf.Story()) || tf.Story() == self.Pub().EndnoteStory() continue
+                    const st = self.Pub().Story(tf.Story())
+                    var inList = false
+                    for p in st.Paras().Items() {
+                        const startsChapter = PdfFinishRoleFor(self.Pub(), p) == "H1" && current.Len() > 0
+                        if startsChapter {
+                            if inList {
+                                current.Append("</ul>\n")
+                            }
+                            inList = false
+                            current.Append(notes.Text())
+                            notes.Truncate(0)
+                            chapters.Add(current.Text())
+                            current.Truncate(0)
+                            file = "chapter" + format.I32(chapters.Size() + 1) + ".xhtml"
+                        }
+                        const li = PdfFinishRoleFor(self.Pub(), p) == "LI"
+                        if li && !inList {
+                            current.Append("<ul>\n")
+                        }
+                        if !li && inList {
+                            current.Append("</ul>\n")
+                        }
+                        inList = li
+                        current.Append(self.ParagraphHtml(p, notes, file))
+                        current.Append("\n")
+                    }
+                    if inList {
+                        current.Append("</ul>\n")
+                    }
+                    continue
+                }
+                const im = it2.AsImageFrame()
+                if !im.IsNull() && !im.base.AltDecorative() {
+                    current.Append(self.ImageHtml(im))
+                    current.Append("\n")
+                    continue
+                }
+                const tb = it2.AsTableItem()
+                if !tb.IsNull() {
+                    current.Append(self.TableHtml(tb, notes, file))
+                    current.Append("\n")
+                }
+            }
+            pi += 1
+        }
+        current.Append(notes.Text())
+        if current.Len() > 0 || chapters.Size() == 0 {
+            chapters.Add(current.Text())
+        }
+        return chapters
+    }
+
+    fn NavDoc(self, files cells.List<String>) String {
+        const sb = cells.NewWriterWith("<nav epub:type=\"toc\" id=\"toc\"><h1>" + cells.EscapeMarkup(i18n.TrIn("singularity-publish", "Contents")) + "</h1>\n<ol>\n")
+        if self.NavEntries().Size() == 0 {
+            for i in range(0, files.Size(), 1) {
+                sb.Append("<li><a href=\"" + files.At(i) + "\">" + cells.EscapeMarkup(i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.Pub().PageLabel(i)) if self.FixedLayout() else i18n.Fill1(i18n.TrIn("singularity-publish", "Part %d"), format.I32(i + 1))) + "</a></li>\n")
+            }
+        } else {
+            for e in self.NavEntries().Items() {
+                const f = cells.Split(e, "\t", 0)
+                if numeric.ParseInt(f.At(0)) > 2 continue
+                sb.Append("<li><a href=\"" + cells.EscapeMarkup(f.At(1)) + "\">" + cells.EscapeMarkup(f.At(2)) + "</a></li>\n")
+            }
+        }
+        sb.Append("</ol>\n</nav>\n")
+        if self.FixedLayout() {
+            sb.Append("<nav epub:type=\"page-list\" hidden=\"\"><ol>\n")
+            for i in range(0, files.Size(), 1) {
+                sb.Append("<li><a href=\"" + files.At(i) + "\">" + cells.EscapeMarkup(self.Pub().PageLabel(i)) + "</a></li>\n")
+            }
+            sb.Append("</ol></nav>\n")
+        }
+        return self.PageDoc(i18n.TrIn("singularity-publish", "Contents"), sb.Text(), "")
+    }
+
+    fn Build(self) Result<values.Octets, values.Fault> {
+        const zip = NewZipWriter()
+        const done = zip.AddText("mimetype", "application/epub+zip", false) else fault { return .Err(fault) }
+        discard done
+        const done2 = zip.AddText("META-INF/container.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>\n", true) else fault { return .Err(fault) }
+        discard done2
+        const files = cells.Texts()
+        const bodies = cells.Texts()
+        const title = self.Pub().Meta().Title() if self.Pub().Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")
+        const pw = self.Pub().Settings().Width()
+        const ph = self.Pub().Settings().Height()
+        if self.FixedLayout() {
+            const hx = NewHtmlExport(self.Pub())
+            hx.SetXhtml(true)
+            hx.SetNavigation(false)
+            hx.SetAssetPrefix("images/")
+            hx.SetPx(1.0)
+            var i = 0
+            while i < self.Pub().Pages().Size() {
+                const name = "page" + format.I32(i + 1) + ".xhtml"
+                files.Add(strings.Copy(name))
+                const body = hx.PageHtml(i)
+                const head = "<meta name=\"viewport\" content=\"width=" + format.I32(values.IntOfF64(numeric.Round(self.Pub().PageW(i)))) + ", height=" + format.I32(values.IntOfF64(numeric.Round(self.Pub().PageH(i)))) + "\"/>\n<style>body{margin:0}.page{position:relative;overflow:hidden}</style>\n"
+                bodies.Add(self.PageDoc(title + ", " + i18n.Fill1(i18n.TrIn("singularity-publish", "page %s"), self.Pub().PageLabel(i)), body, head))
+                i += 1
+            }
+            for a in hx.Assets().Items() {
+                self.Images().Add(a.Clone())
+            }
+        } else {
+            const chapters = self.ReflowChapters()
+            for i in range(0, chapters.Size(), 1) {
+                const name = "chapter" + format.I32(i + 1) + ".xhtml"
+                files.Add(strings.Copy(name))
+                bodies.Add(self.PageDoc(title, "<section epub:type=\"chapter\">\n" + chapters.At(i) + "</section>\n", ""))
+            }
+        }
+        for i in range(0, files.Size(), 1) {
+            const done3 = zip.AddText("OEBPS/" + files.At(i), bodies.At(i), true) else fault { return .Err(fault) }
+            discard done3
+        }
+        const done3 = zip.AddText("OEBPS/nav.xhtml", self.NavDoc(files), true) else fault { return .Err(fault) }
+        discard done3
+        const done4 = zip.AddText("OEBPS/style.css", self.Stylesheet(), true) else fault { return .Err(fault) }
+        discard done4
+        for a in self.Images().Items() {
+            const done5 = zip.Add("OEBPS/images/" + a.Name(), a.Data(), false) else fault { return .Err(fault) }
+            discard done5
+        }
+        const opf = cells.NewWriter()
+        const modified = platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%SZ")
+        opf.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\" xml:lang=\"" + self.Lang() + "\"" + (" prefix=\"rendition: http://www.idpf.org/vocab/rendition/#\"" if self.FixedLayout() else "") + ">\n")
+        opf.Append("<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n<dc:identifier id=\"bookid\">" + self.Identifier() + "</dc:identifier>\n<dc:title>" + cells.EscapeMarkup(title) + "</dc:title>\n<dc:language>" + self.Lang() + "</dc:language>\n")
+        if self.Pub().Meta().Author() != "" {
+            opf.Append("<dc:creator>" + cells.EscapeMarkup(self.Pub().Meta().Author()) + "</dc:creator>\n")
+        }
+        if self.Pub().Meta().Subject() != "" {
+            opf.Append("<dc:description>" + cells.EscapeMarkup(self.Pub().Meta().Subject()) + "</dc:description>\n")
+        }
+        opf.Append("<meta property=\"dcterms:modified\">" + modified + "</meta>\n")
+        if self.FixedLayout() {
+            opf.Append("<meta property=\"rendition:layout\">pre-paginated</meta>\n<meta property=\"rendition:orientation\">" + ("landscape" if pw > ph else "portrait") + "</meta>\n<meta property=\"rendition:spread\">" + ("landscape" if self.Pub().Settings().Facing() else "none") + "</meta>\n")
+        }
+        opf.Append("</metadata>\n<manifest>\n<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n<item id=\"css\" href=\"style.css\" media-type=\"text/css\"/>\n")
+        for i in range(0, files.Size(), 1) {
+            opf.Append("<item id=\"c" + format.I32(i + 1) + "\" href=\"" + files.At(i) + "\" media-type=\"application/xhtml+xml\"/>\n")
+        }
+        for i in range(0, self.Images().Size(), 1) {
+            opf.Append("<item id=\"i" + format.I32(i + 1) + "\" href=\"images/" + self.Images().At(i).Name() + "\" media-type=\"" + self.Images().At(i).Mime() + "\"/>\n")
+        }
+        opf.Append("</manifest>\n<spine>\n")
+        for i in range(0, files.Size(), 1) {
+            var props = ""
+            if self.FixedLayout() && self.Pub().Settings().Facing() {
+                props = " properties=\"page-spread-left\"" if self.Pub().IsLeftPage(i) else " properties=\"page-spread-right\""
+            }
+            opf.Append("<itemref idref=\"c" + format.I32(i + 1) + "\"" + props + "/>\n")
+        }
+        opf.Append("</spine>\n</package>\n")
+        const done5 = zip.AddText("OEBPS/content.opf", opf.Text(), true) else fault { return .Err(fault) }
+        discard done5
+        return .Ok(zip.Finish())
+    }
+}
+
+fn NoEpubExport() EpubExport { EpubExport { cell = cells.NullCell<epubExportData>() } }
+
+fn epubExportFields() epubExportData {
+
+    epubExportData {
+        pubValue = NoPublication()
+        fixedLayout = false
+        identifier = ""
+        images = cells.Handles<HtmlAsset>()
+        imageNames = cells.TextTable()
+        navEntries = cells.Texts()
+        noteN = 0
+    }
+}
+
+fn freshEpubExport() EpubExport {
+
+    EpubExport { cell = cells.NewCell(epubExportFields()) }
+}
+
+fn NewEpubExport(pubValue Publication) EpubExport {
+    const made = freshEpubExport()
+    made.SetPub(pubValue.Clone())
+    made.SetIdentifier("urn:uuid:" + values.NewUuid())
+    made
+}
+
+fn EpubExportEsc(s String) String {
+    return cells.EscapeMarkup(values.Replaced(values.Replaced(values.Replaced(s, ObjStr(), ""), "­", ""), "​", ""))
+}
+
+fn EpubExportCssName(style String) String {
+    const sb = cells.NewWriterWith("s-")
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(style, &i, &c) {
+        sb.AppendChar(values.LowerChar(c) if cells.IsAlphanumeric(c) else 45)
+    }
+    return sb.Text()
+}
+
+fn EpubExportExport(pubValue Publication, path String, fixedLayout bool) Result<bool, values.Fault> {
+    const e = NewEpubExport(pubValue)
+    e.SetFixedLayout(fixedLayout)
+    const got = e.Build() else fault { return .Err(fault) }
+    const done = values.WriteFile(path, got) else fault { return .Err(fault) }
+    discard done
+    .Ok(true)
+}

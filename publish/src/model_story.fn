@@ -1,0 +1,862 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+struct runFuncData {
+    run fn(Run) void
+}
+
+struct RunFunc implements cells.Handle<RunFunc> {
+    cell cells.Cell<runFuncData>
+
+    fn Clone(self) RunFunc { RunFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other RunFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, r Run) void { self.cell.With(fn(data runFuncData) void capture(r) { runRunFunc(data.run, r) }) }
+}
+
+fn NoRunFunc() RunFunc { RunFunc { cell = cells.NullCell<runFuncData>() } }
+
+fn NewRunFunc($run fn(Run) void) RunFunc { RunFunc { cell = cells.NewCell<runFuncData>(runFuncData { run = run }) } }
+
+fn runRunFunc(call fn(Run) void, r Run) void { call(r) }
+
+struct paraFuncData {
+    run fn(Paragraph) void
+}
+
+struct ParaFunc implements cells.Handle<ParaFunc> {
+    cell cells.Cell<paraFuncData>
+
+    fn Clone(self) ParaFunc { ParaFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParaFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, p Paragraph) void { self.cell.With(fn(data paraFuncData) void capture(p) { runParaFunc(data.run, p) }) }
+}
+
+fn NoParaFunc() ParaFunc { ParaFunc { cell = cells.NullCell<paraFuncData>() } }
+
+fn NewParaFunc($run fn(Paragraph) void) ParaFunc { ParaFunc { cell = cells.NewCell<paraFuncData>(paraFuncData { run = run }) } }
+
+fn runParaFunc(call fn(Paragraph) void, p Paragraph) void { call(p) }
+
+struct TextPos {
+    Para i32
+    Offset i32
+
+    fn Compare(self, o TextPos) i32 {
+        if self.Para != o.Para {
+            return -1 if self.Para < o.Para else 1
+        }
+        if self.Offset != o.Offset {
+            return -1 if self.Offset < o.Offset else 1
+        }
+        return 0
+    }
+
+    fn Equals(self, o TextPos) bool {
+        return self.Para == o.Para && self.Offset == o.Offset
+    }
+}
+
+fn ZeroTextPos() TextPos {
+    TextPos { Para = 0 Offset = 0 }
+}
+
+fn valueTextPos(from Option<TextPos>) TextPos {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+fn NewTextPos(para i32, offset i32) TextPos {
+    var made = ZeroTextPos()
+    made.Para = para
+    made.Offset = offset
+    made
+}
+
+struct runData {
+    text String
+    cstyle String
+    fmt CharFormat
+    field String
+    anchor Item
+    anchorSpec AnchorSpec
+    note Story
+    condition String
+}
+
+struct Run implements cells.Handle<Run> {
+    cell cells.Cell<runData>
+
+    fn Clone(self) Run { Run { cell = self.cell.Clone() } }
+
+    fn Same(self, other Run) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data runData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data runData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Cstyle(self) String { cells.Read(self.cell, fn(data runData) String { strings.Copy(data.cstyle) }) }
+
+    fn SetCstyle(self, value String) void { self.cell.Edit(fn(&data runData) void capture(value) { data.cstyle = strings.Copy(value) }) }
+
+    fn Fmt(self) CharFormat { cells.Read(self.cell, fn(data runData) CharFormat { data.fmt.Clone() }) }
+
+    fn SetFmt(self, value CharFormat) void { self.cell.Edit(fn(&data runData) void capture(value) { data.fmt = value.Clone() }) }
+
+    fn Field(self) String { cells.Read(self.cell, fn(data runData) String { strings.Copy(data.field) }) }
+
+    fn SetField(self, value String) void { self.cell.Edit(fn(&data runData) void capture(value) { data.field = strings.Copy(value) }) }
+
+    fn Anchor(self) Item { cells.Read(self.cell, fn(data runData) Item { data.anchor.Clone() }) }
+
+    fn SetAnchor(self, value Item) void { self.cell.Edit(fn(&data runData) void capture(value) { data.anchor = value.Clone() }) }
+
+    fn AnchorSpec(self) AnchorSpec { cells.Read(self.cell, fn(data runData) AnchorSpec { data.anchorSpec.Clone() }) }
+
+    fn SetAnchorSpec(self, value AnchorSpec) void { self.cell.Edit(fn(&data runData) void capture(value) { data.anchorSpec = value.Clone() }) }
+
+    fn Note(self) Story { cells.Read(self.cell, fn(data runData) Story { data.note.Clone() }) }
+
+    fn SetNote(self, value Story) void { self.cell.Edit(fn(&data runData) void capture(value) { data.note = value.Clone() }) }
+
+    fn Condition(self) String { cells.Read(self.cell, fn(data runData) String { strings.Copy(data.condition) }) }
+
+    fn SetCondition(self, value String) void { self.cell.Edit(fn(&data runData) void capture(value) { data.condition = strings.Copy(value) }) }
+
+    fn Length(self) i32 {
+        return cells.CharCount(self.Text())
+    }
+
+    fn Duplicate(self) Run {
+        const r = NewRun(self.Text())
+        r.SetCstyle(self.Cstyle())
+        r.SetFmt(self.Fmt().Duplicate())
+        r.SetField(self.Field())
+        if !self.Anchor().IsNull() {
+            r.SetAnchor(self.Anchor().Duplicate())
+        }
+        if !self.AnchorSpec().IsNull() {
+            r.SetAnchorSpec(self.AnchorSpec().Duplicate())
+        }
+        if !self.Note().IsNull() {
+            r.SetNote(self.Note().Duplicate())
+        }
+        r.SetCondition(self.Condition())
+        return r
+    }
+
+    fn CloneFormat(self, newText String) Run {
+        const r = NewRun(newText)
+        r.SetCstyle(self.Cstyle())
+        r.SetFmt(self.Fmt().Duplicate())
+        r.SetCondition(self.Condition())
+        return r
+    }
+
+    fn SameFormat(self, o Run) bool {
+        return self.Cstyle() == o.Cstyle() && self.Condition() == o.Condition() && self.Fmt().Equals(o.Fmt())
+    }
+}
+
+fn NoRun() Run { Run { cell = cells.NullCell<runData>() } }
+
+fn runFields() runData {
+
+    runData {
+        text = ""
+        cstyle = ""
+        fmt = NewCharFormat()
+        field = ""
+        anchor = NoItem()
+        anchorSpec = NoAnchorSpec()
+        note = NoStory()
+        condition = ""
+    }
+}
+
+fn freshRun() Run {
+
+    Run { cell = cells.NewCell(runFields()) }
+}
+
+fn NewRun(text String) Run {
+    const made = freshRun()
+    made.SetText(strings.Copy(text))
+    made
+}
+
+fn NewRunFieldRun(field String) Run {
+    const made = freshRun()
+    made.SetText(ObjStr())
+    made.SetField(strings.Copy(field))
+    made
+}
+
+fn NewRunAnchored(item Item, spec AnchorSpec) Run {
+    const made = freshRun()
+    made.SetText(ObjStr())
+    made.SetField(AnchorSpecField())
+    made.SetAnchor(item.Clone())
+    made.SetAnchorSpec(spec.Clone())
+    made
+}
+
+struct paragraphData {
+    style String
+    anchor String
+    fmt ParaFormat
+    runs cells.List<Run>
+}
+
+struct Paragraph implements cells.Handle<Paragraph> {
+    cell cells.Cell<paragraphData>
+
+    fn Clone(self) Paragraph { Paragraph { cell = self.cell.Clone() } }
+
+    fn Same(self, other Paragraph) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Style(self) String { cells.Read(self.cell, fn(data paragraphData) String { strings.Copy(data.style) }) }
+
+    fn SetStyle(self, value String) void { self.cell.Edit(fn(&data paragraphData) void capture(value) { data.style = strings.Copy(value) }) }
+
+    fn Anchor(self) String { cells.Read(self.cell, fn(data paragraphData) String { strings.Copy(data.anchor) }) }
+
+    fn SetAnchor(self, value String) void { self.cell.Edit(fn(&data paragraphData) void capture(value) { data.anchor = strings.Copy(value) }) }
+
+    fn Fmt(self) ParaFormat { cells.Read(self.cell, fn(data paragraphData) ParaFormat { data.fmt.Clone() }) }
+
+    fn SetFmt(self, value ParaFormat) void { self.cell.Edit(fn(&data paragraphData) void capture(value) { data.fmt = value.Clone() }) }
+
+    fn Runs(self) cells.List<Run> { cells.Read(self.cell, fn(data paragraphData) cells.List<Run> { data.runs.Clone() }) }
+
+    fn SetRuns(self, value cells.List<Run>) void { self.cell.Edit(fn(&data paragraphData) void capture(value) { data.runs = value.Clone() }) }
+
+    fn Text(self) String {
+        const sb = cells.NewWriter()
+        for r in self.Runs().Items() {
+            sb.Append(r.Text())
+        }
+        return sb.Text()
+    }
+
+    fn Length(self) i32 {
+        var n = 0
+        for r in self.Runs().Items() {
+            n += r.Length()
+        }
+        return n
+    }
+
+    fn Duplicate(self) Paragraph {
+        const p = NewParagraph(self.Style())
+        p.SetFmt(self.Fmt().Duplicate())
+        p.SetAnchor(self.Anchor())
+        for r in self.Runs().Items() {
+            p.Runs().Add(r.Duplicate())
+        }
+        return p
+    }
+
+    fn CloneEmpty(self) Paragraph {
+        const p = NewParagraph(self.Style())
+        p.SetFmt(self.Fmt().Duplicate())
+        return p
+    }
+
+    fn Normalize(self) void {
+        const list = cells.Handles<Run>()
+        var template = self.Runs().At(0) if self.Runs().Size() > 0 else NoRun()
+        for r in self.Runs().Items() {
+            if r.Text() == "" {
+                template = r.Clone()
+                continue
+            }
+            if list.Size() > 0 {
+                const last = list.At(list.Size() - 1)
+                if last.Field() == "" && r.Field() == "" && last.SameFormat(r) {
+                    last.SetText(last.Text() + r.Text())
+                    continue
+                }
+            }
+            list.Add(r.Clone())
+        }
+        if list.Size() == 0 {
+            list.Add(template.CloneFormat("") if !template.IsNull() else NewRun(""))
+        }
+        self.SetRuns(list.Clone())
+    }
+
+    fn SplitAt(self, offset i32) i32 {
+        var pos = 0
+        var i = 0
+        while i < self.Runs().Size() {
+            const r = self.Runs().At(i)
+            const len = r.Length()
+            if offset == pos return i
+            if offset < pos + len {
+                if r.Field() != "" return i
+                const local = offset - pos
+                const bi = cells.CharOffset(r.Text(), local)
+                const tail = r.CloneFormat(cells.Substring(r.Text(), bi, -1))
+                r.SetText(cells.Substring(r.Text(), 0, bi))
+                self.Runs().Insert(i + 1, tail.Clone())
+                return i + 1
+            }
+            pos += len
+            i += 1
+        }
+        return self.Runs().Size()
+    }
+
+    fn FormatRunAt(self, offset i32) Run {
+        var pos = 0
+        var last = NoRun()
+        for r in self.Runs().Items() {
+            const len = r.Length()
+            if offset > pos && offset <= pos + len && r.Field() == "" return r.Clone()
+            if r.Field() == "" {
+                last = r.Clone()
+            }
+            if offset == 0 && pos == 0 && r.Field() == "" return r.Clone()
+            pos += len
+        }
+        if !last.IsNull() return last
+        return self.Runs().At(0) if self.Runs().Size() > 0 else NewRun("")
+    }
+
+    fn FieldAt(self, offset i32) String {
+        var pos = 0
+        for r in self.Runs().Items() {
+            const len = r.Length()
+            if offset >= pos && offset < pos + len return r.Field()
+            pos += len
+        }
+        return ""
+    }
+}
+
+fn NoParagraph() Paragraph { Paragraph { cell = cells.NullCell<paragraphData>() } }
+
+fn paragraphFields() paragraphData {
+
+    paragraphData {
+        style = StyleSheetBasic()
+        anchor = ""
+        fmt = NewParaFormat()
+        runs = cells.Handles<Run>()
+    }
+}
+
+fn freshParagraph() Paragraph {
+
+    Paragraph { cell = cells.NewCell(paragraphFields()) }
+}
+
+fn NewParagraph(style String) Paragraph {
+    const made = freshParagraph()
+    made.SetStyle(strings.Copy(style))
+    made
+}
+
+fn NewParagraphWithText(text String, style String) Paragraph {
+    const made = freshParagraph()
+    made.SetStyle(strings.Copy(style))
+    made.Runs().Add(NewRun(text))
+    made
+}
+
+struct storyData {
+    id i32
+    paras cells.List<Paragraph>
+    frames cells.List<i32>
+    linkPath String
+    linkStamp String
+    sourceStory i32
+}
+
+struct Story implements cells.Handle<Story> {
+    cell cells.Cell<storyData>
+
+    fn Clone(self) Story { Story { cell = self.cell.Clone() } }
+
+    fn Same(self, other Story) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data storyData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data storyData) void capture(value) { data.id = value }) }
+
+    fn Paras(self) cells.List<Paragraph> { cells.Read(self.cell, fn(data storyData) cells.List<Paragraph> { data.paras.Clone() }) }
+
+    fn SetParas(self, value cells.List<Paragraph>) void { self.cell.Edit(fn(&data storyData) void capture(value) { data.paras = value.Clone() }) }
+
+    fn Frames(self) cells.List<i32> { cells.Read(self.cell, fn(data storyData) cells.List<i32> { data.frames.Clone() }) }
+
+    fn SetFrames(self, value cells.List<i32>) void { self.cell.Edit(fn(&data storyData) void capture(value) { data.frames = value.Clone() }) }
+
+    fn LinkPath(self) String { cells.Read(self.cell, fn(data storyData) String { strings.Copy(data.linkPath) }) }
+
+    fn SetLinkPath(self, value String) void { self.cell.Edit(fn(&data storyData) void capture(value) { data.linkPath = strings.Copy(value) }) }
+
+    fn LinkStamp(self) String { cells.Read(self.cell, fn(data storyData) String { strings.Copy(data.linkStamp) }) }
+
+    fn SetLinkStamp(self, value String) void { self.cell.Edit(fn(&data storyData) void capture(value) { data.linkStamp = strings.Copy(value) }) }
+
+    fn SourceStory(self) i32 { cells.Read(self.cell, fn(data storyData) i32 { data.sourceStory }) }
+
+    fn SetSourceStory(self, value i32) void { self.cell.Edit(fn(&data storyData) void capture(value) { data.sourceStory = value }) }
+
+    fn Duplicate(self) Story {
+        const s = NewStory(self.IdValue())
+        s.Paras().Clear()
+        for p in self.Paras().Items() {
+            s.Paras().Add(p.Duplicate())
+        }
+        s.Frames().AddAll(self.Frames())
+        s.SetLinkPath(self.LinkPath())
+        s.SetLinkStamp(self.LinkStamp())
+        s.SetSourceStory(self.SourceStory())
+        return s
+    }
+
+    fn IsEmpty(self) bool {
+        return self.Paras().Size() == 0 || self.Paras().Size() == 1 && self.Paras().At(0).Length() == 0
+    }
+
+    fn CharCount(self) i32 {
+        var n = 0
+        for p in self.Paras().Items() {
+            n += p.Length() + 1
+        }
+        return numeric.MaxInt(0, n - 1)
+    }
+
+    fn PlainText(self) String {
+        const sb = cells.NewWriter()
+        var i = 0
+        while i < self.Paras().Size() {
+            if i > 0 {
+                sb.Append("\n")
+            }
+            sb.Append(self.Paras().At(i).Text())
+            i += 1
+        }
+        return sb.Text()
+    }
+
+    fn EndPos(self) TextPos {
+        const last = self.Paras().Size() - 1
+        return NewTextPos(last, self.Paras().At(last).Length())
+    }
+
+    fn Clamp(self, p TextPos) TextPos {
+        const para = numeric.ClampInt(p.Para, 0, self.Paras().Size() - 1)
+        return NewTextPos(para, numeric.ClampInt(p.Offset, 0, self.Paras().At(para).Length()))
+    }
+
+    fn Linear(self, p TextPos) i32 {
+        var n = 0
+        var i = 0
+        while i < p.Para && i < self.Paras().Size() {
+            n += self.Paras().At(i).Length() + 1
+            i += 1
+        }
+        return n + p.Offset
+    }
+
+    fn FromLinear(self, n i32) TextPos {
+        var n2 = n
+        var i = 0
+        while i < self.Paras().Size() {
+            const len = self.Paras().At(i).Length()
+            if n2 <= len return NewTextPos(i, numeric.MaxInt(0, n2))
+            n2 -= len + 1
+            i += 1
+        }
+        return self.EndPos()
+    }
+
+    fn FormatAt(self, p TextPos) Run {
+        const c = self.Clamp(p)
+        return self.Paras().At(c.Para).FormatRunAt(c.Offset)
+    }
+
+    fn InsertText(self, at TextPos, text String, template Run) TextPos {
+        var pos = self.Clamp(at)
+        const found = template.Clone()
+        const fmt = found.Clone() if !found.IsNull() else self.FormatAt(pos)
+        const lines = cells.Split(values.Replaced(values.Replaced(text, "\r\n", "\n"), "\r", "\n"), "\n", 0)
+        for li in range(0, lines.Size(), 1) {
+            if li > 0 {
+                pos = self.SplitParagraph(pos)
+            }
+            const chunk = lines.At(li)
+            if chunk == "" continue
+            const para = self.Paras().At(pos.Para)
+            const idx = para.SplitAt(pos.Offset)
+            const run = fmt.CloneFormat(chunk)
+            para.Runs().Insert(idx, run.Clone())
+            para.Normalize()
+            pos = NewTextPos(pos.Para, pos.Offset + cells.CharCount(chunk))
+        }
+        return pos
+    }
+
+    fn InsertField(self, at TextPos, field String) TextPos {
+        const pos = self.Clamp(at)
+        const fmt = self.FormatAt(pos)
+        const para = self.Paras().At(pos.Para)
+        const idx = para.SplitAt(pos.Offset)
+        const run = fmt.CloneFormat(ObjStr())
+        run.SetField(strings.Copy(field))
+        para.Runs().Insert(idx, run.Clone())
+        para.Normalize()
+        return NewTextPos(pos.Para, pos.Offset + 1)
+    }
+
+    fn SplitParagraph(self, at TextPos) TextPos {
+        const pos = self.Clamp(at)
+        const para = self.Paras().At(pos.Para)
+        const idx = para.SplitAt(pos.Offset)
+        const np = para.CloneEmpty()
+        const template = para.FormatRunAt(pos.Offset)
+        var i = idx
+        while i < para.Runs().Size() {
+            np.Runs().Add(para.Runs().At(i))
+            i += 1
+        }
+        while para.Runs().Size() > idx {
+            discard para.Runs().RemoveAt(para.Runs().Size() - 1)
+        }
+        if np.Runs().Size() == 0 {
+            np.Runs().Add(template.CloneFormat(""))
+        }
+        para.Normalize()
+        np.Normalize()
+        self.Paras().Insert(pos.Para + 1, np.Clone())
+        return NewTextPos(pos.Para + 1, 0)
+    }
+
+    fn DeleteRange(self, a TextPos, b TextPos) void {
+        var s = self.Clamp(a)
+        var e = self.Clamp(b)
+        if s.Compare(e) > 0 {
+            const t = s
+            s = e
+            e = t
+        }
+        if s.Equals(e) return
+        if s.Para == e.Para {
+            const p = self.Paras().At(s.Para)
+            const keep = p.FormatRunAt(s.Offset)
+            const i1 = p.SplitAt(s.Offset)
+            const i2 = p.SplitAt(e.Offset)
+            for i in range(i2 - 1, i1 - 1, -1) {
+                discard p.Runs().RemoveAt(i)
+            }
+            if p.Runs().Size() == 0 {
+                p.Runs().Add(keep.CloneFormat(""))
+            }
+            p.Normalize()
+            return
+        }
+        const first = self.Paras().At(s.Para)
+        const last = self.Paras().At(e.Para)
+        const keep = first.FormatRunAt(s.Offset)
+        const fi = first.SplitAt(s.Offset)
+        while first.Runs().Size() > fi {
+            discard first.Runs().RemoveAt(first.Runs().Size() - 1)
+        }
+        const li = last.SplitAt(e.Offset)
+        var i = li
+        while i < last.Runs().Size() {
+            first.Runs().Add(last.Runs().At(i))
+            i += 1
+        }
+        var i2 = e.Para
+        while i2 > s.Para {
+            discard self.Paras().RemoveAt(i2)
+            i2 -= 1
+        }
+        if first.Runs().Size() == 0 {
+            first.Runs().Add(keep.CloneFormat(""))
+        }
+        first.Normalize()
+    }
+
+    fn ApplyChars(self, a TextPos, b TextPos, f RunFunc) void {
+        var s = self.Clamp(a)
+        var e = self.Clamp(b)
+        if s.Compare(e) > 0 {
+            const t = s
+            s = e
+            e = t
+        }
+        var pi = s.Para
+        while pi <= e.Para {
+            const p = self.Paras().At(pi)
+            const from = s.Offset if pi == s.Para else 0
+            const to = e.Offset if pi == e.Para else p.Length()
+            if from == to {
+                if p.Length() == 0 {
+                    for r in p.Runs().Items() {
+                        f.Call(r)
+                    }
+                }
+                pi += 1
+                continue
+            }
+            const i1 = p.SplitAt(from)
+            const i2 = p.SplitAt(to)
+            for i in range(i1, i2, 1) {
+                f.Call(p.Runs().At(i))
+            }
+            p.Normalize()
+            pi += 1
+        }
+    }
+
+    fn ApplyParas(self, a TextPos, b TextPos, f ParaFunc) void {
+        const p1 = numeric.ClampInt(numeric.MinInt(a.Para, b.Para), 0, self.Paras().Size() - 1)
+        const p2 = numeric.ClampInt(numeric.MaxInt(a.Para, b.Para), 0, self.Paras().Size() - 1)
+        for i in range(p1, p2 + 1, 1) {
+            f.Call(self.Paras().At(i))
+        }
+    }
+
+    fn CopyRange(self, a TextPos, b TextPos) Story {
+        var s = self.Clamp(a)
+        var e = self.Clamp(b)
+        if s.Compare(e) > 0 {
+            const t = s
+            s = e
+            e = t
+        }
+        const frag = self.Duplicate()
+        frag.DeleteRange(NewTextPos(e.Para, e.Offset), frag.EndPos())
+        frag.DeleteRange(NewTextPos(0, 0), s)
+        return frag
+    }
+
+    fn InsertStory(self, at TextPos, frag Story) TextPos {
+        const pos = self.Clamp(at)
+        if frag.Paras().Size() == 0 return pos
+        const tailPos = self.SplitParagraph(pos)
+        const head = self.Paras().At(pos.Para)
+        const tail = self.Paras().At(tailPos.Para)
+        for r in frag.Paras().At(0).Runs().Items() {
+            head.Runs().Add(r.Duplicate())
+        }
+        head.Normalize()
+        if frag.Paras().Size() == 1 {
+            const endOff = head.Length()
+            for r2 in tail.Runs().Items() {
+                head.Runs().Add(r2.Clone())
+            }
+            head.Normalize()
+            discard self.Paras().RemoveAt(tailPos.Para)
+            return NewTextPos(pos.Para, endOff)
+        }
+        var insertAt = pos.Para + 1
+        var i = 1
+        while i < frag.Paras().Size() - 1 {
+            const before = insertAt
+            insertAt += 1
+            self.Paras().Insert(before, frag.Paras().At(i).Duplicate())
+            i += 1
+        }
+        const last = frag.Paras().At(frag.Paras().Size() - 1).Duplicate()
+        const endOff = last.Length()
+        for r2 in tail.Runs().Items() {
+            last.Runs().Add(r2.Clone())
+        }
+        last.Normalize()
+        self.Paras().Set(insertAt, last.Clone())
+        return NewTextPos(insertAt, endOff)
+    }
+
+    fn PlainRange(self, a TextPos, b TextPos) String {
+        return self.CopyRange(a, b).PlainText()
+    }
+
+    fn WordBounds(self, p TextPos, &a TextPos, &b TextPos) void {
+        const c = self.Clamp(p)
+        const t = self.Paras().At(c.Para).Text()
+        const n = cells.CharCount(t)
+        var s = c.Offset
+        var e = c.Offset
+        while s > 0 && StoryIsWordChar(cells.CharAt(t, cells.CharOffset(t, s - 1))) {
+            s -= 1
+        }
+        while e < n && StoryIsWordChar(cells.CharAt(t, cells.CharOffset(t, e))) {
+            e += 1
+        }
+        a = NewTextPos(c.Para, s)
+        b = NewTextPos(c.Para, e)
+    }
+
+    fn FindAll(self, needle String, matchCase bool, wholeWord bool) cells.List<TextPos> {
+        const list = cells.NewList<TextPos>(fn(value TextPos) TextPos { value }, fn(left TextPos, right TextPos) bool { false })
+        if needle == "" return list
+        const n = strings.Copy(needle) if matchCase else platform.CaseFold(needle)
+        const nlen = cells.CharCount(needle)
+        var pi = 0
+        while pi < self.Paras().Size() {
+            const t = self.Paras().At(pi).Text()
+            var hay = strings.Copy(t) if matchCase else platform.CaseFold(t)
+            if cells.CharCount(hay) != cells.CharCount(t) {
+                hay = strings.Copy(t)
+            }
+            var from = 0
+            while true {
+                const bi = cells.IndexOf(hay, n, from)
+                if bi < 0 break
+                from = bi + cells.Length(n)
+                const ci = cells.CharCount(cells.Substring(hay, 0, bi))
+                if wholeWord {
+                    if ci > 0 && StoryIsWordChar(cells.CharAt(t, cells.CharOffset(t, ci - 1))) continue
+                    const after = ci + nlen
+                    if after < cells.CharCount(t) && StoryIsWordChar(cells.CharAt(t, cells.CharOffset(t, after))) continue
+                }
+                list.Add(NewTextPos(pi, ci))
+            }
+            pi += 1
+        }
+        return list
+    }
+
+    fn ReplaceAll(self, needle String, replacement String, matchCase bool, wholeWord bool) i32 {
+        const found = self.FindAll(needle, matchCase, wholeWord)
+        const nlen = cells.CharCount(needle)
+        for i in range(found.Size() - 1, 0 - 1, -1) {
+            const a Option<TextPos> = .Some(found.At(i))
+            const b = NewTextPos(valueTextPos(a).Para, valueTextPos(a).Offset + nlen)
+            const tmpl = self.FormatAt(NewTextPos(valueTextPos(a).Para, valueTextPos(a).Offset + 1)).Duplicate()
+            self.DeleteRange(valueTextPos(a), b)
+            if replacement != "" {
+                discard self.InsertText(valueTextPos(a), replacement, tmpl)
+            }
+        }
+        return found.Size()
+    }
+
+    fn NoteNear(self, p TextPos) Run {
+        if p.Para < 0 || p.Para >= self.Paras().Size() return NoRun()
+        const para = self.Paras().At(p.Para)
+        var pos = 0
+        for r in para.Runs().Items() {
+            const n = r.Length()
+            if !r.Note().IsNull() && (p.Offset == pos || p.Offset == pos + n) return r.Clone()
+            pos += n
+        }
+        return NoRun()
+    }
+
+    fn InsertRun(self, at TextPos, run Run) TextPos {
+        const pos = self.Clamp(at)
+        const fmt = self.FormatAt(pos)
+        const para = self.Paras().At(pos.Para)
+        const idx = para.SplitAt(pos.Offset)
+        run.SetCstyle(fmt.Cstyle())
+        run.SetFmt(fmt.Fmt().Duplicate())
+        para.Runs().Insert(idx, run.Clone())
+        para.Normalize()
+        return NewTextPos(pos.Para, pos.Offset + run.Length())
+    }
+
+    fn AnchorNear(self, p TextPos) Run {
+        if p.Para < 0 || p.Para >= self.Paras().Size() return NoRun()
+        const para = self.Paras().At(p.Para)
+        var pos = 0
+        for r in para.Runs().Items() {
+            const n = r.Length()
+            if !r.Anchor().IsNull() && (p.Offset == pos || p.Offset == pos + n) return r.Clone()
+            pos += n
+        }
+        return NoRun()
+    }
+
+    fn Fields(self) cells.List<String> {
+        const list = cells.Texts()
+        for p in self.Paras().Items() {
+            for r in p.Runs().Items() {
+                if r.Field() != "" && !list.Contains(r.Field()) {
+                    list.Add(r.Field())
+                }
+            }
+        }
+        return list
+    }
+}
+
+fn NoStory() Story { Story { cell = cells.NullCell<storyData>() } }
+
+fn storyFields() storyData {
+
+    storyData {
+        id = 0
+        paras = cells.Handles<Paragraph>()
+        frames = cells.Ints()
+        linkPath = ""
+        linkStamp = ""
+        sourceStory = 0
+    }
+}
+
+fn freshStory() Story {
+
+    Story { cell = cells.NewCell(storyFields()) }
+}
+
+fn NewStory(id i32) Story {
+    const made = freshStory()
+    made.SetIdValue(id)
+    made.Paras().Add(NewParagraphWithText("", StyleSheetBasic()))
+    made
+}
+
+fn NewStoryFromText(id i32, text String, style String) Story {
+    const made = freshStory()
+    made.SetIdValue(id)
+    for line in cells.Split(text, "\n", 0).Items() {
+        made.Paras().Add(NewParagraphWithText(line, style))
+    }
+    made
+}
+
+fn StoryIsWordChar(c u32) bool {
+    return cells.IsAlphanumeric(c) || c == 95 || c == 39 || c == 0x2019
+}
+
+fn ObjChar() u32 { 0xFFFC }
+
+fn ObjStr() String { "￼" }

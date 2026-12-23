@@ -1,0 +1,101 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import std.format
+import std.text as strings
+
+struct webSiteData {
+    made bool
+}
+
+struct WebSite implements cells.Handle<WebSite> {
+    cell cells.Cell<webSiteData>
+
+    fn Clone(self) WebSite { WebSite { cell = self.cell.Clone() } }
+
+    fn Same(self, other WebSite) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoWebSite() WebSite { WebSite { cell = cells.NullCell<webSiteData>() } }
+
+fn webSiteFields() webSiteData {
+
+    webSiteData {
+        made = true
+    }
+}
+
+fn freshWebSite() WebSite {
+
+    WebSite { cell = cells.NewCell(webSiteFields()) }
+}
+
+fn NewWebSite() WebSite {
+    const made = freshWebSite()
+    made
+}
+
+fn WebSitePageFile(i i32) String {
+    return "index.html" if i == 0 else "page-" + format.I32(i + 1) + ".html"
+}
+
+fn WebSiteEsc(s String) String {
+    return cells.EscapeMarkup(s)
+}
+
+fn WebSiteExport(pubValue Publication, dir String) Result<i32, values.Fault> {
+    discard values.MakeDirectories(dir)
+    const assetsValue = values.JoinPath([strings.Copy(dir), "assets"])
+    discard values.MakeDirectories(assetsValue)
+    const title = pubValue.Meta().Title() if pubValue.Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")
+    const hx = NewHtmlExport(pubValue)
+    hx.SetAssetPrefix("assets/")
+    hx.SetNavigation(false)
+    var lang = "en"
+    const basic = pubValue.Styles().FindParagraph(StyleSheetBasic())
+    if !basic.IsNull() && !basic.Chars().Lang().IsNone() && !cells.IsText(basic.Chars().Lang(), "") {
+        lang = values.Replaced(cells.OrEmpty(basic.Chars().Lang()), "_", "-")
+    }
+    const sitemap = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
+    var i = 0
+    while i < pubValue.Pages().Size() {
+        const sb = cells.NewWriter()
+        sb.Append("<!DOCTYPE html>\n<html lang=\"" + WebSiteEsc(lang) + "\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+        sb.Append("<meta name=\"generator\" content=\"Singularity Publish\">\n")
+        if pubValue.Meta().Subject() != "" {
+            sb.Append("<meta name=\"description\" content=\"" + WebSiteEsc(pubValue.Meta().Subject()) + "\">\n")
+        }
+        sb.Append("<title>" + WebSiteEsc(title + ", " + i18n.Fill1(i18n.TrIn("singularity-publish", "page %s"), pubValue.PageLabel(i)) if pubValue.Pages().Size() > 1 else strings.Copy(title)) + "</title>\n")
+        sb.Append("<link rel=\"stylesheet\" href=\"assets/site.css\">\n</head>\n<body>\n<header><a class=\"home\" href=\"index.html\">" + WebSiteEsc(title) + "</a><nav aria-label=\"" + WebSiteEsc(i18n.TrIn("singularity-publish", "Pages")) + "\">")
+        if i > 0 {
+            sb.Append("<a rel=\"prev\" href=\"" + WebSitePageFile(i - 1) + "\">" + WebSiteEsc(i18n.TrIn("singularity-publish", "Previous")) + "</a>")
+        }
+        sb.Append("<span>" + WebSiteEsc(i18n.Fill2(i18n.TrIn("singularity-publish", "%s of %d"), pubValue.PageLabel(i), format.I32(pubValue.Pages().Size()))) + "</span>")
+        if i + 1 < pubValue.Pages().Size() {
+            sb.Append("<a rel=\"next\" href=\"" + WebSitePageFile(i + 1) + "\">" + WebSiteEsc(i18n.TrIn("singularity-publish", "Next")) + "</a>")
+        }
+        sb.Append("</nav></header>\n<main><div class=\"fit\" style=\"--w:" + XmlOutNum(pubValue.PageW(i) * hx.Px()) + ";--h:" + XmlOutNum(pubValue.PageH(i) * hx.Px()) + "\">\n")
+        sb.Append(hx.PageHtml(i))
+        sb.Append("</div></main>\n<script>function fit(){document.querySelectorAll('.fit').forEach(function(f){var w=parseFloat(getComputedStyle(f).getPropertyValue('--w'));var s=Math.min(1,(window.innerWidth-24)/w);f.style.transform='scale('+s+')';f.style.height=(parseFloat(getComputedStyle(f).getPropertyValue('--h'))*s)+'px';});}window.addEventListener('resize',fit);fit();</script>\n</body>\n</html>\n")
+        const done = values.WriteFile(values.JoinPath([strings.Copy(dir), WebSitePageFile(i)]), values.OctetsOfText(sb.Text())) else fault { return .Err(fault) }
+        discard done
+        sitemap.Append("<url><loc>" + WebSitePageFile(i) + "</loc></url>\n")
+        i += 1
+    }
+    sitemap.Append("</urlset>\n")
+    const done = values.WriteFile(values.JoinPath([strings.Copy(dir), "sitemap.xml"]), values.OctetsOfText(sitemap.Text())) else fault { return .Err(fault) }
+    discard done
+    for a in hx.Assets().Items() {
+        const done2 = values.WriteFile(values.JoinPath([strings.Copy(assetsValue), a.Name()]), a.Data()) else fault { return .Err(fault) }
+        discard done2
+    }
+    const done2 = values.WriteFile(values.JoinPath([strings.Copy(assetsValue), "site.css"]), values.OctetsOfText("body{margin:0;background:#eceef1;font-family:sans-serif}\nheader{position:sticky;top:0;z-index:5;display:flex;gap:16px;align-items:center;justify-content:space-between;background:#fff;padding:8px 16px;box-shadow:0 1px 3px rgba(0,0,0,.2)}\nheader a{color:#0b62c4;text-decoration:none;margin:0 6px}\n.home{font-weight:bold}\nmain{display:flex;justify-content:center;padding:12px}\n.fit{transform-origin:top left;width:calc(var(--w)*1px)}\n.page{position:relative;background:#fff;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.25)}\n")) else fault { return .Err(fault) }
+    discard done2
+    return .Ok(pubValue.Pages().Size())
+}

@@ -1,0 +1,239 @@
+package publish
+
+import sinty.cells
+import sinty.platform
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+struct xmlImportData {
+    pubValue Publication
+    map cells.Map<String, String>
+    baseDir String
+    story Story
+    cur Paragraph
+}
+
+struct XmlImport implements cells.Handle<XmlImport> {
+    cell cells.Cell<xmlImportData>
+
+    fn Clone(self) XmlImport { XmlImport { cell = self.cell.Clone() } }
+
+    fn Same(self, other XmlImport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data xmlImportData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data xmlImportData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Map(self) cells.Map<String, String> { cells.Read(self.cell, fn(data xmlImportData) cells.Map<String, String> { data.map.Clone() }) }
+
+    fn SetMap(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data xmlImportData) void capture(value) { data.map = value.Clone() }) }
+
+    fn BaseDir(self) String { cells.Read(self.cell, fn(data xmlImportData) String { strings.Copy(data.baseDir) }) }
+
+    fn SetBaseDir(self, value String) void { self.cell.Edit(fn(&data xmlImportData) void capture(value) { data.baseDir = strings.Copy(value) }) }
+
+    fn Story(self) Story { cells.Read(self.cell, fn(data xmlImportData) Story { data.story.Clone() }) }
+
+    fn SetStory(self, value Story) void { self.cell.Edit(fn(&data xmlImportData) void capture(value) { data.story = value.Clone() }) }
+
+    fn Cur(self) Paragraph { cells.Read(self.cell, fn(data xmlImportData) Paragraph { data.cur.Clone() }) }
+
+    fn SetCur(self, value Paragraph) void { self.cell.Edit(fn(&data xmlImportData) void capture(value) { data.cur = value.Clone() }) }
+
+    fn AutoMap(self, tagList cells.List<String>) void {
+        for t in tagList.Items() {
+            if self.Map().Has(t) continue
+            for ps in self.Pub().Styles().Paragraph().Items() {
+                if values.Down(ps.Name()) == values.Down(t) || values.Replaced(values.Down(ps.Name()), " ", "") == values.Replaced(values.Replaced(values.Down(t), "-", ""), "_", "") {
+                    self.Map().Set(strings.Copy(t), ps.Name())
+                }
+            }
+            if self.Map().Has(t) continue
+            for cs in self.Pub().Styles().Character().Items() {
+                if values.Down(cs.Name()) == values.Down(t) {
+                    self.Map().Set(strings.Copy(t), "char:" + cs.Name())
+                }
+            }
+            if !self.Map().Has(t) && (t == "img" || t == "image" || t == "figure" || t == "graphic") {
+                self.Map().Set(strings.Copy(t), XmlImportImage())
+            }
+        }
+    }
+
+    fn SerializeMap(self) String {
+        const keys = cells.Texts()
+        keys.AddAll(self.Map().Keys())
+        keys.Sort(strings.Compare)
+        var parts = cells.Texts()
+        for k in keys.Items() {
+            parts.Add(platform.UriEscape(k, "", false) + "=" + platform.UriEscape(cells.OrEmpty(self.Map().Get(k)), "", false))
+        }
+        return cells.Join(";", parts)
+    }
+
+    fn LoadMap(self, s String) void {
+        for part in cells.Split(s, ";", 0).Items() {
+            const eq = cells.IndexOf(part, "=", 0)
+            if eq <= 0 continue
+            self.Map().Set(cells.Or(platform.UriUnescape(cells.Substring(part, 0, eq), ""), ""), cells.Or(platform.UriUnescape(cells.Substring(part, eq + 1, -1), ""), ""))
+        }
+    }
+
+    fn IsParagraphStyle(self, tag String) bool {
+        return self.Map().Has(tag) && !cells.IsText(self.Map().Get(tag), XmlImportIgnore()) && !cells.IsText(self.Map().Get(tag), XmlImportImage()) && !strings.StartsWith(cells.OrEmpty(self.Map().Get(tag)), "char:")
+    }
+
+    fn NewPara(self, style String) void {
+        self.SetCur(NewParagraph(style))
+        self.Cur().Runs().Clear()
+        self.Story().Paras().Add(self.Cur())
+    }
+
+    fn AddText(self, text String, cstyle String) void {
+        var t = values.Replaced(values.Replaced(values.Replaced(text, "\r", ""), "\n", " "), "\t", " ")
+        while strings.Contains(t, "  ") {
+            t = values.Replaced(t, "  ", " ")
+        }
+        if cells.Strip(t) == "" && (self.Cur().IsNull() || self.Cur().Runs().Size() == 0) return
+        if self.Cur().IsNull() {
+            self.NewPara(StyleSheetBasic())
+        }
+        const r = NewRun(cells.Chug(t) if self.Cur().Runs().Size() == 0 else strings.Copy(t))
+        r.SetCstyle(strings.Copy(cstyle))
+        self.Cur().Runs().Add(r.Clone())
+    }
+
+    fn Walk(self, n xmldoc.Node, cstyle String) void {
+        var c = n
+        while !c.IsNull() {
+            if c.Kind() == xmldoc.TextNode() || c.Kind() == xmldoc.CDataNode() {
+                self.AddText(cells.Or(c.Text(), ""), cstyle)
+                c = c.Next()
+                continue
+            }
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            const tag = c.Name()
+            const target = self.Map().Get(tag) if self.Map().Has(tag) else .Some("")
+            if cells.IsText(target, XmlImportIgnore()) {
+                c = c.Next()
+                continue
+            }
+            if cells.IsText(target, XmlImportImage()) {
+                const href = cells.Or(XmlInAttr(c, "href"), cells.OrEmpty(values.EitherText(XmlInAttr(c, "src"), XmlInAttr(c, "file"))))
+                if !false && href != "" {
+                    const path Option<String> = .Some(strings.Copy(href)) if strings.StartsWith(href, "/") || self.BaseDir() == "" else .Some(values.JoinPath([self.BaseDir(), strings.Copy(href)]))
+                    const im = NewImageFrame()
+                    im.base.SetIdValue(self.Pub().NextId())
+                    im.SetLink(cells.OrEmpty(path))
+                    im.base.SetW(200.0)
+                    im.base.SetH(120.0)
+                    im.SetFit(FitMode.Fit)
+                    im.base.SetAltText(cells.Or(XmlInAttr(c, "alt"), ""))
+                    if self.Cur().IsNull() || self.Cur().Runs().Size() > 0 {
+                        self.NewPara(StyleSheetBasic())
+                    }
+                    self.Cur().Runs().Add(NewRunAnchored(im.base, NewAnchorSpec()))
+                    self.SetCur(NoParagraph())
+                }
+                c = c.Next()
+                continue
+            }
+            if self.IsParagraphStyle(tag) {
+                self.NewPara(cells.OrEmpty(target))
+                self.Cur().SetAnchor(cells.Or(XmlInAttr(c, "id"), ""))
+                self.Walk(c.Children(), cstyle)
+                self.SetCur(NoParagraph())
+                c = c.Next()
+                continue
+            }
+            const cs = cells.Substring(cells.OrEmpty(target), 5, -1) if strings.StartsWith(cells.OrEmpty(target), "char:") else strings.Copy(cstyle)
+            self.Walk(c.Children(), cs)
+            c = c.Next()
+        }
+    }
+
+    fn Run(self, xml String, target Story) Result<i32, values.Fault> {
+        self.SetStory(target.Clone())
+        self.Story().Paras().Clear()
+        const got = NativeFormatParseKeepSpace(xml) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const root = doc.Root()
+        self.Walk(root, "")
+        const keep = cells.Handles<Paragraph>()
+        for p in self.Story().Paras().Items() {
+            if p.Runs().Size() == 0 continue
+            const last = p.Runs().At(p.Runs().Size() - 1)
+            if last.Anchor().IsNull() {
+                last.SetText(cells.Chomp(last.Text()))
+            }
+            p.Normalize()
+            keep.Add(p.Clone())
+        }
+        self.Story().Paras().Clear()
+        self.Story().Paras().AddAll(keep)
+        if self.Story().Paras().Size() == 0 {
+            self.Story().Paras().Add(NewParagraphWithText("", StyleSheetBasic()))
+        }
+        self.Pub().SetXmlMap(self.SerializeMap())
+        return .Ok(keep.Size())
+    }
+}
+
+fn NoXmlImport() XmlImport { XmlImport { cell = cells.NullCell<xmlImportData>() } }
+
+fn xmlImportFields() xmlImportData {
+
+    xmlImportData {
+        pubValue = NoPublication()
+        map = cells.TextTable()
+        baseDir = ""
+        story = NoStory()
+        cur = NoParagraph()
+    }
+}
+
+fn freshXmlImport() XmlImport {
+
+    XmlImport { cell = cells.NewCell(xmlImportFields()) }
+}
+
+fn NewXmlImport(pubValue Publication) XmlImport {
+    const made = freshXmlImport()
+    made.SetPub(pubValue.Clone())
+    made
+}
+
+fn XmlImportIgnore() String { "-" }
+
+fn XmlImportImage() String { "@image" }
+
+fn XmlImportTags(xml String) Result<cells.List<String>, values.Fault> {
+    const list = cells.Texts()
+    const got = NativeFormatParseKeepSpace(xml) else fault { return .Err(fault) }
+    const doc = got.Clone()
+    XmlImportCollect(doc.Root(), list)
+    return .Ok(list)
+}
+
+fn XmlImportCollect(n xmldoc.Node, list cells.List<String>) void {
+    var c = n
+    while !c.IsNull() {
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        if !list.Contains(c.Name()) {
+            list.Add(c.Name())
+        }
+        XmlImportCollect(c.Children(), list)
+        c = c.Next()
+    }
+}

@@ -1,0 +1,273 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.text as strings
+
+struct fontAxisData {
+    tag String
+    min f64
+    def f64
+    max f64
+}
+
+struct FontAxis implements cells.Handle<FontAxis> {
+    cell cells.Cell<fontAxisData>
+
+    fn Clone(self) FontAxis { FontAxis { cell = self.cell.Clone() } }
+
+    fn Same(self, other FontAxis) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Tag(self) String { cells.Read(self.cell, fn(data fontAxisData) String { strings.Copy(data.tag) }) }
+
+    fn SetTag(self, value String) void { self.cell.Edit(fn(&data fontAxisData) void capture(value) { data.tag = strings.Copy(value) }) }
+
+    fn Min(self) f64 { cells.Read(self.cell, fn(data fontAxisData) f64 { data.min }) }
+
+    fn SetMin(self, value f64) void { self.cell.Edit(fn(&data fontAxisData) void capture(value) { data.min = value }) }
+
+    fn Def(self) f64 { cells.Read(self.cell, fn(data fontAxisData) f64 { data.def }) }
+
+    fn SetDef(self, value f64) void { self.cell.Edit(fn(&data fontAxisData) void capture(value) { data.def = value }) }
+
+    fn Max(self) f64 { cells.Read(self.cell, fn(data fontAxisData) f64 { data.max }) }
+
+    fn SetMax(self, value f64) void { self.cell.Edit(fn(&data fontAxisData) void capture(value) { data.max = value }) }
+
+    fn Label(self) String {
+        const subject = self.Tag()
+        if subject == "wght" return i18n.TrIn("singularity-publish", "Weight")
+        if subject == "wdth" return i18n.TrIn("singularity-publish", "Width")
+        if subject == "slnt" return i18n.TrIn("singularity-publish", "Slant")
+        if subject == "ital" return i18n.TrIn("singularity-publish", "Italic")
+        if subject == "opsz" return i18n.TrIn("singularity-publish", "Optical Size")
+        if subject == "GRAD" return i18n.TrIn("singularity-publish", "Grade")
+        return self.Tag()
+    }
+}
+
+fn NoFontAxis() FontAxis { FontAxis { cell = cells.NullCell<fontAxisData>() } }
+
+fn fontAxisFields() fontAxisData {
+
+    fontAxisData {
+        tag = ""
+        min = 0.0
+        def = 0.0
+        max = 0.0
+    }
+}
+
+fn freshFontAxis() FontAxis {
+
+    FontAxis { cell = cells.NewCell(fontAxisFields()) }
+}
+
+fn NewFontAxis(tag String, min f64, def f64, max f64) FontAxis {
+    const made = freshFontAxis()
+    made.SetTag(strings.Copy(tag))
+    made.SetMin(min)
+    made.SetDef(def)
+    made.SetMax(max)
+    made
+}
+
+struct fontAxesData {
+    made bool
+}
+
+struct FontAxes implements cells.Handle<FontAxes> {
+    cell cells.Cell<fontAxesData>
+
+    fn Clone(self) FontAxes { FontAxes { cell = self.cell.Clone() } }
+
+    fn Same(self, other FontAxes) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFontAxes() FontAxes { FontAxes { cell = cells.NullCell<fontAxesData>() } }
+
+fn fontAxesFields() fontAxesData {
+
+    fontAxesData {
+        made = true
+    }
+}
+
+fn freshFontAxes() FontAxes {
+
+    FontAxes { cell = cells.NewCell(fontAxesFields()) }
+}
+
+fn NewFontAxes() FontAxes {
+    const made = freshFontAxes()
+    made
+}
+
+@threadlocal
+var fontAxesCacheKept cells.Map<String, cells.List<FontAxis>> = cells.NullMap<String, cells.List<FontAxis>>()
+
+fn FontAxesCache() cells.Map<String, cells.List<FontAxis>> { fontAxesCacheKept.With(fn(value cells.Map<String, cells.List<FontAxis>>) cells.Map<String, cells.List<FontAxis>> { value.Clone() }) }
+
+fn SetFontAxesCache(fresh cells.Map<String, cells.List<FontAxis>>) void {
+    fontAxesCacheKept.Edit(fn(&value cells.Map<String, cells.List<FontAxis>>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn FontAxesU32(d values.Octets, at i32) u32 {
+    return (((u32.From(d.At(at)) << 24) | (u32.From(d.At(at + 1)) << 16)) | (u32.From(d.At(at + 2)) << 8)) | u32.From(d.At(at + 3))
+}
+
+fn FontAxesU16(d values.Octets, at i32) u32 {
+    return (u32.From(d.At(at)) << 8) | u32.From(d.At(at + 1))
+}
+
+fn FontAxesFixed(d values.Octets, at i32) f64 {
+    return f64.From(values.IntOfU32(FontAxesU32(d, at))) / 65536.0
+}
+
+fn FontAxesParse(d values.Octets) cells.List<FontAxis> {
+    const list = cells.Handles<FontAxis>()
+    if d.Size() < 12 return list
+    var baseOff = 0
+    if i32.From(d.At(0)) == 116 && i32.From(d.At(1)) == 116 && i32.From(d.At(2)) == 99 && i32.From(d.At(3)) == 102 {
+        if d.Size() < 16 return list
+        baseOff = values.IntOfU32(FontAxesU32(d, 12))
+    }
+    if baseOff + 12 > d.Size() return list
+    const tables = values.IntOfU32(FontAxesU16(d, baseOff + 4))
+    for i in range(0, tables, 1) {
+        const rec = baseOff + 12 + i * 16
+        if rec + 16 > d.Size() break
+        if i32.From(d.At(rec)) != 102 || i32.From(d.At(rec + 1)) != 118 || i32.From(d.At(rec + 2)) != 97 || i32.From(d.At(rec + 3)) != 114 continue
+        const off = values.IntOfU32(FontAxesU32(d, rec + 8))
+        if off + 16 > d.Size() break
+        const axesOff = off + values.IntOfU32(FontAxesU16(d, off + 4))
+        const count = values.IntOfU32(FontAxesU16(d, off + 8))
+        const size = values.IntOfU32(FontAxesU16(d, off + 10))
+        for a in range(0, count, 1) {
+            const at = axesOff + a * size
+            if at + 20 > d.Size() break
+            const sb = cells.NewWriter()
+            for k in range(0, 4, 1) {
+                sb.Append(values.ByteText(d.At(at + k)))
+            }
+            list.Add(NewFontAxis(sb.Text(), FontAxesFixed(d, at + 4), FontAxesFixed(d, at + 8), FontAxesFixed(d, at + 12)))
+        }
+        break
+    }
+    return list
+}
+
+fn FontAxesFileFor(family String) Option<String> {
+    for f in FontPackagerFilesFor(family).Items() {
+        var failure Option<values.Fault> = .None
+        while true {
+            var data = values.NoOctets()
+            const got = values.ReadFile(f) else fault {
+                failure = .Some(fault)
+                break
+            }
+            data = got.Clone()
+            if FontAxesParse(data).Size() > 0 return .Some(strings.Copy(f))
+            break
+        }
+    }
+    return .None
+}
+
+fn FontAxesForFamily(family String) cells.List<FontAxis> {
+    if FontAxesCache().IsNull() {
+        SetFontAxesCache(cells.TextMap<cells.List<FontAxis>>(fn(value cells.List<FontAxis>) cells.List<FontAxis> { value.Clone() }))
+    }
+    if FontAxesCache().Has(family) return values.ValueOr<cells.List<FontAxis>>(FontAxesCache().Get(family), cells.NullList<FontAxis>())
+    var list = cells.Handles<FontAxis>()
+    const file = FontAxesFileFor(family)
+    if !file.IsNone() {
+        var failure Option<values.Fault> = .None
+        while true {
+            var data = values.NoOctets()
+            const got = values.ReadFile(cells.OrEmpty(file)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            data = got.Clone()
+            list = FontAxesParse(data)
+            break
+        }
+    }
+    FontAxesCache().Set(strings.Copy(family), list.Clone())
+    return list
+}
+
+fn FontAxesValues(variations Option<String>) cells.Map<String, f64> {
+    const map = cells.TextMap<f64>(fn(value f64) f64 { value })
+    if variations.IsNone() return map
+    for part in cells.Split(cells.OrEmpty(variations), ",", 0).Items() {
+        const kv = cells.Split(cells.Strip(part), "=", 0)
+        if kv.Size() != 2 || cells.Length(cells.Strip(kv.At(0))) != 4 continue
+        map.Set(cells.Strip(kv.At(0)), UnitsParseNum(.Some(kv.At(1)), 0.0))
+    }
+    return map
+}
+
+fn FontAxesJoin(map cells.Map<String, f64>) String {
+    const keys = cells.Texts()
+    keys.AddAll(map.Keys())
+    keys.Sort(strings.Compare)
+    var parts = cells.Texts()
+    for k in keys.Items() {
+        parts.Add(k + "=" + XmlOutNum(values.ValueOr<f64>(map.Get(k), values.Gap())))
+    }
+    return cells.Join(",", parts)
+}
+
+fn FontAxesBuildFvarFont(axes cells.List<FontAxis>) values.Octets {
+    const b = values.NewOctets(0)
+    const head = values.NewOctets(12)
+    head.Set(0, 0)
+    head.Set(1, 1)
+    head.Set(5, 1)
+    b.AddAll(head)
+    const fvarOff = 12 + 16
+    const rec = values.NewOctets(16)
+    rec.Set(0, 102)
+    rec.Set(1, 118)
+    rec.Set(2, 97)
+    rec.Set(3, 114)
+    FontAxesPut32(rec, 8, values.UintOfI32(fvarOff))
+    FontAxesPut32(rec, 12, values.UintOfI32(16 + axes.Size() * 20))
+    b.AddAll(rec)
+    const fv = values.NewOctets(16)
+    fv.Set(1, 1)
+    fv.Set(5, 16)
+    fv.Set(9, values.ByteOfI32(axes.Size()))
+    fv.Set(11, 20)
+    b.AddAll(fv)
+    for a in axes.Items() {
+        const ax = values.NewOctets(20)
+        for k in range(0, 4, 1) {
+            ax.Set(k, cells.ByteAt(a.Tag(), k))
+        }
+        FontAxesPut32(ax, 4, values.UintOfI32(values.IntOfF64(numeric.Round(a.Min() * 65536.0))))
+        FontAxesPut32(ax, 8, values.UintOfI32(values.IntOfF64(numeric.Round(a.Def() * 65536.0))))
+        FontAxesPut32(ax, 12, values.UintOfI32(values.IntOfF64(numeric.Round(a.Max() * 65536.0))))
+        b.AddAll(ax)
+    }
+    return b.Clone()
+}
+
+fn FontAxesPut32(d values.Octets, at i32, v u32) void {
+    d.Set(at, values.ByteOfU32(v >> 24))
+    d.Set(at + 1, values.ByteOfU32((v >> 16) & 0xFF))
+    d.Set(at + 2, values.ByteOfU32((v >> 8) & 0xFF))
+    d.Set(at + 3, values.ByteOfU32(v & 0xFF))
+}

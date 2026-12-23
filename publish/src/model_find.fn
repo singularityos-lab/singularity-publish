@@ -1,0 +1,617 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+struct findFormatData {
+    paraStyle String
+    charStyle String
+    font Option<String>
+    size f64
+    bold i32
+    italic i32
+    underline i32
+    color Option<String>
+}
+
+struct FindFormat implements cells.Handle<FindFormat> {
+    cell cells.Cell<findFormatData>
+
+    fn Clone(self) FindFormat { FindFormat { cell = self.cell.Clone() } }
+
+    fn Same(self, other FindFormat) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn ParaStyle(self) String { cells.Read(self.cell, fn(data findFormatData) String { strings.Copy(data.paraStyle) }) }
+
+    fn SetParaStyle(self, value String) void { self.cell.Edit(fn(&data findFormatData) void capture(value) { data.paraStyle = strings.Copy(value) }) }
+
+    fn CharStyle(self) String { cells.Read(self.cell, fn(data findFormatData) String { strings.Copy(data.charStyle) }) }
+
+    fn SetCharStyle(self, value String) void { self.cell.Edit(fn(&data findFormatData) void capture(value) { data.charStyle = strings.Copy(value) }) }
+
+    fn Font(self) Option<String> { cells.Read(self.cell, fn(data findFormatData) Option<String> { cells.CopyOption(data.font) }) }
+
+    fn SetFont(self, value Option<String>) void { self.cell.Edit(fn(&data findFormatData) void capture(value) { data.font = cells.CopyOption(value) }) }
+
+    fn Size(self) f64 { cells.Read(self.cell, fn(data findFormatData) f64 { data.size }) }
+
+    fn SetSize(self, value f64) void { self.cell.Edit(fn(&data findFormatData) void capture(value) { data.size = value }) }
+
+    fn Bold(self) i32 { cells.Read(self.cell, fn(data findFormatData) i32 { data.bold }) }
+
+    fn SetBold(self, value i32) void { self.cell.Edit(fn(&data findFormatData) void capture(value) { data.bold = value }) }
+
+    fn Italic(self) i32 { cells.Read(self.cell, fn(data findFormatData) i32 { data.italic }) }
+
+    fn SetItalic(self, value i32) void { self.cell.Edit(fn(&data findFormatData) void capture(value) { data.italic = value }) }
+
+    fn Underline(self) i32 { cells.Read(self.cell, fn(data findFormatData) i32 { data.underline }) }
+
+    fn SetUnderline(self, value i32) void { self.cell.Edit(fn(&data findFormatData) void capture(value) { data.underline = value }) }
+
+    fn Color(self) Option<String> { cells.Read(self.cell, fn(data findFormatData) Option<String> { cells.CopyOption(data.color) }) }
+
+    fn SetColor(self, value Option<String>) void { self.cell.Edit(fn(&data findFormatData) void capture(value) { data.color = cells.CopyOption(value) }) }
+
+    fn IsEmpty(self) bool {
+        return self.ParaStyle() == "" && self.CharStyle() == "" && self.Font().IsNone() && numeric.IsNaN(self.Size()) && self.Bold() < 0 && self.Italic() < 0 && self.Underline() < 0 && self.Color().IsNone()
+    }
+
+    fn Matches(self, pubValue Publication, para Paragraph, run Run) bool {
+        if self.ParaStyle() != "" && para.Style() != self.ParaStyle() return false
+        if self.CharStyle() != "" && run.Cstyle() != self.CharStyle() return false
+        if self.Font().IsNone() && numeric.IsNaN(self.Size()) && self.Bold() < 0 && self.Italic() < 0 && self.Underline() < 0 && self.Color().IsNone() return true
+        const pf = ParaFormatDefaults()
+        const cf = CharFormatDefaults()
+        pubValue.Styles().ResolveParagraph(para.Style(), pf, cf)
+        if run.Cstyle() != "" {
+            pubValue.Styles().ResolveCharacter(run.Cstyle(), cf)
+        }
+        cf.Apply(run.Fmt())
+        if !self.Font().IsNone() && values.Down(cells.Or(cf.Font(), "")) != values.Down(cells.OrEmpty(self.Font())) return false
+        if !numeric.IsNaN(self.Size()) && numeric.Abs(cf.Size() - self.Size()) > 0.05 return false
+        if self.Bold() >= 0 && (1 if cf.Bold() == 1 else 0) != self.Bold() return false
+        if self.Italic() >= 0 && (1 if cf.Italic() == 1 else 0) != self.Italic() return false
+        if self.Underline() >= 0 && (1 if cf.Underline() == 1 else 0) != self.Underline() return false
+        if !self.Color().IsNone() && !cells.SameOption(cf.Color(), self.Color()) return false
+        return true
+    }
+
+    fn ApplyToRun(self, run Run) void {
+        if self.CharStyle() != "" {
+            run.SetCstyle(self.CharStyle())
+        }
+        if !self.Font().IsNone() {
+            run.Fmt().SetFont(self.Font())
+        }
+        if !numeric.IsNaN(self.Size()) {
+            run.Fmt().SetSize(self.Size())
+        }
+        if self.Bold() >= 0 {
+            run.Fmt().SetBold(self.Bold())
+        }
+        if self.Italic() >= 0 {
+            run.Fmt().SetItalic(self.Italic())
+        }
+        if self.Underline() >= 0 {
+            run.Fmt().SetUnderline(self.Underline())
+        }
+        if !self.Color().IsNone() {
+            run.Fmt().SetColor(self.Color())
+        }
+    }
+}
+
+fn NoFindFormat() FindFormat { FindFormat { cell = cells.NullCell<findFormatData>() } }
+
+fn findFormatFields() findFormatData {
+
+    findFormatData {
+        paraStyle = ""
+        charStyle = ""
+        font = .None
+        size = values.Gap()
+        bold = -1
+        italic = -1
+        underline = -1
+        color = .None
+    }
+}
+
+fn freshFindFormat() FindFormat {
+
+    FindFormat { cell = cells.NewCell(findFormatFields()) }
+}
+
+fn NewFindFormat() FindFormat {
+    const made = freshFindFormat()
+    made
+}
+
+struct findQueryData {
+    pattern String
+    grep bool
+    matchCase bool
+    wholeWord bool
+    changeText bool
+    replacement String
+    findFmt FindFormat
+    changeFmt FindFormat
+}
+
+struct FindQuery implements cells.Handle<FindQuery> {
+    cell cells.Cell<findQueryData>
+
+    fn Clone(self) FindQuery { FindQuery { cell = self.cell.Clone() } }
+
+    fn Same(self, other FindQuery) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pattern(self) String { cells.Read(self.cell, fn(data findQueryData) String { strings.Copy(data.pattern) }) }
+
+    fn SetPattern(self, value String) void { self.cell.Edit(fn(&data findQueryData) void capture(value) { data.pattern = strings.Copy(value) }) }
+
+    fn Grep(self) bool { cells.Read(self.cell, fn(data findQueryData) bool { data.grep }) }
+
+    fn SetGrep(self, value bool) void { self.cell.Edit(fn(&data findQueryData) void capture(value) { data.grep = value }) }
+
+    fn MatchCase(self) bool { cells.Read(self.cell, fn(data findQueryData) bool { data.matchCase }) }
+
+    fn SetMatchCase(self, value bool) void { self.cell.Edit(fn(&data findQueryData) void capture(value) { data.matchCase = value }) }
+
+    fn WholeWord(self) bool { cells.Read(self.cell, fn(data findQueryData) bool { data.wholeWord }) }
+
+    fn SetWholeWord(self, value bool) void { self.cell.Edit(fn(&data findQueryData) void capture(value) { data.wholeWord = value }) }
+
+    fn ChangeText(self) bool { cells.Read(self.cell, fn(data findQueryData) bool { data.changeText }) }
+
+    fn SetChangeText(self, value bool) void { self.cell.Edit(fn(&data findQueryData) void capture(value) { data.changeText = value }) }
+
+    fn Replacement(self) String { cells.Read(self.cell, fn(data findQueryData) String { strings.Copy(data.replacement) }) }
+
+    fn SetReplacement(self, value String) void { self.cell.Edit(fn(&data findQueryData) void capture(value) { data.replacement = strings.Copy(value) }) }
+
+    fn FindFmt(self) FindFormat { cells.Read(self.cell, fn(data findQueryData) FindFormat { data.findFmt.Clone() }) }
+
+    fn SetFindFmt(self, value FindFormat) void { self.cell.Edit(fn(&data findQueryData) void capture(value) { data.findFmt = value.Clone() }) }
+
+    fn ChangeFmt(self) FindFormat { cells.Read(self.cell, fn(data findQueryData) FindFormat { data.changeFmt.Clone() }) }
+
+    fn SetChangeFmt(self, value FindFormat) void { self.cell.Edit(fn(&data findQueryData) void capture(value) { data.changeFmt = value.Clone() }) }
+}
+
+fn NoFindQuery() FindQuery { FindQuery { cell = cells.NullCell<findQueryData>() } }
+
+fn findQueryFields() findQueryData {
+
+    findQueryData {
+        pattern = ""
+        grep = false
+        matchCase = false
+        wholeWord = false
+        changeText = true
+        replacement = ""
+        findFmt = NewFindFormat()
+        changeFmt = NewFindFormat()
+    }
+}
+
+fn freshFindQuery() FindQuery {
+
+    FindQuery { cell = cells.NewCell(findQueryFields()) }
+}
+
+fn NewFindQuery() FindQuery {
+    const made = freshFindQuery()
+    made
+}
+
+struct findMatchData {
+    story Story
+    a TextPos
+    b TextPos
+    groups cells.List<String>
+}
+
+struct FindMatch implements cells.Handle<FindMatch> {
+    cell cells.Cell<findMatchData>
+
+    fn Clone(self) FindMatch { FindMatch { cell = self.cell.Clone() } }
+
+    fn Same(self, other FindMatch) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Story(self) Story { cells.Read(self.cell, fn(data findMatchData) Story { data.story.Clone() }) }
+
+    fn SetStory(self, value Story) void { self.cell.Edit(fn(&data findMatchData) void capture(value) { data.story = value.Clone() }) }
+
+    fn A(self) TextPos { cells.Read(self.cell, fn(data findMatchData) TextPos { data.a }) }
+
+    fn SetA(self, value TextPos) void { self.cell.Edit(fn(&data findMatchData) void capture(value) { data.a = value }) }
+
+    fn B(self) TextPos { cells.Read(self.cell, fn(data findMatchData) TextPos { data.b }) }
+
+    fn SetB(self, value TextPos) void { self.cell.Edit(fn(&data findMatchData) void capture(value) { data.b = value }) }
+
+    fn Groups(self) cells.List<String> { cells.Read(self.cell, fn(data findMatchData) cells.List<String> { data.groups.Clone() }) }
+
+    fn SetGroups(self, value cells.List<String>) void { self.cell.Edit(fn(&data findMatchData) void capture(value) { data.groups = value.Clone() }) }
+}
+
+fn NoFindMatch() FindMatch { FindMatch { cell = cells.NullCell<findMatchData>() } }
+
+fn findMatchFields() findMatchData {
+
+    findMatchData {
+        story = NoStory()
+        a = ZeroTextPos()
+        b = ZeroTextPos()
+        groups = cells.NullList<String>()
+    }
+}
+
+fn freshFindMatch() FindMatch {
+
+    FindMatch { cell = cells.NewCell(findMatchFields()) }
+}
+
+fn NewFindMatch(story Story, a TextPos, b TextPos, groups cells.List<String>) FindMatch {
+    const made = freshFindMatch()
+    made.SetStory(story.Clone())
+    made.SetA(a)
+    made.SetB(b)
+    made.SetGroups(groups.Copy())
+    made
+}
+
+struct objectQueryData {
+    kind i32
+    fill String
+    stroke String
+    objectStyle String
+    changeObjectStyle String
+    changeFill String
+    changeStroke String
+}
+
+struct ObjectQuery implements cells.Handle<ObjectQuery> {
+    cell cells.Cell<objectQueryData>
+
+    fn Clone(self) ObjectQuery { ObjectQuery { cell = self.cell.Clone() } }
+
+    fn Same(self, other ObjectQuery) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) i32 { cells.Read(self.cell, fn(data objectQueryData) i32 { data.kind }) }
+
+    fn SetKind(self, value i32) void { self.cell.Edit(fn(&data objectQueryData) void capture(value) { data.kind = value }) }
+
+    fn Fill(self) String { cells.Read(self.cell, fn(data objectQueryData) String { strings.Copy(data.fill) }) }
+
+    fn SetFill(self, value String) void { self.cell.Edit(fn(&data objectQueryData) void capture(value) { data.fill = strings.Copy(value) }) }
+
+    fn Stroke(self) String { cells.Read(self.cell, fn(data objectQueryData) String { strings.Copy(data.stroke) }) }
+
+    fn SetStroke(self, value String) void { self.cell.Edit(fn(&data objectQueryData) void capture(value) { data.stroke = strings.Copy(value) }) }
+
+    fn ObjectStyle(self) String { cells.Read(self.cell, fn(data objectQueryData) String { strings.Copy(data.objectStyle) }) }
+
+    fn SetObjectStyle(self, value String) void { self.cell.Edit(fn(&data objectQueryData) void capture(value) { data.objectStyle = strings.Copy(value) }) }
+
+    fn ChangeObjectStyle(self) String { cells.Read(self.cell, fn(data objectQueryData) String { strings.Copy(data.changeObjectStyle) }) }
+
+    fn SetChangeObjectStyle(self, value String) void { self.cell.Edit(fn(&data objectQueryData) void capture(value) { data.changeObjectStyle = strings.Copy(value) }) }
+
+    fn ChangeFill(self) String { cells.Read(self.cell, fn(data objectQueryData) String { strings.Copy(data.changeFill) }) }
+
+    fn SetChangeFill(self, value String) void { self.cell.Edit(fn(&data objectQueryData) void capture(value) { data.changeFill = strings.Copy(value) }) }
+
+    fn ChangeStroke(self) String { cells.Read(self.cell, fn(data objectQueryData) String { strings.Copy(data.changeStroke) }) }
+
+    fn SetChangeStroke(self, value String) void { self.cell.Edit(fn(&data objectQueryData) void capture(value) { data.changeStroke = strings.Copy(value) }) }
+
+    fn Matches(self, it Item) bool {
+        if self.Kind() >= 0 && it.Kind().Value() != self.Kind() return false
+        if self.Fill() != "" && (it.Fill().Kind() == FillKind.None || it.Fill().Color() != self.Fill()) return false
+        if self.Stroke() != "" && it.Stroke().Color() != self.Stroke() return false
+        if self.ObjectStyle() != "" && it.ObjectStyle() != self.ObjectStyle() return false
+        return true
+    }
+}
+
+fn NoObjectQuery() ObjectQuery { ObjectQuery { cell = cells.NullCell<objectQueryData>() } }
+
+fn objectQueryFields() objectQueryData {
+
+    objectQueryData {
+        kind = -1
+        fill = ""
+        stroke = ""
+        objectStyle = ""
+        changeObjectStyle = ""
+        changeFill = ""
+        changeStroke = ""
+    }
+}
+
+fn freshObjectQuery() ObjectQuery {
+
+    ObjectQuery { cell = cells.NewCell(objectQueryFields()) }
+}
+
+fn NewObjectQuery() ObjectQuery {
+    const made = freshObjectQuery()
+    made
+}
+
+struct finderData {
+    made bool
+}
+
+struct Finder implements cells.Handle<Finder> {
+    cell cells.Cell<finderData>
+
+    fn Clone(self) Finder { Finder { cell = self.cell.Clone() } }
+
+    fn Same(self, other Finder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFinder() Finder { Finder { cell = cells.NullCell<finderData>() } }
+
+fn finderFields() finderData {
+
+    finderData {
+        made = true
+    }
+}
+
+fn freshFinder() Finder {
+
+    Finder { cell = cells.NewCell(finderFields()) }
+}
+
+fn NewFinder() Finder {
+    const made = freshFinder()
+    made
+}
+
+fn FinderCompile(q FindQuery) Result<platform.Regex, values.Fault> {
+    if q.Pattern() == "" return .Ok(platform.NoRegex())
+    var pat = q.Pattern() if q.Grep() else platform.RegexEscape(q.Pattern())
+    if !q.Grep() && q.WholeWord() {
+        pat = "(?<![\\w'’])" + pat + "(?![\\w'’])"
+    }
+    var flags = 8192
+    if !q.MatchCase() {
+        flags = flags | 1
+    }
+    const got = platform.NewRegex(pat, flags) else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn FinderRunAt(p Paragraph, offset i32) Run {
+    var pos = 0
+    for r in p.Runs().Items() {
+        const n = cells.CharCount(r.Text())
+        if offset < pos + n return r.Clone()
+        pos += n
+    }
+    return p.Runs().At(p.Runs().Size() - 1) if p.Runs().Size() > 0 else NoRun()
+}
+
+fn FinderSearch(pubValue Publication, story Story, q FindQuery) Result<cells.List<FindMatch>, values.Fault> {
+    const list = cells.Handles<FindMatch>()
+    const got = FinderCompile(q) else fault { return .Err(fault) }
+    const rx = got.Clone()
+    var pi = 0
+    while pi < story.Paras().Size() {
+        const para = story.Paras().At(pi)
+        const text = para.Text()
+        if rx.IsNull() {
+            if q.FindFmt().IsEmpty() {
+                pi += 1
+                continue
+            }
+            var off = 0
+            var start = -1
+            const buf = cells.NewWriter()
+            for r in para.Runs().Items() {
+                const n = cells.CharCount(r.Text())
+                const ok = n > 0 && r.Field() == "" && q.FindFmt().Matches(pubValue, para, r)
+                if ok {
+                    if start < 0 {
+                        start = off
+                    }
+                    buf.Append(r.Text())
+                } else {
+                    if start >= 0 {
+                        list.Add(NewFindMatch(story, NewTextPos(pi, start), NewTextPos(pi, off), cells.TextsOf([buf.Text()])))
+                        start = -1
+                        buf.Truncate(0)
+                    }
+                }
+                off += n
+            }
+            if start >= 0 {
+                list.Add(NewFindMatch(story, NewTextPos(pi, start), NewTextPos(pi, off), cells.TextsOf([buf.Text()])))
+            }
+            pi += 1
+            continue
+        }
+        var mi = platform.NoMatchInfo()
+        const found = rx.MatchFrom(text, 0)
+        mi = found.Clone()
+        if !found.Matches() {
+            pi += 1
+            continue
+        }
+        while mi.Matches() {
+            var sb = 0
+            var eb = 0
+            discard mi.FetchPos(0, &sb, &eb)
+            if eb > sb {
+                const ca = cells.CharCount(cells.Substring(text, 0, sb))
+                const cb = ca + cells.CharCount(cells.Substring(text, sb, eb - sb))
+                const r = FinderRunAt(para, ca)
+                if !r.IsNull() && q.FindFmt().Matches(pubValue, para, r) {
+                    list.Add(NewFindMatch(story, NewTextPos(pi, ca), NewTextPos(pi, cb), mi.FetchAll()))
+                }
+            }
+            var failure Option<values.Fault> = .None
+            var failureBreak = false
+            while true {
+                if !mi.Next() {
+                    failureBreak = true
+                    break
+                }
+                break
+            }
+            if failureBreak {
+                break
+            }
+            match failure {
+                Some(raised): {
+                    if raised.Matches("GLib.RegexError") {
+                        const e = raised.Clone()
+                        break
+                    } else {
+                        return .Err(raised.Clone())
+                    }
+                }
+                None: {}
+            }
+        }
+        pi += 1
+    }
+    return .Ok(list)
+}
+
+fn FinderExpand(repl String, groups cells.List<String>, grep bool) String {
+    if !grep return strings.Copy(repl)
+    const sb = cells.NewWriter()
+    var i = 0
+    while i < cells.Length(repl) {
+        const c = cells.ByteAt(repl, i)
+        if c == 36 && i + 1 < cells.Length(repl) && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(repl, i + 1)))) {
+            const g = i32.From(values.SmallOfU8(cells.ByteAt(repl, i + 1))) - 48
+            if g < groups.Size() {
+                const found = groups.At(g)
+                sb.Append(strings.Copy(found) if !false else "")
+            }
+            i += 2
+            continue
+        }
+        if c == 92 && i + 1 < cells.Length(repl) {
+            const d = cells.ByteAt(repl, i + 1)
+            if d == 110 {
+                sb.AppendChar(10)
+            } else {
+                if d == 116 {
+                    sb.AppendChar(9)
+                } else {
+                    sb.Append(values.ByteText(d))
+                }
+            }
+            i += 2
+            continue
+        }
+        sb.Append(values.ByteText(c))
+        i += 1
+    }
+    return sb.Text()
+}
+
+fn FinderReplaceMatch(pubValue Publication, m FindMatch, q FindQuery) void {
+    const story = m.Story()
+    const a = m.A()
+    var b = m.B()
+    if q.ChangeText() {
+        const rep = FinderExpand(q.Replacement(), m.Groups(), q.Grep())
+        const tmpl = story.FormatAt(NewTextPos(a.Para, a.Offset + 1)).Duplicate()
+        story.DeleteRange(a, b)
+        if rep != "" {
+            const end = story.InsertText(a, rep, tmpl)
+            b = end
+        } else {
+            b = a
+        }
+    }
+    if !q.ChangeFmt().IsEmpty() && a.Compare(b) != 0 {
+        const q2 = q.Clone()
+        story.ApplyChars(a, b, NewRunFunc(fn(r Run) void capture($q2) {
+            q2.ChangeFmt().ApplyToRun(r)
+        }))
+    }
+    if q.ChangeFmt().ParaStyle() != "" && !pubValue.Styles().FindParagraph(q.ChangeFmt().ParaStyle()).IsNull() {
+        var pi = a.Para
+        while pi <= b.Para && pi < story.Paras().Size() {
+            story.Paras().At(pi).SetStyle(q.ChangeFmt().ParaStyle())
+            pi += 1
+        }
+    }
+}
+
+fn FinderReplaceAll(pubValue Publication, stories cells.List<Story>, q FindQuery) Result<i32, values.Fault> {
+    var total = 0
+    for s in stories.Items() {
+        const got = FinderSearch(pubValue, s, q) else fault { return .Err(fault) }
+        const found = got.Clone()
+        for i in range(found.Size() - 1, 0 - 1, -1) {
+            FinderReplaceMatch(pubValue, found.At(i), q)
+            total += 1
+        }
+    }
+    return .Ok(total)
+}
+
+fn FinderFindObjects(pubValue Publication, q ObjectQuery) cells.List<Item> {
+    const list = cells.Handles<Item>()
+    const q2 = q.Clone()
+    const list2 = list.Clone()
+    pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($q2, $list2) {
+        if q2.Matches(r.Item()) {
+            list2.Add(r.Item())
+        }
+        return true
+    }))
+    return list
+}
+
+fn FinderChangeObjects(pubValue Publication, q ObjectQuery) i32 {
+    const list = FinderFindObjects(pubValue, q)
+    for it in list.Items() {
+        if q.ChangeObjectStyle() != "" {
+            const os = pubValue.ObjectStyle(q.ChangeObjectStyle())
+            if !os.IsNull() {
+                os.ApplyTo(pubValue, it)
+            }
+        }
+        if q.ChangeFill() != "" {
+            it.SetFill(NewFillSolid(q.ChangeFill()))
+        }
+        if q.ChangeStroke() != "" {
+            it.Stroke().SetColor(q.ChangeStroke())
+        }
+    }
+    return list.Size()
+}

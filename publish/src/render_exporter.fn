@@ -1,0 +1,1285 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+enum ImposeMode {
+    None
+    Nup
+    Booklet
+    Tile
+    Signatures
+}
+
+methods ImposeMode {
+    fn Value(self) i32 {
+        match self {
+            None: 0
+            Nup: 1
+            Booklet: 2
+            Tile: 3
+            Signatures: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ImposeModeOf(value i32) ImposeMode {
+    if value == 1 return ImposeMode.Nup
+    if value == 2 return ImposeMode.Booklet
+    if value == 3 return ImposeMode.Tile
+    if value == 4 return ImposeMode.Signatures
+    ImposeMode.None
+}
+
+enum ColorMode {
+    Rgb
+    Cmyk
+    Pdfx1a
+    Pdfx3
+    Pdfx4
+}
+
+methods ColorMode {
+    fn Value(self) i32 {
+        match self {
+            Rgb: 0
+            Cmyk: 1
+            Pdfx1a: 2
+            Pdfx3: 3
+            Pdfx4: 4
+        }
+    }
+
+    fn Label(self) String {
+        match self {
+            Cmyk: {
+                return i18n.TrIn("singularity-publish", "CMYK")
+            }
+            Pdfx1a: {
+                return "PDF/X-1a:2003"
+            }
+            Pdfx3: {
+                return "PDF/X-3:2003"
+            }
+            Pdfx4: {
+                return "PDF/X-4"
+            }
+            _: {
+                return i18n.TrIn("singularity-publish", "RGB")
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ColorModeOf(value i32) ColorMode {
+    if value == 1 return ColorMode.Cmyk
+    if value == 2 return ColorMode.Pdfx1a
+    if value == 3 return ColorMode.Pdfx3
+    if value == 4 return ColorMode.Pdfx4
+    ColorMode.Rgb
+}
+
+struct exportOptionsData {
+    ranges String
+    spreads bool
+    bleed bool
+    cropMarks bool
+    bleedMarks bool
+    regMarks bool
+    pageInfo bool
+    colorBars bool
+    marksOffset f64
+    impose ImposeMode
+    signature i32
+    tagged bool
+    creep f64
+    sheetW f64
+    sheetH f64
+    rows i32
+    cols i32
+    gap f64
+    stepRepeat bool
+    dpi f64
+    jpegQuality i32
+    transparent bool
+    colorMode ColorMode
+    separations bool
+    plates cells.List<String>
+    tileScale f64
+    tileOverlap f64
+    imageCmyk bool
+}
+
+struct ExportOptions implements cells.Handle<ExportOptions> {
+    cell cells.Cell<exportOptionsData>
+
+    fn Clone(self) ExportOptions { ExportOptions { cell = self.cell.Clone() } }
+
+    fn Same(self, other ExportOptions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ranges(self) String { cells.Read(self.cell, fn(data exportOptionsData) String { strings.Copy(data.ranges) }) }
+
+    fn SetRanges(self, value String) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.ranges = strings.Copy(value) }) }
+
+    fn Spreads(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.spreads }) }
+
+    fn SetSpreads(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.spreads = value }) }
+
+    fn Bleed(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.bleed }) }
+
+    fn SetBleed(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.bleed = value }) }
+
+    fn CropMarks(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.cropMarks }) }
+
+    fn SetCropMarks(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.cropMarks = value }) }
+
+    fn BleedMarks(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.bleedMarks }) }
+
+    fn SetBleedMarks(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.bleedMarks = value }) }
+
+    fn RegMarks(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.regMarks }) }
+
+    fn SetRegMarks(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.regMarks = value }) }
+
+    fn PageInfo(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.pageInfo }) }
+
+    fn SetPageInfo(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.pageInfo = value }) }
+
+    fn ColorBars(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.colorBars }) }
+
+    fn SetColorBars(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.colorBars = value }) }
+
+    fn MarksOffset(self) f64 { cells.Read(self.cell, fn(data exportOptionsData) f64 { data.marksOffset }) }
+
+    fn SetMarksOffset(self, value f64) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.marksOffset = value }) }
+
+    fn Impose(self) ImposeMode { cells.Read(self.cell, fn(data exportOptionsData) ImposeMode { data.impose }) }
+
+    fn SetImpose(self, value ImposeMode) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.impose = value }) }
+
+    fn Signature(self) i32 { cells.Read(self.cell, fn(data exportOptionsData) i32 { data.signature }) }
+
+    fn SetSignature(self, value i32) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.signature = value }) }
+
+    fn Tagged(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.tagged }) }
+
+    fn SetTagged(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.tagged = value }) }
+
+    fn Creep(self) f64 { cells.Read(self.cell, fn(data exportOptionsData) f64 { data.creep }) }
+
+    fn SetCreep(self, value f64) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.creep = value }) }
+
+    fn SheetW(self) f64 { cells.Read(self.cell, fn(data exportOptionsData) f64 { data.sheetW }) }
+
+    fn SetSheetW(self, value f64) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.sheetW = value }) }
+
+    fn SheetH(self) f64 { cells.Read(self.cell, fn(data exportOptionsData) f64 { data.sheetH }) }
+
+    fn SetSheetH(self, value f64) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.sheetH = value }) }
+
+    fn Rows(self) i32 { cells.Read(self.cell, fn(data exportOptionsData) i32 { data.rows }) }
+
+    fn SetRows(self, value i32) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.rows = value }) }
+
+    fn Cols(self) i32 { cells.Read(self.cell, fn(data exportOptionsData) i32 { data.cols }) }
+
+    fn SetCols(self, value i32) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.cols = value }) }
+
+    fn Gap(self) f64 { cells.Read(self.cell, fn(data exportOptionsData) f64 { data.gap }) }
+
+    fn SetGap(self, value f64) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.gap = value }) }
+
+    fn StepRepeat(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.stepRepeat }) }
+
+    fn SetStepRepeat(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.stepRepeat = value }) }
+
+    fn Dpi(self) f64 { cells.Read(self.cell, fn(data exportOptionsData) f64 { data.dpi }) }
+
+    fn SetDpi(self, value f64) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.dpi = value }) }
+
+    fn JpegQuality(self) i32 { cells.Read(self.cell, fn(data exportOptionsData) i32 { data.jpegQuality }) }
+
+    fn SetJpegQuality(self, value i32) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.jpegQuality = value }) }
+
+    fn Transparent(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.transparent }) }
+
+    fn SetTransparent(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.transparent = value }) }
+
+    fn ColorMode(self) ColorMode { cells.Read(self.cell, fn(data exportOptionsData) ColorMode { data.colorMode }) }
+
+    fn SetColorMode(self, value ColorMode) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.colorMode = value }) }
+
+    fn Separations(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.separations }) }
+
+    fn SetSeparations(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.separations = value }) }
+
+    fn Plates(self) cells.List<String> { cells.Read(self.cell, fn(data exportOptionsData) cells.List<String> { data.plates.Clone() }) }
+
+    fn SetPlates(self, value cells.List<String>) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.plates = value.Clone() }) }
+
+    fn TileScale(self) f64 { cells.Read(self.cell, fn(data exportOptionsData) f64 { data.tileScale }) }
+
+    fn SetTileScale(self, value f64) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.tileScale = value }) }
+
+    fn TileOverlap(self) f64 { cells.Read(self.cell, fn(data exportOptionsData) f64 { data.tileOverlap }) }
+
+    fn SetTileOverlap(self, value f64) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.tileOverlap = value }) }
+
+    fn ImageCmyk(self) bool { cells.Read(self.cell, fn(data exportOptionsData) bool { data.imageCmyk }) }
+
+    fn SetImageCmyk(self, value bool) void { self.cell.Edit(fn(&data exportOptionsData) void capture(value) { data.imageCmyk = value }) }
+
+    fn AnyMarks(self) bool {
+        return self.CropMarks() || self.BleedMarks() || self.RegMarks() || self.PageInfo() || self.ColorBars()
+    }
+}
+
+fn NoExportOptions() ExportOptions { ExportOptions { cell = cells.NullCell<exportOptionsData>() } }
+
+fn exportOptionsFields() exportOptionsData {
+
+    exportOptionsData {
+        ranges = ""
+        spreads = false
+        bleed = true
+        cropMarks = false
+        bleedMarks = false
+        regMarks = false
+        pageInfo = false
+        colorBars = false
+        marksOffset = 6.0
+        impose = ImposeMode.None
+        signature = 16
+        tagged = true
+        creep = 0.0
+        sheetW = 297.0 * UnitsPtPerMm()
+        sheetH = 210.0 * UnitsPtPerMm()
+        rows = 2
+        cols = 2
+        gap = 0.0
+        stepRepeat = false
+        dpi = 150.0
+        jpegQuality = 90
+        transparent = false
+        colorMode = ColorMode.Rgb
+        separations = false
+        plates = cells.Texts()
+        tileScale = 1.0
+        tileOverlap = 18.0
+        imageCmyk = false
+    }
+}
+
+fn freshExportOptions() ExportOptions {
+
+    ExportOptions { cell = cells.NewCell(exportOptionsFields()) }
+}
+
+fn NewExportOptions() ExportOptions {
+    const made = freshExportOptions()
+    made
+}
+
+struct sheetSlotData {
+    page i32
+    x f64
+    y f64
+    w f64
+    h f64
+    scale f64
+    rotate bool
+    row i32
+    col i32
+    rows i32
+    cols i32
+    abut bool
+}
+
+struct SheetSlot implements cells.Handle<SheetSlot> {
+    cell cells.Cell<sheetSlotData>
+
+    fn Clone(self) SheetSlot { SheetSlot { cell = self.cell.Clone() } }
+
+    fn Same(self, other SheetSlot) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data sheetSlotData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.page = value }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data sheetSlotData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data sheetSlotData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.y = value }) }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data sheetSlotData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.w = value }) }
+
+    fn H(self) f64 { cells.Read(self.cell, fn(data sheetSlotData) f64 { data.h }) }
+
+    fn SetH(self, value f64) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.h = value }) }
+
+    fn Scale(self) f64 { cells.Read(self.cell, fn(data sheetSlotData) f64 { data.scale }) }
+
+    fn SetScale(self, value f64) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.scale = value }) }
+
+    fn Rotate(self) bool { cells.Read(self.cell, fn(data sheetSlotData) bool { data.rotate }) }
+
+    fn SetRotate(self, value bool) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.rotate = value }) }
+
+    fn Row(self) i32 { cells.Read(self.cell, fn(data sheetSlotData) i32 { data.row }) }
+
+    fn SetRow(self, value i32) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.row = value }) }
+
+    fn Col(self) i32 { cells.Read(self.cell, fn(data sheetSlotData) i32 { data.col }) }
+
+    fn SetCol(self, value i32) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.col = value }) }
+
+    fn Rows(self) i32 { cells.Read(self.cell, fn(data sheetSlotData) i32 { data.rows }) }
+
+    fn SetRows(self, value i32) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.rows = value }) }
+
+    fn Cols(self) i32 { cells.Read(self.cell, fn(data sheetSlotData) i32 { data.cols }) }
+
+    fn SetCols(self, value i32) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.cols = value }) }
+
+    fn Abut(self) bool { cells.Read(self.cell, fn(data sheetSlotData) bool { data.abut }) }
+
+    fn SetAbut(self, value bool) void { self.cell.Edit(fn(&data sheetSlotData) void capture(value) { data.abut = value }) }
+}
+
+fn NoSheetSlot() SheetSlot { SheetSlot { cell = cells.NullCell<sheetSlotData>() } }
+
+fn sheetSlotFields() sheetSlotData {
+
+    sheetSlotData {
+        page = 0
+        x = 0.0
+        y = 0.0
+        w = 0.0
+        h = 0.0
+        scale = 0.0
+        rotate = false
+        row = 0
+        col = 0
+        rows = 1
+        cols = 1
+        abut = false
+    }
+}
+
+fn freshSheetSlot() SheetSlot {
+
+    SheetSlot { cell = cells.NewCell(sheetSlotFields()) }
+}
+
+fn NewSheetSlot(page i32, x f64, y f64, w f64, h f64, scale f64) SheetSlot {
+    const made = freshSheetSlot()
+    made.SetPage(page)
+    made.SetX(x)
+    made.SetY(y)
+    made.SetW(w)
+    made.SetH(h)
+    made.SetScale(scale)
+    made
+}
+
+struct sheetData {
+    w f64
+    h f64
+    slots cells.List<SheetSlot>
+    label String
+    tile Rect
+}
+
+struct Sheet implements cells.Handle<Sheet> {
+    cell cells.Cell<sheetData>
+
+    fn Clone(self) Sheet { Sheet { cell = self.cell.Clone() } }
+
+    fn Same(self, other Sheet) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data sheetData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data sheetData) void capture(value) { data.w = value }) }
+
+    fn H(self) f64 { cells.Read(self.cell, fn(data sheetData) f64 { data.h }) }
+
+    fn SetH(self, value f64) void { self.cell.Edit(fn(&data sheetData) void capture(value) { data.h = value }) }
+
+    fn Slots(self) cells.List<SheetSlot> { cells.Read(self.cell, fn(data sheetData) cells.List<SheetSlot> { data.slots.Clone() }) }
+
+    fn SetSlots(self, value cells.List<SheetSlot>) void { self.cell.Edit(fn(&data sheetData) void capture(value) { data.slots = value.Clone() }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data sheetData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data sheetData) void capture(value) { data.label = strings.Copy(value) }) }
+
+    fn Tile(self) Rect { cells.Read(self.cell, fn(data sheetData) Rect { data.tile }) }
+
+    fn SetTile(self, value Rect) void { self.cell.Edit(fn(&data sheetData) void capture(value) { data.tile = value }) }
+}
+
+fn NoSheet() Sheet { Sheet { cell = cells.NullCell<sheetData>() } }
+
+fn sheetFields() sheetData {
+
+    sheetData {
+        w = 0.0
+        h = 0.0
+        slots = cells.Handles<SheetSlot>()
+        label = ""
+        tile = NewRect(0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+fn freshSheet() Sheet {
+
+    Sheet { cell = cells.NewCell(sheetFields()) }
+}
+
+fn NewSheet() Sheet {
+    const made = freshSheet()
+    made
+}
+
+struct exporterData {
+    pubValue Publication
+    opts ExportOptions
+    cache LayoutCache
+    renderer Renderer
+}
+
+struct Exporter implements cells.Handle<Exporter> {
+    cell cells.Cell<exporterData>
+
+    fn Clone(self) Exporter { Exporter { cell = self.cell.Clone() } }
+
+    fn Same(self, other Exporter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data exporterData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data exporterData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Opts(self) ExportOptions { cells.Read(self.cell, fn(data exporterData) ExportOptions { data.opts.Clone() }) }
+
+    fn SetOpts(self, value ExportOptions) void { self.cell.Edit(fn(&data exporterData) void capture(value) { data.opts = value.Clone() }) }
+
+    fn Cache(self) LayoutCache { cells.Read(self.cell, fn(data exporterData) LayoutCache { data.cache.Clone() }) }
+
+    fn SetCache(self, value LayoutCache) void { self.cell.Edit(fn(&data exporterData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn Renderer(self) Renderer { cells.Read(self.cell, fn(data exporterData) Renderer { data.renderer.Clone() }) }
+
+    fn SetRenderer(self, value Renderer) void { self.cell.Edit(fn(&data exporterData) void capture(value) { data.renderer = value.Clone() }) }
+
+    fn MarksMargin(self) f64 {
+        if !self.Opts().AnyMarks() return 0.0
+        return self.Opts().MarksOffset() + 18.0 + f64.From(10 if self.Opts().PageInfo() else 0)
+    }
+
+    fn ContentRect(self, pageIndex i32) Rect {
+        if self.Opts().Bleed() return self.Pub().BleedRect(pageIndex)
+        return self.Pub().PageRect(pageIndex)
+    }
+
+    fn Sheets(self) cells.List<Sheet> {
+        const list = cells.Handles<Sheet>()
+        const pages = ExporterParseRanges(self.Opts().Ranges(), self.Pub().Pages().Size())
+        const pw = self.Pub().Settings().Width()
+        const ph = self.Pub().Settings().Height()
+        const subject = self.Opts().Impose()
+        if subject == ImposeMode.Nup {
+            const per = numeric.MaxInt(1, self.Opts().Rows() * self.Opts().Cols())
+            const b = self.Pub().Settings().MaxBleed() if self.Opts().Bleed() else 0.0
+            const abut = self.Opts().Gap() < 0.01
+            const cellw = pw if abut else pw + 2.0 * b
+            const cellh = ph if abut else ph + 2.0 * b
+            const totw = f64.From(self.Opts().Cols()) * cellw + f64.From(self.Opts().Cols() - 1) * self.Opts().Gap() + (2.0 * b if abut else 0.0)
+            const toth = f64.From(self.Opts().Rows()) * cellh + f64.From(self.Opts().Rows() - 1) * self.Opts().Gap() + (2.0 * b if abut else 0.0)
+            const room = 2.0 * (self.Opts().MarksOffset() + 14.0) if self.Opts().CropMarks() else 0.0
+            var sw0 = self.Opts().SheetW()
+            var sh0 = self.Opts().SheetH()
+            var sc = numeric.Min(1.0, numeric.Min((sw0 - room) / totw, (sh0 - room) / toth))
+            const scRot = numeric.Min(1.0, numeric.Min((sh0 - room) / totw, (sw0 - room) / toth))
+            if scRot > sc + 1e-6 {
+                sw0 = self.Opts().SheetH()
+                sh0 = self.Opts().SheetW()
+                sc = scRot
+            }
+            const ox = (sw0 - totw * sc) / 2.0
+            const oy = (sh0 - toth * sc) / 2.0
+            const seq = cells.Ints()
+            if self.Opts().StepRepeat() {
+                for p in pages.Items() {
+                    for k in range(0, per, 1) {
+                        seq.Add(p)
+                    }
+                }
+            } else {
+                seq.AddAll(pages)
+            }
+            var i = 0
+            while i < seq.Size() {
+                const sh = NewSheet()
+                sh.SetW(sw0)
+                sh.SetH(sh0)
+                var k = 0
+                while k < per && i + k < seq.Size() {
+                    const r = k / self.Opts().Cols()
+                    const c = k % self.Opts().Cols()
+                    const x = ox + (f64.From(c) * (cellw + self.Opts().Gap()) + b) * sc
+                    const y = oy + (f64.From(r) * (cellh + self.Opts().Gap()) + b) * sc
+                    const slot = NewSheetSlot(seq.At(i + k), x, y, pw * sc, ph * sc, sc)
+                    slot.SetRow(r)
+                    slot.SetCol(c)
+                    slot.SetRows(self.Opts().Rows())
+                    slot.SetCols(self.Opts().Cols())
+                    slot.SetAbut(abut)
+                    sh.Slots().Add(slot.Clone())
+                    k += 1
+                }
+                sh.SetLabel(i18n.Fill1(i18n.TrIn("singularity-publish", "Sheet %d"), format.I32(list.Size() + 1)))
+                list.Add(sh.Clone())
+                i += per
+            }
+        }
+        if subject == ImposeMode.Tile {
+            const m = 18.0
+            const sc = numeric.Max(0.05, self.Opts().TileScale())
+            const tw = numeric.Max(36.0, self.Opts().SheetW() - 2.0 * m)
+            const th = numeric.Max(36.0, self.Opts().SheetH() - 2.0 * m)
+            const ov = numeric.Clamp(self.Opts().TileOverlap(), 0.0, numeric.Min(tw, th) / 2.0)
+            for p in pages.Items() {
+                const cr = self.ContentRect(p)
+                const fw = cr.W * sc
+                const fh = cr.H * sc
+                const nx = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil((fw - ov) / (tw - ov) - 1e-6)))
+                const ny = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil((fh - ov) / (th - ov) - 1e-6)))
+                for r in range(0, ny, 1) {
+                    for c in range(0, nx, 1) {
+                        const sh = NewSheet()
+                        sh.SetW(self.Opts().SheetW())
+                        sh.SetH(self.Opts().SheetH())
+                        const ox = m - f64.From(c) * (tw - ov) - cr.X * sc
+                        const oy = m - f64.From(r) * (th - ov) - cr.Y * sc
+                        const slot = NewSheetSlot(p, ox, oy, pw * sc, ph * sc, sc)
+                        slot.SetRow(r)
+                        slot.SetCol(c)
+                        slot.SetRows(ny)
+                        slot.SetCols(nx)
+                        sh.Slots().Add(slot.Clone())
+                        const vx = numeric.Max(m, ox + cr.X * sc)
+                        const vy = numeric.Max(m, oy + cr.Y * sc)
+                        const vx2 = numeric.Min(m + tw, ox + (cr.X + cr.W) * sc)
+                        const vy2 = numeric.Min(m + th, oy + (cr.Y + cr.H) * sc)
+                        sh.SetTile(NewRect(vx, vy, numeric.Max(0.0, vx2 - vx), numeric.Max(0.0, vy2 - vy)))
+                        sh.SetLabel(i18n.Fill3(i18n.TrIn("singularity-publish", "Page %s, tile %d of %d"), self.Pub().PageLabel(p), format.I32(r * nx + c + 1), format.I32(nx * ny)))
+                        list.Add(sh.Clone())
+                    }
+                }
+            }
+        }
+        if subject == ImposeMode.Signatures {
+            list.AddAll(self.SignatureSheets(pages, pw, ph))
+        }
+        if subject == ImposeMode.Booklet {
+            const n = pages.Size()
+            const padded = (n + 3) / 4 * 4
+            const seq = cells.Ints()
+            for i in range(0, padded, 1) {
+                seq.Add(pages.At(i) if i < n else -1)
+            }
+            const sw = pw * 2.0
+            const shh = ph
+            const sc = numeric.Min(1.0, numeric.Min(self.Opts().SheetW() / sw, self.Opts().SheetH() / shh))
+            const ox = (self.Opts().SheetW() - sw * sc) / 2.0
+            const oy = (self.Opts().SheetH() - shh * sc) / 2.0
+            for s in range(0, padded / 4, 1) {
+                const pairs = values.GridOf<i32>(cells.IntsOf([padded - 1 - 2 * s, 2 * s, 2 * s + 1, padded - 2 - 2 * s]), 2)
+                for side in range(0, 2, 1) {
+                    const sh = NewSheet()
+                    sh.SetW(self.Opts().SheetW())
+                    sh.SetH(self.Opts().SheetH())
+                    const l = seq.At(pairs.At(side, 0))
+                    const r = seq.At(pairs.At(side, 1))
+                    if l >= 0 {
+                        sh.Slots().Add(NewSheetSlot(l, ox, oy, pw * sc, ph * sc, sc))
+                    }
+                    if r >= 0 {
+                        sh.Slots().Add(NewSheetSlot(r, ox + pw * sc, oy, pw * sc, ph * sc, sc))
+                    }
+                    sh.SetLabel(i18n.Fill1(i18n.TrIn("singularity-publish", "Sheet %d Front"), format.I32(s + 1)) if side == 0 else i18n.Fill1(i18n.TrIn("singularity-publish", "Sheet %d Back"), format.I32(s + 1)))
+                    list.Add(sh.Clone())
+                }
+            }
+        }
+        if subject != ImposeMode.Nup && subject != ImposeMode.Tile && subject != ImposeMode.Signatures && subject != ImposeMode.Booklet {
+            if self.Opts().Spreads() {
+                for sp in self.Pub().Spreads().Items() {
+                    const inc = cells.Ints()
+                    for p in sp.Pages().Items() {
+                        if pages.Contains(p) {
+                            inc.Add(p)
+                        }
+                    }
+                    if inc.Size() == 0 continue
+                    const sh = NewSheet()
+                    const m = self.MarksMargin()
+                    const b = self.Pub().Settings().MaxBleed() if self.Opts().Bleed() else 0.0
+                    var tw = 0.0
+                    var th = 0.0
+                    for p2 in inc.Items() {
+                        tw += self.Pub().PageW(p2)
+                        th = numeric.Max(th, self.Pub().PageH(p2))
+                    }
+                    sh.SetW(tw + 2.0 * (b + m))
+                    sh.SetH(th + 2.0 * (b + m))
+                    var x = b + m
+                    for k in range(0, inc.Size(), 1) {
+                        sh.Slots().Add(NewSheetSlot(inc.At(k), x, b + m, self.Pub().PageW(inc.At(k)), self.Pub().PageH(inc.At(k)), 1.0))
+                        x += self.Pub().PageW(inc.At(k))
+                    }
+                    list.Add(sh.Clone())
+                }
+            } else {
+                for p in pages.Items() {
+                    const sh = NewSheet()
+                    const m = self.MarksMargin()
+                    const cr = self.ContentRect(p)
+                    sh.SetW(cr.W + 2.0 * m)
+                    sh.SetH(cr.H + 2.0 * m)
+                    sh.Slots().Add(NewSheetSlot(p, m - cr.X, m - cr.Y, self.Pub().PageW(p), self.Pub().PageH(p), 1.0))
+                    sh.SetLabel(self.Pub().PageLabel(p))
+                    list.Add(sh.Clone())
+                }
+            }
+        }
+        return list
+    }
+
+    fn SignatureSheets(self, pages cells.List<i32>, pw f64, ph f64) cells.List<Sheet> {
+        const list = cells.Handles<Sheet>()
+        const full = self.Opts().Signature() if self.Opts().Signature() == 4 || self.Opts().Signature() == 8 else 16
+        const count = (pages.Size() + full - 1) / full
+        const room = 2.0 * (self.Opts().MarksOffset() + 14.0) if self.Opts().CropMarks() else 0.0
+        for s in range(0, count, 1) {
+            const left = pages.Size() - s * full
+            var size = full
+            if left < full {
+                size = 4 if left <= 4 else (8 if left <= 8 else 16)
+            }
+            var cols = 0
+            var rows = 0
+            const scheme = ExporterSignatureScheme(size, &cols, &rows)
+            const tw = f64.From(cols) * pw
+            const th = f64.From(rows) * ph
+            const sc = numeric.Min(1.0, numeric.Min((self.Opts().SheetW() - room) / tw, (self.Opts().SheetH() - room) / th))
+            const ox = (self.Opts().SheetW() - tw * sc) / 2.0
+            const oy = (self.Opts().SheetH() - th * sc) / 2.0
+            const shift = self.Opts().Creep() * f64.From(s)
+            for side in range(0, 2, 1) {
+                const sh = NewSheet()
+                sh.SetW(self.Opts().SheetW())
+                sh.SetH(self.Opts().SheetH())
+                var k = 0
+                while k < cols * rows {
+                    const code = scheme.At(side, k)
+                    const flip = code < 0
+                    const local = (-code if code < 0 else code) - 1
+                    const idx = s * full + local
+                    if idx >= pages.Size() {
+                        k += 1
+                        continue
+                    }
+                    const r = k / cols
+                    const c = k % cols
+                    const leftOfSpine = c % 2 == 0
+                    const cx = ox + (f64.From(c) * pw + (-shift if leftOfSpine else shift)) * sc
+                    const slot = NewSheetSlot(pages.At(idx), cx, oy + f64.From(r) * ph * sc, pw * sc, ph * sc, sc)
+                    slot.SetRow(r)
+                    slot.SetCol(c)
+                    slot.SetRows(rows)
+                    slot.SetCols(cols)
+                    slot.SetRotate(flip)
+                    sh.Slots().Add(slot.Clone())
+                    k += 1
+                }
+                sh.SetLabel(i18n.Fill1(i18n.TrIn("singularity-publish", "Signature %d Front"), format.I32(s + 1)) if side == 0 else i18n.Fill1(i18n.TrIn("singularity-publish", "Signature %d Back"), format.I32(s + 1)))
+                list.Add(sh.Clone())
+            }
+        }
+        return list
+    }
+
+    fn DrawSheet(self, cr sit.Canvas, sh Sheet) void {
+        const imposed = self.Opts().Impose() != ImposeMode.None
+        if !self.Opts().Transparent() || imposed {
+            cr.SetSourceRgb(1.0, 1.0, 1.0)
+            cr.Paint()
+        }
+        if self.Opts().Impose() == ImposeMode.Tile {
+            self.DrawTile(cr, sh)
+            return
+        }
+        if imposed || self.Opts().Spreads() && sh.Slots().Size() > 1 {
+            var i = 0
+            while i < sh.Slots().Size() {
+                const s = sh.Slots().At(i)
+                cr.Save()
+                cr.Translate(s.X(), s.Y())
+                if s.Rotate() && self.Opts().Impose() == ImposeMode.Signatures {
+                    cr.Translate(s.W(), s.H())
+                    cr.Rotate(numeric.Pi())
+                }
+                cr.Scale(s.Scale(), s.Scale())
+                var clip = self.Pub().BleedRect(s.Page()) if self.Opts().Bleed() else self.Pub().PageRect(-1)
+                if self.Opts().Impose() == ImposeMode.Signatures {
+                    clip = self.Pub().PageRect(s.Page())
+                }
+                if self.Opts().Impose() == ImposeMode.Nup && s.Abut() {
+                    const b = self.Pub().Settings().MaxBleed() if self.Opts().Bleed() else 0.0
+                    const l = b if s.Col() == 0 else 0.0
+                    const r = b if s.Col() == s.Cols() - 1 else 0.0
+                    const t = b if s.Row() == 0 else 0.0
+                    const bt = b if s.Row() == s.Rows() - 1 else 0.0
+                    clip = NewRect(-l, -t, self.Pub().Settings().Width() + l + r, self.Pub().Settings().Height() + t + bt)
+                } else {
+                    if self.Opts().Impose() == ImposeMode.Nup {
+                        const b = self.Pub().Settings().MaxBleed() if self.Opts().Bleed() else 0.0
+                        clip = NewRect(-b, -b, self.Pub().Settings().Width() + 2.0 * b, self.Pub().Settings().Height() + 2.0 * b)
+                    }
+                }
+                if self.Opts().Impose() == ImposeMode.Booklet || self.Opts().Spreads() && !imposed {
+                    const sw = self.Pub().PageW(s.Page())
+                    clip = self.Pub().PageRect(s.Page())
+                    if self.Opts().Bleed() {
+                        const br = self.Pub().BleedRect(s.Page())
+                        const first = i == 0
+                        const last = i == sh.Slots().Size() - 1
+                        const l = -br.X if first else 0.0
+                        const r = br.W - sw + br.X if last else 0.0
+                        clip = NewRect(-l, br.Y, sw + l + r, br.H)
+                    }
+                }
+                cr.Rectangle(clip.X, clip.Y, clip.W, clip.H)
+                cr.Clip()
+                self.Renderer().DrawPage(cr, s.Page(), true)
+                cr.Restore()
+                i += 1
+            }
+            if self.Opts().CropMarks() {
+                if self.Opts().Impose() == ImposeMode.Nup || self.Opts().Impose() == ImposeMode.Signatures {
+                    self.DrawGridMarks(cr, sh)
+                } else {
+                    if sh.Slots().Size() > 0 {
+                        const a = sh.Slots().At(0)
+                        const z = sh.Slots().At(sh.Slots().Size() - 1)
+                        self.DrawCropMarks(cr, NewRect(a.X(), a.Y(), z.X() + z.W() - a.X(), a.H()), self.Pub().Settings().MaxBleed() * a.Scale() if self.Opts().Bleed() else 0.0)
+                    }
+                }
+            }
+            if self.Opts().RegMarks() && sh.Slots().Size() > 0 {
+                const a = sh.Slots().At(0)
+                const z = sh.Slots().At(sh.Slots().Size() - 1)
+                self.DrawRegMarks(cr, NewRect(a.X(), a.Y(), z.X() + z.W() - a.X(), z.Y() + z.H() - a.Y()))
+            }
+            return
+        }
+        const s = sh.Slots().At(0)
+        cr.Save()
+        cr.Translate(s.X(), s.Y())
+        const clip = self.ContentRect(s.Page())
+        cr.Rectangle(clip.X, clip.Y, clip.W, clip.H)
+        cr.Clip()
+        self.Renderer().DrawPage(cr, s.Page(), !self.Opts().Transparent())
+        cr.Restore()
+        const trim = NewRect(s.X(), s.Y(), self.Pub().PageW(s.Page()), self.Pub().PageH(s.Page()))
+        const bl = self.Pub().BleedRect(s.Page())
+        if self.Opts().CropMarks() {
+            self.DrawCropMarks(cr, trim, numeric.Max(self.Opts().MarksOffset(), numeric.Max(-bl.X, -bl.Y)))
+        }
+        if self.Opts().BleedMarks() {
+            self.DrawBleedMarks(cr, NewRect(s.X() + bl.X, s.Y() + bl.Y, bl.W, bl.H))
+        }
+        if self.Opts().RegMarks() {
+            self.DrawRegMarks(cr, trim)
+        }
+        if self.Opts().ColorBars() {
+            self.DrawColorBars(cr, trim)
+        }
+        if self.Opts().PageInfo() {
+            self.DrawPageInfo(cr, trim, s.Page())
+        }
+    }
+
+    fn DrawTile(self, cr sit.Canvas, sh Sheet) void {
+        if sh.Slots().Size() == 0 return
+        const s = sh.Slots().At(0)
+        const t = sh.Tile()
+        cr.Save()
+        cr.Rectangle(t.X, t.Y, t.W, t.H)
+        cr.Clip()
+        cr.Translate(s.X(), s.Y())
+        cr.Scale(s.Scale(), s.Scale())
+        const clip = self.ContentRect(s.Page())
+        cr.Rectangle(clip.X, clip.Y, clip.W, clip.H)
+        cr.Clip()
+        self.Renderer().DrawPage(cr, s.Page(), true)
+        cr.Restore()
+        const ov = self.Opts().TileOverlap()
+        cr.Save()
+        self.Registration(cr)
+        cr.SetLineWidth(0.4)
+        const len = 10.0
+        const off = 3.0
+        const xs = cells.RealsOf([t.X, t.X + t.W])
+        const ys = cells.RealsOf([t.Y, t.Y + t.H])
+        for x in xs.Items() {
+            cr.MoveTo(x, t.Y - off)
+            cr.LineTo(x, t.Y - off - len)
+            cr.MoveTo(x, t.Y + t.H + off)
+            cr.LineTo(x, t.Y + t.H + off + len)
+        }
+        for y in ys.Items() {
+            cr.MoveTo(t.X - off, y)
+            cr.LineTo(t.X - off - len, y)
+            cr.MoveTo(t.X + t.W + off, y)
+            cr.LineTo(t.X + t.W + off + len, y)
+        }
+        cr.Stroke()
+        if ov > 0.5 {
+            drawing.SetDash(cr, cells.RealsOf([2.0, 2.0]), 0.0)
+            cr.SetLineWidth(0.25)
+            if s.Col() > 0 {
+                cr.MoveTo(t.X + ov, t.Y - off)
+                cr.LineTo(t.X + ov, t.Y - off - len)
+            }
+            if s.Row() > 0 {
+                cr.MoveTo(t.X - off, t.Y + ov)
+                cr.LineTo(t.X - off - len, t.Y + ov)
+            }
+            cr.Stroke()
+        }
+        const layout = typeset.NewParagraph(TextEngineContext())
+        const fd = drawing.NewFontSpec()
+        fd.SetFamily("Inter")
+        fd.SetAbsoluteSize(6.5 * f64.From(1024))
+        layout.SetFont(fd)
+        layout.SetText(sh.Label() + "    " + i18n.Fill2(i18n.TrIn("singularity-publish", "Row %d, column %d"), format.I32(s.Row() + 1), format.I32(s.Col() + 1)))
+        cr.MoveTo(t.X, numeric.Max(2.0, t.Y - 16.0))
+        layout.Show(cr)
+        cr.Restore()
+    }
+
+    fn Registration(self, cr sit.Canvas) void {
+        self.Renderer().Overprint(false)
+        self.Renderer().SetColor(cr, "swatch:Registration", 1.0)
+    }
+
+    fn DrawCropMarks(self, cr sit.Canvas, trim Rect, offset f64) void {
+        cr.Save()
+        self.Registration(cr)
+        cr.SetLineWidth(0.25)
+        const len = 12.0
+        const off = numeric.Max(offset, 3.0)
+        const xs = cells.RealsOf([trim.X, trim.X + trim.W])
+        const ys = cells.RealsOf([trim.Y, trim.Y + trim.H])
+        for x in xs.Items() {
+            cr.MoveTo(x, trim.Y - off)
+            cr.LineTo(x, trim.Y - off - len)
+            cr.MoveTo(x, trim.Y + trim.H + off)
+            cr.LineTo(x, trim.Y + trim.H + off + len)
+        }
+        for y in ys.Items() {
+            cr.MoveTo(trim.X - off, y)
+            cr.LineTo(trim.X - off - len, y)
+            cr.MoveTo(trim.X + trim.W + off, y)
+            cr.LineTo(trim.X + trim.W + off + len, y)
+        }
+        cr.Stroke()
+        cr.Restore()
+    }
+
+    fn DrawGridMarks(self, cr sit.Canvas, sh Sheet) void {
+        if sh.Slots().Size() == 0 return
+        const xs = cells.NewSet<f64>(fn(value f64) f64 { value }, fn(left f64, right f64) bool { left == right }, fn(value f64) u64 { values.UlongOfI64(values.LongOfF64(value * 1024.0)) }).Ordered(fn(a f64, b f64) i32 {
+            -1 if a < b else (1 if a > b else 0)
+        })
+        const ys = cells.NewSet<f64>(fn(value f64) f64 { value }, fn(left f64, right f64) bool { left == right }, fn(value f64) u64 { values.UlongOfI64(values.LongOfF64(value * 1024.0)) }).Ordered(fn(a f64, b f64) i32 {
+            -1 if a < b else (1 if a > b else 0)
+        })
+        var x0 = numeric.MaxReal()
+        var y0 = numeric.MaxReal()
+        var x1 = -numeric.MaxReal()
+        var y1 = -numeric.MaxReal()
+        for s in sh.Slots().Items() {
+            discard xs.Add(numeric.Round(s.X() * 100.0) / 100.0)
+            discard xs.Add(numeric.Round((s.X() + s.W()) * 100.0) / 100.0)
+            discard ys.Add(numeric.Round(s.Y() * 100.0) / 100.0)
+            discard ys.Add(numeric.Round((s.Y() + s.H()) * 100.0) / 100.0)
+            x0 = numeric.Min(x0, s.X())
+            y0 = numeric.Min(y0, s.Y())
+            x1 = numeric.Max(x1, s.X() + s.W())
+            y1 = numeric.Max(y1, s.Y() + s.H())
+        }
+        const b = (self.Pub().Settings().MaxBleed() if self.Opts().Bleed() else 0.0) * sh.Slots().At(0).Scale()
+        const off = b + 3.0
+        const len = 10.0
+        cr.Save()
+        self.Registration(cr)
+        cr.SetLineWidth(0.25)
+        for x in xs.Keys().Items() {
+            cr.MoveTo(x, y0 - off)
+            cr.LineTo(x, y0 - off - len)
+            cr.MoveTo(x, y1 + off)
+            cr.LineTo(x, y1 + off + len)
+        }
+        for y in ys.Keys().Items() {
+            cr.MoveTo(x0 - off, y)
+            cr.LineTo(x0 - off - len, y)
+            cr.MoveTo(x1 + off, y)
+            cr.LineTo(x1 + off + len, y)
+        }
+        cr.Stroke()
+        cr.Restore()
+    }
+
+    fn DrawBleedMarks(self, cr sit.Canvas, bleed Rect) void {
+        cr.Save()
+        self.Registration(cr)
+        cr.SetLineWidth(0.25)
+        drawing.SetDash(cr, cells.RealsOf([3.0, 2.0]), 0.0)
+        const len = 8.0
+        const off = 3.0
+        cr.MoveTo(bleed.X - off, bleed.Y)
+        cr.LineTo(bleed.X - off - len, bleed.Y)
+        cr.MoveTo(bleed.X, bleed.Y - off)
+        cr.LineTo(bleed.X, bleed.Y - off - len)
+        cr.MoveTo(bleed.X + bleed.W + off, bleed.Y + bleed.H)
+        cr.LineTo(bleed.X + bleed.W + off + len, bleed.Y + bleed.H)
+        cr.MoveTo(bleed.X + bleed.W, bleed.Y + bleed.H + off)
+        cr.LineTo(bleed.X + bleed.W, bleed.Y + bleed.H + off + len)
+        cr.Stroke()
+        cr.Restore()
+    }
+
+    fn DrawRegMarks(self, cr sit.Canvas, trim Rect) void {
+        cr.Save()
+        self.Registration(cr)
+        cr.SetLineWidth(0.3)
+        const off = self.Opts().MarksOffset() + 12.0
+        ExporterTarget(cr, trim.X + trim.W / 2.0, trim.Y - off)
+        ExporterTarget(cr, trim.X + trim.W / 2.0, trim.Y + trim.H + off)
+        ExporterTarget(cr, trim.X - off, trim.Y + trim.H / 2.0)
+        ExporterTarget(cr, trim.X + trim.W + off, trim.Y + trim.H / 2.0)
+        cr.Restore()
+    }
+
+    fn DrawColorBars(self, cr sit.Canvas, trim Rect) void {
+        const s = 8.0
+        const y = trim.Y - self.Opts().MarksOffset() - 18.0
+        const cmyk = values.GridOf<f64>(cells.RealsOf([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.25]), 4)
+        const x = trim.X + 24.0
+        for i in range(0, 9, 1) {
+            self.Renderer().SetColor(cr, "cmyk:" + XmlOutNum(cmyk.At(i, 0)) + "," + XmlOutNum(cmyk.At(i, 1)) + "," + XmlOutNum(cmyk.At(i, 2)) + "," + XmlOutNum(cmyk.At(i, 3)), 1.0)
+            cr.Rectangle(x + f64.From(i) * s, y, s, s)
+            cr.Fill()
+        }
+    }
+
+    fn DrawPageInfo(self, cr sit.Canvas, trim Rect, page i32) void {
+        const layout = typeset.NewParagraph(TextEngineContext())
+        const fd = drawing.NewFontSpec()
+        fd.SetFamily("Inter")
+        fd.SetAbsoluteSize(f64.From(6 * 1024))
+        layout.SetFont(fd)
+        const name = self.Pub().Meta().Title() if self.Pub().Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")
+        const now = platform.DateTimeNowLocal()
+        layout.SetText(name + "    " + i18n.TrIn("singularity-publish", "Page") + " " + self.Pub().PageLabel(page) + "    " + now.Format("%Y-%m-%d %H:%M"))
+        cr.Save()
+        self.Registration(cr)
+        cr.MoveTo(trim.X, trim.Y + trim.H + self.Opts().MarksOffset() + 20.0)
+        layout.Show(cr)
+        cr.Restore()
+    }
+
+    fn ExportPdf(self, path String) Result<i32, values.Fault> {
+        if self.Opts().ColorMode() != ColorMode.Rgb || self.Opts().Separations() {
+            const got = PrepressExportExportPdf(self.Pub(), self.Opts(), path) else fault { return .Err(fault) }
+            return .Ok(got)
+        }
+        const list = self.Sheets()
+        if list.Size() == 0 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "There are no pages to export.")))
+        }
+        const surf = drawing.NewPdfPicture(path, list.At(0).W(), list.At(0).H())
+        surf.Surface().RestrictToVersion(sit.PdfVersion.Version14)
+        self.PrepareLinks(list)
+        if self.Pub().Meta().Title() != "" {
+            surf.Surface().SetMetadata(sit.PdfMetadata.Title, self.Pub().Meta().Title())
+        }
+        if self.Pub().Meta().Author() != "" {
+            surf.Surface().SetMetadata(sit.PdfMetadata.Author, self.Pub().Meta().Author())
+        }
+        if self.Pub().Meta().Subject() != "" {
+            surf.Surface().SetMetadata(sit.PdfMetadata.Subject, self.Pub().Meta().Subject())
+        }
+        if self.Pub().Meta().Keywords() != "" {
+            surf.Surface().SetMetadata(sit.PdfMetadata.Keywords, self.Pub().Meta().Keywords())
+        }
+        surf.Surface().SetMetadata(sit.PdfMetadata.Creator, "Singularity Publish")
+        const cr = surf.Canvas()
+        const tag = self.Opts().Tagged() && self.Opts().Impose() == ImposeMode.None
+        self.Renderer().Opts().SetTagged(tag)
+        self.Renderer().Opts().SetAltSink(cells.Texts())
+        for i in range(0, list.Size(), 1) {
+            const sh = list.At(i)
+            surf.Surface().SetSize(sh.W(), sh.H())
+            if self.Opts().Impose() == ImposeMode.None && sh.Slots().Size() == 1 {
+                surf.Surface().SetPageLabel(self.Pub().PageLabel(sh.Slots().At(0).Page()))
+            }
+            self.DrawSheet(cr, sh)
+            self.EmitDestinations(cr, sh)
+            cr.ShowPage()
+        }
+        self.AddOutline(surf)
+        surf.Surface().Finish()
+        self.Renderer().Opts().SetTagged(false)
+        if surf.Surface().Status() != 0 {
+            return .Err(values.NewFault("GLib.FileError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Can't write the PDF: %s"), sit.CanvasStatusText(surf.Surface().Status()))))
+        }
+        var o2 = self.Opts()
+        if !tag {
+            o2 = NewExportOptions()
+            o2.SetTagged(false)
+        }
+        if self.Opts().Impose() == ImposeMode.None {
+            const done = PdfFinishApply(path, self.Pub(), o2, list, self.Renderer().Opts().AltSink()) else fault { return .Err(fault) }
+            discard done
+        }
+        return .Ok(list.Size())
+    }
+
+    fn PrepareLinks(self, list cells.List<Sheet>) void {
+        self.Renderer().Opts().SetLinks(true)
+        const map = cells.IntMap<i32>(fn(value i32) i32 { value })
+        for i in range(0, list.Size(), 1) {
+            for s in list.At(i).Slots().Items() {
+                if !map.Has(s.Page()) {
+                    map.Set(s.Page(), i + 1)
+                }
+            }
+        }
+        self.Renderer().Opts().SetPageMap(map.Clone())
+    }
+
+    fn EmitDestinations(self, cr sit.Canvas, sh Sheet) void {
+        for b in self.Pub().Bookmarks().Items() {
+            for s in sh.Slots().Items() {
+                if s.Page() != b.Page() continue
+                const x = s.X() + b.X() * s.Scale()
+                const y = s.Y() + b.Y() * s.Scale()
+                cr.Save()
+                cr.TagBegin("cairo.dest", "name='" + RendererDestName(b.Name()) + "' x=" + XmlOutNum(x) + " y=" + XmlOutNum(y))
+                cr.TagEnd("cairo.dest")
+                cr.Restore()
+                break
+            }
+        }
+    }
+
+    fn AddOutline(self, surf drawing.Picture) void {
+        if self.Renderer().Opts().PageMap().IsNull() return
+        const marks = cells.Handles<Bookmark>()
+        for b in self.Pub().Bookmarks().Items() {
+            if self.Renderer().Opts().PageMap().Has(b.Page()) {
+                marks.Add(b.Clone())
+            }
+        }
+        marks.Sort(fn(a Bookmark, b2 Bookmark) i32 {
+            a.Page() - b2.Page() if a.Page() != b2.Page() else (-1 if a.Y() < b2.Y() else (1 if a.Y() > b2.Y() else 0))
+        })
+        for b2 in marks.Items() {
+            discard surf.Surface().AddOutline(0, b2.Name(), "dest='" + RendererDestName(b2.Name()) + "'", 0)
+        }
+    }
+
+    fn RenderSheet(self, sh Sheet) drawing.Picture {
+        const sc = self.Opts().Dpi() / 72.0
+        const w = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(sh.W() * sc)))
+        const h = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(sh.H() * sc)))
+        const surf = drawing.NewPicture(w, h)
+        const cr = surf.Canvas()
+        cr.Scale(sc, sc)
+        self.DrawSheet(cr, sh)
+        return surf
+    }
+
+    fn ExportImages(self, dir String, baseName String, formatValue String) Result<cells.List<String>, values.Fault> {
+        if formatValue != "png" && formatValue != "jpeg" {
+            const got = ImageExportExport(self, dir, baseName, formatValue) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        const outFiles = cells.Texts()
+        const list = self.Sheets()
+        for i in range(0, list.Size(), 1) {
+            const sh = list.At(i)
+            const surf = self.RenderSheet(sh)
+            const label = self.Pub().PageLabel(sh.Slots().At(0).Page()) if sh.Slots().Size() == 1 && self.Opts().Impose() == ImposeMode.None else format.I32(i + 1)
+            const name = baseName + "." + ("jpg" if formatValue == "jpeg" else "png") if list.Size() == 1 else baseName + "-" + label + "." + ("jpg" if formatValue == "jpeg" else "png")
+            const p = values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+            if formatValue == "jpeg" {
+                const pb = ExporterSurfaceToPixbuf(surf, false)
+                const saved = values.WriteFile(p, pb.Jpeg(self.Opts().JpegQuality())) else fault { return .Err(fault) }
+                discard saved
+            } else {
+                const st = drawing.StatusOf(surf.WritePng(p))
+                if st != 0 {
+                    return .Err(values.NewFault("GLib.FileError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Could not write \"%s\"."), name)))
+                }
+            }
+            outFiles.Add(strings.Copy(p))
+        }
+        return .Ok(outFiles)
+    }
+
+    fn Thumbnail(self, pageIndex i32, maxPx i32) drawing.Picture {
+        const sc = numeric.Min(f64.From(maxPx) / self.Pub().Settings().Width(), f64.From(maxPx) / self.Pub().Settings().Height())
+        const w = numeric.MaxInt(1, values.IntOfF64(self.Pub().Settings().Width() * sc))
+        const h = numeric.MaxInt(1, values.IntOfF64(self.Pub().Settings().Height() * sc))
+        const surf = drawing.NewPicture(w, h)
+        const cr = surf.Canvas()
+        cr.Scale(sc, sc)
+        self.Renderer().DrawPage(cr, pageIndex, true)
+        return surf
+    }
+}
+
+fn NoExporter() Exporter { Exporter { cell = cells.NullCell<exporterData>() } }
+
+fn exporterFields() exporterData {
+
+    exporterData {
+        pubValue = NoPublication()
+        opts = NoExportOptions()
+        cache = NoLayoutCache()
+        renderer = NoRenderer()
+    }
+}
+
+fn freshExporter() Exporter {
+
+    Exporter { cell = cells.NewCell(exporterFields()) }
+}
+
+fn NewExporter(pubValue Publication, opts ExportOptions) Exporter {
+    const made = freshExporter()
+    made.SetPub(pubValue.Clone())
+    const found = opts.Clone()
+    made.SetOpts(found.Clone() if !found.IsNull() else NewExportOptions())
+    made.SetCache(NewLayoutCache(pubValue, -1))
+    made.SetRenderer(NewRenderer(pubValue, made.Cache()))
+    made.Renderer().Opts().SetPrint(true)
+    made.Renderer().Opts().SetOversetMarks(false)
+    made.Renderer().Opts().SetPlaceholders(false)
+    made
+}
+
+fn ExporterParseRanges(spec String, count i32) cells.List<i32> {
+    const list = cells.Ints()
+    const s = cells.Strip(spec)
+    if s == "" {
+        for i in range(0, count, 1) {
+            list.Add(i)
+        }
+        return list
+    }
+    for part in cells.Split(s, ",", 0).Items() {
+        const p = cells.Strip(part)
+        if p == "" continue
+        const dash = cells.IndexOf(p, "-", 0)
+        if dash > 0 {
+            var a = numeric.ParseInt(cells.Strip(cells.Substring(p, 0, dash)))
+            const bs = cells.Strip(cells.Substring(p, dash + 1, -1))
+            var b = count if bs == "" else numeric.ParseInt(bs)
+            if a < 1 {
+                a = 1
+            }
+            if b > count {
+                b = count
+            }
+            for i in range(a, b + 1, 1) {
+                if !list.Contains(i - 1) {
+                    list.Add(i - 1)
+                }
+            }
+        } else {
+            const v = numeric.ParseInt(p)
+            if v >= 1 && v <= count && !list.Contains(v - 1) {
+                list.Add(v - 1)
+            }
+        }
+    }
+    return list
+}
+
+fn ExporterSignatureScheme(size i32, &cols i32, &rows i32) values.Grid<i32> {
+    if size == 4 {
+        cols = 2
+        rows = 1
+        return values.GridOf<i32>(cells.IntsOf([4, 1, 2, 3]), 2)
+    }
+    if size == 8 {
+        cols = 2
+        rows = 2
+        return values.GridOf<i32>(cells.IntsOf([-5, -4, 8, 1, -3, -6, 2, 7]), 4)
+    }
+    cols = 4
+    rows = 2
+    return values.GridOf<i32>(cells.IntsOf([-5, -12, -9, -8, 4, 13, 16, 1, -7, -10, -11, -6, 2, 15, 14, 3]), 8)
+}
+
+fn ExporterTarget(cr sit.Canvas, cx f64, cy f64) void {
+    const r = 5.0
+    cr.NewSubPath()
+    cr.Arc(cx, cy, r, 0.0, 2.0 * numeric.Pi())
+    cr.NewSubPath()
+    cr.Arc(cx, cy, r * 0.5, 0.0, 2.0 * numeric.Pi())
+    cr.MoveTo(cx - r - 3.0, cy)
+    cr.LineTo(cx + r + 3.0, cy)
+    cr.MoveTo(cx, cy - r - 3.0)
+    cr.LineTo(cx, cy + r + 3.0)
+    cr.Stroke()
+}
+
+fn ExporterSurfaceToPixbuf(surf drawing.Picture, alpha bool) drawing.Picture { surf.Copy() if alpha else PixelsOverWhite(surf) }

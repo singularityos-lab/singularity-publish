@@ -1,0 +1,242 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.poppler
+import sinty.values
+import sit
+import std.text as strings
+
+struct vectorArtData {
+    svg cells.Cell<sit.SvgPicture>
+    printed cells.Map<i32, cells.Cell<sit.SvgPicture>>
+    pdf poppler.Document
+    kind String
+    pages i32
+}
+
+struct VectorArt implements cells.Handle<VectorArt> {
+    cell cells.Cell<vectorArtData>
+
+    fn Clone(self) VectorArt { VectorArt { cell = self.cell.Clone() } }
+
+    fn Same(self, other VectorArt) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Svg(self) cells.Cell<sit.SvgPicture> { cells.Read(self.cell, fn(data vectorArtData) cells.Cell<sit.SvgPicture> { data.svg.Clone() }) }
+
+    fn SetSvg(self, value cells.Cell<sit.SvgPicture>) void { self.cell.Edit(fn(&data vectorArtData) void capture(value) { data.svg = value.Clone() }) }
+
+    /// Returns a page of the PDF as a drawing that keeps its paths.
+    fn printedPage(self, page i32) cells.Cell<sit.SvgPicture> {
+        const kept = cells.Read(self.cell, fn(data vectorArtData) cells.Map<i32, cells.Cell<sit.SvgPicture>> { data.printed.Clone() })
+        match kept.Get(page) {
+            Some(found): { return found }
+            None: {}
+        }
+        const sheet = self.Pdf().GetPage(page)
+        if sheet.IsNull() return cells.NullCell<sit.SvgPicture>()
+        const made = readSvg(sheet.ToSvg())
+        kept.Set(page, $made.Clone())
+        made
+    }
+
+    fn Pdf(self) poppler.Document { cells.Read(self.cell, fn(data vectorArtData) poppler.Document { data.pdf.Clone() }) }
+
+    fn SetPdf(self, value poppler.Document) void { self.cell.Edit(fn(&data vectorArtData) void capture(value) { data.pdf = value.Clone() }) }
+
+    fn Kind(self) String { cells.Read(self.cell, fn(data vectorArtData) String { strings.Copy(data.kind) }) }
+
+    fn SetKind(self, value String) void { self.cell.Edit(fn(&data vectorArtData) void capture(value) { data.kind = strings.Copy(value) }) }
+
+    fn Pages(self) i32 { cells.Read(self.cell, fn(data vectorArtData) i32 { data.pages }) }
+
+    fn SetPages(self, value i32) void { self.cell.Edit(fn(&data vectorArtData) void capture(value) { data.pages = value }) }
+
+    fn Size(self, page i32, &w f64, &h f64) void {
+        w = 100.0
+        h = 100.0
+        if !self.Pdf().IsNull() {
+            const pg = self.Pdf().GetPage(numeric.ClampInt(page, 0, self.Pages() - 1))
+            if !pg.IsNull() {
+                const size = pg.GetSize()
+                w = size.Width
+                h = size.Height
+            }
+            return
+        }
+        const svg = self.Svg()
+        if svg.IsNull() return
+        var known sit.SvgDimensions = sit.SvgDimensions { Width = .None Height = .None ViewBox = .None }
+        svg.Edit(fn(&picture sit.SvgPicture) void capture(&known) { known = picture.Dimensions() })
+        var pw = 0.0
+        var ph = 0.0
+        const sized = VectorArtToPx(known.Width, &pw) && VectorArtToPx(known.Height, &ph)
+        if !sized {
+            match known.ViewBox {
+                Some(box): {
+                    pw = box[2]
+                    ph = box[3]
+                }
+                None: {}
+            }
+        }
+        if pw > 0.0 && ph > 0.0 {
+            w = pw * 0.75
+            h = ph * 0.75
+        }
+    }
+
+    fn Render(self, cr sit.Canvas, page i32) void {
+        var w = 0.0
+        var h = 0.0
+        self.Size(page, &w, &h)
+        const picture = self.Svg() if self.Pdf().IsNull() else self.printedPage(numeric.ClampInt(page, 0, self.Pages() - 1))
+        if picture.IsNull() return
+        const wide = w
+        const high = h
+        picture.Edit(fn(&held sit.SvgPicture) void capture(cr, wide, high) { held.DrawTo(cr, 0.0, 0.0, wide, high) })
+    }
+
+    fn Raster(self, page i32, scale f64) drawing.Picture {
+        var w = 0.0
+        var h = 0.0
+        self.Size(page, &w, &h)
+        const surf = drawing.NewPicture(numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(w * scale))), numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(h * scale))))
+        const cr = surf.Canvas()
+        cr.Scale(scale, scale)
+        if !self.Pdf().IsNull() {
+            cr.SetSourceRgb(1.0, 1.0, 1.0)
+            cr.Paint()
+        }
+        self.Render(cr, page)
+        return surf
+    }
+}
+
+fn NoVectorArt() VectorArt { VectorArt { cell = cells.NullCell<vectorArtData>() } }
+
+fn vectorArtFields() vectorArtData {
+
+    vectorArtData {
+        svg = cells.NullCell<sit.SvgPicture>()
+        printed = cells.IntMap<cells.Cell<sit.SvgPicture>>(fn(value cells.Cell<sit.SvgPicture>) cells.Cell<sit.SvgPicture> { value.Clone() })
+        pdf = poppler.NilDocument()
+        kind = ""
+        pages = 1
+    }
+}
+
+fn freshVectorArt() VectorArt {
+
+    VectorArt { cell = cells.NewCell(vectorArtFields()) }
+}
+
+fn NewVectorArt() VectorArt {
+    const made = freshVectorArt()
+    made
+}
+
+fn VectorArtAtelierSvg(data values.Octets) Option<String> {
+    if data.Size() < 4 || i32.From(data.At(0)) != 80 || i32.From(data.At(1)) != 75 return .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewZipReader(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const zip = got.Clone()
+        const got2 = zip.ReadText("mimetype") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const mt = cells.CopyOption(got2)
+        if mt.IsNone() || !strings.StartsWith(cells.OrEmpty(mt), "application/x-atelier") return .None
+        for n in cells.TextsOf(["sketch/sketch.svg", "pattern/pattern.svg"]).Items() {
+            if zip.Has(n) {
+                const got3 = zip.ReadText(n) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                return cells.CopyOption(got3)
+            }
+        }
+        if !failure.IsNone() break
+        for n2 in zip.Names().Keys().Items() {
+            if strings.StartsWith(n2, "flats/") && strings.EndsWith(n2, ".svg") {
+                const got3 = zip.ReadText(n2) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                return cells.CopyOption(got3)
+            }
+        }
+        if !failure.IsNone() break
+        break
+    }
+    return .None
+}
+
+fn VectorArtLoad(data values.Octets) VectorArt {
+    const v = NewVectorArt()
+    var failure Option<values.Fault> = .None
+    while true {
+        if data.Size() > 5 && i32.From(data.At(0)) == 37 && i32.From(data.At(1)) == 80 && i32.From(data.At(2)) == 68 && i32.From(data.At(3)) == 70 {
+            const got = poppler.OpenOctets(data.Copy(), .None) else fault {
+                failure = .Some(fault)
+                break
+            }
+            v.SetPdf(got.Clone())
+            v.SetKind("pdf")
+            v.SetPages(v.Pdf().NPages())
+            return v.Clone() if v.Pages() > 0 else NoVectorArt()
+        }
+        const inner = VectorArtAtelierSvg(data)
+        if !inner.IsNone() {
+            const picture = readSvg(cells.OrEmpty(inner))
+            if picture.IsNull() return NoVectorArt()
+            v.SetSvg(picture)
+            v.SetKind("atelier")
+            return v
+        }
+        const head = BinHead(data, 1024)
+        if strings.Contains(head, "<svg") || strings.StartsWith(head, "<?xml") && strings.Contains(BinHead(data, 4096), "<svg") {
+            const picture = readSvg(data.Text())
+            if picture.IsNull() return NoVectorArt()
+            v.SetSvg(picture)
+            v.SetKind("svg")
+            return v
+        }
+        break
+    }
+    return NoVectorArt()
+}
+
+fn VectorArtToPx(length Option<sit.SvgLength>, &px f64) bool {
+    px = 0.0
+    var l = sit.SvgLength { Value = 0.0 Unit = "" }
+    match length {
+        Some(given): {
+            l.Value = given.Value
+            l.Unit = strings.Copy(given.Unit)
+        }
+        None: { return false }
+    }
+    if l.Unit == "" || l.Unit == "px" { px = l.Value }
+    if l.Unit == "in" { px = l.Value * 96.0 }
+    if l.Unit == "cm" { px = l.Value * 96.0 / 2.54 }
+    if l.Unit == "mm" { px = l.Value * 96.0 / 25.4 }
+    if l.Unit == "pt" { px = l.Value * 96.0 / 72.0 }
+    if l.Unit == "pc" { px = l.Value * 16.0 }
+    l.Unit != "em" && l.Unit != "ex" && l.Unit != "%"
+}
+
+/// Parses an SVG document; the null cell when it is not one.
+fn readSvg(source String) cells.Cell<sit.SvgPicture> {
+    const made = sit.NewSvgPicture(source) else { return cells.NullCell<sit.SvgPicture>() }
+    cells.NewCell<sit.SvgPicture>($made)
+}

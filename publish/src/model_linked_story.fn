@@ -1,0 +1,176 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import std.text as strings
+
+struct linkedStoryData {
+    made bool
+}
+
+struct LinkedStory implements cells.Handle<LinkedStory> {
+    cell cells.Cell<linkedStoryData>
+
+    fn Clone(self) LinkedStory { LinkedStory { cell = self.cell.Clone() } }
+
+    fn Same(self, other LinkedStory) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoLinkedStory() LinkedStory { LinkedStory { cell = cells.NullCell<linkedStoryData>() } }
+
+fn linkedStoryFields() linkedStoryData {
+
+    linkedStoryData {
+        made = true
+    }
+}
+
+fn freshLinkedStory() LinkedStory {
+
+    LinkedStory { cell = cells.NewCell(linkedStoryFields()) }
+}
+
+fn NewLinkedStory() LinkedStory {
+    const made = freshLinkedStory()
+    made
+}
+
+fn LinkedStoryExt() String { "sstory" }
+
+fn LinkedStoryRoot() String { "publish-story" }
+
+fn LinkedStoryToXml(pubValue Publication, st Story) String {
+    const x = NewXmlOut(true)
+    discard x.Start(LinkedStoryRoot()).Ai("version", 1)
+    discard x.Start("styles")
+    const used = cells.TextSet()
+    for p in st.Paras().Items() {
+        for s in pubValue.Styles().ParaChain(p.Style()).Items() {
+            discard used.Add(s.Name())
+        }
+    }
+    for ps in pubValue.Styles().Paragraph().Items() {
+        if !used.Has(ps.Name()) continue
+        discard x.Start("paragraph-style").A("name", ps.Name()).A("based-on", ps.BasedOn())
+        ps.Para().Write(x)
+        discard x.Start("chars")
+        ps.Chars().Write(x)
+        discard x.End()
+        discard x.End()
+    }
+    discard x.End()
+    discard x.Start("text")
+    NativeFormatWriteParas(x, st)
+    discard x.End()
+    discard x.End()
+    return x.Finish()
+}
+
+fn LinkedStoryReadInto(pubValue Publication, st Story, xml String) Result<bool, values.Fault> {
+    const got = NativeFormatParseKeepSpace(xml) else fault { return .Err(fault) }
+    const doc = got.Clone()
+    const root = doc.Root()
+    if root.Name() != LinkedStoryRoot() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "This is not a Publish story file.")))
+    }
+    for pn in XmlInElements(XmlInChild(root, "styles"), .Some("paragraph-style")).Items() {
+        const name = cells.Or(XmlInAttr(pn, "name"), "")
+        if name == "" || !pubValue.Styles().FindParagraph(name).IsNull() continue
+        const ps = NewParagraphStyle(name, cells.Or(XmlInAttr(pn, "based-on"), ""))
+        ps.SetPara(ParaFormatRead(pn))
+        const cn = XmlInChild(pn, "chars")
+        if !cn.IsNull() {
+            ps.SetChars(CharFormatRead(cn))
+        }
+        pubValue.Styles().Paragraph().Add(ps.Clone())
+    }
+    const tn = XmlInChild(root, "text")
+    if tn.IsNull() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The story file has no text.")))
+    }
+    NativeFormatReadParas(tn, st)
+    .Ok(true)
+}
+
+fn LinkedStoryExport(pubValue Publication, st Story, path String) Result<bool, values.Fault> {
+    const done = values.WriteFile(path, values.OctetsOfText(LinkedStoryToXml(pubValue, st))) else fault { return .Err(fault) }
+    discard done
+    st.SetLinkPath(strings.Copy(path))
+    st.SetLinkStamp(ImageStoreStampFor(path))
+    .Ok(true)
+}
+
+fn LinkedStoryModified(pubValue Publication, st Story) bool {
+    if st.LinkPath() == "" return false
+    const p = ImageStoreResolveLink(pubValue, st.LinkPath())
+    return values.IsRegularFile(p) && ImageStoreStampFor(p) != st.LinkStamp()
+}
+
+fn LinkedStoryUpdate(pubValue Publication, st Story) Result<bool, values.Fault> {
+    const p = ImageStoreResolveLink(pubValue, st.LinkPath())
+    var xml Option<String> = .None
+    const got = values.ReadFile(p) else fault { return .Err(fault) }
+    xml = .Some(got.Text())
+    const done = LinkedStoryReadInto(pubValue, st, cells.OrEmpty(xml)) else fault { return .Err(fault) }
+    discard done
+    st.SetLinkStamp(ImageStoreStampFor(p))
+    .Ok(true)
+}
+
+fn LinkedStoryWriteBack(pubValue Publication, st Story) Result<bool, values.Fault> {
+    if st.LinkPath() == "" return .Ok(true)
+    const p = ImageStoreResolveLink(pubValue, st.LinkPath())
+    const done = values.WriteFile(p, values.OctetsOfText(LinkedStoryToXml(pubValue, st))) else fault { return .Err(fault) }
+    discard done
+    st.SetLinkStamp(ImageStoreStampFor(p))
+    .Ok(true)
+}
+
+fn LinkedStoryUpdateAll(pubValue Publication) i32 {
+    var n = 0
+    for st in pubValue.Stories().Values().Items() {
+        if !LinkedStoryModified(pubValue, st) continue
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = LinkedStoryUpdate(pubValue, st) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            n += 1
+            break
+        }
+    }
+    return n
+}
+
+fn LinkedStoryOpenForWriting(path String) Result<Publication, values.Fault> {
+    var xml Option<String> = .None
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    xml = .Some(got.Text())
+    const got2 = LinkedStoryFromStoryXml(cells.OrEmpty(xml), path) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}
+
+fn LinkedStoryFromStoryXml(xml String, path String) Result<Publication, values.Fault> {
+    const s = NewDocSettings()
+    s.SetWidth(420.0)
+    s.SetHeight(595.0)
+    s.SetMargins(36.0)
+    const p = PublicationCreate(s, 1)
+    const m = p.MarginRect(0)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), m.X, m.Y, m.W, m.H, NoStory())
+    t.SetAutoHeight(true)
+    const st = p.Story(t.Story())
+    const done = LinkedStoryReadInto(p, st, xml) else fault { return .Err(fault) }
+    discard done
+    st.SetLinkPath(strings.Copy(path))
+    st.SetLinkStamp(ImageStoreStampFor(path))
+    p.Meta().SetTitle(values.BaseName(path))
+    return .Ok(p)
+}

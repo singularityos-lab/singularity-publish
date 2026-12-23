@@ -1,0 +1,241 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+struct accessibilityCheckerData {
+    pubValue Publication
+    target Preflight
+    minSize f64
+    cache LayoutCache
+}
+
+struct AccessibilityChecker implements cells.Handle<AccessibilityChecker> {
+    cell cells.Cell<accessibilityCheckerData>
+
+    fn Clone(self) AccessibilityChecker { AccessibilityChecker { cell = self.cell.Clone() } }
+
+    fn Same(self, other AccessibilityChecker) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data accessibilityCheckerData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data accessibilityCheckerData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Target(self) Preflight { cells.Read(self.cell, fn(data accessibilityCheckerData) Preflight { data.target.Clone() }) }
+
+    fn SetTarget(self, value Preflight) void { self.cell.Edit(fn(&data accessibilityCheckerData) void capture(value) { data.target = value.Clone() }) }
+
+    fn MinSize(self) f64 { cells.Read(self.cell, fn(data accessibilityCheckerData) f64 { data.minSize }) }
+
+    fn SetMinSize(self, value f64) void { self.cell.Edit(fn(&data accessibilityCheckerData) void capture(value) { data.minSize = value }) }
+
+    fn Cache(self) LayoutCache { cells.Read(self.cell, fn(data accessibilityCheckerData) LayoutCache { data.cache.Clone() }) }
+
+    fn SetCache(self, value LayoutCache) void { self.cell.Edit(fn(&data accessibilityCheckerData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn BackgroundFor(self, frame Item, siblings cells.List<Item>) Rgba {
+        if frame.Fill().Kind() == FillKind.Solid && frame.Fill().Color() != ColorRefNone() return AccessibilityCheckerBlend(self.Pub().ResolveScreen(frame.Fill().Color()), NewRgba(1.0, 1.0, 1.0, 1.0))
+        const center = frame.Center()
+        var bg = NewRgba(1.0, 1.0, 1.0, 1.0)
+        for it in siblings.Items() {
+            if it.Same(frame) break
+            if it.Hidden() || !it.Hit(center.X, center.Y, 0.0) continue
+            if it.Fill().Kind() == FillKind.Solid && it.Fill().Color() != ColorRefNone() {
+                bg = AccessibilityCheckerBlend(self.Pub().ResolveScreen(it.Fill().Color()), bg)
+            } else {
+                if (it.Fill().Kind() == FillKind.Linear || it.Fill().Kind() == FillKind.Radial) && it.Fill().Stops().Size() > 0 {
+                    bg = AccessibilityCheckerBlend(self.Pub().ResolveScreen(it.Fill().Stops().At(0).Color()), bg)
+                }
+            }
+        }
+        return bg
+    }
+
+    fn Add(self, s Severity, k IssueKind, msg String, page i32, item i32) void {
+        self.Target().Add(s, k, msg, page, item)
+    }
+
+    fn Run(self) void {
+        self.SetCache(NewLayoutCache(self.Pub(), -1))
+        if cells.Strip(self.Pub().Meta().Title()) == "" {
+            self.Add(Severity.Warning, IssueKind.NoTitle, i18n.TrIn("singularity-publish", "The publication has no title; set one in File, Properties so screen readers can announce it"), -1, -1)
+        }
+        var pi = 0
+        while pi < self.Pub().Pages().Size() {
+            const all = cells.Handles<Item>()
+            all.AddAll(self.Pub().MasterItemsFor(pi))
+            all.AddAll(self.Pub().Pages().At(pi).Items())
+            for it in self.Pub().Pages().At(pi).Items().Items() {
+                self.Check(it, pi, all)
+            }
+            pi += 1
+        }
+    }
+
+    fn Check(self, it Item, page i32, siblings cells.List<Item>) void {
+        if it.Hidden() return
+        const g = it.AsGroupItem()
+        if !g.IsNull() {
+            var pictureGroup = false
+            for c in g.Children().Items() {
+                if c.IsImageFrame() {
+                    pictureGroup = true
+                }
+            }
+            if !pictureGroup || cells.Strip(g.base.AltText()) == "" {
+                for c2 in g.Children().Items() {
+                    self.Check(c2, page, g.Children())
+                }
+            }
+            return
+        }
+        const im = it.AsImageFrame()
+        if !im.IsNull() && im.HasImage() && !im.base.AltDecorative() && cells.Strip(im.base.AltText()) == "" {
+            const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded picture")
+            self.Add(Severity.Warning, IssueKind.AltText, i18n.Fill1(i18n.TrIn("singularity-publish", "Picture \"%s\" has no alternative text"), name), page, im.base.IdValue())
+        }
+        const s = it.AsShapeItem()
+        if !s.IsNull() && !s.base.AltDecorative() && cells.Strip(s.base.AltText()) == "" {
+            const wa = s.base.AsWordArtItem()
+            if !wa.IsNull() {
+                self.Add(Severity.Warning, IssueKind.AltText, i18n.Fill1(i18n.TrIn("singularity-publish", "WordArt \"%s\" has no alternative text"), wa.Text()), page, s.base.IdValue())
+            } else {
+                if s.base.W() * s.base.H() > 2500.0 && s.Shape() != ShapeKind.Line && (s.base.Fill().Kind() == FillKind.Picture || s.base.Fill().Kind() == FillKind.Texture) {
+                    self.Add(Severity.Info, IssueKind.AltText, i18n.TrIn("singularity-publish", "A shape with a picture fill has no alternative text; mark it decorative if it carries no meaning"), page, s.base.IdValue())
+                }
+            }
+        }
+        const tb = it.AsTableItem()
+        if !tb.IsNull() {
+            if tb.HeaderRows() == 0 {
+                self.Add(Severity.Warning, IssueKind.TableHeader, i18n.TrIn("singularity-publish", "A table has no header row"), page, tb.base.IdValue())
+            }
+            var r = 0
+            while r < tb.Rows() {
+                var empty = true
+                for c in tb.Cells().At(r).Items() {
+                    if !c.Covered() && !c.Story().IsEmpty() {
+                        empty = false
+                    }
+                }
+                if empty && tb.Rows() > 1 {
+                    self.Add(Severity.Info, IssueKind.TableHeader, i18n.Fill1(i18n.TrIn("singularity-publish", "Row %d of a table is blank"), format.I32(r + 1)), page, tb.base.IdValue())
+                    break
+                }
+                r += 1
+            }
+        }
+        const t = it.AsTextFrame()
+        if !t.IsNull() {
+            self.CheckText(t, page, siblings)
+        }
+        if it.Link() != "" && cells.Strip(it.AltText()) == "" && !it.IsTextFrame() {
+            self.Add(Severity.Warning, IssueKind.LinkText, i18n.TrIn("singularity-publish", "A linked object has no alternative text describing where the link goes"), page, it.IdValue())
+        }
+    }
+
+    fn CheckText(self, t TextFrame, page i32, siblings cells.List<Item>) void {
+        const st = self.Pub().Story(t.Story())
+        if st.Frames().Size() > 0 && st.Frames().At(0) != t.base.IdValue() return
+        const bg = self.BackgroundFor(t.base, siblings)
+        var lowContrast = false
+        var small = false
+        var vague = false
+        for p in st.Paras().Items() {
+            const pf = ParaFormatDefaults()
+            const cf = CharFormatDefaults()
+            self.Pub().Styles().ResolveParagraph(p.Style(), pf, cf)
+            for r in p.Runs().Items() {
+                if cells.Strip(r.Text()) == "" && r.Field() == "" continue
+                const f = ParaBuildResolveRun(self.Pub(), cf, r, 1.0)
+                const colValue = AccessibilityCheckerBlend(self.Pub().ResolveScreen(cells.Or(f.Color(), ColorRefBlack())), bg)
+                const large = f.Size() >= 18.0 || f.Size() >= 14.0 && f.Bold() == 1
+                const ratio = AccessibilityCheckerContrast(colValue, bg)
+                if ratio < (3.0 if large else 4.5) {
+                    lowContrast = true
+                }
+                if f.Size() < self.MinSize() {
+                    small = true
+                }
+                if !f.Link().IsNone() && !cells.IsText(f.Link(), "") && AccessibilityCheckerVagueLink(r.Text()) {
+                    vague = true
+                }
+            }
+        }
+        var snippet = cells.Strip(st.PlainText())
+        if cells.CharCount(snippet) > 32 {
+            snippet = cells.Substring(snippet, 0, cells.CharOffset(snippet, 32)) + "…"
+        }
+        if lowContrast {
+            self.Add(Severity.Warning, IssueKind.Contrast, i18n.Fill1(i18n.TrIn("singularity-publish", "Text \"%s\" is hard to read against its background"), snippet), page, t.base.IdValue())
+        }
+        if small {
+            self.Add(Severity.Info, IssueKind.SmallText, i18n.Fill2(i18n.TrIn("singularity-publish", "Text \"%s\" is smaller than %d pt"), snippet, format.I32(values.IntOfF64(self.MinSize()))), page, t.base.IdValue())
+        }
+        if vague {
+            self.Add(Severity.Info, IssueKind.LinkText, i18n.Fill1(i18n.TrIn("singularity-publish", "A hyperlink in \"%s\" does not describe its destination"), snippet), page, t.base.IdValue())
+        }
+    }
+}
+
+fn NoAccessibilityChecker() AccessibilityChecker { AccessibilityChecker { cell = cells.NullCell<accessibilityCheckerData>() } }
+
+fn accessibilityCheckerFields() accessibilityCheckerData {
+
+    accessibilityCheckerData {
+        pubValue = NoPublication()
+        target = NoPreflight()
+        minSize = 8.0
+        cache = NoLayoutCache()
+    }
+}
+
+fn freshAccessibilityChecker() AccessibilityChecker {
+
+    AccessibilityChecker { cell = cells.NewCell(accessibilityCheckerFields()) }
+}
+
+fn NewAccessibilityChecker(pubValue Publication, target Preflight) AccessibilityChecker {
+    const made = freshAccessibilityChecker()
+    made.SetPub(pubValue.Clone())
+    made.SetTarget(target.Clone())
+    made
+}
+
+fn AccessibilityCheckerLuminance(c Rgba) f64 {
+    const v = cells.RealsOf([c.R, c.G, c.B])
+    for i in range(0, 3, 1) {
+        v.Set(i, v.At(i) / 12.92 if v.At(i) <= 0.03928 else numeric.Pow((v.At(i) + 0.055) / 1.055, 2.4))
+    }
+    return 0.2126 * v.At(0) + 0.7152 * v.At(1) + 0.0722 * v.At(2)
+}
+
+fn AccessibilityCheckerContrast(a Rgba, b Rgba) f64 {
+    const la = AccessibilityCheckerLuminance(a)
+    const lb = AccessibilityCheckerLuminance(b)
+    const hi = numeric.Max(la, lb)
+    const lo = numeric.Min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+}
+
+fn AccessibilityCheckerVagueLink(text String) bool {
+    const t = values.Replaced(values.Replaced(values.Down(cells.Strip(text)), ".", ""), ":", "")
+    const bad = cells.TextsOf(["click here", "here", "link", "more", "read more", "this", "this link", "clicca qui", "qui", "go", "details"])
+    for b in bad.Items() {
+        if t == b return true
+    }
+    return strings.StartsWith(t, "http://") || strings.StartsWith(t, "https://") || strings.StartsWith(t, "www.")
+}
+
+fn AccessibilityCheckerBlend(top Rgba, under Rgba) Rgba {
+    const a = top.A
+    return NewRgba(top.R * a + under.R * (1.0 - a), top.G * a + under.G * (1.0 - a), top.B * a + under.B * (1.0 - a), 1.0)
+}

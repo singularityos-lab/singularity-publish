@@ -1,0 +1,1014 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+enum InkKind {
+    Process
+    Spot
+    All
+}
+
+methods InkKind {
+    fn Value(self) i32 {
+        match self {
+            Process: 0
+            Spot: 1
+            All: 2
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn InkKindOf(value i32) InkKind {
+    if value == 1 return InkKind.Spot
+    if value == 2 return InkKind.All
+    InkKind.Process
+}
+
+struct inkColorData {
+    kind InkKind
+    c f64
+    m f64
+    y f64
+    k f64
+    spot String
+    tint f64
+    overprint bool
+}
+
+struct InkColor implements cells.Handle<InkColor> {
+    cell cells.Cell<inkColorData>
+
+    fn Clone(self) InkColor { InkColor { cell = self.cell.Clone() } }
+
+    fn Same(self, other InkColor) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) InkKind { cells.Read(self.cell, fn(data inkColorData) InkKind { data.kind }) }
+
+    fn SetKind(self, value InkKind) void { self.cell.Edit(fn(&data inkColorData) void capture(value) { data.kind = value }) }
+
+    fn C(self) f64 { cells.Read(self.cell, fn(data inkColorData) f64 { data.c }) }
+
+    fn SetC(self, value f64) void { self.cell.Edit(fn(&data inkColorData) void capture(value) { data.c = value }) }
+
+    fn M(self) f64 { cells.Read(self.cell, fn(data inkColorData) f64 { data.m }) }
+
+    fn SetM(self, value f64) void { self.cell.Edit(fn(&data inkColorData) void capture(value) { data.m = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data inkColorData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data inkColorData) void capture(value) { data.y = value }) }
+
+    fn K(self) f64 { cells.Read(self.cell, fn(data inkColorData) f64 { data.k }) }
+
+    fn SetK(self, value f64) void { self.cell.Edit(fn(&data inkColorData) void capture(value) { data.k = value }) }
+
+    fn Spot(self) String { cells.Read(self.cell, fn(data inkColorData) String { strings.Copy(data.spot) }) }
+
+    fn SetSpot(self, value String) void { self.cell.Edit(fn(&data inkColorData) void capture(value) { data.spot = strings.Copy(value) }) }
+
+    fn Tint(self) f64 { cells.Read(self.cell, fn(data inkColorData) f64 { data.tint }) }
+
+    fn SetTint(self, value f64) void { self.cell.Edit(fn(&data inkColorData) void capture(value) { data.tint = value }) }
+
+    fn Overprint(self) bool { cells.Read(self.cell, fn(data inkColorData) bool { data.overprint }) }
+
+    fn SetOverprint(self, value bool) void { self.cell.Edit(fn(&data inkColorData) void capture(value) { data.overprint = value }) }
+
+    fn Key(self) String {
+        return format.I32(self.Kind().Value()) + "|" + values.Fixed(self.C(), 4) + "|" + values.Fixed(self.M(), 4) + "|" + values.Fixed(self.Y(), 4) + "|" + values.Fixed(self.K(), 4) + "|" + self.Spot() + "|" + values.Fixed(self.Tint(), 4) + "|" + format.I32(1 if self.Overprint() else 0)
+    }
+
+    fn ProcessValues(self, &oc f64, &om f64, &oy f64, &ok f64) void {
+        if self.Kind() == InkKind.All {
+            ok = self.Tint()
+            oy = (ok * 1.0)
+            om = (oy * 1.0)
+            oc = (om * 1.0)
+            return
+        }
+        const t = self.Tint() if self.Kind() == InkKind.Spot else 1.0
+        oc = self.C() * t
+        om = self.M() * t
+        oy = self.Y() * t
+        ok = self.K() * t
+    }
+
+    fn InkFor(self, plate String) f64 {
+        if self.Kind() == InkKind.All return self.Tint()
+        if self.Kind() == InkKind.Spot {
+            return self.Tint() if plate == self.Spot() else 0.0
+        }
+        if plate == InksCyan() return self.C()
+        if plate == InksMagenta() return self.M()
+        if plate == InksYellow() return self.Y()
+        if plate == InksBlack() return self.K()
+        return 0.0
+    }
+}
+
+fn NoInkColor() InkColor { InkColor { cell = cells.NullCell<inkColorData>() } }
+
+fn inkColorFields() inkColorData {
+
+    inkColorData {
+        kind = InkKind.Process
+        c = 0.0
+        m = 0.0
+        y = 0.0
+        k = 0.0
+        spot = ""
+        tint = 1.0
+        overprint = false
+    }
+}
+
+fn freshInkColor() InkColor {
+
+    InkColor { cell = cells.NewCell(inkColorFields()) }
+}
+
+fn NewInkColor() InkColor {
+    const made = freshInkColor()
+    made
+}
+
+struct inksData {
+    made bool
+}
+
+struct Inks implements cells.Handle<Inks> {
+    cell cells.Cell<inksData>
+
+    fn Clone(self) Inks { Inks { cell = self.cell.Clone() } }
+
+    fn Same(self, other Inks) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoInks() Inks { Inks { cell = cells.NullCell<inksData>() } }
+
+fn inksFields() inksData {
+
+    inksData {
+        made = true
+    }
+}
+
+fn freshInks() Inks {
+
+    Inks { cell = cells.NewCell(inksFields()) }
+}
+
+fn NewInks() Inks {
+    const made = freshInks()
+    made
+}
+
+fn InksCyan() String { "Cyan" }
+
+fn InksMagenta() String { "Magenta" }
+
+fn InksYellow() String { "Yellow" }
+
+fn InksBlack() String { "Black" }
+
+fn InksRegistration() String { "Registration" }
+
+fn InksProcess() cells.List<String> {
+    return cells.TextsOf([InksCyan(), InksMagenta(), InksYellow(), InksBlack()])
+}
+
+fn InksResolve(pubValue Publication, cm ColorManager, raw String) InkColor {
+    if raw == ColorRefNone() return NoInkColor()
+    const spec = pubValue.Canonical(raw)
+    const ink = NewInkColor()
+    if ColorRefIsSwatch(spec) {
+        const name = ColorRefSwatchName(spec)
+        var t = numeric.Clamp(ColorRefTintOf(spec) / 100.0, 0.0, 1.0)
+        const sw = pubValue.Swatch(name)
+        if sw.IsNull() {
+            ink.SetK(t)
+            return ink
+        }
+        if name == InksRegistration() {
+            ink.SetKind(InkKind.All)
+            ink.SetTint(t)
+            return ink
+        }
+        var c = 0.0
+        var m = 0.0
+        var y = 0.0
+        var k = 0.0
+        if sw.Model() == ColorModel.Cmyk {
+            c = sw.C()
+            m = sw.M()
+            y = sw.Y()
+            k = sw.K()
+        } else {
+            cm.RgbToCmyk(sw.R(), sw.G(), sw.B(), &c, &m, &y, &k)
+        }
+        if sw.Spot() {
+            ink.SetKind(InkKind.Spot)
+            ink.SetSpot(sw.Name())
+            ink.SetTint(t)
+            ink.SetC(c)
+            ink.SetM(m)
+            ink.SetY(y)
+            ink.SetK(k)
+            return ink
+        }
+        if sw.Model() == ColorModel.Rgb && t < 0.9999 {
+            const v = ColorMathTint(NewRgba(sw.R(), sw.G(), sw.B(), 1.0), t * 100.0)
+            cm.RgbToCmyk(v.R, v.G, v.B, &c, &m, &y, &k)
+            t = 1.0
+        }
+        ink.SetC(c * t)
+        ink.SetM(m * t)
+        ink.SetY(y * t)
+        ink.SetK(k * t)
+        return ink
+    }
+    if strings.StartsWith(spec, "cmyk:") {
+        const f = cells.Split(cells.Substring(spec, 5, -1), ",", 0)
+        if f.Size() == 4 {
+            ink.SetC(numeric.Clamp(UnitsParseNum(.Some(f.At(0)), 0.0), 0.0, 1.0))
+            ink.SetM(numeric.Clamp(UnitsParseNum(.Some(f.At(1)), 0.0), 0.0, 1.0))
+            ink.SetY(numeric.Clamp(UnitsParseNum(.Some(f.At(2)), 0.0), 0.0, 1.0))
+            ink.SetK(numeric.Clamp(UnitsParseNum(.Some(f.At(3)), 0.0), 0.0, 1.0))
+            return ink
+        }
+    }
+    var c = ZeroRgba()
+    if !RgbaParseHex(spec, &c) {
+        c = NewRgba(0.0, 0.0, 0.0, 1.0)
+    }
+    var result f64 = 0.0
+    var result2 f64 = 0.0
+    var result3 f64 = 0.0
+    var result4 f64 = 0.0
+    cm.RgbToCmyk(c.R, c.G, c.B, &result, &result2, &result3, &result4)
+    ink.SetC(result)
+    ink.SetM(result2)
+    ink.SetY(result3)
+    ink.SetK(result4)
+    return ink
+}
+
+fn InksIsRichBlackFree(ink InkColor) bool {
+    return ink.Kind() == InkKind.Process && ink.C() < 0.0001 && ink.M() < 0.0001 && ink.Y() < 0.0001 && ink.K() > 0.9999
+}
+
+struct sentinelOutputData {
+    cm ColorManager
+    palette cells.List<InkColor>
+    index cells.Map<String, i32>
+    overprintBlack bool
+}
+
+struct SentinelOutput implements cells.Handle<SentinelOutput> {
+    base ColorOutput
+    cell cells.Cell<sentinelOutputData>
+
+    fn Clone(self) SentinelOutput { SentinelOutput { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other SentinelOutput) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cm(self) ColorManager { cells.Read(self.cell, fn(data sentinelOutputData) ColorManager { data.cm.Clone() }) }
+
+    fn SetCm(self, value ColorManager) void { self.cell.Edit(fn(&data sentinelOutputData) void capture(value) { data.cm = value.Clone() }) }
+
+    fn Palette(self) cells.List<InkColor> { cells.Read(self.cell, fn(data sentinelOutputData) cells.List<InkColor> { data.palette.Clone() }) }
+
+    fn SetPalette(self, value cells.List<InkColor>) void { self.cell.Edit(fn(&data sentinelOutputData) void capture(value) { data.palette = value.Clone() }) }
+
+    fn Index(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data sentinelOutputData) cells.Map<String, i32> { data.index.Clone() }) }
+
+    fn SetIndex(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data sentinelOutputData) void capture(value) { data.index = value.Clone() }) }
+
+    fn OverprintBlack(self) bool { cells.Read(self.cell, fn(data sentinelOutputData) bool { data.overprintBlack }) }
+
+    fn SetOverprintBlack(self, value bool) void { self.cell.Edit(fn(&data sentinelOutputData) void capture(value) { data.overprintBlack = value }) }
+
+    fn Add(self, ink InkColor) i32 {
+        const key = ink.Key()
+        if self.Index().Has(key) return values.ValueOr<i32>(self.Index().Get(key), 0)
+        const i = self.Palette().Size()
+        self.Palette().Add(ink.Clone())
+        self.Index().Set(strings.Copy(key), i)
+        return i
+    }
+
+    fn Map(self, pubValue Publication, spec String, screen Rgba) Rgba {
+        if spec == ColorRefNone() return screen
+        const ink = InksResolve(pubValue, self.Cm(), spec)
+        if ink.IsNull() return screen
+        ink.SetOverprint(self.base.Overprint() || self.OverprintBlack() && InksIsRichBlackFree(ink))
+        return SentinelOutputEncode(self.Add(ink), ink.Overprint(), screen.A)
+    }
+
+    fn MapRaw(self, c Rgba) Rgba {
+        const ink = NewInkColor()
+        var result f64 = 0.0
+        var result2 f64 = 0.0
+        var result3 f64 = 0.0
+        var result4 f64 = 0.0
+        self.Cm().RgbToCmyk(c.R, c.G, c.B, &result, &result2, &result3, &result4)
+        ink.SetC(result)
+        ink.SetM(result2)
+        ink.SetY(result3)
+        ink.SetK(result4)
+        return SentinelOutputEncode(self.Add(ink), false, c.A)
+    }
+
+    fn Decode(self, r f64, g f64, b f64, &overprintFlag bool) InkColor {
+        overprintFlag = false
+        const rb = values.IntOfF64(numeric.Round(r * 255.0))
+        const gb = values.IntOfF64(numeric.Round(g * 255.0))
+        const bb = values.IntOfF64(numeric.Round(b * 255.0))
+        if numeric.Abs(r * 255.0 - f64.From(rb)) > 0.02 || numeric.Abs(g * 255.0 - f64.From(gb)) > 0.02 || numeric.Abs(b * 255.0 - f64.From(bb)) > 0.02 return NoInkColor()
+        if bb != SentinelOutputMarkKnockout() && bb != SentinelOutputMarkOverprint() return NoInkColor()
+        const i = values.ShlI32(rb, 8) | gb
+        if i < 0 || i >= self.Palette().Size() return NoInkColor()
+        overprintFlag = bb == SentinelOutputMarkOverprint()
+        return self.Palette().At(i)
+    }
+}
+
+fn NoSentinelOutput() SentinelOutput { SentinelOutput { base = NoColorOutput() cell = cells.NullCell<sentinelOutputData>() } }
+
+fn sentinelOutputFields() sentinelOutputData {
+
+    sentinelOutputData {
+        cm = NoColorManager()
+        palette = cells.Handles<InkColor>()
+        index = cells.TextMap<i32>(fn(value i32) i32 { value })
+        overprintBlack = false
+    }
+}
+
+fn freshSentinelOutput() SentinelOutput {
+    const cell0 = cells.NewCell(sentinelOutputFields())
+    SentinelOutput { base = ColorOutput { cell = cells.NewCell(colorOutputFields()) sort = .SentinelOutput(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewSentinelOutput(pubValue Publication, manager ColorManager) SentinelOutput {
+    const made = freshSentinelOutput()
+    const found = manager.Clone()
+    made.SetCm(found.Clone() if !found.IsNull() else ColorManagerForSettings(pubValue.Settings()))
+    made.SetOverprintBlack(pubValue.Settings().OverprintBlack())
+    made
+}
+
+fn SentinelOutputMarkKnockout() i32 { 251 }
+
+fn SentinelOutputMarkOverprint() i32 { 253 }
+
+fn SentinelOutputEncode(i i32, overprint bool, alpha f64) Rgba {
+    return NewRgba(f64.From((i >> 8) & 0xff) / 255.0, f64.From(i & 0xff) / 255.0, f64.From(SentinelOutputMarkOverprint() if overprint else SentinelOutputMarkKnockout()) / 255.0, alpha)
+}
+
+struct plateOutputData {
+    plate String
+    cm ColorManager
+    overprintBlack bool
+    images cells.Map<drawing.Picture, drawing.Picture>
+}
+
+struct PlateOutput implements cells.Handle<PlateOutput> {
+    base ColorOutput
+    cell cells.Cell<plateOutputData>
+
+    fn Clone(self) PlateOutput { PlateOutput { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other PlateOutput) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Plate(self) String { cells.Read(self.cell, fn(data plateOutputData) String { strings.Copy(data.plate) }) }
+
+    fn SetPlate(self, value String) void { self.cell.Edit(fn(&data plateOutputData) void capture(value) { data.plate = strings.Copy(value) }) }
+
+    fn Cm(self) ColorManager { cells.Read(self.cell, fn(data plateOutputData) ColorManager { data.cm.Clone() }) }
+
+    fn SetCm(self, value ColorManager) void { self.cell.Edit(fn(&data plateOutputData) void capture(value) { data.cm = value.Clone() }) }
+
+    fn OverprintBlack(self) bool { cells.Read(self.cell, fn(data plateOutputData) bool { data.overprintBlack }) }
+
+    fn SetOverprintBlack(self, value bool) void { self.cell.Edit(fn(&data plateOutputData) void capture(value) { data.overprintBlack = value }) }
+
+    fn Images(self) cells.Map<drawing.Picture, drawing.Picture> { cells.Read(self.cell, fn(data plateOutputData) cells.Map<drawing.Picture, drawing.Picture> { data.images.Clone() }) }
+
+    fn SetImages(self, value cells.Map<drawing.Picture, drawing.Picture>) void { self.cell.Edit(fn(&data plateOutputData) void capture(value) { data.images = value.Clone() }) }
+
+    fn Map(self, pubValue Publication, spec String, screen Rgba) Rgba {
+        if spec == ColorRefNone() return screen
+        const ink = InksResolve(pubValue, self.Cm(), spec)
+        if ink.IsNull() return screen
+        const v = numeric.Clamp(ink.InkFor(self.Plate()), 0.0, 1.0)
+        const op = self.base.Overprint() || self.OverprintBlack() && InksIsRichBlackFree(ink)
+        if op && v < 0.0001 return NewRgba(1.0, 1.0, 1.0, 0.0)
+        return NewRgba(1.0 - v, 1.0 - v, 1.0 - v, screen.A)
+    }
+
+    fn MapRaw(self, c Rgba) Rgba {
+        var cc = 0.0
+        var m = 0.0
+        var y = 0.0
+        var k = 0.0
+        self.Cm().RgbToCmyk(c.R, c.G, c.B, &cc, &m, &y, &k)
+        var v = 0.0
+        const subject = self.Plate()
+        if subject == InksCyan() {
+            v = cc
+        }
+        if subject == InksMagenta() {
+            v = m
+        }
+        if subject == InksYellow() {
+            v = y
+        }
+        if subject == InksBlack() {
+            v = k
+        }
+        return NewRgba(1.0 - v, 1.0 - v, 1.0 - v, c.A)
+    }
+
+    fn MapImage(self, src drawing.Picture) drawing.Picture {
+        if self.Images().Has(src) return values.ValueOr<drawing.Picture>(self.Images().Get(src), drawing.NoPicture())
+        var channel = -1
+        const subject = self.Plate()
+        if subject == InksCyan() {
+            channel = 0
+        }
+        if subject == InksMagenta() {
+            channel = 1
+        }
+        if subject == InksYellow() {
+            channel = 2
+        }
+        if subject == InksBlack() {
+            channel = 3
+        }
+        const w = src.Width()
+        const h = src.Height()
+        const cmyk = self.Cm().SurfaceToCmyk(src) if channel >= 0 else values.NewOctets(0)
+        const dst = drawing.NewPicture(w, h)
+        const s = PixelBytes(src)
+        const d = PixelBytes(dst)
+        const ss = src.Width() * 4
+        const ds = dst.Width() * 4
+        const le = 1234 == 1234
+        const alpha = src.Surface().Format() == sit.SurfaceFormat.Argb32
+        for y in range(0, h, 1) {
+            for x in range(0, w, 1) {
+                const a u32 = u32.From(s.At(y * ss + x * 4 + (3 if le else 0))) if alpha else 255
+                const ink u32 = u32.From(cmyk.At((y * w + x) * 4 + channel)) if channel >= 0 else 0
+                const g = values.MulU32(values.SubU32(u32.From(255), ink), a) / 255
+                const di = y * ds + x * 4
+                d.Set(di, values.ByteOfU32(g))
+                d.Set(di + 1, values.ByteOfU32(g))
+                d.Set(di + 2, values.ByteOfU32(g))
+                d.Set(di + 3, values.ByteOfU32(a))
+                if !le {
+                    d.Set(di, values.ByteOfU32(a))
+                    d.Set(di + 3, values.ByteOfU32(g))
+                }
+            }
+        }
+        PixelsPut(dst, d)
+        self.Images().Set(src.Clone(), dst.Clone())
+        return dst
+    }
+}
+
+fn NoPlateOutput() PlateOutput { PlateOutput { base = NoColorOutput() cell = cells.NullCell<plateOutputData>() } }
+
+fn plateOutputFields() plateOutputData {
+
+    plateOutputData {
+        plate = ""
+        cm = NoColorManager()
+        overprintBlack = false
+        images = cells.NewMap<drawing.Picture, drawing.Picture>(fn(value drawing.Picture) drawing.Picture { value.Clone() }, fn(left drawing.Picture, right drawing.Picture) bool { left.Same(right) }, fn(value drawing.Picture) u64 { value.Surface().Identity() }, fn(value drawing.Picture) drawing.Picture { value.Clone() })
+    }
+}
+
+fn freshPlateOutput() PlateOutput {
+    const cell0 = cells.NewCell(plateOutputFields())
+    PlateOutput { base = ColorOutput { cell = cells.NewCell(colorOutputFields()) sort = .PlateOutput(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewPlateOutput(pubValue Publication, plate String) PlateOutput {
+    const made = freshPlateOutput()
+    made.SetPlate(strings.Copy(plate))
+    made.SetCm(ColorManagerForSettings(pubValue.Settings()))
+    made.SetOverprintBlack(pubValue.Settings().OverprintBlack())
+    made
+}
+
+struct sheetBoxesData {
+    trim Rect
+    bleed Rect
+    height f64
+}
+
+struct SheetBoxes implements cells.Handle<SheetBoxes> {
+    cell cells.Cell<sheetBoxesData>
+
+    fn Clone(self) SheetBoxes { SheetBoxes { cell = self.cell.Clone() } }
+
+    fn Same(self, other SheetBoxes) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Trim(self) Rect { cells.Read(self.cell, fn(data sheetBoxesData) Rect { data.trim }) }
+
+    fn SetTrim(self, value Rect) void { self.cell.Edit(fn(&data sheetBoxesData) void capture(value) { data.trim = value }) }
+
+    fn Bleed(self) Rect { cells.Read(self.cell, fn(data sheetBoxesData) Rect { data.bleed }) }
+
+    fn SetBleed(self, value Rect) void { self.cell.Edit(fn(&data sheetBoxesData) void capture(value) { data.bleed = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data sheetBoxesData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data sheetBoxesData) void capture(value) { data.height = value }) }
+}
+
+fn NoSheetBoxes() SheetBoxes { SheetBoxes { cell = cells.NullCell<sheetBoxesData>() } }
+
+fn sheetBoxesFields() sheetBoxesData {
+
+    sheetBoxesData {
+        trim = ZeroRect()
+        bleed = ZeroRect()
+        height = 0.0
+    }
+}
+
+fn freshSheetBoxes() SheetBoxes {
+
+    SheetBoxes { cell = cells.NewCell(sheetBoxesFields()) }
+}
+
+fn NewSheetBoxes(trim Rect, bleed Rect, height f64) SheetBoxes {
+    const made = freshSheetBoxes()
+    made.SetTrim(trim)
+    made.SetBleed(bleed)
+    made.SetHeight(height)
+    made
+}
+
+struct prepressExportData {
+    made bool
+}
+
+struct PrepressExport implements cells.Handle<PrepressExport> {
+    cell cells.Cell<prepressExportData>
+
+    fn Clone(self) PrepressExport { PrepressExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other PrepressExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPrepressExport() PrepressExport { PrepressExport { cell = cells.NullCell<prepressExportData>() } }
+
+fn prepressExportFields() prepressExportData {
+
+    prepressExportData {
+        made = true
+    }
+}
+
+fn freshPrepressExport() PrepressExport {
+
+    PrepressExport { cell = cells.NewCell(prepressExportFields()) }
+}
+
+fn NewPrepressExport() PrepressExport {
+    const made = freshPrepressExport()
+    made
+}
+
+fn PrepressExportFlattenPpi() f64 { 300.0 }
+
+fn PrepressExportPlates(pubValue Publication) cells.List<String> {
+    const list = cells.Texts()
+    for p in InksProcess().Items() {
+        list.Add(strings.Copy(p))
+    }
+    for sw in pubValue.Swatches().Items() {
+        if !sw.Spot() || sw.Name() == InksRegistration() continue
+        if pubValue.SwatchInUse(sw.Name()) || PrepressExportSpotInText(pubValue, sw.Name()) {
+            list.Add(sw.Name())
+        }
+    }
+    return list
+}
+
+fn PrepressExportSpotInText(pubValue Publication, name String) bool {
+    for st in pubValue.Styles().Character().Items() {
+        if !st.Chars().Color().IsNone() && ColorRefSwatchName(cells.OrEmpty(st.Chars().Color())) == name return true
+    }
+    const found = values.NewFlagVar(false)
+    const name2 = strings.Copy(name)
+    const found2 = found.Clone()
+    pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($name2, $found2) {
+        const tb = r.Item().AsTableItem()
+        if !tb.IsNull() {
+            for row in tb.Cells().Items() {
+                for c in row.Items() {
+                    for p in c.Story().Paras().Items() {
+                        for run in p.Runs().Items() {
+                            if !run.Fmt().Color().IsNone() && strings.Equal(ColorRefSwatchName(cells.OrEmpty(run.Fmt().Color())), name2) {
+                                found2.Set(true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return !found2.Get()
+    }))
+    return found.Get()
+}
+
+fn PrepressExportPlatePublication(pubValue Publication, plate String) Publication {
+    const p = pubValue.Duplicate()
+    p.SetOutput(NewPlateOutput(p, plate).base.Clone())
+    return p
+}
+
+fn PrepressExportBoxes(ex Exporter, sheets cells.List<Sheet>) cells.List<SheetBoxes> {
+    const pubValue = ex.Pub()
+    const list = cells.Handles<SheetBoxes>()
+    for sh in sheets.Items() {
+        const mediaValue = NewRect(0.0, 0.0, sh.W(), sh.H())
+        var trim = mediaValue
+        var bleed = mediaValue
+        var any = false
+        for s in sh.Slots().Items() {
+            const t = NewRect(s.X(), s.Y(), s.W(), s.H())
+            const br = pubValue.BleedRect(s.Page()) if ex.Opts().Bleed() else pubValue.PageRect(s.Page())
+            const b = NewRect(s.X() + br.X * s.Scale(), s.Y() + br.Y * s.Scale(), br.W * s.Scale(), br.H * s.Scale())
+            trim = trim.Union(t) if any else t
+            bleed = bleed.Union(b) if any else b
+            any = true
+        }
+        bleed = PrepressExportClip(bleed.Union(trim), mediaValue)
+        trim = PrepressExportClip(trim, bleed)
+        list.Add(NewSheetBoxes(trim, bleed, sh.H()))
+    }
+    return list
+}
+
+fn PrepressExportClip(r Rect, to Rect) Rect {
+    const x0 = numeric.Max(r.X, to.X)
+    const y0 = numeric.Max(r.Y, to.Y)
+    const x1 = numeric.Min(r.X2(), to.X2())
+    const y1 = numeric.Min(r.Y2(), to.Y2())
+    return NewRect(x0, y0, numeric.Max(0.0, x1 - x0), numeric.Max(0.0, y1 - y0))
+}
+
+fn PrepressExportTempPath() String {
+    return values.JoinPath([values.TemporaryDirectory(), "publish-prepress-" + format.U32(values.RandomUint()) + "-" + format.I64(values.MonotonicMicros()) + ".pdf"])
+}
+
+fn PrepressExportSetMetadata(surf drawing.Picture, pubValue Publication) void {
+    if pubValue.Meta().Title() != "" {
+        surf.Surface().SetMetadata(sit.PdfMetadata.Title, pubValue.Meta().Title())
+    }
+    if pubValue.Meta().Author() != "" {
+        surf.Surface().SetMetadata(sit.PdfMetadata.Author, pubValue.Meta().Author())
+    }
+    if pubValue.Meta().Subject() != "" {
+        surf.Surface().SetMetadata(sit.PdfMetadata.Subject, pubValue.Meta().Subject())
+    }
+    if pubValue.Meta().Keywords() != "" {
+        surf.Surface().SetMetadata(sit.PdfMetadata.Keywords, pubValue.Meta().Keywords())
+    }
+    surf.Surface().SetMetadata(sit.PdfMetadata.Creator, "Singularity Publish")
+}
+
+fn PrepressExportExportPdf(pubValue Publication, opts ExportOptions, path String) Result<i32, values.Fault> {
+    if opts.Separations() {
+        const got = PrepressExportExportSeparations(pubValue, opts, path) else fault { return .Err(fault) }
+        return .Ok(got)
+    }
+    const copy = pubValue.Duplicate()
+    const cm = ColorManagerForSettings(copy.Settings())
+    const sentinel = NewSentinelOutput(copy, cm)
+    copy.SetOutput(sentinel.base.Clone())
+    const ex = NewExporter(copy, opts)
+    const sheets = ex.Sheets()
+    if sheets.Size() == 0 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "There are no pages to export.")))
+    }
+    const tmp = PrepressExportTempPath()
+    var left Option<values.Fault> = .None
+    while true {
+        const surf = drawing.NewPdfPicture(tmp, sheets.At(0).W(), sheets.At(0).H())
+        surf.Surface().RestrictToVersion(sit.PdfVersion.Version14)
+        PrepressExportSetMetadata(surf, pubValue)
+        ex.PrepareLinks(sheets)
+        const cr = surf.Canvas()
+        const flatten = opts.ColorMode() == ColorMode.Pdfx1a || opts.ColorMode() == ColorMode.Pdfx3
+        for sh in sheets.Items() {
+            surf.Surface().SetSize(sh.W(), sh.H())
+            if opts.Impose() == ImposeMode.None && sh.Slots().Size() == 1 {
+                surf.Surface().SetPageLabel(pubValue.PageLabel(sh.Slots().At(0).Page()))
+            }
+            const regions = cells.IntMap<Rect>(fn(value Rect) Rect { value })
+            if flatten {
+                const skip = cells.IntSet()
+                for slot in sh.Slots().Items() {
+                    const area = PrepressExportTransparentArea(pubValue, slot.Page(), skip)
+                    if !area.IsNone() {
+                        regions.Set(slot.Page(), valueRect(area))
+                    }
+                }
+                ex.Renderer().Opts().SetSkip(skip.Clone() if skip.Size() > 0 else cells.NullSet<i32>())
+            }
+            ex.DrawSheet(cr, sh)
+            if regions.Size() > 0 {
+                for slot in sh.Slots().Items() {
+                    if regions.Has(slot.Page()) {
+                        PrepressExportPaintFlattened(cr, pubValue, slot, values.ValueOr<Rect>(regions.Get(slot.Page()), ZeroRect()))
+                    }
+                }
+                ex.Renderer().Opts().SetSkip(cells.NullSet<i32>())
+            }
+            ex.EmitDestinations(cr, sh)
+            cr.ShowPage()
+        }
+        ex.AddOutline(surf)
+        surf.Surface().Finish()
+        if surf.Surface().Status() != 0 {
+            left = .Some(values.NewFault("GLib.FileError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Can't write the PDF: %s"), sit.CanvasStatusText(surf.Surface().Status()))))
+            break
+        }
+        var data = values.NoOctets()
+        const got = values.ReadFile(tmp) else fault {
+            left = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        const pp = NewPdfPrepress(sentinel, cm)
+        pp.SetStandard(opts.ColorMode())
+        pp.SetTitle(pubValue.Meta().Title())
+        pp.SetBoxes(PrepressExportBoxes(ex, sheets))
+        const got2 = pp.Process(data) else fault {
+            left = .Some(fault)
+            break
+        }
+        const done = values.WriteFile(path, got2) else fault {
+            left = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    discard values.RemoveFile(tmp)
+    match left {
+        Some(raised): {
+            return .Err(raised)
+        }
+        None: {}
+    }
+    return .Ok(sheets.Size())
+}
+
+fn PrepressExportIsTransparent(pubValue Publication, it Item) bool {
+    if it.Opacity() < 0.999 || it.Shadow().Enabled() || it.Effects().Any() return true
+    for st in it.Fill().Stops().Items() {
+        if st.Opacity() < 0.999 return true
+    }
+    const im = it.AsImageFrame()
+    if !im.IsNull() {
+        const inf = ImageStoreGetDefault().Info(pubValue, im)
+        if !inf.IsNull() && inf.HasAlpha() return true
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            if PrepressExportIsTransparent(pubValue, c) return true
+        }
+    }
+    return false
+}
+
+fn PrepressExportTransparentArea(pubValue Publication, page i32, skip cells.Set<i32>) Option<Rect> {
+    if page < 0 || page >= pubValue.Pages().Size() return .None
+    const items = cells.Handles<Item>()
+    items.AddAll(pubValue.MasterItemsFor(page))
+    items.AddAll(pubValue.Pages().At(page).Items())
+    var area Option<Rect> = .None
+    for it in items.Items() {
+        if it.Hidden() || !PrepressExportIsTransparent(pubValue, it) continue
+        discard skip.Add(it.IdValue())
+        var grow = 2.0
+        if it.Shadow().Enabled() {
+            grow += numeric.Abs(it.Shadow().Dx()) + numeric.Abs(it.Shadow().Dy()) + it.Shadow().Blur() * 2.0
+        }
+        if it.Effects().Glow() {
+            grow += it.Effects().GlowSize() * 2.0
+        }
+        if it.Effects().Reflection() {
+            grow += it.Bounds().H * it.Effects().ReflectionSize() + it.Effects().ReflectionDistance()
+        }
+        const b = it.Bounds()
+        const r = NewRect(b.X - grow, b.Y - grow, b.W + 2.0 * grow, b.H + 2.0 * grow)
+        area = .Some(r) if area.IsNone() else .Some(valueRect(area).Union(r))
+    }
+    if area.IsNone() return .None
+    const bl = pubValue.BleedRect(page)
+    const x0 = numeric.Max(valueRect(area).X, bl.X)
+    const y0 = numeric.Max(valueRect(area).Y, bl.Y)
+    const x1 = numeric.Min(valueRect(area).X2(), bl.X2())
+    const y1 = numeric.Min(valueRect(area).Y2(), bl.Y2())
+    if x1 <= x0 || y1 <= y0 return .None
+    return .Some(NewRect(x0, y0, x1 - x0, y1 - y0))
+}
+
+fn PrepressExportPaintFlattened(cr sit.Canvas, pubValue Publication, slot SheetSlot, area Rect) void {
+    const sc = PrepressExportFlattenPpi() / 72.0
+    const w = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(area.W * sc)))
+    const h = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(area.H * sc)))
+    const img = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, w, h)
+    const ic = img.Canvas()
+    ic.SetSourceRgb(1.0, 1.0, 1.0)
+    ic.Paint()
+    ic.Scale(sc, sc)
+    ic.Translate(-area.X, -area.Y)
+    const r = NewRenderer(pubValue, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.Opts().SetPlaceholders(false)
+    r.Opts().SetOversetMarks(false)
+    r.DrawPage(ic, slot.Page(), true)
+    cr.Save()
+    cr.Translate(slot.X(), slot.Y())
+    cr.Scale(slot.Scale(), slot.Scale())
+    cr.Rectangle(area.X, area.Y, area.W, area.H)
+    cr.Clip()
+    cr.Translate(area.X, area.Y)
+    cr.Scale(1.0 / sc, 1.0 / sc)
+    cr.SetSourceSurface(img.Surface(), 0.0, 0.0)
+    cr.Paint()
+    cr.Restore()
+}
+
+fn PrepressExportSeparationOptions(o ExportOptions) ExportOptions {
+    const n = NewExportOptions()
+    n.SetRanges(o.Ranges())
+    n.SetSpreads(o.Spreads())
+    n.SetBleed(o.Bleed())
+    n.SetCropMarks(true)
+    n.SetBleedMarks(o.BleedMarks())
+    n.SetRegMarks(true)
+    n.SetPageInfo(o.PageInfo())
+    n.SetColorBars(o.ColorBars())
+    n.SetMarksOffset(o.MarksOffset())
+    n.SetImpose(o.Impose())
+    n.SetSheetW(o.SheetW())
+    n.SetSheetH(o.SheetH())
+    n.SetRows(o.Rows())
+    n.SetCols(o.Cols())
+    n.SetGap(o.Gap())
+    n.SetStepRepeat(o.StepRepeat())
+    n.SetTileScale(o.TileScale())
+    n.SetTileOverlap(o.TileOverlap())
+    return n
+}
+
+fn PrepressExportSelectedPlates(pubValue Publication, opts ExportOptions) cells.List<String> {
+    const used = PrepressExportPlates(pubValue)
+    if opts.Plates().Size() == 0 return used
+    const list = cells.Texts()
+    for p in used.Items() {
+        if opts.Plates().Contains(p) {
+            list.Add(strings.Copy(p))
+        }
+    }
+    return list
+}
+
+fn PrepressExportDrawPlateLabel(cr sit.Canvas, sh Sheet, label String) void {
+    const layout = typeset.NewParagraph(TextEngineContext())
+    const fd = drawing.NewFontSpec()
+    fd.SetFamily("Inter")
+    fd.SetAbsoluteSize(f64.From(7 * 1024))
+    layout.SetFont(fd)
+    layout.SetText(label)
+    cr.Save()
+    cr.SetSourceRgb(0.0, 0.0, 0.0)
+    cr.MoveTo(4.0, 3.0)
+    layout.Show(cr)
+    cr.Restore()
+}
+
+fn PrepressExportExportSeparations(pubValue Publication, opts ExportOptions, path String) Result<i32, values.Fault> {
+    const o = PrepressExportSeparationOptions(opts)
+    const inks = PrepressExportSelectedPlates(pubValue, opts)
+    if inks.Size() == 0 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "There are no plates to export.")))
+    }
+    const probe = NewExporter(pubValue, o)
+    const sheets = probe.Sheets()
+    if sheets.Size() == 0 {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "There are no pages to export.")))
+    }
+    const exporters = cells.Handles<Exporter>()
+    for ink in inks.Items() {
+        exporters.Add(NewExporter(PrepressExportPlatePublication(pubValue, ink), o))
+    }
+    const tmp = PrepressExportTempPath()
+    var pages = 0
+    var left Option<values.Fault> = .None
+    while true {
+        const surf = drawing.NewPdfPicture(tmp, sheets.At(0).W(), sheets.At(0).H())
+        surf.Surface().RestrictToVersion(sit.PdfVersion.Version14)
+        PrepressExportSetMetadata(surf, pubValue)
+        const cr = surf.Canvas()
+        for s in range(0, sheets.Size(), 1) {
+            const sh = sheets.At(s)
+            const name = i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), pubValue.PageLabel(sh.Slots().At(0).Page())) if o.Impose() == ImposeMode.None && sh.Slots().Size() == 1 else (sh.Label() if sh.Label() != "" else i18n.Fill1(i18n.TrIn("singularity-publish", "Sheet %d"), format.I32(s + 1)))
+            for i in range(0, inks.Size(), 1) {
+                surf.Surface().SetSize(sh.W(), sh.H())
+                const label = name + "  " + inks.At(i)
+                surf.Surface().SetPageLabel(label)
+                exporters.At(i).DrawSheet(cr, sh)
+                PrepressExportDrawPlateLabel(cr, sh, label)
+                cr.ShowPage()
+                pages += 1
+            }
+        }
+        surf.Surface().Finish()
+        if surf.Surface().Status() != 0 {
+            left = .Some(values.NewFault("GLib.FileError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Can't write the PDF: %s"), sit.CanvasStatusText(surf.Surface().Status()))))
+            break
+        }
+        var data = values.NoOctets()
+        const got = values.ReadFile(tmp) else fault {
+            left = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        const allBoxes = PrepressExportBoxes(probe, sheets)
+        const perPage = cells.Handles<SheetBoxes>()
+        for b in allBoxes.Items() {
+            for i in range(0, inks.Size(), 1) {
+                perPage.Add(b.Clone())
+            }
+        }
+        const pp = NewPdfPrepress(NoSentinelOutput(), ColorManagerForSettings(pubValue.Settings()))
+        pp.SetStandard(ColorMode.Rgb)
+        pp.SetGrayPlates(true)
+        pp.SetTitle(pubValue.Meta().Title())
+        pp.SetBoxes(perPage.Clone())
+        const got2 = pp.Process(data) else fault {
+            left = .Some(fault)
+            break
+        }
+        const done = values.WriteFile(path, got2) else fault {
+            left = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    discard values.RemoveFile(tmp)
+    match left {
+        Some(raised): {
+            return .Err(raised)
+        }
+        None: {}
+    }
+    return .Ok(pages)
+}

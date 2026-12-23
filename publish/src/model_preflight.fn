@@ -1,0 +1,655 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+enum Severity {
+    Error
+    Warning
+    Info
+}
+
+methods Severity {
+    fn Value(self) i32 {
+        match self {
+            Error: 0
+            Warning: 1
+            Info: 2
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn SeverityOf(value i32) Severity {
+    if value == 1 return Severity.Warning
+    if value == 2 return Severity.Info
+    Severity.Error
+}
+
+enum IssueKind {
+    MissingLink
+    ModifiedLink
+    LowRes
+    Overset
+    MissingFont
+    RgbImage
+    RgbColor
+    OutsideBleed
+    OffPage
+    EmptyFrame
+    SpotColor
+    AltText
+    Contrast
+    NoTitle
+    TableHeader
+    LinkText
+    SmallText
+    Transparency
+    EmptyPage
+    HighRes
+    InkLimit
+    BleedSetting
+    PrintTextSize
+}
+
+methods IssueKind {
+    fn Value(self) i32 {
+        match self {
+            MissingLink: 0
+            ModifiedLink: 1
+            LowRes: 2
+            Overset: 3
+            MissingFont: 4
+            RgbImage: 5
+            RgbColor: 6
+            OutsideBleed: 7
+            OffPage: 8
+            EmptyFrame: 9
+            SpotColor: 10
+            AltText: 11
+            Contrast: 12
+            NoTitle: 13
+            TableHeader: 14
+            LinkText: 15
+            SmallText: 16
+            Transparency: 17
+            EmptyPage: 18
+            HighRes: 19
+            InkLimit: 20
+            BleedSetting: 21
+            PrintTextSize: 22
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn IssueKindOf(value i32) IssueKind {
+    if value == 1 return IssueKind.ModifiedLink
+    if value == 2 return IssueKind.LowRes
+    if value == 3 return IssueKind.Overset
+    if value == 4 return IssueKind.MissingFont
+    if value == 5 return IssueKind.RgbImage
+    if value == 6 return IssueKind.RgbColor
+    if value == 7 return IssueKind.OutsideBleed
+    if value == 8 return IssueKind.OffPage
+    if value == 9 return IssueKind.EmptyFrame
+    if value == 10 return IssueKind.SpotColor
+    if value == 11 return IssueKind.AltText
+    if value == 12 return IssueKind.Contrast
+    if value == 13 return IssueKind.NoTitle
+    if value == 14 return IssueKind.TableHeader
+    if value == 15 return IssueKind.LinkText
+    if value == 16 return IssueKind.SmallText
+    if value == 17 return IssueKind.Transparency
+    if value == 18 return IssueKind.EmptyPage
+    if value == 19 return IssueKind.HighRes
+    if value == 20 return IssueKind.InkLimit
+    if value == 21 return IssueKind.BleedSetting
+    if value == 22 return IssueKind.PrintTextSize
+    IssueKind.MissingLink
+}
+
+struct fontCheckData {
+    run fn(String) bool
+}
+
+struct FontCheck implements cells.Handle<FontCheck> {
+    cell cells.Cell<fontCheckData>
+
+    fn Clone(self) FontCheck { FontCheck { cell = self.cell.Clone() } }
+
+    fn Same(self, other FontCheck) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, family String) bool { cells.Read(self.cell, fn(data fontCheckData) bool capture(family) { runFontCheck(data.run, family) }) }
+}
+
+fn NoFontCheck() FontCheck { FontCheck { cell = cells.NullCell<fontCheckData>() } }
+
+fn NewFontCheck($run fn(String) bool) FontCheck { FontCheck { cell = cells.NewCell<fontCheckData>(fontCheckData { run = run }) } }
+
+fn runFontCheck(call fn(String) bool, family String) bool { call(family) }
+
+struct preflightIssueData {
+    severity Severity
+    kind IssueKind
+    message String
+    page i32
+    item i32
+    master String
+}
+
+struct PreflightIssue implements cells.Handle<PreflightIssue> {
+    cell cells.Cell<preflightIssueData>
+
+    fn Clone(self) PreflightIssue { PreflightIssue { cell = self.cell.Clone() } }
+
+    fn Same(self, other PreflightIssue) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Severity(self) Severity { cells.Read(self.cell, fn(data preflightIssueData) Severity { data.severity }) }
+
+    fn SetSeverity(self, value Severity) void { self.cell.Edit(fn(&data preflightIssueData) void capture(value) { data.severity = value }) }
+
+    fn Kind(self) IssueKind { cells.Read(self.cell, fn(data preflightIssueData) IssueKind { data.kind }) }
+
+    fn SetKind(self, value IssueKind) void { self.cell.Edit(fn(&data preflightIssueData) void capture(value) { data.kind = value }) }
+
+    fn Message(self) String { cells.Read(self.cell, fn(data preflightIssueData) String { strings.Copy(data.message) }) }
+
+    fn SetMessage(self, value String) void { self.cell.Edit(fn(&data preflightIssueData) void capture(value) { data.message = strings.Copy(value) }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data preflightIssueData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data preflightIssueData) void capture(value) { data.page = value }) }
+
+    fn Item(self) i32 { cells.Read(self.cell, fn(data preflightIssueData) i32 { data.item }) }
+
+    fn SetItem(self, value i32) void { self.cell.Edit(fn(&data preflightIssueData) void capture(value) { data.item = value }) }
+
+    fn Master(self) String { cells.Read(self.cell, fn(data preflightIssueData) String { strings.Copy(data.master) }) }
+
+    fn SetMaster(self, value String) void { self.cell.Edit(fn(&data preflightIssueData) void capture(value) { data.master = strings.Copy(value) }) }
+
+    fn Category(self) String {
+        const subject = self.Kind()
+        if subject == IssueKind.MissingLink || subject == IssueKind.ModifiedLink return i18n.TrIn("singularity-publish", "Links")
+        if subject == IssueKind.LowRes || subject == IssueKind.HighRes || subject == IssueKind.RgbImage {
+            return i18n.TrIn("singularity-publish", "Images")
+        }
+        if subject == IssueKind.Overset || subject == IssueKind.MissingFont || subject == IssueKind.PrintTextSize {
+            return i18n.TrIn("singularity-publish", "Text")
+        }
+        if subject == IssueKind.RgbColor || subject == IssueKind.SpotColor || subject == IssueKind.Transparency || subject == IssueKind.InkLimit {
+            return i18n.TrIn("singularity-publish", "Colour")
+        }
+        if subject == IssueKind.AltText || subject == IssueKind.Contrast || subject == IssueKind.NoTitle || subject == IssueKind.TableHeader || subject == IssueKind.LinkText || subject == IssueKind.SmallText {
+            return i18n.TrIn("singularity-publish", "Accessibility")
+        }
+        return i18n.TrIn("singularity-publish", "Layout")
+    }
+}
+
+fn NoPreflightIssue() PreflightIssue { PreflightIssue { cell = cells.NullCell<preflightIssueData>() } }
+
+fn preflightIssueFields() preflightIssueData {
+
+    preflightIssueData {
+        severity = Severity.Error
+        kind = IssueKind.MissingLink
+        message = ""
+        page = -1
+        item = -1
+        master = ""
+    }
+}
+
+fn freshPreflightIssue() PreflightIssue {
+
+    PreflightIssue { cell = cells.NewCell(preflightIssueFields()) }
+}
+
+fn NewPreflightIssue(severity Severity, kind IssueKind, message String, page i32, item i32) PreflightIssue {
+    const made = freshPreflightIssue()
+    made.SetSeverity(severity)
+    made.SetKind(kind)
+    made.SetMessage(strings.Copy(message))
+    made.SetPage(page)
+    made.SetItem(item)
+    made
+}
+
+struct preflightData {
+    pubValue Publication
+    minPpi f64
+    errorPpi f64
+    checkPrint bool
+    checkAccessibility bool
+    checkGeneral bool
+    profile PreflightProfile
+    fontCheck FontCheck
+    issues cells.List<PreflightIssue>
+}
+
+struct Preflight implements cells.Handle<Preflight> {
+    cell cells.Cell<preflightData>
+
+    fn Clone(self) Preflight { Preflight { cell = self.cell.Clone() } }
+
+    fn Same(self, other Preflight) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data preflightData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn MinPpi(self) f64 { cells.Read(self.cell, fn(data preflightData) f64 { data.minPpi }) }
+
+    fn SetMinPpi(self, value f64) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.minPpi = value }) }
+
+    fn ErrorPpi(self) f64 { cells.Read(self.cell, fn(data preflightData) f64 { data.errorPpi }) }
+
+    fn SetErrorPpi(self, value f64) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.errorPpi = value }) }
+
+    fn CheckPrint(self) bool { cells.Read(self.cell, fn(data preflightData) bool { data.checkPrint }) }
+
+    fn SetCheckPrint(self, value bool) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.checkPrint = value }) }
+
+    fn CheckAccessibility(self) bool { cells.Read(self.cell, fn(data preflightData) bool { data.checkAccessibility }) }
+
+    fn SetCheckAccessibility(self, value bool) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.checkAccessibility = value }) }
+
+    fn CheckGeneral(self) bool { cells.Read(self.cell, fn(data preflightData) bool { data.checkGeneral }) }
+
+    fn SetCheckGeneral(self, value bool) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.checkGeneral = value }) }
+
+    fn Profile(self) PreflightProfile { cells.Read(self.cell, fn(data preflightData) PreflightProfile { data.profile.Clone() }) }
+
+    fn SetProfile(self, value PreflightProfile) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.profile = value.Clone() }) }
+
+    fn FontCheck(self) FontCheck { cells.Read(self.cell, fn(data preflightData) FontCheck { data.fontCheck.Clone() }) }
+
+    fn SetFontCheck(self, value FontCheck) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.fontCheck = value.Clone() }) }
+
+    fn Issues(self) cells.List<PreflightIssue> { cells.Read(self.cell, fn(data preflightData) cells.List<PreflightIssue> { data.issues.Clone() }) }
+
+    fn SetIssues(self, value cells.List<PreflightIssue>) void { self.cell.Edit(fn(&data preflightData) void capture(value) { data.issues = value.Clone() }) }
+
+    fn UseProfile(self, p PreflightProfile) void {
+        self.SetProfile(p.Clone())
+        self.SetMinPpi(p.MinPpi())
+        self.SetErrorPpi(p.ErrorPpi())
+        self.SetCheckAccessibility(p.Accessibility())
+        self.SetCheckPrint(true)
+        self.SetCheckGeneral(true)
+    }
+
+    fn Add(self, s Severity, k IssueKind, msg String, page i32, item i32) void {
+        if !self.Profile().IsNull() && !self.Profile().Allows(k) return
+        self.Issues().Add(NewPreflightIssue(s, k, msg, page, item))
+    }
+
+    fn Count(self, s Severity) i32 {
+        var n = 0
+        for i in self.Issues().Items() {
+            if i.Severity() == s {
+                n += 1
+            }
+        }
+        return n
+    }
+
+    fn Run(self) cells.List<PreflightIssue> {
+        self.Issues().Clear()
+        if self.CheckAccessibility() {
+            NewAccessibilityChecker(self.Pub(), self).Run()
+        }
+        if !self.CheckPrint() && !self.CheckGeneral() return self.Issues()
+        const cache = NewLayoutCache(self.Pub(), -1)
+        const store = ImageStoreGetDefault()
+        const bleedOk = cells.IntSet()
+        var pi = 0
+        while pi < self.Pub().Pages().Size() {
+            const pg = self.Pub().Pages().At(pi)
+            const bleed = self.Pub().BleedRect(pi)
+            const pageR = self.Pub().PageRect(pi)
+            for it in pg.Items().Items() {
+                self.CheckItem(it, pi, cache, store)
+                const b = it.Bounds()
+                if !b.Intersects(pageR) {
+                    self.Add(Severity.Info, IssueKind.OffPage, i18n.Fill1(i18n.TrIn("singularity-publish", "%s is on the pasteboard and won't print"), it.KindLabel()), pi, it.IdValue())
+                    continue
+                }
+                if !b.Inside(bleed) && !bleedOk.Has(it.IdValue()) {
+                    self.Add(Severity.Warning, IssueKind.OutsideBleed, i18n.Fill1(i18n.TrIn("singularity-publish", "%s extends past the bleed"), it.KindLabel()), pi, it.IdValue())
+                }
+            }
+            pi += 1
+        }
+        for s in self.Pub().Stories().Values().Items() {
+            const frames = self.Pub().ThreadFrames(s.IdValue())
+            if frames.Size() == 0 continue
+            const r = self.Pub().FindItem(frames.At(0).base.IdValue())
+            if !r.IsNull() && !r.Master().IsNull() continue
+            const res = cache.Story(s.IdValue())
+            if res.Overset() {
+                const last = frames.At(frames.Size() - 1)
+                const page = cache.GetEngine().PageOfFrame(last)
+                self.Add(Severity.Error, IssueKind.Overset, i18n.Fill1(i18n.TrNIn("singularity-publish", "Overset text: %d character does not fit", "Overset text: %d characters do not fit", res.OversetChars()), format.I32(res.OversetChars())), page, last.base.IdValue())
+            }
+        }
+        for m in self.Pub().Masters().Items() {
+            const all = cells.Handles<Item>()
+            all.AddAll(m.Items())
+            all.AddAll(m.LeftItems())
+            for it in all.Items() {
+                self.CheckItem(it, -1, cache, store)
+            }
+        }
+        for f in self.Pub().UsedFonts().Items() {
+            const ok = self.FontCheck().Call(f) if !self.FontCheck().IsNull() else PreflightSystemHasFont(f)
+            if !ok {
+                self.Add(Severity.Error, IssueKind.MissingFont, i18n.Fill1(i18n.TrIn("singularity-publish", "Font \"%s\" is not installed; a substitute is used"), f), -1, -1)
+            }
+        }
+        if self.Pub().Settings().Cmyk() {
+            for sw in self.Pub().Swatches().Items() {
+                if sw.Model() == ColorModel.Rgb && self.Pub().SwatchInUse(sw.Name()) {
+                    self.Add(Severity.Warning, IssueKind.RgbColor, i18n.Fill1(i18n.TrIn("singularity-publish", "Swatch \"%s\" is RGB in a CMYK job"), sw.Name()), -1, -1)
+                }
+            }
+        }
+        var spots = 0
+        for sw in self.Pub().Swatches().Items() {
+            if sw.Spot() && self.Pub().SwatchInUse(sw.Name()) {
+                spots += 1
+            }
+        }
+        if spots > 0 && self.CheckPrint() {
+            self.Add(Severity.Info, IssueKind.SpotColor, i18n.Fill1(i18n.TrNIn("singularity-publish", "%d spot colour is used; export a CMYK or PDF/X file or separations to keep it as its own plate", "%d spot colours are used; export a CMYK or PDF/X file or separations to keep them as their own plates", spots), format.I32(spots)), -1, -1)
+        }
+        if self.CheckPrint() && self.UsesTransparency() {
+            self.Add(Severity.Info, IssueKind.Transparency, i18n.TrIn("singularity-publish", "The publication uses transparency or soft effects; choose PDF/X-4 rather than PDF/X-1a for commercial print"), -1, -1)
+        }
+        var pi2 = 0
+        while pi2 < self.Pub().Pages().Size() && self.CheckGeneral() {
+            if self.Pub().Pages().At(pi2).Items().Size() == 0 && self.Pub().MasterItemsFor(pi2).Size() == 0 {
+                self.Add(Severity.Info, IssueKind.EmptyPage, i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s is empty"), self.Pub().PageLabel(pi2)), pi2, -1)
+            }
+            pi2 += 1
+        }
+        if !self.Profile().IsNull() {
+            self.ProfileChecks(cache, store)
+        }
+        return self.Issues()
+    }
+
+    fn ProfileChecks(self, cache LayoutCache, store ImageStore) void {
+        const p = self.Profile()
+        const s = self.Pub().Settings()
+        if p.Bleed() && p.MinBleed() > 0.0 {
+            const least = numeric.Min(numeric.Min(s.BleedTop(), s.BleedBottom()), numeric.Min(s.BleedInside(), s.BleedOutside()))
+            if least + 0.01 < p.MinBleed() {
+                self.Add(Severity.Error, IssueKind.BleedSetting, i18n.Fill2(i18n.TrIn("singularity-publish", "The document bleed is %s; this profile needs at least %s"), UnitsFormat(least, "mm"), UnitsFormat(p.MinBleed(), "mm")), -1, -1)
+            }
+        }
+        if p.Color() && !p.AllowSpot() {
+            for sw in self.Pub().Swatches().Items() {
+                if sw.Spot() && self.Pub().SwatchInUse(sw.Name()) {
+                    self.Add(Severity.Error, IssueKind.SpotColor, i18n.Fill1(i18n.TrIn("singularity-publish", "Spot colour \"%s\" is not allowed by this profile"), sw.Name()), -1, -1)
+                }
+            }
+        }
+        if p.Color() && p.InkLimit() > 0.0 {
+            const cm = ColorManagerForSettings(s)
+            for sw in self.Pub().Swatches().Items() {
+                if !self.Pub().SwatchInUse(sw.Name()) continue
+                const tac = PreflightSwatchInk(sw, cm)
+                if tac > p.InkLimit() + 0.5 {
+                    self.Add(Severity.Warning, IssueKind.InkLimit, i18n.Fill3(i18n.TrIn("singularity-publish", "Swatch \"%s\" uses %d%% total ink, over the %d%% limit"), sw.Name(), format.I32(values.IntOfF64(numeric.Round(tac))), format.I32(values.IntOfF64(p.InkLimit()))), -1, -1)
+                }
+            }
+            const seen = cells.TextSet()
+            const owner = self.Clone()
+            const store2 = store.Clone()
+            const seen2 = seen.Clone()
+            const cm2 = cm.Clone()
+            const p2 = p.Clone()
+            self.Pub().Walk(NewItemVisitor(fn(r ItemRef) bool capture($owner, $store2, $seen2, $cm2, $p2) {
+                const im = r.Item().AsImageFrame()
+                if im.IsNull() return true
+                const page = owner.Pub().Pages().IndexOf(r.Page()) if !r.Page().IsNull() else -1
+                const inf = store2.Info(owner.Pub(), im)
+                if inf.IsNull() || inf.Surface().IsNull() || inf.Vector() return true
+                const key = im.Link() if im.Link() != "" else im.Media()
+                if !seen2.Add(strings.Copy(key)) return true
+                const tac = PreflightImageInk(inf, cm2)
+                if tac > p2.InkLimit() + 0.5 {
+                    const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded image")
+                    owner.Add(Severity.Warning, IssueKind.InkLimit, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" reaches %d%% total ink, over the %d%% limit"), name, format.I32(values.IntOfF64(numeric.Round(tac))), format.I32(values.IntOfF64(p2.InkLimit()))), page, im.base.IdValue())
+                }
+                return true
+            }))
+        }
+        if p.Images() && p.MaxPpi() > 0.0 {
+            const store2 = store.Clone()
+            const owner = self.Clone()
+            const p2 = p.Clone()
+            self.Pub().Walk(NewItemVisitor(fn(r ItemRef) bool capture($store2, $owner, $p2) {
+                const im = r.Item().AsImageFrame()
+                if im.IsNull() return true
+                const inf = store2.Info(owner.Pub(), im)
+                if inf.IsNull() || inf.Vector() return true
+                const pl = ImageStorePlace(im, inf)
+                const ppi = numeric.Min(pl.PpiX(), pl.PpiY())
+                if ppi > p2.MaxPpi() {
+                    const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded image")
+                    owner.Add(Severity.Info, IssueKind.HighRes, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, more than the %d ppi this profile needs"), name, format.I32(values.IntOfF64(numeric.Round(ppi))), format.I32(values.IntOfF64(p2.MaxPpi()))), owner.Pub().Pages().IndexOf(r.Page()) if !r.Page().IsNull() else -1, im.base.IdValue())
+                }
+                return true
+            }))
+        }
+        if p.MinText() > 0.0 {
+            for st in self.Pub().Stories().Values().Items() {
+                const frames = self.Pub().ThreadFrames(st.IdValue())
+                if frames.Size() == 0 continue
+                var smallest = numeric.MaxReal()
+                for para in st.Paras().Items() {
+                    const pf = ParaFormatDefaults()
+                    const cf = CharFormatDefaults()
+                    self.Pub().Styles().ResolveParagraph(para.Style(), pf, cf)
+                    for run in para.Runs().Items() {
+                        if cells.Strip(run.Text()) == "" && run.Field() == "" continue
+                        const f = ParaBuildResolveRun(self.Pub(), cf, run, 1.0)
+                        smallest = numeric.Min(smallest, f.Size())
+                    }
+                }
+                if smallest < p.MinText() {
+                    const page = cache.GetEngine().PageOfFrame(frames.At(0))
+                    self.Add(Severity.Warning, IssueKind.PrintTextSize, i18n.Fill2(i18n.TrIn("singularity-publish", "Text set at %s pt is below the %s pt minimum"), values.Fixed(smallest, 1), values.Fixed(p.MinText(), 1)), page, frames.At(0).base.IdValue())
+                }
+            }
+        }
+    }
+
+    fn UsesTransparency(self) bool {
+        const found = values.NewFlagVar(false)
+        const found2 = found.Clone()
+        self.Pub().Walk(NewItemVisitor(fn(r ItemRef) bool capture($found2) {
+            const it = r.Item()
+            if it.Opacity() < 0.999 || it.Shadow().Enabled() || it.Effects().Any() {
+                found2.Set(true)
+            }
+            for st in it.Fill().Stops().Items() {
+                if st.Opacity() < 0.999 {
+                    found2.Set(true)
+                }
+            }
+            return !found2.Get()
+        }))
+        return found.Get()
+    }
+
+    fn CheckItem(self, it Item, page i32, cache LayoutCache, store ImageStore) void {
+        const g = it.AsGroupItem()
+        if !g.IsNull() {
+            for c in g.Children().Items() {
+                self.CheckItem(c, page, cache, store)
+            }
+            return
+        }
+        const im = it.AsImageFrame()
+        if !im.IsNull() {
+            const st = ImageStoreStatus(self.Pub(), im)
+            const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded image")
+            if st == LinkStatus.Missing {
+                self.Add(Severity.Warning if im.Media() != "" else Severity.Error, IssueKind.MissingLink, i18n.Fill1(i18n.TrIn("singularity-publish", "Missing image \"%s\""), name), page, im.base.IdValue())
+            } else {
+                if st == LinkStatus.Modified {
+                    self.Add(Severity.Warning, IssueKind.ModifiedLink, i18n.Fill1(i18n.TrIn("singularity-publish", "Image \"%s\" was modified since it was placed"), name), page, im.base.IdValue())
+                } else {
+                    if st == LinkStatus.Empty && im.MergeField() == "" {
+                        self.Add(Severity.Info, IssueKind.EmptyFrame, i18n.TrIn("singularity-publish", "Empty image frame"), page, im.base.IdValue())
+                    }
+                }
+            }
+            const inf = store.Info(self.Pub(), im)
+            if !inf.IsNull() && !inf.Vector() {
+                const pl = ImageStorePlace(im, inf)
+                const ppi = numeric.Min(pl.PpiX(), pl.PpiY())
+                if ppi < self.ErrorPpi() {
+                    self.Add(Severity.Error, IssueKind.LowRes, i18n.Fill2(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, too low for print"), name, format.I32(values.IntOfF64(numeric.Round(ppi)))), page, im.base.IdValue())
+                } else {
+                    if ppi < self.MinPpi() {
+                        self.Add(Severity.Warning, IssueKind.LowRes, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, below the %d ppi target"), name, format.I32(values.IntOfF64(numeric.Round(ppi))), format.I32(values.IntOfF64(self.MinPpi()))), page, im.base.IdValue())
+                    }
+                }
+                if self.Pub().Settings().Cmyk() && inf.Components() != 4 {
+                    self.Add(Severity.Warning, IssueKind.RgbImage, i18n.Fill1(i18n.TrIn("singularity-publish", "\"%s\" is an RGB image in a CMYK job"), name), page, im.base.IdValue())
+                }
+            }
+        }
+        const tb = it.AsTableItem()
+        if !tb.IsNull() {
+            var r = 0
+            while r < tb.Rows() {
+                var c = 0
+                while c < tb.Cols() {
+                    const cell = tb.Cells().At(r).At(c)
+                    if cell.Covered() {
+                        c += 1
+                        continue
+                    }
+                    var cw = 0.0
+                    var ch = 0.0
+                    var k = c
+                    while k < c + cell.ColSpan() && k < tb.Cols() {
+                        cw = cw + tb.ColW().At(k)
+                        k += 1
+                    }
+                    var k2 = r
+                    while k2 < r + cell.RowSpan() && k2 < tb.Rows() {
+                        ch = ch + tb.RowH().At(k2)
+                        k2 += 1
+                    }
+                    const fr = cache.Cell(cell.Story(), numeric.Max(1.0, cw - 2.0 * tb.CellInset()), 100000.0, page)
+                    if fr.ContentHeight() > ch - 2.0 * tb.CellInset() + 0.5 {
+                        self.Add(Severity.Error, IssueKind.Overset, i18n.Fill2(i18n.TrIn("singularity-publish", "Overset text in table cell %d, %d"), format.I32(r + 1), format.I32(c + 1)), page, tb.base.IdValue())
+                    }
+                    c += 1
+                }
+                r += 1
+            }
+        }
+    }
+}
+
+fn NoPreflight() Preflight { Preflight { cell = cells.NullCell<preflightData>() } }
+
+fn preflightFields() preflightData {
+
+    preflightData {
+        pubValue = NoPublication()
+        minPpi = 250.0
+        errorPpi = 150.0
+        checkPrint = true
+        checkAccessibility = false
+        checkGeneral = true
+        profile = NoPreflightProfile()
+        fontCheck = NoFontCheck()
+        issues = cells.Handles<PreflightIssue>()
+    }
+}
+
+fn freshPreflight() Preflight {
+
+    Preflight { cell = cells.NewCell(preflightFields()) }
+}
+
+fn NewPreflight(pubValue Publication) Preflight {
+    const made = freshPreflight()
+    made.SetPub(pubValue.Clone())
+    made
+}
+
+fn PreflightSystemHasFont(family String) bool {
+    const fm = 0
+    var fams = cells.NullList<String>()
+    fams = typeset.Families()
+    const want = values.Down(family)
+    for f in fams.Items() {
+        if values.Down(f) == want return true
+    }
+    return false
+}
+
+fn PreflightSwatchInk(sw Swatch, cm ColorManager) f64 {
+    var c = sw.C()
+    var m = sw.M()
+    var y = sw.Y()
+    var k = sw.K()
+    if sw.Model() != ColorModel.Cmyk {
+        cm.RgbToCmyk(sw.R(), sw.G(), sw.B(), &c, &m, &y, &k)
+    }
+    const t = sw.Tint() / 100.0 if sw.TintOf() != "" else 1.0
+    return (c + m + y + k) * 100.0 * t
+}
+
+fn PreflightImageInk(inf ImageInfo, cm ColorManager) f64 {
+    const w = inf.Width()
+    const h = inf.Height()
+    const sc = numeric.Min(1.0, 160.0 / numeric.Max(f64.From(w), f64.From(h)))
+    const sw = numeric.MaxInt(1, values.IntOfF64(f64.From(w) * sc))
+    const sh = numeric.MaxInt(1, values.IntOfF64(f64.From(h) * sc))
+    const small = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, sw, sh)
+    const cr = small.Canvas()
+    cr.SetSourceRgb(1.0, 1.0, 1.0)
+    cr.Paint()
+    cr.Scale(sc, sc)
+    cr.SetSourceSurface(inf.Surface().Surface(), 0.0, 0.0)
+    cr.Paint()
+    const cmyk = cm.SurfaceToCmyk(small)
+    var best = 0
+    var i = 0
+    while i + 3 < cmyk.Size() {
+        best = numeric.MaxInt(best, i32.From(cmyk.At(i)) + i32.From(cmyk.At(i + 1)) + i32.From(cmyk.At(i + 2)) + i32.From(cmyk.At(i + 3)))
+        i += 4
+    }
+    return f64.From(best) * 100.0 / 255.0
+}

@@ -1,0 +1,169 @@
+package main
+
+import publish
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+
+struct canvasRulersData {
+    canvas weakPageCanvas
+}
+
+struct CanvasRulers implements cells.Handle<CanvasRulers> {
+    cell cells.Cell<canvasRulersData>
+
+    fn Clone(self) CanvasRulers { CanvasRulers { cell = self.cell.Clone() } }
+
+    fn Same(self, other CanvasRulers) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Canvas(self) PageCanvas { cells.Read(self.cell, fn(data canvasRulersData) PageCanvas { data.canvas.Get() }) }
+
+    fn SetCanvas(self, value PageCanvas) void { self.cell.Edit(fn(&data canvasRulersData) void capture(value) { data.canvas = value.Weak() }) }
+
+    fn OnRuler(self, x f64, y f64, height i32) bool {
+        return x < f64.From(CanvasRulersSize()) || y > f64.From(height - CanvasRulersSize())
+    }
+
+    fn Draw(self, cr sit.Canvas, w i32, h i32) void {
+        const fg = self.Canvas().base.GetColor()
+        const top = f64.From(h - CanvasRulersSize())
+        const dark = fg.Red * 0.3 + fg.Green * 0.59 + fg.Blue * 0.11 > 0.5
+        const bg = 0.17 if dark else 0.95
+        cr.Save()
+        cr.SetSourceRgb(bg, bg, bg)
+        cr.Rectangle(0.0, 0.0, f64.From(CanvasRulersSize()), top)
+        cr.Rectangle(0.0, top, f64.From(w), f64.From(CanvasRulersSize()))
+        cr.Fill()
+        cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.12)
+        cr.SetLineWidth(1.0)
+        cr.MoveTo(f64.From(CanvasRulersSize()), top + 0.5)
+        cr.LineTo(f64.From(w), top + 0.5)
+        cr.MoveTo(f64.From(CanvasRulersSize()) - 0.5, 0.0)
+        cr.LineTo(f64.From(CanvasRulersSize()) - 0.5, top)
+        cr.Stroke()
+        const found = self.Canvas().ActiveSlot()
+        const sl = found.Clone() if !found.IsNull() else self.Canvas().Slots().At(0) if self.Canvas().Slots().Size() > 0 else NoPageSlot()
+        if sl.IsNull() {
+            cr.Restore()
+            return
+        }
+        const unitPx = publish.UnitsFactor(self.Canvas().Units()) * self.Canvas().Scale()
+        const steps = cells.RealsOf([1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0])
+        var major = 1.0
+        for st in steps.Items() {
+            major = st
+            if st * unitPx >= 64.0 break
+        }
+        const minor = major / f64.From(10 if major >= 10.0 && values.IntOfF64(major) % 10 == 0 else 5)
+        var ox = 0.0
+        var oy = 0.0
+        self.Canvas().ToWidget(sl.X(), sl.Y(), &ox, &oy)
+        const layout = typeset.NewParagraph(unported("ui_canvas_rulers:55", "call Sit.Widget.get_pango_context on Sit.Widget"))
+        const fd = drawing.NewFontSpec()
+        fd.SetFamily("Inter")
+        fd.SetAbsoluteSize(f64.From(9 * 1024))
+        layout.SetFont(fd)
+        cr.SetLineWidth(1.0)
+        var start = numeric.Floor((f64.From(CanvasRulersSize()) - ox) / unitPx / minor) * minor
+        var v = start
+        while ox + v * unitPx < f64.From(w) {
+            const x = numeric.Round(ox + v * unitPx) + 0.5
+            if x < f64.From(CanvasRulersSize()) {
+                v += minor
+                continue
+            }
+            const maj = CanvasRulersIsMajor(v, major)
+            cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.45 if maj else 0.3)
+            cr.MoveTo(x, top)
+            cr.LineTo(x, f64.From(h - 3) if maj else top + 4.0)
+            cr.Stroke()
+            if !maj {
+                v += minor
+                continue
+            }
+            layout.SetText(publish.XmlOutNum(numeric.Round(v)))
+            var lw = 0
+            var lh = 0
+            const size = layout.PixelSize()
+            lw = size.Width
+            lh = size.Height
+            cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.65)
+            cr.MoveTo(x + 3.0, f64.From(h - lh - 2))
+            layout.Show(cr)
+            v += minor
+        }
+        start = numeric.Floor((0.0 - oy) / unitPx / minor) * minor
+        var v2 = start
+        while oy + v2 * unitPx < top {
+            const y = numeric.Round(oy + v2 * unitPx) + 0.5
+            if y < 0.0 {
+                v2 += minor
+                continue
+            }
+            const maj = CanvasRulersIsMajor(v2, major)
+            cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.45 if maj else 0.3)
+            cr.MoveTo(f64.From(CanvasRulersSize()), y)
+            cr.LineTo(3.0 if maj else f64.From(CanvasRulersSize() - 4), y)
+            cr.Stroke()
+            if !maj {
+                v2 += minor
+                continue
+            }
+            layout.SetText(publish.XmlOutNum(numeric.Round(v2)))
+            cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.65)
+            cr.Save()
+            cr.Translate(2.0, y + 3.0)
+            cr.Rotate(numeric.Pi() / 2.0)
+            cr.MoveTo(0.0, -13.0)
+            layout.Show(cr)
+            cr.Restore()
+            v2 += minor
+        }
+        cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.85)
+        if self.Canvas().CurPx() > f64.From(CanvasRulersSize()) {
+            cr.MoveTo(numeric.Round(self.Canvas().CurPx()) + 0.5, top)
+            cr.LineTo(numeric.Round(self.Canvas().CurPx()) + 0.5, f64.From(h))
+        }
+        if self.Canvas().CurPy() < top {
+            cr.MoveTo(0.0, numeric.Round(self.Canvas().CurPy()) + 0.5)
+            cr.LineTo(f64.From(CanvasRulersSize()), numeric.Round(self.Canvas().CurPy()) + 0.5)
+        }
+        cr.Stroke()
+        cr.Restore()
+    }
+}
+
+fn NoCanvasRulers() CanvasRulers { CanvasRulers { cell = cells.NullCell<canvasRulersData>() } }
+
+fn canvasRulersFields() canvasRulersData {
+
+    canvasRulersData {
+        canvas = NoPageCanvas().Weak()
+    }
+}
+
+fn freshCanvasRulers() CanvasRulers {
+
+    CanvasRulers { cell = cells.NewCell(canvasRulersFields()) }
+}
+
+fn NewCanvasRulers(canvas PageCanvas) CanvasRulers {
+    const made = freshCanvasRulers()
+    made.SetCanvas(canvas.Clone())
+    canvas.base.AddCssClass("sx-rulers")
+    made
+}
+
+fn CanvasRulersSize() i32 { 20 }
+
+fn CanvasRulersIsMajor(v f64, major f64) bool {
+    const m = numeric.Mod(numeric.Abs(v) + 1e-6, major)
+    return m < 1e-4 || numeric.Abs(m - major) < 1e-4
+}

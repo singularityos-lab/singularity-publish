@@ -1,0 +1,110 @@
+package publish
+
+import sinty.cells
+import sinty.values
+
+extern c fn engineOpenNative(data *void, size u64) u64 as publish_color_open
+extern c fn engineGenericNative(forward *void, reverse *void) u64 as publish_color_generic
+extern c fn engineIsCmykNative(handle u64) i32 as publish_color_is_cmyk
+extern c fn engineDescriptionNative(handle u64) *const u8 as publish_color_description
+extern c fn engineDescriptionLengthNative(handle u64) u64 as publish_color_description_length
+extern c fn engineSavedLengthNative(handle u64) u64 as publish_color_saved_length
+extern c fn engineSavedNative(handle u64) *const u8 as publish_color_saved
+extern c fn engineLinkNative(handle u64, intent i32) void as publish_color_link
+extern c fn engineApplyNative(handle u64, back i32, a f64, b f64, c f64, d f64, &first f64, &second f64, &third f64, &fourth f64) i32 as publish_color_apply
+extern c fn engineSeparateNative(handle u64, rgb *void, cmyk *void, pixels u32) i32 as publish_color_separate
+extern c fn engineFreeNative(handle u64) void as publish_color_free
+
+/// A press profile with its transforms from and to the colours of the screen.
+struct colorEngine {
+    handle u64
+
+    fn Known(self) bool { self.handle != 0 }
+
+    fn IsCmyk(self) bool { self.handle != 0 && engineIsCmykNative(self.handle) != 0 }
+
+    fn Description(self) String {
+        if self.handle == 0 return ""
+        // SAFETY: the text belongs to the engine and is copied before the call returns.
+        unsafe {
+            return cells.Strip(values.OctetsOfRaw(engineDescriptionNative(self.handle), engineDescriptionLengthNative(self.handle)).Text())
+        }
+    }
+
+    /// Returns the profile as a file.
+    fn Saved(self) values.Octets {
+        if self.handle == 0 return values.NewOctets(0)
+        const length = engineSavedLengthNative(self.handle)
+        if length == 0 return values.NewOctets(0)
+        // SAFETY: the engine keeps length bytes for its whole life and they are copied here.
+        unsafe { return values.OctetsOfRaw(engineSavedNative(self.handle), length) }
+    }
+
+    /// Prepares the transforms for a rendering intent.
+    fn Link(self, intent i32) void {
+        if self.handle != 0 { engineLinkNative(self.handle, intent) }
+    }
+
+    /// Converts red, green and blue between 0 and 1 to inks between 0 and 100.
+    fn ToInks(self, red f64, green f64, blue f64, &c f64, &m f64, &y f64, &k f64) bool {
+        engineApplyNative(self.handle, 0, red, green, blue, 0.0, &c, &m, &y, &k) != 0
+    }
+
+    /// Converts inks between 0 and 100 to red, green and blue between 0 and 1.
+    fn ToScreen(self, c f64, m f64, y f64, k f64, &red f64, &green f64, &blue f64) bool {
+        var unused = 0.0
+        engineApplyNative(self.handle, 1, c, m, y, k, &red, &green, &blue, &unused) != 0
+    }
+
+    /// Converts packed RGB bytes to packed CMYK bytes.
+    fn Separate(self, rgb values.Octets, cmyk values.Octets, pixels i32) bool {
+        if self.handle == 0 || pixels < 0 || rgb.Size() < pixels * 3 || cmyk.Size() < pixels * 4 return false
+        // SAFETY: both runs were checked against the number of pixels.
+        unsafe { return engineSeparateNative(self.handle, rgb.Data(), cmyk.Data(), values.UintOfI32(pixels)) != 0 }
+    }
+
+    fn drop(&self) void { engineFreeNative(self.handle) }
+}
+
+fn openColorEngine(data values.Octets) colorEngine {
+    // SAFETY: the bytes live for the whole call, which copies them.
+    unsafe { return colorEngine { handle = engineOpenNative(data.Data(), values.UlongOfI32(data.Size())) } }
+}
+
+fn putWord(table values.Octets, at i32, value f64) void {
+    const word = values.UshortOfF64(value)
+    table.Set(at * 2, values.ByteOfU16(word & 255))
+    table.Set(at * 2 + 1, values.ByteOfU16(word >> 8))
+}
+
+fn gridStep(at i32, steps i32) f64 { roundHalfUp(65535.0 * f64.From(at) / f64.From(steps - 1)) }
+
+fn roundHalfUp(value f64) f64 { values.RealOfI64(values.LongOfF64(value + 0.5)) }
+
+/// Makes the engine used without a press profile, from the plain ink formulas.
+fn genericColorEngine() colorEngine {
+    const forward = values.NewOctets(9 * 9 * 9 * 9 * 3 * 2)
+    for index in range(0, 9 * 9 * 9 * 9, 1) {
+        var l = 0.0
+        var a = 0.0
+        var b = 0.0
+        ColorManagerSampleForward(gridStep(index / 729, 9), gridStep(index / 81 % 9, 9), gridStep(index / 9 % 9, 9), gridStep(index % 9, 9), &l, &a, &b)
+        putWord(forward, index * 3, l)
+        putWord(forward, index * 3 + 1, a)
+        putWord(forward, index * 3 + 2, b)
+    }
+    const reverse = values.NewOctets(33 * 33 * 33 * 4 * 2)
+    for index in range(0, 33 * 33 * 33, 1) {
+        var c = 0.0
+        var m = 0.0
+        var y = 0.0
+        var k = 0.0
+        ColorManagerSampleReverse(gridStep(index / 1089, 33), gridStep(index / 33 % 33, 33), gridStep(index % 33, 33), &c, &m, &y, &k)
+        putWord(reverse, index * 4, c)
+        putWord(reverse, index * 4 + 1, m)
+        putWord(reverse, index * 4 + 2, y)
+        putWord(reverse, index * 4 + 3, k)
+    }
+    // SAFETY: both tables have the size the profile asks for and are copied by the call.
+    unsafe { return colorEngine { handle = engineGenericNative(forward.Data(), reverse.Data()) } }
+}

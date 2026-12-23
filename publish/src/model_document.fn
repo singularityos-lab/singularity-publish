@@ -1,0 +1,559 @@
+package publish
+
+import sinty.appcore
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+enum FileKind {
+    Native
+    Sla
+    Idml
+    Pub
+    Unknown
+    Indd
+    Story
+}
+
+methods FileKind {
+    fn Value(self) i32 {
+        match self {
+            Native: 0
+            Sla: 1
+            Idml: 2
+            Pub: 3
+            Unknown: 4
+            Indd: 5
+            Story: 6
+        }
+    }
+
+    fn CanSave(self) bool {
+        return self.Value() == FileKind.Native.Value() || self.Value() == FileKind.Sla.Value() || self.Value() == FileKind.Story.Value()
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn FileKindOf(value i32) FileKind {
+    if value == 1 return FileKind.Sla
+    if value == 2 return FileKind.Idml
+    if value == 3 return FileKind.Pub
+    if value == 4 return FileKind.Unknown
+    if value == 5 return FileKind.Indd
+    if value == 6 return FileKind.Story
+    FileKind.Native
+}
+
+fn FileKindFromPath(path String) FileKind {
+    const p = values.Down(path)
+    if strings.EndsWith(p, ".sla") || strings.EndsWith(p, ".sla.gz") return FileKind.Sla
+    if strings.EndsWith(p, ".idml") return FileKind.Idml
+    if strings.EndsWith(p, ".pub") return FileKind.Pub
+    if strings.EndsWith(p, ".indd") return FileKind.Indd
+    if strings.EndsWith(p, "." + LinkedStoryExt()) return FileKind.Story
+    if strings.EndsWith(p, "." + NativeFormatExt()) return FileKind.Native
+    return FileKind.Unknown
+}
+
+fn FileKindSniff(data values.Octets) FileKind {
+    if InddPreviewIsIndd(data) return FileKind.Indd
+    if data.Size() >= 8 && i32.From(data.At(0)) == 0xD0 && i32.From(data.At(1)) == 0xCF && i32.From(data.At(2)) == 0x11 && i32.From(data.At(3)) == 0xE0 return FileKind.Pub
+    if data.Size() >= 4 && i32.From(data.At(0)) == 80 && i32.From(data.At(1)) == 75 {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = NewZipReader(data) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const zip = got.Clone()
+            if zip.Has("publication.xml") return FileKind.Native
+            if zip.Has("designmap.xml") return FileKind.Idml
+            break
+        }
+        return FileKind.Unknown
+    }
+    if data.Size() >= 2 && i32.From(data.At(0)) == 0x1f && i32.From(data.At(1)) == 0x8b return FileKind.Sla
+    const head = BinHead(data, 2048)
+    if strings.Contains(head, "<SCRIBUSUTF8") || strings.Contains(head, "<SCRIBUS") return FileKind.Sla
+    if strings.Contains(head, "<" + LinkedStoryRoot()) return FileKind.Story
+    return FileKind.Unknown
+}
+
+struct undoStepData {
+    label String
+    stateValue Publication
+    page i32
+    key String
+    time i64
+}
+
+struct UndoStep implements cells.Handle<UndoStep> {
+    cell cells.Cell<undoStepData>
+
+    fn Clone(self) UndoStep { UndoStep { cell = self.cell.Clone() } }
+
+    fn Same(self, other UndoStep) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data undoStepData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data undoStepData) void capture(value) { data.label = strings.Copy(value) }) }
+
+    fn State(self) Publication { cells.Read(self.cell, fn(data undoStepData) Publication { data.stateValue.Clone() }) }
+
+    fn SetState(self, value Publication) void { self.cell.Edit(fn(&data undoStepData) void capture(value) { data.stateValue = value.Clone() }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data undoStepData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data undoStepData) void capture(value) { data.page = value }) }
+
+    fn Key(self) String { cells.Read(self.cell, fn(data undoStepData) String { strings.Copy(data.key) }) }
+
+    fn SetKey(self, value String) void { self.cell.Edit(fn(&data undoStepData) void capture(value) { data.key = strings.Copy(value) }) }
+
+    fn Time(self) i64 { cells.Read(self.cell, fn(data undoStepData) i64 { data.time }) }
+
+    fn SetTime(self, value i64) void { self.cell.Edit(fn(&data undoStepData) void capture(value) { data.time = value }) }
+}
+
+fn NoUndoStep() UndoStep { UndoStep { cell = cells.NullCell<undoStepData>() } }
+
+fn undoStepFields() undoStepData {
+
+    undoStepData {
+        label = ""
+        stateValue = NoPublication()
+        page = 0
+        key = ""
+        time = 0
+    }
+}
+
+fn freshUndoStep() UndoStep {
+
+    UndoStep { cell = cells.NewCell(undoStepFields()) }
+}
+
+fn NewUndoStep(label String, stateValue Publication, page i32, key String) UndoStep {
+    const made = freshUndoStep()
+    made.SetLabel(strings.Copy(label))
+    made.SetState(stateValue.Clone())
+    made.SetPage(page)
+    made.SetKey(strings.Copy(key))
+    made.SetTime(values.MonotonicMicros())
+    made
+}
+
+struct editFuncData {
+    run fn() void
+}
+
+struct EditFunc implements cells.Handle<EditFunc> {
+    cell cells.Cell<editFuncData>
+
+    fn Clone(self) EditFunc { EditFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other EditFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data editFuncData) void { runEditFunc(data.run) }) }
+}
+
+fn NoEditFunc() EditFunc { EditFunc { cell = cells.NullCell<editFuncData>() } }
+
+fn NewEditFunc($run fn() void) EditFunc { EditFunc { cell = cells.NewCell<editFuncData>(editFuncData { run = run }) } }
+
+fn runEditFunc(call fn() void) void { call() }
+
+struct documentData {
+    path Option<String>
+    kind FileKind
+    currentPage i32
+    importNote String
+    undoStack cells.List<UndoStep>
+    redoStack cells.List<UndoStep>
+    pubValue Publication
+    modified bool
+    changedEvent cells.Signal<bool>
+    replacedEvent cells.Signal<bool>
+}
+
+struct Document implements cells.Handle<Document> {
+    cell cells.Cell<documentData>
+
+    fn Clone(self) Document { Document { cell = self.cell.Clone() } }
+
+    fn Same(self, other Document) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) Option<String> { cells.Read(self.cell, fn(data documentData) Option<String> { cells.CopyOption(data.path) }) }
+
+    fn SetPath(self, value Option<String>) void { self.cell.Edit(fn(&data documentData) void capture(value) { data.path = cells.CopyOption(value) }) }
+
+    fn Kind(self) FileKind { cells.Read(self.cell, fn(data documentData) FileKind { data.kind }) }
+
+    fn SetKind(self, value FileKind) void { self.cell.Edit(fn(&data documentData) void capture(value) { data.kind = value }) }
+
+    fn CurrentPage(self) i32 { cells.Read(self.cell, fn(data documentData) i32 { data.currentPage }) }
+
+    fn SetCurrentPage(self, value i32) void { self.cell.Edit(fn(&data documentData) void capture(value) { data.currentPage = value }) }
+
+    fn ImportNote(self) String { cells.Read(self.cell, fn(data documentData) String { strings.Copy(data.importNote) }) }
+
+    fn SetImportNote(self, value String) void { self.cell.Edit(fn(&data documentData) void capture(value) { data.importNote = strings.Copy(value) }) }
+
+    fn UndoStack(self) cells.List<UndoStep> { cells.Read(self.cell, fn(data documentData) cells.List<UndoStep> { data.undoStack.Clone() }) }
+
+    fn SetUndoStack(self, value cells.List<UndoStep>) void { self.cell.Edit(fn(&data documentData) void capture(value) { data.undoStack = value.Clone() }) }
+
+    fn RedoStack(self) cells.List<UndoStep> { cells.Read(self.cell, fn(data documentData) cells.List<UndoStep> { data.redoStack.Clone() }) }
+
+    fn SetRedoStack(self, value cells.List<UndoStep>) void { self.cell.Edit(fn(&data documentData) void capture(value) { data.redoStack = value.Clone() }) }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data documentData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data documentData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Modified(self) bool { cells.Read(self.cell, fn(data documentData) bool { data.modified }) }
+
+    fn SetModified(self, value bool) void { self.cell.Edit(fn(&data documentData) void capture(value) { data.modified = value }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data documentData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data documentData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data documentData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn OnReplaced(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data documentData) cells.Signal<bool> { data.replacedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitReplaced(self) void { cells.Read(self.cell, fn(data documentData) cells.Signal<bool> { data.replacedEvent.Clone() }).Emit(true) }
+
+    fn ForgetReplaced(self, id u64) void { cells.Read(self.cell, fn(data documentData) cells.Signal<bool> { data.replacedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data documentData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data documentData) cells.Signal<bool> { data.replacedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn CanUndo(self) bool {
+        return self.UndoStack().Size() > 0
+    }
+
+    fn CanRedo(self) bool {
+        return self.RedoStack().Size() > 0
+    }
+
+    fn UndoLabel(self) String {
+        return self.UndoStack().At(self.UndoStack().Size() - 1).Label() if self.UndoStack().Size() > 0 else ""
+    }
+
+    fn RedoLabel(self) String {
+        return self.RedoStack().At(self.RedoStack().Size() - 1).Label() if self.RedoStack().Size() > 0 else ""
+    }
+
+    fn Page(self) Page {
+        return self.Pub().Pages().At(self.CurrentPage()) if self.CurrentPage() >= 0 && self.CurrentPage() < self.Pub().Pages().Size() else NoPage()
+    }
+
+    fn Checkpoint(self, label String, key String) void {
+        if key != "" && self.UndoStack().Size() > 0 {
+            const last = self.UndoStack().At(self.UndoStack().Size() - 1)
+            if last.Key() == key && values.MonotonicMicros() - last.Time() < 1500000 {
+                last.SetTime(values.MonotonicMicros())
+                self.RedoStack().Clear()
+                return
+            }
+        }
+        self.UndoStack().Add(NewUndoStep(label, self.Pub().Duplicate(), self.CurrentPage(), key))
+        if self.UndoStack().Size() > DocumentMaxUndo() {
+            discard self.UndoStack().RemoveAt(0)
+        }
+        self.RedoStack().Clear()
+    }
+
+    fn DropCheckpoint(self) void {
+        if self.UndoStack().Size() > 0 {
+            discard self.UndoStack().RemoveAt(self.UndoStack().Size() - 1)
+        }
+    }
+
+    fn Touch(self) void {
+        self.SetModified(true)
+        self.EmitChanged()
+    }
+
+    fn Edit(self, label String, f EditFunc, key String) void {
+        self.Checkpoint(label, key)
+        f.Call()
+        self.Touch()
+    }
+
+    fn Undo(self) void {
+        if self.UndoStack().Size() == 0 return
+        const step = self.UndoStack().RemoveAt(self.UndoStack().Size() - 1)
+        self.RedoStack().Add(NewUndoStep(step.Label(), self.Pub(), self.CurrentPage(), ""))
+        self.SetPub(step.State())
+        self.SetCurrentPage(numeric.ClampInt(step.Page(), 0, numeric.MaxInt(self.Pub().Pages().Size() - 1, 0)))
+        self.SetModified(true)
+        self.EmitReplaced()
+        self.EmitChanged()
+    }
+
+    fn Redo(self) void {
+        if self.RedoStack().Size() == 0 return
+        const step = self.RedoStack().RemoveAt(self.RedoStack().Size() - 1)
+        self.UndoStack().Add(NewUndoStep(step.Label(), self.Pub(), self.CurrentPage(), ""))
+        self.SetPub(step.State())
+        self.SetCurrentPage(numeric.ClampInt(step.Page(), 0, numeric.MaxInt(self.Pub().Pages().Size() - 1, 0)))
+        self.SetModified(true)
+        self.EmitReplaced()
+        self.EmitChanged()
+    }
+
+    fn SaveHistory(self) appcore.Variant {
+        const steps = appcore.NewVariantBuilder("a(bssis)")
+        for s in self.UndoStack().Items() {
+            steps.AddValue(appcore.VariantTuple(appcore.VariantsOf([appcore.VariantBoolean(false), appcore.VariantString(s.Label()), appcore.VariantString(NativeFormatToXml(s.State())), appcore.VariantInt32(s.Page()), appcore.VariantString(s.Key())])))
+        }
+        for s2 in self.RedoStack().Items() {
+            steps.AddValue(appcore.VariantTuple(appcore.VariantsOf([appcore.VariantBoolean(true), appcore.VariantString(s2.Label()), appcore.VariantString(NativeFormatToXml(s2.State())), appcore.VariantInt32(s2.Page()), appcore.VariantString(s2.Key())])))
+        }
+        return steps.End()
+    }
+
+    fn HistoryMedia(self) cells.Map<String, values.Octets> {
+        const mediaValue = cells.TextMap<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() })
+        for s in self.UndoStack().Items() {
+            const table = s.State().Media()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                if !self.Pub().Media().Has(key) {
+                    mediaValue.Set(strings.Copy(key), entry.Clone())
+                }
+            }
+        }
+        for s2 in self.RedoStack().Items() {
+            const table = s2.State().Media()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                if !self.Pub().Media().Has(key) {
+                    mediaValue.Set(strings.Copy(key), entry.Clone())
+                }
+            }
+        }
+        return mediaValue
+    }
+
+    fn RestoreHistory(self, steps appcore.Variant, mediaValue cells.Map<String, values.Octets>) Result<bool, values.Fault> {
+        self.UndoStack().Clear()
+        self.RedoStack().Clear()
+        const it = appcore.NewVariantIter(steps)
+        var redo = false
+        var label Option<String> = .None
+        var xml Option<String> = .None
+        var key Option<String> = .None
+        var page = 0
+        while true {
+            const entry = it.NextValue()
+            if !entry.IsNull() {
+                redo = entry.GetChildValue(0).GetBoolean()
+                label = .Some(entry.GetChildValue(1).GetString())
+                xml = .Some(entry.GetChildValue(2).GetString())
+                page = entry.GetChildValue(3).GetInt32()
+                key = .Some(entry.GetChildValue(4).GetString())
+            }
+            if !(!entry.IsNull()) break
+            const got = NativeFormatFromXml(cells.OrEmpty(xml)) else fault { return .Err(fault) }
+            const p = got.Clone()
+            const table = self.Pub().Media()
+            for key2 in table.Keys().Items() {
+                const entry2 = table.At(key2)
+                p.Media().Set(strings.Copy(key2), entry2.Clone())
+            }
+            for key3 in mediaValue.Keys().Items() {
+                const entry3 = mediaValue.At(key3)
+                p.Media().Set(strings.Copy(key3), entry3.Clone())
+            }
+            p.SetBaseDir(self.Pub().BaseDir())
+            p.SetFileName(self.Pub().FileName())
+            const step = NewUndoStep(cells.OrEmpty(label), p, page, cells.OrEmpty(key))
+            if redo {
+                self.RedoStack().Add(step.Clone())
+            } else {
+                self.UndoStack().Add(step.Clone())
+            }
+        }
+        .Ok(true)
+    }
+
+    fn ReplacePublication(self, p Publication) void {
+        self.SetPub(p.Clone())
+        self.UndoStack().Clear()
+        self.RedoStack().Clear()
+        self.SetCurrentPage(0)
+        self.EmitReplaced()
+        self.EmitChanged()
+    }
+
+    fn SaveTo(self, target String) Result<bool, values.Fault> {
+        const now = platform.DateTimeNowUtc()
+        if self.Pub().Meta().Created() == "" {
+            self.Pub().Meta().SetCreated(now.Format("%Y-%m-%dT%H:%M:%SZ"))
+        }
+        self.Pub().Meta().SetModified(now.Format("%Y-%m-%dT%H:%M:%SZ"))
+        if self.Pub().Meta().Author() == "" {
+            self.Pub().Meta().SetAuthor(values.RealName() if values.RealName() != "Unknown" else values.UserName())
+        }
+        var k = FileKindFromPath(target)
+        if k == FileKind.Unknown || !k.CanSave() {
+            k = FileKind.Native
+        }
+        const got = DocumentSerialize(self.Pub(), k) else fault { return .Err(fault) }
+        const bytes = got.Clone()
+        const tmp = target + ".part"
+        const done = values.WriteFile(tmp, bytes) else fault { return .Err(fault) }
+        discard done
+        if values.RenameFile(tmp, target) != 0 {
+            discard values.RemoveFile(tmp)
+            return .Err(values.NewFault("GLib.FileError.FAILED", i18n.Fill1(i18n.TrIn("singularity-publish", "Could not write \"%s\"."), target)))
+        }
+        self.SetPath(.Some(strings.Copy(target)))
+        self.SetKind(k)
+        self.Pub().SetBaseDir(values.DirectoryName(target))
+        self.Pub().SetFileName(values.BaseName(target))
+        self.SetModified(false)
+        self.EmitChanged()
+        .Ok(true)
+    }
+}
+
+fn NoDocument() Document { Document { cell = cells.NullCell<documentData>() } }
+
+fn documentFields() documentData {
+
+    documentData {
+        path = .None
+        kind = FileKind.Native
+        currentPage = 0
+        importNote = ""
+        undoStack = cells.Handles<UndoStep>()
+        redoStack = cells.Handles<UndoStep>()
+        pubValue = NoPublication()
+        modified = false
+        changedEvent = cells.NewSignal<bool>()
+        replacedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshDocument() Document {
+
+    Document { cell = cells.NewCell(documentFields()) }
+}
+
+fn NewDocument(p Publication) Document {
+    const made = freshDocument()
+    const found = p.Clone()
+    made.SetPub(found.Clone() if !found.IsNull() else PublicationCreate(NoDocSettings(), 1))
+    made
+}
+
+fn DocumentMaxUndo() i32 { 150 }
+
+fn DocumentLoadBytes(data values.Octets, name String, &note String) Result<Publication, values.Fault> {
+    note = ""
+    var k = FileKindSniff(data)
+    if k == FileKind.Unknown {
+        k = FileKindFromPath(name)
+    }
+    match k {
+        Native: {
+            const got = NativeFormatRead(data) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        Sla: {
+            const r = NewSlaReader()
+            const got = r.Read(data) else fault { return .Err(fault) }
+            const p = got.Clone()
+            note = r.Notes()
+            return .Ok(p)
+        }
+        Idml: {
+            const r = NewIdmlReader()
+            const got = r.Read(data) else fault { return .Err(fault) }
+            const p = got.Clone()
+            note = r.Notes()
+            return .Ok(p)
+        }
+        Story: {
+            const sb = cells.NewWriter()
+            sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+            note = i18n.TrIn("singularity-publish", "You are editing the text of a story placed in a layout. Save to send the text back; the designer updates it from the Links panel.")
+            const got = LinkedStoryFromStoryXml(sb.Text(), name) else fault { return .Err(fault) }
+            return .Ok(got.Clone())
+        }
+        Indd: {
+            const got = InddPreviewRead(data) else fault { return .Err(fault) }
+            const r = got.Clone()
+            note = r.Note()
+            return .Ok(r.ToPublication())
+        }
+        Pub: {
+            const r = NewPubReader()
+            const got = r.Read(data) else fault { return .Err(fault) }
+            const p = got.Clone()
+            note = r.Notes()
+            return .Ok(p)
+        }
+        _: {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not a publication Publish can open.")))
+        }
+    }
+}
+
+fn DocumentOpen(path String) Result<Document, values.Fault> {
+    var data = values.NoOctets()
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    data = got.Clone()
+    var note Option<String> = .None
+    var result String = ""
+    const got2 = DocumentLoadBytes(data, path, &result) else fault { return .Err(fault) }
+    note = .Some(strings.Copy(result))
+    const p = got2.Clone()
+    p.SetBaseDir(values.DirectoryName(path))
+    p.SetFileName(values.BaseName(path))
+    const d = NewDocument(p)
+    d.SetImportNote(cells.OrEmpty(note))
+    var k = FileKindSniff(data)
+    if k == FileKind.Unknown {
+        k = FileKindFromPath(path)
+    }
+    d.SetKind(k)
+    d.SetPath(.Some(strings.Copy(path)) if k.CanSave() else .None)
+    return .Ok(d)
+}
+
+fn DocumentSerialize(p Publication, kind FileKind) Result<values.Octets, values.Fault> {
+    if kind == FileKind.Sla {
+        const got = NewSlaWriter(p).Write() else fault { return .Err(fault) }
+        return .Ok(values.OctetsOfText(got))
+    }
+    if kind == FileKind.Story {
+        for st in p.Stories().Values().Items() {
+            if st.LinkPath() != "" return .Ok(values.OctetsOfText(LinkedStoryToXml(p, st)))
+        }
+    }
+    const got = NativeFormatWrite(p, true) else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}

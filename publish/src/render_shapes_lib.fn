@@ -1,0 +1,576 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sit
+import std.text as strings
+
+struct shapePresetData {
+    id String
+    name String
+    category String
+}
+
+struct ShapePreset implements cells.Handle<ShapePreset> {
+    cell cells.Cell<shapePresetData>
+
+    fn Clone(self) ShapePreset { ShapePreset { cell = self.cell.Clone() } }
+
+    fn Same(self, other ShapePreset) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data shapePresetData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data shapePresetData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data shapePresetData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data shapePresetData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Category(self) String { cells.Read(self.cell, fn(data shapePresetData) String { strings.Copy(data.category) }) }
+
+    fn SetCategory(self, value String) void { self.cell.Edit(fn(&data shapePresetData) void capture(value) { data.category = strings.Copy(value) }) }
+}
+
+fn NoShapePreset() ShapePreset { ShapePreset { cell = cells.NullCell<shapePresetData>() } }
+
+fn shapePresetFields() shapePresetData {
+
+    shapePresetData {
+        id = ""
+        name = ""
+        category = ""
+    }
+}
+
+fn freshShapePreset() ShapePreset {
+
+    ShapePreset { cell = cells.NewCell(shapePresetFields()) }
+}
+
+fn NewShapePreset(id String, name String, category String) ShapePreset {
+    const made = freshShapePreset()
+    made.SetIdValue(strings.Copy(id))
+    made.SetName(strings.Copy(name))
+    made.SetCategory(strings.Copy(category))
+    made
+}
+
+struct shapeLibData {
+    made bool
+}
+
+struct ShapeLib implements cells.Handle<ShapeLib> {
+    cell cells.Cell<shapeLibData>
+
+    fn Clone(self) ShapeLib { ShapeLib { cell = self.cell.Clone() } }
+
+    fn Same(self, other ShapeLib) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoShapeLib() ShapeLib { ShapeLib { cell = cells.NullCell<shapeLibData>() } }
+
+fn shapeLibFields() shapeLibData {
+
+    shapeLibData {
+        made = true
+    }
+}
+
+fn freshShapeLib() ShapeLib {
+
+    ShapeLib { cell = cells.NewCell(shapeLibFields()) }
+}
+
+fn NewShapeLib() ShapeLib {
+    const made = freshShapeLib()
+    made
+}
+
+@threadlocal
+var shapeLibListKept cells.List<ShapePreset> = cells.NullList<ShapePreset>()
+
+fn ShapeLibList() cells.List<ShapePreset> { shapeLibListKept.With(fn(value cells.List<ShapePreset>) cells.List<ShapePreset> { value.Clone() }) }
+
+fn SetShapeLibList(fresh cells.List<ShapePreset>) void {
+    shapeLibListKept.Edit(fn(&value cells.List<ShapePreset>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ShapeLibAll() cells.List<ShapePreset> {
+    if !ShapeLibList().IsNull() return ShapeLibList()
+    SetShapeLibList(cells.Handles<ShapePreset>())
+    const basic = i18n.TrIn("singularity-publish", "Basic Shapes")
+    const arrows = i18n.TrIn("singularity-publish", "Block Arrows")
+    const flow = i18n.TrIn("singularity-publish", "Flowchart")
+    const stars = i18n.TrIn("singularity-publish", "Stars and Banners")
+    const callouts = i18n.TrIn("singularity-publish", "Callouts")
+    ShapeLibAdd("triangle", i18n.TrIn("singularity-publish", "Triangle"), basic)
+    ShapeLibAdd("right-triangle", i18n.TrIn("singularity-publish", "Right Triangle"), basic)
+    ShapeLibAdd("parallelogram", i18n.TrIn("singularity-publish", "Parallelogram"), basic)
+    ShapeLibAdd("trapezoid", i18n.TrIn("singularity-publish", "Trapezoid"), basic)
+    ShapeLibAdd("diamond", i18n.TrIn("singularity-publish", "Diamond"), basic)
+    ShapeLibAdd("pentagon", i18n.TrIn("singularity-publish", "Pentagon"), basic)
+    ShapeLibAdd("hexagon", i18n.TrIn("singularity-publish", "Hexagon"), basic)
+    ShapeLibAdd("heptagon", i18n.TrIn("singularity-publish", "Heptagon"), basic)
+    ShapeLibAdd("octagon", i18n.TrIn("singularity-publish", "Octagon"), basic)
+    ShapeLibAdd("decagon", i18n.TrIn("singularity-publish", "Decagon"), basic)
+    ShapeLibAdd("rounded-rect", i18n.TrIn("singularity-publish", "Rounded Rectangle"), basic)
+    ShapeLibAdd("snip-rect", i18n.TrIn("singularity-publish", "Snipped Rectangle"), basic)
+    ShapeLibAdd("cross", i18n.TrIn("singularity-publish", "Cross"), basic)
+    ShapeLibAdd("frame", i18n.TrIn("singularity-publish", "Frame"), basic)
+    ShapeLibAdd("heart", i18n.TrIn("singularity-publish", "Heart"), basic)
+    ShapeLibAdd("cloud", i18n.TrIn("singularity-publish", "Cloud"), basic)
+    ShapeLibAdd("lightning", i18n.TrIn("singularity-publish", "Lightning Bolt"), basic)
+    ShapeLibAdd("moon", i18n.TrIn("singularity-publish", "Moon"), basic)
+    ShapeLibAdd("sun", i18n.TrIn("singularity-publish", "Sun"), basic)
+    ShapeLibAdd("teardrop", i18n.TrIn("singularity-publish", "Teardrop"), basic)
+    ShapeLibAdd("arc", i18n.TrIn("singularity-publish", "Block Arc"), basic)
+    ShapeLibAdd("cube", i18n.TrIn("singularity-publish", "Cube"), basic)
+    ShapeLibAdd("can", i18n.TrIn("singularity-publish", "Can"), basic)
+    ShapeLibAdd("arrow-right", i18n.TrIn("singularity-publish", "Right Arrow"), arrows)
+    ShapeLibAdd("arrow-left", i18n.TrIn("singularity-publish", "Left Arrow"), arrows)
+    ShapeLibAdd("arrow-up", i18n.TrIn("singularity-publish", "Up Arrow"), arrows)
+    ShapeLibAdd("arrow-down", i18n.TrIn("singularity-publish", "Down Arrow"), arrows)
+    ShapeLibAdd("arrow-left-right", i18n.TrIn("singularity-publish", "Left-Right Arrow"), arrows)
+    ShapeLibAdd("arrow-up-down", i18n.TrIn("singularity-publish", "Up-Down Arrow"), arrows)
+    ShapeLibAdd("arrow-quad", i18n.TrIn("singularity-publish", "Quad Arrow"), arrows)
+    ShapeLibAdd("arrow-notched", i18n.TrIn("singularity-publish", "Notched Right Arrow"), arrows)
+    ShapeLibAdd("arrow-striped", i18n.TrIn("singularity-publish", "Striped Right Arrow"), arrows)
+    ShapeLibAdd("chevron", i18n.TrIn("singularity-publish", "Chevron"), arrows)
+    ShapeLibAdd("home-plate", i18n.TrIn("singularity-publish", "Pentagon Arrow"), arrows)
+    ShapeLibAdd("arrow-u-turn", i18n.TrIn("singularity-publish", "U-Turn Arrow"), arrows)
+    ShapeLibAdd("arrow-bent", i18n.TrIn("singularity-publish", "Bent Arrow"), arrows)
+    ShapeLibAdd("arrow-callout", i18n.TrIn("singularity-publish", "Right Arrow Callout"), arrows)
+    ShapeLibAdd("flow-process", i18n.TrIn("singularity-publish", "Process"), flow)
+    ShapeLibAdd("flow-alternate", i18n.TrIn("singularity-publish", "Alternate Process"), flow)
+    ShapeLibAdd("flow-decision", i18n.TrIn("singularity-publish", "Decision"), flow)
+    ShapeLibAdd("flow-data", i18n.TrIn("singularity-publish", "Data"), flow)
+    ShapeLibAdd("flow-document", i18n.TrIn("singularity-publish", "Document"), flow)
+    ShapeLibAdd("flow-terminator", i18n.TrIn("singularity-publish", "Terminator"), flow)
+    ShapeLibAdd("flow-preparation", i18n.TrIn("singularity-publish", "Preparation"), flow)
+    ShapeLibAdd("flow-manual-input", i18n.TrIn("singularity-publish", "Manual Input"), flow)
+    ShapeLibAdd("flow-manual-operation", i18n.TrIn("singularity-publish", "Manual Operation"), flow)
+    ShapeLibAdd("flow-connector", i18n.TrIn("singularity-publish", "Connector"), flow)
+    ShapeLibAdd("flow-off-page", i18n.TrIn("singularity-publish", "Off-page Connector"), flow)
+    ShapeLibAdd("flow-card", i18n.TrIn("singularity-publish", "Card"), flow)
+    ShapeLibAdd("flow-merge", i18n.TrIn("singularity-publish", "Merge"), flow)
+    ShapeLibAdd("flow-extract", i18n.TrIn("singularity-publish", "Extract"), flow)
+    ShapeLibAdd("flow-delay", i18n.TrIn("singularity-publish", "Delay"), flow)
+    ShapeLibAdd("flow-display", i18n.TrIn("singularity-publish", "Display"), flow)
+    ShapeLibAdd("star-4", i18n.TrIn("singularity-publish", "4-Point Star"), stars)
+    ShapeLibAdd("star-5", i18n.TrIn("singularity-publish", "5-Point Star"), stars)
+    ShapeLibAdd("star-6", i18n.TrIn("singularity-publish", "6-Point Star"), stars)
+    ShapeLibAdd("star-8", i18n.TrIn("singularity-publish", "8-Point Star"), stars)
+    ShapeLibAdd("star-10", i18n.TrIn("singularity-publish", "10-Point Star"), stars)
+    ShapeLibAdd("star-12", i18n.TrIn("singularity-publish", "12-Point Star"), stars)
+    ShapeLibAdd("star-16", i18n.TrIn("singularity-publish", "16-Point Star"), stars)
+    ShapeLibAdd("star-24", i18n.TrIn("singularity-publish", "24-Point Star"), stars)
+    ShapeLibAdd("star-32", i18n.TrIn("singularity-publish", "32-Point Star"), stars)
+    ShapeLibAdd("explosion-1", i18n.TrIn("singularity-publish", "Explosion 1"), stars)
+    ShapeLibAdd("explosion-2", i18n.TrIn("singularity-publish", "Explosion 2"), stars)
+    ShapeLibAdd("wave", i18n.TrIn("singularity-publish", "Wave"), stars)
+    ShapeLibAdd("double-wave", i18n.TrIn("singularity-publish", "Double Wave"), stars)
+    ShapeLibAdd("ribbon", i18n.TrIn("singularity-publish", "Ribbon"), stars)
+    ShapeLibAdd("scroll", i18n.TrIn("singularity-publish", "Horizontal Scroll"), stars)
+    ShapeLibAdd("callout-rect", i18n.TrIn("singularity-publish", "Rectangular Callout"), callouts)
+    ShapeLibAdd("callout-rounded", i18n.TrIn("singularity-publish", "Rounded Rectangular Callout"), callouts)
+    ShapeLibAdd("callout-oval", i18n.TrIn("singularity-publish", "Oval Callout"), callouts)
+    ShapeLibAdd("callout-cloud", i18n.TrIn("singularity-publish", "Cloud Callout"), callouts)
+    ShapeLibAdd("callout-line", i18n.TrIn("singularity-publish", "Line Callout"), callouts)
+    return ShapeLibList()
+}
+
+fn ShapeLibAdd(id String, name String, category String) void {
+    ShapeLibList().Add(NewShapePreset(id, name, category))
+}
+
+fn ShapeLibFind(id String) ShapePreset {
+    for p in ShapeLibAll().Items() {
+        if p.IdValue() == id return p.Clone()
+    }
+    return NoShapePreset()
+}
+
+fn ShapeLibCategories() cells.List<String> {
+    const l = cells.Texts()
+    for p in ShapeLibAll().Items() {
+        if !l.Contains(p.Category()) {
+            l.Add(p.Category())
+        }
+    }
+    return l
+}
+
+fn ShapeLibArc(pts cells.List<Point>, cx f64, cy f64, rx f64, ry f64, a0 f64, a1 f64, steps i32) void {
+    for i in range(0, steps + 1, 1) {
+        const t = a0 + (a1 - a0) * f64.From(i) / f64.From(steps)
+        pts.Add(NewPoint(cx + rx * numeric.Cos(t), cy + ry * numeric.Sin(t)))
+    }
+}
+
+fn ShapeLibPoly(xy cells.List<f64>) cells.List<Point> {
+    const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    var i = 0
+    while i + 1 < xy.Size() {
+        pts.Add(NewPoint(xy.At(i), xy.At(i + 1)))
+        i += 2
+    }
+    return pts
+}
+
+fn ShapeLibRegular(n i32, rot f64) cells.List<Point> {
+    const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    for i in range(0, n, 1) {
+        const t = rot + 2.0 * numeric.Pi() * f64.From(i) / f64.From(n)
+        pts.Add(NewPoint(0.5 + 0.5 * numeric.Cos(t), 0.5 + 0.5 * numeric.Sin(t)))
+    }
+    return pts
+}
+
+fn ShapeLibStar(n i32, inner f64) cells.List<Point> {
+    const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    for i in range(0, n * 2, 1) {
+        const t = -numeric.Pi() / 2.0 + numeric.Pi() * f64.From(i) / f64.From(n)
+        const f = 1.0 if i % 2 == 0 else inner
+        pts.Add(NewPoint(0.5 + 0.5 * f * numeric.Cos(t), 0.5 + 0.5 * f * numeric.Sin(t)))
+    }
+    return pts
+}
+
+fn ShapeLibRounded(r f64, ry f64) cells.List<Point> {
+    var ry2 = ry
+    if ry2 < 0.0 {
+        ry2 = r
+    }
+    const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    ShapeLibArc(pts, 1.0 - r, ry2, r, ry2, -numeric.Pi() / 2.0, 0.0, 8)
+    ShapeLibArc(pts, 1.0 - r, 1.0 - ry2, r, ry2, 0.0, numeric.Pi() / 2.0, 8)
+    ShapeLibArc(pts, r, 1.0 - ry2, r, ry2, numeric.Pi() / 2.0, numeric.Pi(), 8)
+    ShapeLibArc(pts, r, ry2, r, ry2, numeric.Pi(), 3.0 * numeric.Pi() / 2.0, 8)
+    return pts
+}
+
+fn ShapeLibEllipse() cells.List<Point> {
+    const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    ShapeLibArc(pts, 0.5, 0.5, 0.5, 0.5, 0.0, 2.0 * numeric.Pi() * 47.0 / 48.0, 47)
+    return pts
+}
+
+fn ShapeLibWavy(amp f64, top bool, bottom bool) cells.List<Point> {
+    const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    const n = 24
+    for i in range(0, n + 1, 1) {
+        const x = f64.From(i) / f64.From(n)
+        pts.Add(NewPoint(x, amp + (amp * numeric.Sin(2.0 * numeric.Pi() * x) if top else -amp)))
+    }
+    for i in range(n, 0 - 1, -1) {
+        const x = f64.From(i) / f64.From(n)
+        pts.Add(NewPoint(x, 1.0 - amp + (amp * numeric.Sin(2.0 * numeric.Pi() * x) if bottom else amp)))
+    }
+    return pts
+}
+
+fn ShapeLibCloud() cells.List<Point> {
+    const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    const cx = cells.RealsOf([0.22, 0.42, 0.66, 0.84, 0.8, 0.56, 0.3, 0.14])
+    const cy = cells.RealsOf([0.36, 0.22, 0.2, 0.4, 0.68, 0.82, 0.8, 0.6])
+    const r = cells.RealsOf([0.18, 0.2, 0.2, 0.17, 0.17, 0.18, 0.18, 0.16])
+    const n = cx.Size()
+    for i in range(0, n, 1) {
+        const a = numeric.Atan2(cy.At(i) - 0.5, cx.At(i) - 0.5)
+        ShapeLibArc(pts, cx.At(i), cy.At(i), r.At(i), r.At(i), a - 1.4, a + 1.4, 10)
+    }
+    return pts
+}
+
+fn ShapeLibHeart() cells.List<Point> {
+    const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    for i in range(0, 64, 1) {
+        const t = 2.0 * numeric.Pi() * f64.From(i) / 64.0
+        const x = 16.0 * numeric.Pow(numeric.Sin(t), 3.0)
+        const y = 13.0 * numeric.Cos(t) - 5.0 * numeric.Cos(2.0 * t) - 2.0 * numeric.Cos(3.0 * t) - numeric.Cos(4.0 * t)
+        pts.Add(NewPoint(0.5 + x / 34.0, 0.46 - y / 32.0))
+    }
+    return pts
+}
+
+fn ShapeLibPoints(id String) cells.List<Point> {
+    if id == "triangle" return ShapeLibPoly(cells.RealsOf([0.5, 0.0, 1.0, 1.0, 0.0, 1.0]))
+    if id == "right-triangle" return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 1.0, 1.0, 0.0, 1.0]))
+    if id == "parallelogram" return ShapeLibPoly(cells.RealsOf([0.25, 0.0, 1.0, 0.0, 0.75, 1.0, 0.0, 1.0]))
+    if id == "trapezoid" return ShapeLibPoly(cells.RealsOf([0.2, 0.0, 0.8, 0.0, 1.0, 1.0, 0.0, 1.0]))
+    if id == "diamond" return ShapeLibPoly(cells.RealsOf([0.5, 0.0, 1.0, 0.5, 0.5, 1.0, 0.0, 0.5]))
+    if id == "pentagon" return ShapeLibRegular(5, -numeric.Pi() / 2.0)
+    if id == "hexagon" {
+        return ShapeLibPoly(cells.RealsOf([0.25, 0.0, 0.75, 0.0, 1.0, 0.5, 0.75, 1.0, 0.25, 1.0, 0.0, 0.5]))
+    }
+    if id == "heptagon" return ShapeLibRegular(7, -numeric.Pi() / 2.0)
+    if id == "octagon" {
+        return ShapeLibPoly(cells.RealsOf([0.3, 0.0, 0.7, 0.0, 1.0, 0.3, 1.0, 0.7, 0.7, 1.0, 0.3, 1.0, 0.0, 0.7, 0.0, 0.3]))
+    }
+    if id == "decagon" return ShapeLibRegular(10, -numeric.Pi() / 2.0)
+    if id == "rounded-rect" return ShapeLibRounded(0.16, -1.0)
+    if id == "snip-rect" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 0.8, 0.0, 1.0, 0.2, 1.0, 1.0, 0.0, 1.0]))
+    }
+    if id == "cross" {
+        return ShapeLibPoly(cells.RealsOf([0.33, 0.0, 0.67, 0.0, 0.67, 0.33, 1.0, 0.33, 1.0, 0.67, 0.67, 0.67, 0.67, 1.0, 0.33, 1.0, 0.33, 0.67, 0.0, 0.67, 0.0, 0.33, 0.33, 0.33]))
+    }
+    if id == "frame" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.12, 0.12, 0.12, 0.88, 0.88, 0.88, 0.88, 0.12, 0.12, 0.12]))
+    }
+    if id == "heart" return ShapeLibHeart()
+    if id == "cloud" return ShapeLibCloud()
+    if id == "lightning" {
+        return ShapeLibPoly(cells.RealsOf([0.38, 0.0, 0.72, 0.3, 0.58, 0.36, 0.9, 0.66, 0.74, 0.72, 1.0, 1.0, 0.42, 0.76, 0.56, 0.7, 0.2, 0.46, 0.36, 0.4, 0.0, 0.14]))
+    }
+    if id == "moon" {
+        const m = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        ShapeLibArc(m, 1.0, 0.5, 1.0, 0.5, numeric.Pi() / 2.0, 3.0 * numeric.Pi() / 2.0, 24)
+        ShapeLibArc(m, 1.05, 0.5, 0.62, 0.42, 3.0 * numeric.Pi() / 2.0 - 0.3, numeric.Pi() / 2.0 + 0.3, 24)
+        return m
+    }
+    if id == "sun" {
+        const s = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        for i in range(0, 32, 1) {
+            const t = -numeric.Pi() / 2.0 + 2.0 * numeric.Pi() * f64.From(i) / 32.0
+            const f = 0.5 if i % 2 == 0 else 0.36
+            s.Add(NewPoint(0.5 + f * numeric.Cos(t), 0.5 + f * numeric.Sin(t)))
+        }
+        return s
+    }
+    if id == "teardrop" {
+        const td = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        ShapeLibArc(td, 0.5, 0.5, 0.5, 0.5, 0.0, 1.5 * numeric.Pi(), 36)
+        td.Add(NewPoint(1.0, 0.0))
+        return td
+    }
+    if id == "arc" {
+        const ba = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        ShapeLibArc(ba, 0.5, 0.5, 0.5, 0.5, numeric.Pi(), 2.0 * numeric.Pi(), 24)
+        ShapeLibArc(ba, 0.5, 0.5, 0.3, 0.3, 2.0 * numeric.Pi(), numeric.Pi(), 24)
+        return ba
+    }
+    if id == "cube" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.25, 0.25, 0.0, 1.0, 0.0, 1.0, 0.75, 0.75, 1.0, 0.0, 1.0, 0.0, 0.25, 0.75, 0.25, 0.75, 1.0, 0.75, 0.25, 1.0, 0.0]))
+    }
+    if id == "can" {
+        const c = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        ShapeLibArc(c, 0.5, 0.12, 0.5, 0.12, numeric.Pi(), 0.0, 16)
+        ShapeLibArc(c, 0.5, 0.88, 0.5, 0.12, 0.0, numeric.Pi(), 16)
+        return c
+    }
+    if id == "arrow-right" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.25, 0.6, 0.25, 0.6, 0.0, 1.0, 0.5, 0.6, 1.0, 0.6, 0.75, 0.0, 0.75]))
+    }
+    if id == "arrow-left" {
+        return ShapeLibPoly(cells.RealsOf([1.0, 0.25, 0.4, 0.25, 0.4, 0.0, 0.0, 0.5, 0.4, 1.0, 0.4, 0.75, 1.0, 0.75]))
+    }
+    if id == "arrow-up" {
+        return ShapeLibPoly(cells.RealsOf([0.25, 1.0, 0.25, 0.4, 0.0, 0.4, 0.5, 0.0, 1.0, 0.4, 0.75, 0.4, 0.75, 1.0]))
+    }
+    if id == "arrow-down" {
+        return ShapeLibPoly(cells.RealsOf([0.25, 0.0, 0.25, 0.6, 0.0, 0.6, 0.5, 1.0, 1.0, 0.6, 0.75, 0.6, 0.75, 0.0]))
+    }
+    if id == "arrow-left-right" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.5, 0.25, 0.0, 0.25, 0.25, 0.75, 0.25, 0.75, 0.0, 1.0, 0.5, 0.75, 1.0, 0.75, 0.75, 0.25, 0.75, 0.25, 1.0]))
+    }
+    if id == "arrow-up-down" {
+        return ShapeLibPoly(cells.RealsOf([0.5, 0.0, 1.0, 0.25, 0.75, 0.25, 0.75, 0.75, 1.0, 0.75, 0.5, 1.0, 0.0, 0.75, 0.25, 0.75, 0.25, 0.25, 0.0, 0.25]))
+    }
+    if id == "arrow-quad" {
+        return ShapeLibPoly(cells.RealsOf([0.5, 0.0, 0.65, 0.18, 0.57, 0.18, 0.57, 0.43, 0.82, 0.43, 0.82, 0.35, 1.0, 0.5, 0.82, 0.65, 0.82, 0.57, 0.57, 0.57, 0.57, 0.82, 0.65, 0.82, 0.5, 1.0, 0.35, 0.82, 0.43, 0.82, 0.43, 0.57, 0.18, 0.57, 0.18, 0.65, 0.0, 0.5, 0.18, 0.35, 0.18, 0.43, 0.43, 0.43, 0.43, 0.18, 0.35, 0.18]))
+    }
+    if id == "arrow-notched" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.25, 0.6, 0.25, 0.6, 0.0, 1.0, 0.5, 0.6, 1.0, 0.6, 0.75, 0.0, 0.75, 0.15, 0.5]))
+    }
+    if id == "arrow-striped" {
+        return ShapeLibPoly(cells.RealsOf([0.16, 0.25, 0.6, 0.25, 0.6, 0.0, 1.0, 0.5, 0.6, 1.0, 0.6, 0.75, 0.16, 0.75]))
+    }
+    if id == "chevron" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 0.7, 0.0, 1.0, 0.5, 0.7, 1.0, 0.0, 1.0, 0.3, 0.5]))
+    }
+    if id == "home-plate" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 0.7, 0.0, 1.0, 0.5, 0.7, 1.0, 0.0, 1.0]))
+    }
+    if id == "arrow-u-turn" {
+        const u = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        u.Add(NewPoint(0.0, 1.0))
+        ShapeLibArc(u, 0.4, 0.4, 0.4, 0.4, numeric.Pi(), 2.0 * numeric.Pi(), 16)
+        u.Add(NewPoint(0.8, 0.6))
+        u.Add(NewPoint(1.0, 0.6))
+        u.Add(NewPoint(0.7, 0.9))
+        u.Add(NewPoint(0.4, 0.6))
+        u.Add(NewPoint(0.6, 0.6))
+        ShapeLibArc(u, 0.4, 0.4, 0.2, 0.2, 2.0 * numeric.Pi(), numeric.Pi(), 16)
+        u.Add(NewPoint(0.2, 1.0))
+        return u
+    }
+    if id == "arrow-bent" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 1.0, 0.0, 0.35, 0.65, 0.35, 0.65, 0.1, 1.0, 0.45, 0.65, 0.8, 0.65, 0.55, 0.22, 0.55, 0.22, 1.0]))
+    }
+    if id == "arrow-callout" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 0.6, 0.0, 0.6, 0.35, 0.8, 0.35, 0.8, 0.2, 1.0, 0.5, 0.8, 0.8, 0.8, 0.65, 0.6, 0.65, 0.6, 1.0, 0.0, 1.0]))
+    }
+    if id == "flow-process" return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]))
+    if id == "flow-alternate" return ShapeLibRounded(0.12, -1.0)
+    if id == "flow-decision" return ShapeLibPoly(cells.RealsOf([0.5, 0.0, 1.0, 0.5, 0.5, 1.0, 0.0, 0.5]))
+    if id == "flow-data" return ShapeLibPoly(cells.RealsOf([0.2, 0.0, 1.0, 0.0, 0.8, 1.0, 0.0, 1.0]))
+    if id == "flow-document" {
+        const d = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        d.Add(NewPoint(0.0, 0.0))
+        d.Add(NewPoint(1.0, 0.0))
+        for i in range(0, 24 + 1, 1) {
+            const x = 1.0 - f64.From(i) / 24.0
+            d.Add(NewPoint(x, 0.86 + 0.1 * numeric.Sin(2.0 * numeric.Pi() * x)))
+        }
+        return d
+    }
+    if id == "flow-terminator" return ShapeLibRounded(0.25, 0.5)
+    if id == "flow-preparation" {
+        return ShapeLibPoly(cells.RealsOf([0.2, 0.0, 0.8, 0.0, 1.0, 0.5, 0.8, 1.0, 0.2, 1.0, 0.0, 0.5]))
+    }
+    if id == "flow-manual-input" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.2, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]))
+    }
+    if id == "flow-manual-operation" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 1.0, 0.0, 0.8, 1.0, 0.2, 1.0]))
+    }
+    if id == "flow-connector" return ShapeLibEllipse()
+    if id == "flow-off-page" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 1.0, 0.0, 1.0, 0.8, 0.5, 1.0, 0.0, 0.8]))
+    }
+    if id == "flow-card" {
+        return ShapeLibPoly(cells.RealsOf([0.2, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.2]))
+    }
+    if id == "flow-merge" return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 1.0, 0.0, 0.5, 1.0]))
+    if id == "flow-extract" return ShapeLibPoly(cells.RealsOf([0.5, 0.0, 1.0, 1.0, 0.0, 1.0]))
+    if id == "flow-delay" {
+        const dl = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        dl.Add(NewPoint(0.0, 0.0))
+        ShapeLibArc(dl, 0.5, 0.5, 0.5, 0.5, -numeric.Pi() / 2.0, numeric.Pi() / 2.0, 24)
+        dl.Add(NewPoint(0.0, 1.0))
+        return dl
+    }
+    if id == "flow-display" {
+        const ds = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        ds.Add(NewPoint(0.0, 0.5))
+        ds.Add(NewPoint(0.2, 0.0))
+        ShapeLibArc(ds, 0.8, 0.5, 0.2, 0.5, -numeric.Pi() / 2.0, numeric.Pi() / 2.0, 16)
+        ds.Add(NewPoint(0.2, 1.0))
+        return ds
+    }
+    if id == "star-4" return ShapeLibStar(4, 0.38)
+    if id == "star-5" return ShapeLibStar(5, 0.38)
+    if id == "star-6" return ShapeLibStar(6, 0.5)
+    if id == "star-8" return ShapeLibStar(8, 0.6)
+    if id == "star-10" return ShapeLibStar(10, 0.7)
+    if id == "star-12" return ShapeLibStar(12, 0.72)
+    if id == "star-16" return ShapeLibStar(16, 0.78)
+    if id == "star-24" return ShapeLibStar(24, 0.8)
+    if id == "star-32" return ShapeLibStar(32, 0.82)
+    if id == "explosion-1" {
+        return ShapeLibPoly(cells.RealsOf([0.5, 0.05, 0.6, 0.3, 0.86, 0.12, 0.78, 0.4, 1.0, 0.45, 0.8, 0.6, 0.95, 0.88, 0.66, 0.76, 0.56, 1.0, 0.44, 0.78, 0.18, 0.95, 0.24, 0.66, 0.0, 0.58, 0.18, 0.42, 0.05, 0.18, 0.34, 0.28]))
+    }
+    if id == "explosion-2" {
+        return ShapeLibPoly(cells.RealsOf([0.42, 0.0, 0.55, 0.24, 0.74, 0.04, 0.72, 0.3, 1.0, 0.2, 0.84, 0.44, 0.98, 0.62, 0.76, 0.66, 0.86, 0.96, 0.6, 0.78, 0.46, 1.0, 0.38, 0.76, 0.1, 0.9, 0.2, 0.64, 0.0, 0.54, 0.2, 0.4, 0.04, 0.16, 0.3, 0.24]))
+    }
+    if id == "wave" return ShapeLibWavy(0.1, true, true)
+    if id == "double-wave" return ShapeLibWavy(0.14, true, true)
+    if id == "ribbon" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.2, 0.2, 0.2, 0.2, 0.0, 0.8, 0.0, 0.8, 0.2, 1.0, 0.2, 0.9, 0.5, 1.0, 0.8, 0.8, 0.8, 0.8, 0.6, 0.2, 0.6, 0.2, 0.8, 0.0, 0.8, 0.1, 0.5]))
+    }
+    if id == "scroll" {
+        const sc = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        ShapeLibArc(sc, 0.06, 0.2, 0.06, 0.08, numeric.Pi() / 2.0, 3.0 * numeric.Pi() / 2.0, 8)
+        sc.Add(NewPoint(0.94, 0.12))
+        ShapeLibArc(sc, 0.94, 0.12, 0.06, 0.08, 3.0 * numeric.Pi() / 2.0, 5.0 * numeric.Pi() / 2.0, 8)
+        sc.Add(NewPoint(0.94, 0.8))
+        ShapeLibArc(sc, 0.94, 0.88, 0.06, 0.08, -numeric.Pi() / 2.0, numeric.Pi() / 2.0, 8)
+        sc.Add(NewPoint(0.06, 0.96))
+        ShapeLibArc(sc, 0.06, 0.88, 0.06, 0.08, numeric.Pi() / 2.0, 3.0 * numeric.Pi() / 2.0, 8)
+        return sc
+    }
+    if id == "callout-rect" {
+        return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 1.0, 0.0, 1.0, 0.75, 0.45, 0.75, 0.2, 1.0, 0.25, 0.75, 0.0, 0.75]))
+    }
+    if id == "callout-rounded" {
+        const cr = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        ShapeLibArc(cr, 0.88, 0.12, 0.12, 0.12, -numeric.Pi() / 2.0, 0.0, 6)
+        ShapeLibArc(cr, 0.88, 0.63, 0.12, 0.12, 0.0, numeric.Pi() / 2.0, 6)
+        cr.Add(NewPoint(0.45, 0.75))
+        cr.Add(NewPoint(0.2, 1.0))
+        cr.Add(NewPoint(0.25, 0.75))
+        ShapeLibArc(cr, 0.12, 0.63, 0.12, 0.12, numeric.Pi() / 2.0, numeric.Pi(), 6)
+        ShapeLibArc(cr, 0.12, 0.12, 0.12, 0.12, numeric.Pi(), 3.0 * numeric.Pi() / 2.0, 6)
+        return cr
+    }
+    if id == "callout-oval" {
+        const co = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        ShapeLibArc(co, 0.5, 0.4, 0.5, 0.4, 2.1, 2.0 * numeric.Pi() + 1.75, 40)
+        co.Add(NewPoint(0.18, 1.0))
+        return co
+    }
+    if id == "callout-cloud" {
+        const cc = ShapeLibCloud()
+        const scaled = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        for p in cc.Items() {
+            scaled.Add(NewPoint(p.X, p.Y * 0.8))
+        }
+        scaled.Add(NewPoint(0.22, 0.72))
+        scaled.Add(NewPoint(0.1, 0.98))
+        scaled.Add(NewPoint(0.3, 0.7))
+        return scaled
+    }
+    if id == "callout-line" {
+        return ShapeLibPoly(cells.RealsOf([0.25, 0.0, 1.0, 0.0, 1.0, 0.6, 0.25, 0.6, 0.25, 0.35, 0.0, 1.0, 0.25, 0.25]))
+    }
+    if id == "ellipse" return ShapeLibEllipse()
+    if id == "star" return ShapeLibStar(5, 0.38)
+    return ShapeLibPoly(cells.RealsOf([0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]))
+}
+
+fn ShapeLibMake(pubValue Publication, id String, x f64, y f64, w f64, h f64) ShapeItem {
+    const s = NewShapeItem(ShapeKind.Path)
+    s.base.SetIdValue(pubValue.NextId())
+    s.base.SetName(ShapeLibFind(id).Name() if !ShapeLibFind(id).IsNull() else "")
+    s.base.SetX(x)
+    s.base.SetY(y)
+    s.base.SetW(w)
+    s.base.SetH(h)
+    s.SetClosed(true)
+    s.Points().AddAll(ShapeLibPoints(id))
+    s.base.SetLayer(pubValue.DefaultLayer().IdValue())
+    s.base.SetStroke(NewStrokeWith(ColorRefBlack(), 1.0))
+    s.base.SetFill(NewFillSolid(ColorRefSwatch("Cyan", 20.0)))
+    return s
+}
+
+fn ShapeLibPath(cr sit.Canvas, id String, w f64, h f64) void {
+    const pts = ShapeLibPoints(id)
+    if pts.Size() == 0 return
+    cr.MoveTo(pts.At(0).X * w, pts.At(0).Y * h)
+    for i in range(1, pts.Size(), 1) {
+        cr.LineTo(pts.At(i).X * w, pts.At(i).Y * h)
+    }
+    cr.ClosePath()
+}
+
+fn ShapeLibClipShapes() cells.List<String> {
+    return cells.TextsOf(["", "ellipse", "rounded-rect", "triangle", "diamond", "pentagon", "hexagon", "octagon", "star-5", "star-8", "heart", "cloud", "flow-document", "snip-rect", "chevron", "arrow-right", "explosion-1"])
+}
+
+fn ShapeLibClipLabel(id String) String {
+    if id == "" return i18n.TrIn("singularity-publish", "None")
+    if id == "ellipse" return i18n.TrIn("singularity-publish", "Oval")
+    const p = ShapeLibFind(id)
+    return p.Name() if !p.IsNull() else strings.Copy(id)
+}

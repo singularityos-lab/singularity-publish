@@ -1,0 +1,225 @@
+package publish
+
+import sinty.cells
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+struct textConditionData {
+    name String
+    visible bool
+    color String
+}
+
+struct TextCondition implements cells.Handle<TextCondition> {
+    cell cells.Cell<textConditionData>
+
+    fn Clone(self) TextCondition { TextCondition { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextCondition) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data textConditionData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data textConditionData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Visible(self) bool { cells.Read(self.cell, fn(data textConditionData) bool { data.visible }) }
+
+    fn SetVisible(self, value bool) void { self.cell.Edit(fn(&data textConditionData) void capture(value) { data.visible = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data textConditionData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data textConditionData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Duplicate(self) TextCondition {
+        const c = NewTextCondition(self.Name())
+        c.SetVisible(self.Visible())
+        c.SetColor(self.Color())
+        return c
+    }
+}
+
+fn NoTextCondition() TextCondition { TextCondition { cell = cells.NullCell<textConditionData>() } }
+
+fn textConditionFields() textConditionData {
+
+    textConditionData {
+        name = ""
+        visible = true
+        color = "#e0457b"
+    }
+}
+
+fn freshTextCondition() TextCondition {
+
+    TextCondition { cell = cells.NewCell(textConditionFields()) }
+}
+
+fn NewTextCondition(name String) TextCondition {
+    const made = freshTextCondition()
+    made.SetName(strings.Copy(name))
+    made
+}
+
+struct conditionSetData {
+    name String
+    states cells.Map<String, bool>
+}
+
+struct ConditionSet implements cells.Handle<ConditionSet> {
+    cell cells.Cell<conditionSetData>
+
+    fn Clone(self) ConditionSet { ConditionSet { cell = self.cell.Clone() } }
+
+    fn Same(self, other ConditionSet) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data conditionSetData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data conditionSetData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn States(self) cells.Map<String, bool> { cells.Read(self.cell, fn(data conditionSetData) cells.Map<String, bool> { data.states.Clone() }) }
+
+    fn SetStates(self, value cells.Map<String, bool>) void { self.cell.Edit(fn(&data conditionSetData) void capture(value) { data.states = value.Clone() }) }
+
+    fn Duplicate(self) ConditionSet {
+        const s = NewConditionSet(self.Name())
+        const table = self.States()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            s.States().Set(strings.Copy(key), entry)
+        }
+        return s
+    }
+}
+
+fn NoConditionSet() ConditionSet { ConditionSet { cell = cells.NullCell<conditionSetData>() } }
+
+fn conditionSetFields() conditionSetData {
+
+    conditionSetData {
+        name = ""
+        states = cells.TextMap<bool>(fn(value bool) bool { value })
+    }
+}
+
+fn freshConditionSet() ConditionSet {
+
+    ConditionSet { cell = cells.NewCell(conditionSetFields()) }
+}
+
+fn NewConditionSet(name String) ConditionSet {
+    const made = freshConditionSet()
+    made.SetName(strings.Copy(name))
+    made
+}
+
+struct conditionsData {
+    made bool
+}
+
+struct Conditions implements cells.Handle<Conditions> {
+    cell cells.Cell<conditionsData>
+
+    fn Clone(self) Conditions { Conditions { cell = self.cell.Clone() } }
+
+    fn Same(self, other Conditions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoConditions() Conditions { Conditions { cell = cells.NullCell<conditionsData>() } }
+
+fn conditionsFields() conditionsData {
+
+    conditionsData {
+        made = true
+    }
+}
+
+fn freshConditions() Conditions {
+
+    Conditions { cell = cells.NewCell(conditionsFields()) }
+}
+
+fn NewConditions() Conditions {
+    const made = freshConditions()
+    made
+}
+
+fn ConditionsFind(pubValue Publication, name String) TextCondition {
+    for c in pubValue.Conditions().Items() {
+        if c.Name() == name return c.Clone()
+    }
+    return NoTextCondition()
+}
+
+fn ConditionsHidden(pubValue Publication, condition String) bool {
+    if condition == "" return false
+    for n in cells.Split(condition, ",", 0).Items() {
+        const c = ConditionsFind(pubValue, cells.Strip(n))
+        if !c.IsNull() && c.Visible() return false
+    }
+    return true
+}
+
+fn ConditionsCapture(pubValue Publication, name String) ConditionSet {
+    const s = NewConditionSet(name)
+    for c in pubValue.Conditions().Items() {
+        s.States().Set(c.Name(), c.Visible())
+    }
+    return s
+}
+
+fn ConditionsApplySet(pubValue Publication, s ConditionSet) void {
+    for c in pubValue.Conditions().Items() {
+        if s.States().Has(c.Name()) {
+            c.SetVisible(values.ValueOr<bool>(s.States().Get(c.Name()), false))
+        }
+    }
+    pubValue.SetActiveConditionSet(s.Name())
+}
+
+fn ConditionsWrite(pubValue Publication, x XmlOut) void {
+    if pubValue.Conditions().Size() == 0 return
+    discard x.Start("conditions").A("active-set", pubValue.ActiveConditionSet())
+    for c in pubValue.Conditions().Items() {
+        discard x.Start("condition").A("name", c.Name()).Ai("visible", 1 if c.Visible() else 0).A("color", c.Color()).End()
+    }
+    for s in pubValue.ConditionSets().Items() {
+        discard x.Start("condition-set").A("name", s.Name())
+        const table = s.States()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            discard x.Start("state").A("condition", key).Ai("visible", 1 if entry else 0).End()
+        }
+        discard x.End()
+    }
+    discard x.End()
+}
+
+fn ConditionsRead(pubValue Publication, n xmldoc.Node) void {
+    if n.IsNull() return
+    pubValue.SetActiveConditionSet(cells.Or(XmlInAttr(n, "active-set"), ""))
+    for cn in XmlInElements(n, .Some("condition")).Items() {
+        const c = NewTextCondition(cells.Or(XmlInAttr(cn, "name"), ""))
+        c.SetVisible(XmlInIntAttr(cn, "visible", 1) == 1)
+        c.SetColor(cells.Or(XmlInAttr(cn, "color"), "#e0457b"))
+        pubValue.Conditions().Add(c.Clone())
+    }
+    for sn in XmlInElements(n, .Some("condition-set")).Items() {
+        const s = NewConditionSet(cells.Or(XmlInAttr(sn, "name"), ""))
+        for st in XmlInElements(sn, .Some("state")).Items() {
+            s.States().Set(cells.Or(XmlInAttr(st, "condition"), ""), XmlInIntAttr(st, "visible", 1) == 1)
+        }
+        pubValue.ConditionSets().Add(s.Clone())
+    }
+}

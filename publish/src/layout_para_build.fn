@@ -1,0 +1,642 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+struct spanData {
+    start i32
+    end i32
+    fmt CharFormat
+}
+
+struct Span implements cells.Handle<Span> {
+    cell cells.Cell<spanData>
+
+    fn Clone(self) Span { Span { cell = self.cell.Clone() } }
+
+    fn Same(self, other Span) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data spanData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data spanData) void capture(value) { data.start = value }) }
+
+    fn End(self) i32 { cells.Read(self.cell, fn(data spanData) i32 { data.end }) }
+
+    fn SetEnd(self, value i32) void { self.cell.Edit(fn(&data spanData) void capture(value) { data.end = value }) }
+
+    fn Fmt(self) CharFormat { cells.Read(self.cell, fn(data spanData) CharFormat { data.fmt.Clone() }) }
+
+    fn SetFmt(self, value CharFormat) void { self.cell.Edit(fn(&data spanData) void capture(value) { data.fmt = value.Clone() }) }
+}
+
+fn NoSpan() Span { Span { cell = cells.NullCell<spanData>() } }
+
+fn spanFields() spanData {
+
+    spanData {
+        start = 0
+        end = 0
+        fmt = NoCharFormat()
+    }
+}
+
+fn freshSpan() Span {
+
+    Span { cell = cells.NewCell(spanFields()) }
+}
+
+fn NewSpan(start i32, end i32, fmt CharFormat) Span {
+    const made = freshSpan()
+    made.SetStart(start)
+    made.SetEnd(end)
+    made.SetFmt(fmt.Clone())
+    made
+}
+
+struct listCounterData {
+    counts cells.List<i32>
+    active bool
+}
+
+struct ListCounter implements cells.Handle<ListCounter> {
+    cell cells.Cell<listCounterData>
+
+    fn Clone(self) ListCounter { ListCounter { cell = self.cell.Clone() } }
+
+    fn Same(self, other ListCounter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Counts(self) cells.List<i32> { cells.Read(self.cell, fn(data listCounterData) cells.List<i32> { data.counts.Clone() }) }
+
+    fn SetCounts(self, value cells.List<i32>) void { self.cell.Edit(fn(&data listCounterData) void capture(value) { data.counts = value.Clone() }) }
+
+    fn Active(self) bool { cells.Read(self.cell, fn(data listCounterData) bool { data.active }) }
+
+    fn SetActive(self, value bool) void { self.cell.Edit(fn(&data listCounterData) void capture(value) { data.active = value }) }
+
+    fn Reset(self) void {
+        for i in range(0, 9, 1) {
+            self.Counts().Set(i, 0)
+        }
+        self.SetActive(false)
+    }
+}
+
+fn NoListCounter() ListCounter { ListCounter { cell = cells.NullCell<listCounterData>() } }
+
+fn listCounterFields() listCounterData {
+
+    listCounterData {
+        counts = values.IntsFilled(9, 0)
+        active = false
+    }
+}
+
+fn freshListCounter() ListCounter {
+
+    ListCounter { cell = cells.NewCell(listCounterFields()) }
+}
+
+fn NewListCounter() ListCounter {
+    const made = freshListCounter()
+    made
+}
+
+struct anchorRefData {
+    disp i32
+    item Item
+    spec AnchorSpec
+}
+
+struct AnchorRef implements cells.Handle<AnchorRef> {
+    cell cells.Cell<anchorRefData>
+
+    fn Clone(self) AnchorRef { AnchorRef { cell = self.cell.Clone() } }
+
+    fn Same(self, other AnchorRef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Disp(self) i32 { cells.Read(self.cell, fn(data anchorRefData) i32 { data.disp }) }
+
+    fn SetDisp(self, value i32) void { self.cell.Edit(fn(&data anchorRefData) void capture(value) { data.disp = value }) }
+
+    fn Item(self) Item { cells.Read(self.cell, fn(data anchorRefData) Item { data.item.Clone() }) }
+
+    fn SetItem(self, value Item) void { self.cell.Edit(fn(&data anchorRefData) void capture(value) { data.item = value.Clone() }) }
+
+    fn Spec(self) AnchorSpec { cells.Read(self.cell, fn(data anchorRefData) AnchorSpec { data.spec.Clone() }) }
+
+    fn SetSpec(self, value AnchorSpec) void { self.cell.Edit(fn(&data anchorRefData) void capture(value) { data.spec = value.Clone() }) }
+}
+
+fn NoAnchorRef() AnchorRef { AnchorRef { cell = cells.NullCell<anchorRefData>() } }
+
+fn anchorRefFields() anchorRefData {
+
+    anchorRefData {
+        disp = 0
+        item = NoItem()
+        spec = NoAnchorSpec()
+    }
+}
+
+fn freshAnchorRef() AnchorRef {
+
+    AnchorRef { cell = cells.NewCell(anchorRefFields()) }
+}
+
+fn NewAnchorRef(disp i32, item Item, spec AnchorSpec) AnchorRef {
+    const made = freshAnchorRef()
+    made.SetDisp(disp)
+    made.SetItem(item.Clone())
+    made.SetSpec(spec.Clone())
+    made
+}
+
+struct paraBuildData {
+    anchors cells.List<AnchorRef>
+    notes cells.List<NoteRef>
+    paraIndex i32
+    pf ParaFormat
+    baseCf CharFormat
+    text String
+    spans cells.List<Span>
+    storyToDisp cells.List<i32>
+    dispStory cells.List<i32>
+    prefixBytes i32
+    lengthChars i32
+    dropBytes i32
+    maxSize f64
+    hasPrefixTab bool
+    scale f64
+}
+
+struct ParaBuild implements cells.Handle<ParaBuild> {
+    cell cells.Cell<paraBuildData>
+
+    fn Clone(self) ParaBuild { ParaBuild { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParaBuild) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Anchors(self) cells.List<AnchorRef> { cells.Read(self.cell, fn(data paraBuildData) cells.List<AnchorRef> { data.anchors.Clone() }) }
+
+    fn SetAnchors(self, value cells.List<AnchorRef>) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.anchors = value.Clone() }) }
+
+    fn Notes(self) cells.List<NoteRef> { cells.Read(self.cell, fn(data paraBuildData) cells.List<NoteRef> { data.notes.Clone() }) }
+
+    fn SetNotes(self, value cells.List<NoteRef>) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.notes = value.Clone() }) }
+
+    fn ParaIndex(self) i32 { cells.Read(self.cell, fn(data paraBuildData) i32 { data.paraIndex }) }
+
+    fn SetParaIndex(self, value i32) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.paraIndex = value }) }
+
+    fn Pf(self) ParaFormat { cells.Read(self.cell, fn(data paraBuildData) ParaFormat { data.pf.Clone() }) }
+
+    fn SetPf(self, value ParaFormat) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.pf = value.Clone() }) }
+
+    fn BaseCf(self) CharFormat { cells.Read(self.cell, fn(data paraBuildData) CharFormat { data.baseCf.Clone() }) }
+
+    fn SetBaseCf(self, value CharFormat) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.baseCf = value.Clone() }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data paraBuildData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Spans(self) cells.List<Span> { cells.Read(self.cell, fn(data paraBuildData) cells.List<Span> { data.spans.Clone() }) }
+
+    fn SetSpans(self, value cells.List<Span>) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.spans = value.Clone() }) }
+
+    fn StoryToDisp(self) cells.List<i32> { cells.Read(self.cell, fn(data paraBuildData) cells.List<i32> { data.storyToDisp.Clone() }) }
+
+    fn SetStoryToDisp(self, value cells.List<i32>) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.storyToDisp = value.Clone() }) }
+
+    fn DispStory(self) cells.List<i32> { cells.Read(self.cell, fn(data paraBuildData) cells.List<i32> { data.dispStory.Clone() }) }
+
+    fn SetDispStory(self, value cells.List<i32>) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.dispStory = value.Clone() }) }
+
+    fn PrefixBytes(self) i32 { cells.Read(self.cell, fn(data paraBuildData) i32 { data.prefixBytes }) }
+
+    fn SetPrefixBytes(self, value i32) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.prefixBytes = value }) }
+
+    fn LengthChars(self) i32 { cells.Read(self.cell, fn(data paraBuildData) i32 { data.lengthChars }) }
+
+    fn SetLengthChars(self, value i32) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.lengthChars = value }) }
+
+    fn DropBytes(self) i32 { cells.Read(self.cell, fn(data paraBuildData) i32 { data.dropBytes }) }
+
+    fn SetDropBytes(self, value i32) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.dropBytes = value }) }
+
+    fn MaxSize(self) f64 { cells.Read(self.cell, fn(data paraBuildData) f64 { data.maxSize }) }
+
+    fn SetMaxSize(self, value f64) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.maxSize = value }) }
+
+    fn HasPrefixTab(self) bool { cells.Read(self.cell, fn(data paraBuildData) bool { data.hasPrefixTab }) }
+
+    fn SetHasPrefixTab(self, value bool) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.hasPrefixTab = value }) }
+
+    fn Scale(self) f64 { cells.Read(self.cell, fn(data paraBuildData) f64 { data.scale }) }
+
+    fn SetScale(self, value f64) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.scale = value }) }
+
+    fn DispOf(self, storyOffset i32) i32 {
+        if self.StoryToDisp().Size() == 0 return self.PrefixBytes()
+        return self.StoryToDisp().At(numeric.ClampInt(storyOffset, 0, self.StoryToDisp().Size() - 1))
+    }
+
+    fn StoryOf(self, disp i32) i32 {
+        if disp <= self.PrefixBytes() return 0
+        if disp >= cells.Length(self.Text()) return self.LengthChars()
+        var d = numeric.ClampInt(disp, 0, self.DispStory().Size() - 1)
+        while d > 0 && self.DispStory().At(d) < 0 {
+            d -= 1
+        }
+        return 0 if self.DispStory().At(d) < 0 else self.DispStory().At(d)
+    }
+
+    fn ApplyOverlays(self, pubValue Publication, overlays cells.List<StyleOverlay>) void {
+        const cuts = cells.IntSet().Ordered(cells.CompareInts)
+        for sp in self.Spans().Items() {
+            discard cuts.Add(sp.Start())
+            discard cuts.Add(sp.End())
+        }
+        for o in overlays.Items() {
+            discard cuts.Add(numeric.ClampInt(o.Start(), 0, cells.Length(self.Text())))
+            discard cuts.Add(numeric.ClampInt(o.End(), 0, cells.Length(self.Text())))
+        }
+        const result = cells.Handles<Span>()
+        for sp2 in self.Spans().Items() {
+            var a = sp2.Start()
+            for c in cuts.Keys().Items() {
+                if c <= a || c > sp2.End() continue
+                var f = sp2.Fmt()
+                for o2 in overlays.Items() {
+                    if o2.Start() <= a && o2.End() >= c {
+                        f = f.Duplicate()
+                        const ownValue = NewCharFormat()
+                        pubValue.Styles().ResolveCharacter(o2.Cstyle(), ownValue)
+                        f.Apply(ownValue)
+                        if !numeric.IsNaN(ownValue.Size()) {
+                            self.SetMaxSize(numeric.Max(self.MaxSize(), f.Size()))
+                        }
+                    }
+                }
+                result.Add(NewSpan(a, c, f))
+                a = c
+            }
+            if a < sp2.End() {
+                result.Add(NewSpan(a, sp2.End(), sp2.Fmt()))
+            }
+        }
+        self.SetSpans(result.Clone())
+    }
+
+    fn InsertHyphens(self, lang String, docExceptions cells.Map<String, String>) void {
+        const h = HyphenatorForLanguage(lang)
+        if h.IsNull() && docExceptions.Size() == 0 return
+        const lmin = self.Pf().HyphBefore() if self.Pf().HyphBefore() > 0 else 2
+        const rmin = self.Pf().HyphAfter() if self.Pf().HyphAfter() > 0 else 2
+        const minw = self.Pf().HyphMinWord() if self.Pf().HyphMinWord() > 0 else 5
+        const caps = self.Pf().HyphCaps() != 0
+        const sb = cells.NewWriter()
+        const owners = cells.Ints()
+        const oldToNew = values.IntsFilled(cells.Length(self.Text()) + 1, 0)
+        var i = 0
+        const n = cells.Length(self.Text())
+        while i < n {
+            const c = cells.CharAt(self.Text(), i)
+            if cells.IsLetter(c) && i >= self.PrefixBytes() {
+                var j = i
+                while j < n {
+                    const d = cells.CharAt(self.Text(), j)
+                    if !cells.IsLetter(d) break
+                    j += cells.Length(cells.CharText(d))
+                }
+                const word = cells.Substring(self.Text(), i, j - i)
+                var pts = cells.Ints()
+                const low = values.Down(word)
+                if docExceptions.Has(low) {
+                    pts = HyphenatorExplicitPoints(cells.OrEmpty(docExceptions.Get(low)))
+                } else {
+                    if !h.IsNull() && (caps || !values.IsUpper(cells.CharAt(word, 0))) {
+                        pts = h.PointsWith(word, lmin, rmin, minw)
+                    }
+                }
+                var ci = 0
+                var pi = 0
+                var k = i
+                while k < j {
+                    if pi < pts.Size() && pts.At(pi) == ci {
+                        sb.Append("­")
+                        for q in range(0, 2, 1) {
+                            owners.Add(self.DispStory().At(k))
+                        }
+                        pi += 1
+                    }
+                    const d = cells.CharAt(self.Text(), k)
+                    const len = cells.Length(cells.CharText(d))
+                    for q in range(0, len, 1) {
+                        oldToNew.Set(k + q, sb.Len() + q)
+                        owners.Add(self.DispStory().At(k + q))
+                    }
+                    sb.AppendChar(d)
+                    k += len
+                    ci += 1
+                }
+                i = j
+                continue
+            }
+            const clen = cells.Length(cells.CharText(c))
+            for q in range(0, clen, 1) {
+                oldToNew.Set(i + q, sb.Len() + q)
+                owners.Add(self.DispStory().At(i + q))
+            }
+            sb.AppendChar(c)
+            i += clen
+        }
+        oldToNew.Set(n, sb.Len())
+        if sb.Len() == cells.Length(self.Text()) return
+        for m in range(0, self.StoryToDisp().Size(), 1) {
+            self.StoryToDisp().Set(m, oldToNew.At(self.StoryToDisp().At(m)))
+        }
+        for s in self.Spans().Items() {
+            s.SetStart(oldToNew.At(s.Start()))
+            s.SetEnd(oldToNew.At(s.End()))
+        }
+        for ar in self.Anchors().Items() {
+            ar.SetDisp(oldToNew.At(ar.Disp()))
+        }
+        for nr in self.Notes().Items() {
+            nr.SetDisp(oldToNew.At(nr.Disp()))
+        }
+        self.SetText(sb.Text())
+        self.SetDispStory(owners.Copy())
+    }
+}
+
+fn NoParaBuild() ParaBuild { ParaBuild { cell = cells.NullCell<paraBuildData>() } }
+
+fn paraBuildFields() paraBuildData {
+
+    paraBuildData {
+        anchors = cells.Handles<AnchorRef>()
+        notes = cells.Handles<NoteRef>()
+        paraIndex = 0
+        pf = NoParaFormat()
+        baseCf = NoCharFormat()
+        text = ""
+        spans = cells.Handles<Span>()
+        storyToDisp = cells.Ints()
+        dispStory = cells.Ints()
+        prefixBytes = 0
+        lengthChars = 0
+        dropBytes = 0
+        maxSize = 0.0
+        hasPrefixTab = false
+        scale = 1.0
+    }
+}
+
+fn freshParaBuild() ParaBuild {
+
+    ParaBuild { cell = cells.NewCell(paraBuildFields()) }
+}
+
+fn NewParaBuild() ParaBuild {
+    const made = freshParaBuild()
+    made
+}
+
+fn ParaBuildListMarker(pf ParaFormat, number i32) String {
+    if pf.ListType() == 1 {
+        return cells.OrEmpty(pf.Bullet() if !pf.Bullet().IsNone() && !cells.IsText(pf.Bullet(), "") else .Some("•"))
+    }
+    const subject = pf.NumberFormat()
+    if subject == 1 return format.I32(number) + ")"
+    if subject == 2 return values.Down(NumberFormatAlpha(number)) + "."
+    if subject == 3 return NumberFormatAlpha(number) + "."
+    if subject == 4 return values.Down(NumberFormatRoman(number)) + "."
+    if subject == 5 return NumberFormatRoman(number) + "."
+    return format.I32(number) + "."
+}
+
+fn ParaBuildBuild(pubValue Publication, p Paragraph, index i32, fc FieldContext, counter ListCounter, hyphenateOn bool, scale f64) ParaBuild {
+    const b = NewParaBuild()
+    b.SetParaIndex(index)
+    const pf = ParaFormatDefaults()
+    const cf = CharFormatDefaults()
+    pubValue.Styles().ResolveParagraph(p.Style(), pf, cf)
+    pf.Apply(p.Fmt())
+    if pf.Direction() == 1 && pf.Align() <= 0 {
+        pf.SetAlign(TextAlign.Right.Value())
+    }
+    b.SetScale(scale)
+    if numeric.Abs(scale - 1.0) > 1e-6 {
+        if pf.Leading() > 0.01 {
+            pf.SetLeading(pf.Leading() * scale)
+        }
+        pf.SetSpaceBefore(pf.SpaceBefore() * scale)
+        pf.SetSpaceAfter(pf.SpaceAfter() * scale)
+        cf.SetSize(cf.Size() * scale)
+    }
+    b.SetPf(pf.Clone())
+    b.SetBaseCf(cf.Clone())
+    const sb = cells.NewWriter()
+    const map = cells.Ints()
+    const owners = cells.Ints()
+    if pf.ListType() > 0 {
+        const level = numeric.ClampInt(pf.ListLevel(), 0, 8)
+        if pf.ListType() == 2 {
+            if !counter.Active() {
+                counter.Reset()
+            }
+            counter.SetActive(true)
+            if p.Fmt().NumberStart() >= 0 {
+                counter.Counts().Set(level, p.Fmt().NumberStart() - 1)
+            } else {
+                if counter.Counts().At(level) == 0 && pf.NumberStart() > 1 {
+                    counter.Counts().Set(level, pf.NumberStart() - 1)
+                }
+            }
+            counter.Counts().Set(level, counter.Counts().At(level) + 1)
+            for l in range(level + 1, 9, 1) {
+                counter.Counts().Set(l, 0)
+            }
+        } else {
+            counter.SetActive(false)
+        }
+        const marker = ParaBuildListMarker(pf, counter.Counts().At(level) if pf.ListType() == 2 else 0)
+        const firstFmt = cf.Duplicate()
+        if p.Runs().Size() > 0 {
+            const rf = ParaBuildResolveRun(pubValue, cf, p.Runs().At(0), scale)
+            firstFmt.SetFont(rf.Font())
+            firstFmt.SetSize(rf.Size())
+            firstFmt.SetColor(rf.Color())
+        }
+        const prefix = marker + "\t"
+        b.SetHasPrefixTab(true)
+        sb.Append(prefix)
+        b.Spans().Add(NewSpan(0, cells.Length(prefix), firstFmt))
+        for i in range(0, cells.Length(prefix), 1) {
+            owners.Add(-1)
+        }
+        b.SetPrefixBytes(cells.Length(prefix))
+    } else {
+        counter.SetActive(false)
+        if pf.ListType() == 0 {
+            counter.Reset()
+        }
+    }
+    var storyOff = 0
+    for r in p.Runs().Items() {
+        const rf = ParaBuildResolveRun(pubValue, cf, r, scale)
+        b.SetMaxSize(numeric.Max(b.MaxSize(), rf.Size()))
+        const start = sb.Len()
+        if r.Condition() != "" && ConditionsHidden(pubValue, r.Condition()) {
+            const n = r.Length()
+            for i in range(0, n, 1) {
+                map.Add(sb.Len())
+                storyOff += 1
+            }
+            continue
+        }
+        if !r.Anchor().IsNull() && !r.AnchorSpec().IsNull() {
+            map.Add(sb.Len())
+            b.Anchors().Add(NewAnchorRef(sb.Len(), r.Anchor(), r.AnchorSpec()))
+            sb.Append("￼")
+            for i in range(0, 3, 1) {
+                owners.Add(storyOff)
+            }
+            storyOff += 1
+        } else {
+            if !r.Note().IsNull() {
+                const endnote = r.Field() == FootnoteOptionsEndField()
+                const number = fc.EndnoteNumber(r.Note()) if endnote else fc.NoteNumber(r.Note())
+                const o = pubValue.Footnotes()
+                const v = format.I32(number) if endnote else o.Prefix() + o.Format(number) + o.Suffix()
+                map.Add(sb.Len())
+                if !endnote {
+                    b.Notes().Add(NewNoteRef(sb.Len(), r.Note(), number))
+                }
+                sb.Append(v)
+                for i in range(0, cells.Length(v), 1) {
+                    owners.Add(storyOff)
+                }
+                storyOff += 1
+                const nf = rf.Duplicate()
+                if o.RefStyle() != "" {
+                    pubValue.Styles().ResolveCharacter(o.RefStyle(), nf)
+                } else {
+                    nf.SetPosition(1)
+                }
+                b.Spans().Add(NewSpan(start, sb.Len(), nf))
+                continue
+            } else {
+                if r.Field() != "" {
+                    var v = fc.Resolve(r.Field())
+                    if v == "" {
+                        v = "​"
+                    }
+                    map.Add(sb.Len())
+                    sb.Append(v)
+                    for i in range(0, cells.Length(v), 1) {
+                        owners.Add(storyOff)
+                    }
+                    storyOff += 1
+                    if strings.StartsWith(r.Field(), FieldsXrefPrefix()) {
+                        const target = fc.XrefPage(r.Field())
+                        if target >= 0 && (rf.Link().IsNone() || cells.IsText(rf.Link(), "")) {
+                            const lf = rf.Duplicate()
+                            lf.SetLink(.Some("page:" + format.I32(target)))
+                            b.Spans().Add(NewSpan(start, sb.Len(), lf))
+                            continue
+                        }
+                    }
+                } else {
+                    var c u32 = 0
+                    var i = 0
+                    while cells.NextChar(r.Text(), &i, &c) {
+                        map.Add(sb.Len())
+                        const before = sb.Len()
+                        if c == ObjChar() {
+                            sb.Append("​")
+                        } else {
+                            sb.AppendChar(c)
+                        }
+                        var k = before
+                        while k < sb.Len() {
+                            owners.Add(storyOff)
+                            k += 1
+                        }
+                        storyOff += 1
+                    }
+                }
+            }
+        }
+        if sb.Len() > start {
+            b.Spans().Add(NewSpan(start, sb.Len(), rf))
+        }
+    }
+    map.Add(sb.Len())
+    if b.MaxSize() <= 0.0 {
+        b.SetMaxSize(cf.Size())
+    }
+    b.SetLengthChars(storyOff)
+    b.SetText(sb.Text())
+    b.SetStoryToDisp(map.Copy())
+    b.SetDispStory(owners.Copy())
+    const overlays = StyleRulesOverlays(pubValue, p.Style(), b.Text(), b.PrefixBytes())
+    if overlays.Size() > 0 {
+        b.ApplyOverlays(pubValue, overlays)
+    }
+    if hyphenateOn && pf.Hyphenate() == 1 {
+        b.InsertHyphens(cells.Or(cf.Lang(), "en"), pubValue.HyphExceptions())
+    }
+    if pf.DropLines() >= 2 && pf.DropChars() > 0 && b.LengthChars() > 0 {
+        const n = numeric.MinInt(pf.DropChars(), b.LengthChars())
+        b.SetDropBytes(b.DispOf(n) - b.PrefixBytes())
+    }
+    return b
+}
+
+fn ParaBuildResolveRun(pubValue Publication, paraCf CharFormat, r Run, scale f64) CharFormat {
+    const f = paraCf.Duplicate()
+    if r.Cstyle() != "" {
+        pubValue.Styles().ResolveCharacter(r.Cstyle(), f)
+    }
+    if numeric.Abs(scale - 1.0) > 1e-6 {
+        const ownValue = NewCharFormat()
+        if r.Cstyle() != "" {
+            pubValue.Styles().ResolveCharacter(r.Cstyle(), ownValue)
+        }
+        ownValue.Apply(r.Fmt())
+        if !numeric.IsNaN(ownValue.Size()) {
+            f.SetSize(ownValue.Size() * scale)
+        }
+        const rest = r.Fmt().Duplicate()
+        rest.SetSize(values.Gap())
+        f.Apply(rest)
+        if !numeric.IsNaN(f.BaselineShift()) {
+            f.SetBaselineShift(f.BaselineShift() * scale)
+        }
+        return f
+    }
+    f.Apply(r.Fmt())
+    return f
+}

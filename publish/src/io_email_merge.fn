@@ -1,0 +1,393 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct emailMessageData {
+    to String
+    subject String
+    path String
+    data values.Octets
+}
+
+struct EmailMessage implements cells.Handle<EmailMessage> {
+    cell cells.Cell<emailMessageData>
+
+    fn Clone(self) EmailMessage { EmailMessage { cell = self.cell.Clone() } }
+
+    fn Same(self, other EmailMessage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn To(self) String { cells.Read(self.cell, fn(data emailMessageData) String { strings.Copy(data.to) }) }
+
+    fn SetTo(self, value String) void { self.cell.Edit(fn(&data emailMessageData) void capture(value) { data.to = strings.Copy(value) }) }
+
+    fn Subject(self) String { cells.Read(self.cell, fn(data emailMessageData) String { strings.Copy(data.subject) }) }
+
+    fn SetSubject(self, value String) void { self.cell.Edit(fn(&data emailMessageData) void capture(value) { data.subject = strings.Copy(value) }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data emailMessageData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data emailMessageData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data emailMessageData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data emailMessageData) void capture(value) { data.data = value.Clone() }) }
+}
+
+fn NoEmailMessage() EmailMessage { EmailMessage { cell = cells.NullCell<emailMessageData>() } }
+
+fn emailMessageFields() emailMessageData {
+
+    emailMessageData {
+        to = ""
+        subject = ""
+        path = ""
+        data = values.NoOctets()
+    }
+}
+
+fn freshEmailMessage() EmailMessage {
+
+    EmailMessage { cell = cells.NewCell(emailMessageFields()) }
+}
+
+fn NewEmailMessage(to String, subject String, path String, data values.Octets) EmailMessage {
+    const made = freshEmailMessage()
+    made.SetTo(strings.Copy(to))
+    made.SetSubject(strings.Copy(subject))
+    made.SetPath(strings.Copy(path))
+    made.SetData(data.Copy())
+    made
+}
+
+struct emailMergeData {
+    made bool
+}
+
+struct EmailMerge implements cells.Handle<EmailMerge> {
+    cell cells.Cell<emailMergeData>
+
+    fn Clone(self) EmailMerge { EmailMerge { cell = self.cell.Clone() } }
+
+    fn Same(self, other EmailMerge) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoEmailMerge() EmailMerge { EmailMerge { cell = cells.NullCell<emailMergeData>() } }
+
+fn emailMergeFields() emailMergeData {
+
+    emailMergeData {
+        made = true
+    }
+}
+
+fn freshEmailMerge() EmailMerge {
+
+    EmailMerge { cell = cells.NewCell(emailMergeFields()) }
+}
+
+fn NewEmailMerge() EmailMerge {
+    const made = freshEmailMerge()
+    made
+}
+
+fn EmailMergeEncodeWord(s String) String {
+    var ascii = true
+    for i in range(0, cells.Length(s), 1) {
+        if i32.From(values.SmallOfU8(cells.ByteAt(s, i))) < 0x20 || i32.From(values.SmallOfU8(cells.ByteAt(s, i))) > 0x7e {
+            ascii = false
+        }
+    }
+    if ascii return strings.Copy(s)
+    const sb = cells.NewWriter()
+    var i = 0
+    while i < cells.Length(s) {
+        var take = 0
+        var bytes = 0
+        var c u32 = 0
+        var j = i
+        while j < cells.Length(s) && bytes < 36 && cells.NextChar(s, &j, &c) {
+            bytes = j - i
+            take = j
+        }
+        if take <= i {
+            take = cells.Length(s)
+        }
+        if sb.Len() > 0 {
+            sb.Append("\r\n ")
+        }
+        sb.Append("=?UTF-8?B?" + values.EncodeBase64(values.OctetsOfText(cells.Substring(s, i, take - i))) + "?=")
+        i = take
+    }
+    return sb.Text()
+}
+
+fn EmailMergeQuotedPrintable(text String) String {
+    const sb = cells.NewWriter()
+    var colValue = 0
+    const d = values.OctetsOfText(values.Replaced(values.Replaced(text, "\r\n", "\n"), "\n", "\r\n"))
+    var i = 0
+    while i < d.Size() {
+        const b = d.At(i)
+        if i32.From(b) == 13 && i + 1 < d.Size() && i32.From(d.At(i + 1)) == 10 {
+            sb.Append("\r\n")
+            i += 1
+            colValue = 0
+            i += 1
+            continue
+        }
+        var piece Option<String> = .None
+        const atEol = i + 1 >= d.Size() || i32.From(d.At(i + 1)) == 13
+        if i32.From(b) >= 33 && i32.From(b) <= 126 && i32.From(b) != 61 || i32.From(b) == 32 && !atEol || i32.From(b) == 9 && !atEol {
+            piece = .Some(format.U8(b))
+        } else {
+            piece = .Some("=" + values.HexUpper(u64.From(b), 2))
+        }
+        if colValue + cells.Length(cells.OrEmpty(piece)) > 75 {
+            sb.Append("=\r\n")
+            colValue = 0
+        }
+        sb.Append(cells.OrEmpty(piece))
+        colValue += cells.Length(cells.OrEmpty(piece))
+        i += 1
+    }
+    return sb.Text()
+}
+
+fn EmailMergeBase64Lines(data values.Octets) String {
+    const b = values.EncodeBase64(data)
+    const sb = cells.NewWriter()
+    for i in range(0, cells.Length(b), 76) {
+        sb.Append(cells.Substring(b, i, numeric.MinInt(76, cells.Length(b) - i)))
+        sb.Append("\r\n")
+    }
+    return sb.Text()
+}
+
+fn EmailMergeBoundary(tag String) String {
+    return "=_publish_" + tag + "_" + values.Hex(u64.From(values.RandomUint()), 8) + values.Hex(u64.From(values.RandomUint()), 8)
+}
+
+fn EmailMergeResolvePlaceholders(pubValue Publication, record i32, text String) String {
+    const sb = cells.NewWriter()
+    var i = 0
+    while i < cells.Length(text) {
+        const a = cells.IndexOf(text, "«", i)
+        if a < 0 {
+            sb.Append(cells.Substring(text, i, -1))
+            break
+        }
+        const b = cells.IndexOf(text, "»", a)
+        if b < 0 {
+            sb.Append(cells.Substring(text, i, -1))
+            break
+        }
+        sb.Append(cells.Substring(text, i, a - i))
+        const field = cells.Substring(text, a + cells.Length("«"), b - a - cells.Length("«"))
+        sb.Append(pubValue.Merge().Value(record, field))
+        i = b + cells.Length("»")
+    }
+    return sb.Text()
+}
+
+fn EmailMergePlainText(pubValue Publication) String {
+    const sb = cells.NewWriter()
+    const pi = values.NewIntVar(0)
+    while pi.Get() < pubValue.Pages().Size() {
+        const pubValue2 = pubValue.Clone()
+        const pi2 = pi.Clone()
+        const sb2 = sb.Clone()
+        pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($pubValue2, $pi2, $sb2) {
+            if !r.Page().Same(pubValue2.Pages().At(pi2.Get())) return true
+            const t = r.Item().AsTextFrame()
+            if !t.IsNull() {
+                const st = pubValue2.Story(t.Story())
+                if st.Frames().Size() > 0 && st.Frames().At(0) == t.base.IdValue() {
+                    const fc = NewFieldContext(pubValue2)
+                    fc.SetPageIndex(pi2.Get())
+                    for p in st.Paras().Items() {
+                        for run in p.Runs().Items() {
+                            sb2.Append(fc.Resolve(run.Field()) if run.Field() != "" else values.Replaced(run.Text(), " ", "\n"))
+                        }
+                        sb2.Append("\n")
+                    }
+                    sb2.Append("\n")
+                }
+            }
+            return true
+        }))
+        pi.Set(pi.Get() + 1)
+    }
+    return cells.Strip(sb.Text()) + "\n"
+}
+
+fn EmailMergeCompose(from String, to String, subject String, html String, parts cells.List<HtmlAsset>, text String, pdf values.Octets, pdfName String) values.Octets {
+    const sb = cells.NewWriter()
+    const now = platform.DateTimeNowLocal()
+    sb.Append("Date: " + now.Format("%a, %d %b %Y %H:%M:%S %z") + "\r\n")
+    if from != "" {
+        sb.Append("From: " + from + "\r\n")
+    }
+    sb.Append("To: " + to + "\r\n")
+    sb.Append("Subject: " + EmailMergeEncodeWord(subject) + "\r\n")
+    sb.Append("Message-ID: <" + format.I64(values.RealMicros()) + "." + values.Hex(u64.From(values.RandomUint()), 8) + "@publish.singularity>\r\n")
+    sb.Append("MIME-Version: 1.0\r\n")
+    sb.Append("X-Unsent: 1\r\n")
+    const alt = EmailMergeBoundary("alt")
+    const rel = EmailMergeBoundary("rel")
+    const mixed = EmailMergeBoundary("mix")
+    const hasPdf = !pdf.IsNull() && pdf.Size() > 0
+    if hasPdf {
+        sb.Append("Content-Type: multipart/mixed; boundary=\"" + mixed + "\"\r\n\r\n")
+        sb.Append("--" + mixed + "\r\n")
+    }
+    sb.Append("Content-Type: multipart/related; boundary=\"" + rel + "\"; type=\"multipart/alternative\"\r\n\r\n")
+    sb.Append("--" + rel + "\r\n")
+    sb.Append("Content-Type: multipart/alternative; boundary=\"" + alt + "\"\r\n\r\n")
+    sb.Append("--" + alt + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+    sb.Append(EmailMergeQuotedPrintable(text))
+    sb.Append("\r\n--" + alt + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+    sb.Append(EmailMergeQuotedPrintable(html))
+    sb.Append("\r\n--" + alt + "--\r\n")
+    for p in parts.Items() {
+        sb.Append("--" + rel + "\r\n")
+        sb.Append("Content-Type: " + p.Mime() + "; name=\"" + p.Name() + "\"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <" + p.Name() + ">\r\nContent-Disposition: inline; filename=\"" + p.Name() + "\"\r\n\r\n")
+        sb.Append(EmailMergeBase64Lines(p.Data()))
+    }
+    sb.Append("--" + rel + "--\r\n")
+    if hasPdf {
+        sb.Append("--" + mixed + "\r\n")
+        sb.Append("Content-Type: application/pdf; name=\"" + pdfName + "\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"" + pdfName + "\"\r\n\r\n")
+        sb.Append(EmailMergeBase64Lines(pdf))
+        sb.Append("--" + mixed + "--\r\n")
+    }
+    return values.OctetsOfText(sb.Text())
+}
+
+fn EmailMergeSender(pubValue Publication) String {
+    const email = pubValue.Business().Get("email")
+    if email == "" return ""
+    var name = pubValue.Business().Get("name")
+    if name == "" {
+        name = pubValue.Business().Get("organization")
+    }
+    return EmailMergeEncodeWord(name) + " <" + email + ">" if name != "" else strings.Copy(email)
+}
+
+fn EmailMergeSafe(s String) String {
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(s, &i, &c) {
+        sb.AppendChar(c if cells.IsAlphanumeric(c) || c == 64 || c == 46 || c == 45 || c == 95 else 95)
+    }
+    return sb.Text()
+}
+
+fn EmailMergePdfOf(p Publication) Result<values.Octets, values.Fault> {
+    const tmp = values.JoinPath([values.TemporaryDirectory(), "publish-mail-" + format.U32(values.RandomUint()) + ".pdf"])
+    var left Option<values.Fault> = .None
+    while true {
+        const ex = NewExporter(p, NewExportOptions())
+        const got = ex.ExportPdf(tmp) else fault {
+            left = .Some(fault)
+            break
+        }
+        var data = values.NoOctets()
+        const got2 = values.ReadFile(tmp) else fault {
+            left = .Some(fault)
+            break
+        }
+        data = got2.Clone()
+        const result = data.Copy()
+        discard values.RemoveFile(tmp)
+        return .Ok(result)
+    }
+    discard values.RemoveFile(tmp)
+    match left {
+        Some(raised): {
+            return .Err(raised)
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn EmailMergeWriteMessages(pubValue Publication, dir String, attachPdf bool) Result<cells.List<EmailMessage>, values.Fault> {
+    const list = cells.Handles<EmailMessage>()
+    const ms = pubValue.Merge()
+    if !ms.Active() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "Choose a data source first.")))
+    }
+    if ms.EmailField() == "" || !ms.Fields().Contains(ms.EmailField()) {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "Choose the field that holds the email addresses.")))
+    }
+    discard values.MakeDirectories(dir)
+    var n = 0
+    for rec in ms.SelectedRecords().Items() {
+        const to = cells.Strip(ms.Value(rec, ms.EmailField()))
+        if to == "" || !strings.Contains(to, "@") continue
+        const one = MergeExpand(pubValue, rec, rec)
+        const pages = cells.Ints()
+        var i = 0
+        while i < one.Pages().Size() {
+            pages.Add(i)
+            i += 1
+        }
+        var parts = cells.NullList<HtmlAsset>()
+        const html = HtmlExportRenderInline(one, pages, &parts)
+        const subject = EmailMergeResolvePlaceholders(pubValue, rec, ms.EmailSubject() if ms.EmailSubject() != "" else (pubValue.Meta().Title() if pubValue.Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")))
+        var chosen values.Octets = values.NoOctets()
+        if attachPdf {
+            const got = EmailMergePdfOf(one) else fault { return .Err(fault) }
+            chosen = got.Clone()
+        } else {
+            chosen = values.NoOctets()
+        }
+        const pdf = chosen.Clone()
+        const baseName = pubValue.Meta().Title() if pubValue.Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")
+        const data = EmailMergeCompose(EmailMergeSender(pubValue), to, subject, html, parts, EmailMergePlainText(one), pdf, EmailMergeSafe(baseName) + ".pdf")
+        n += 1
+        const path = values.JoinPath([strings.Copy(dir), values.PadZero(format.I32(n), 3) + "-" + EmailMergeSafe(to) + ".eml"])
+        const done = values.WriteFile(path, data) else fault { return .Err(fault) }
+        discard done
+        list.Add(NewEmailMessage(to, subject, path, data))
+    }
+    return .Ok(list)
+}
+
+fn EmailMergeMessageForPage(pubValue Publication, pageIndex i32, subject String, to String, attachPdf bool, dir String) Result<EmailMessage, values.Fault> {
+    const pages = cells.Ints()
+    pages.Add(pageIndex)
+    var parts = cells.NullList<HtmlAsset>()
+    const html = HtmlExportRenderInline(pubValue, pages, &parts)
+    var pdf = values.NoOctets()
+    if attachPdf {
+        const copy = pubValue.Duplicate()
+        const keep = copy.Pages().At(pageIndex)
+        copy.Pages().Clear()
+        copy.Pages().Add(keep.Clone())
+        const got = EmailMergePdfOf(copy) else fault { return .Err(fault) }
+        pdf = got.Clone()
+    }
+    const baseName = pubValue.Meta().Title() if pubValue.Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")
+    const data = EmailMergeCompose(EmailMergeSender(pubValue), to, subject, html, parts, EmailMergePlainText(pubValue), pdf, EmailMergeSafe(baseName) + ".pdf")
+    discard values.MakeDirectories(dir)
+    const path = values.JoinPath([strings.Copy(dir), EmailMergeSafe(baseName) + ".eml"])
+    const done = values.WriteFile(path, data) else fault { return .Err(fault) }
+    discard done
+    return .Ok(NewEmailMessage(to, subject, path, data))
+}

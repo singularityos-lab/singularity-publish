@@ -1,0 +1,1626 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+enum TextAlign {
+    Left
+    Center
+    Right
+    Justify
+    JustifyAll
+}
+
+methods TextAlign {
+    fn Value(self) i32 {
+        match self {
+            Left: 0
+            Center: 1
+            Right: 2
+            Justify: 3
+            JustifyAll: 4
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            Center: {
+                return "center"
+            }
+            Right: {
+                return "right"
+            }
+            Justify: {
+                return "justify"
+            }
+            JustifyAll: {
+                return "justify-all"
+            }
+            _: {
+                return "left"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn TextAlignOf(value i32) TextAlign {
+    if value == 1 return TextAlign.Center
+    if value == 2 return TextAlign.Right
+    if value == 3 return TextAlign.Justify
+    if value == 4 return TextAlign.JustifyAll
+    TextAlign.Left
+}
+
+fn TextAlignParse(s String) TextAlign {
+    if s == "center" return TextAlign.Center
+    if s == "right" return TextAlign.Right
+    if s == "justify" return TextAlign.Justify
+    if s == "justify-all" return TextAlign.JustifyAll
+    return TextAlign.Left
+}
+
+enum TabKind {
+    Left
+    Center
+    Right
+    Decimal
+}
+
+methods TabKind {
+    fn Value(self) i32 {
+        match self {
+            Left: 0
+            Center: 1
+            Right: 2
+            Decimal: 3
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            Center: {
+                return "center"
+            }
+            Right: {
+                return "right"
+            }
+            Decimal: {
+                return "decimal"
+            }
+            _: {
+                return "left"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn TabKindOf(value i32) TabKind {
+    if value == 1 return TabKind.Center
+    if value == 2 return TabKind.Right
+    if value == 3 return TabKind.Decimal
+    TabKind.Left
+}
+
+fn TabKindParse(s String) TabKind {
+    if s == "center" return TabKind.Center
+    if s == "right" return TabKind.Right
+    if s == "decimal" return TabKind.Decimal
+    return TabKind.Left
+}
+
+struct tabStopData {
+    pos f64
+    kind TabKind
+    leader String
+}
+
+struct TabStop implements cells.Handle<TabStop> {
+    cell cells.Cell<tabStopData>
+
+    fn Clone(self) TabStop { TabStop { cell = self.cell.Clone() } }
+
+    fn Same(self, other TabStop) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pos(self) f64 { cells.Read(self.cell, fn(data tabStopData) f64 { data.pos }) }
+
+    fn SetPos(self, value f64) void { self.cell.Edit(fn(&data tabStopData) void capture(value) { data.pos = value }) }
+
+    fn Kind(self) TabKind { cells.Read(self.cell, fn(data tabStopData) TabKind { data.kind }) }
+
+    fn SetKind(self, value TabKind) void { self.cell.Edit(fn(&data tabStopData) void capture(value) { data.kind = value }) }
+
+    fn Leader(self) String { cells.Read(self.cell, fn(data tabStopData) String { strings.Copy(data.leader) }) }
+
+    fn SetLeader(self, value String) void { self.cell.Edit(fn(&data tabStopData) void capture(value) { data.leader = strings.Copy(value) }) }
+}
+
+fn NoTabStop() TabStop { TabStop { cell = cells.NullCell<tabStopData>() } }
+
+fn tabStopFields() tabStopData {
+
+    tabStopData {
+        pos = 0.0
+        kind = TabKind.Left
+        leader = ""
+    }
+}
+
+fn freshTabStop() TabStop {
+
+    TabStop { cell = cells.NewCell(tabStopFields()) }
+}
+
+fn NewTabStop(pos f64, kind TabKind, leader String) TabStop {
+    const made = freshTabStop()
+    made.SetPos(pos)
+    made.SetKind(kind)
+    made.SetLeader(strings.Copy(leader))
+    made
+}
+
+fn TabStopSerialize(tabs cells.List<TabStop>) String {
+    const sb = cells.NewWriter()
+    for t in tabs.Items() {
+        if sb.Len() > 0 {
+            sb.Append(";")
+        }
+        sb.Append(XmlOutNum(t.Pos()) + ":" + t.Kind().ToString() + ":" + platform.UriEscape(t.Leader(), "", true))
+    }
+    return sb.Text()
+}
+
+fn TabStopParse(s Option<String>) cells.List<TabStop> {
+    const list = cells.Handles<TabStop>()
+    if s.IsNone() || cells.IsText(s, "") return list
+    for part in cells.Split(cells.OrEmpty(s), ";", 0).Items() {
+        const f = cells.Split(part, ":", 0)
+        if f.Size() < 1 continue
+        const p = UnitsParseNum(.Some(f.At(0)), values.Gap())
+        if numeric.IsNaN(p) continue
+        const leader = cells.Or(platform.UriUnescape(f.At(2), ""), "") if f.Size() > 2 else ""
+        list.Add(NewTabStop(p, TabKindParse(f.At(1)) if f.Size() > 1 else TabKind.Left, leader))
+    }
+    list.Sort(fn(a TabStop, b TabStop) i32 {
+        -1 if a.Pos() < b.Pos() else (1 if a.Pos() > b.Pos() else 0)
+    })
+    return list
+}
+
+struct charFormatData {
+    font Option<String>
+    size f64
+    bold i32
+    italic i32
+    underline i32
+    strike i32
+    color Option<String>
+    tracking f64
+    baselineShift f64
+    caps i32
+    position i32
+    features Option<String>
+    variations Option<String>
+    kerning i32
+    ligatures i32
+    lang Option<String>
+    link Option<String>
+    outlineColor Option<String>
+    outlineWidth f64
+    textShadow i32
+    glowColor Option<String>
+    glowSize f64
+    reflection i32
+    emboss i32
+}
+
+struct CharFormat implements cells.Handle<CharFormat> {
+    cell cells.Cell<charFormatData>
+
+    fn Clone(self) CharFormat { CharFormat { cell = self.cell.Clone() } }
+
+    fn Same(self, other CharFormat) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Font(self) Option<String> { cells.Read(self.cell, fn(data charFormatData) Option<String> { cells.CopyOption(data.font) }) }
+
+    fn SetFont(self, value Option<String>) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.font = cells.CopyOption(value) }) }
+
+    fn Size(self) f64 { cells.Read(self.cell, fn(data charFormatData) f64 { data.size }) }
+
+    fn SetSize(self, value f64) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.size = value }) }
+
+    fn Bold(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.bold }) }
+
+    fn SetBold(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.bold = value }) }
+
+    fn Italic(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.italic }) }
+
+    fn SetItalic(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.italic = value }) }
+
+    fn Underline(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.underline }) }
+
+    fn SetUnderline(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.underline = value }) }
+
+    fn Strike(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.strike }) }
+
+    fn SetStrike(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.strike = value }) }
+
+    fn Color(self) Option<String> { cells.Read(self.cell, fn(data charFormatData) Option<String> { cells.CopyOption(data.color) }) }
+
+    fn SetColor(self, value Option<String>) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.color = cells.CopyOption(value) }) }
+
+    fn Tracking(self) f64 { cells.Read(self.cell, fn(data charFormatData) f64 { data.tracking }) }
+
+    fn SetTracking(self, value f64) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.tracking = value }) }
+
+    fn BaselineShift(self) f64 { cells.Read(self.cell, fn(data charFormatData) f64 { data.baselineShift }) }
+
+    fn SetBaselineShift(self, value f64) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.baselineShift = value }) }
+
+    fn Caps(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.caps }) }
+
+    fn SetCaps(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.caps = value }) }
+
+    fn Position(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.position }) }
+
+    fn SetPosition(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.position = value }) }
+
+    fn Features(self) Option<String> { cells.Read(self.cell, fn(data charFormatData) Option<String> { cells.CopyOption(data.features) }) }
+
+    fn SetFeatures(self, value Option<String>) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.features = cells.CopyOption(value) }) }
+
+    fn Variations(self) Option<String> { cells.Read(self.cell, fn(data charFormatData) Option<String> { cells.CopyOption(data.variations) }) }
+
+    fn SetVariations(self, value Option<String>) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.variations = cells.CopyOption(value) }) }
+
+    fn Kerning(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.kerning }) }
+
+    fn SetKerning(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.kerning = value }) }
+
+    fn Ligatures(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.ligatures }) }
+
+    fn SetLigatures(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.ligatures = value }) }
+
+    fn Lang(self) Option<String> { cells.Read(self.cell, fn(data charFormatData) Option<String> { cells.CopyOption(data.lang) }) }
+
+    fn SetLang(self, value Option<String>) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.lang = cells.CopyOption(value) }) }
+
+    fn Link(self) Option<String> { cells.Read(self.cell, fn(data charFormatData) Option<String> { cells.CopyOption(data.link) }) }
+
+    fn SetLink(self, value Option<String>) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.link = cells.CopyOption(value) }) }
+
+    fn OutlineColor(self) Option<String> { cells.Read(self.cell, fn(data charFormatData) Option<String> { cells.CopyOption(data.outlineColor) }) }
+
+    fn SetOutlineColor(self, value Option<String>) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.outlineColor = cells.CopyOption(value) }) }
+
+    fn OutlineWidth(self) f64 { cells.Read(self.cell, fn(data charFormatData) f64 { data.outlineWidth }) }
+
+    fn SetOutlineWidth(self, value f64) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.outlineWidth = value }) }
+
+    fn TextShadow(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.textShadow }) }
+
+    fn SetTextShadow(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.textShadow = value }) }
+
+    fn GlowColor(self) Option<String> { cells.Read(self.cell, fn(data charFormatData) Option<String> { cells.CopyOption(data.glowColor) }) }
+
+    fn SetGlowColor(self, value Option<String>) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.glowColor = cells.CopyOption(value) }) }
+
+    fn GlowSize(self) f64 { cells.Read(self.cell, fn(data charFormatData) f64 { data.glowSize }) }
+
+    fn SetGlowSize(self, value f64) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.glowSize = value }) }
+
+    fn Reflection(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.reflection }) }
+
+    fn SetReflection(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.reflection = value }) }
+
+    fn Emboss(self) i32 { cells.Read(self.cell, fn(data charFormatData) i32 { data.emboss }) }
+
+    fn SetEmboss(self, value i32) void { self.cell.Edit(fn(&data charFormatData) void capture(value) { data.emboss = value }) }
+
+    fn HasEffects(self) bool {
+        return !self.OutlineColor().IsNone() && !cells.IsText(self.OutlineColor(), "") && !numeric.IsNaN(self.OutlineWidth()) && self.OutlineWidth() > 0.0 || self.TextShadow() == 1 || !self.GlowColor().IsNone() && !cells.IsText(self.GlowColor(), "") && !numeric.IsNaN(self.GlowSize()) && self.GlowSize() > 0.0 || self.Reflection() == 1 || self.Emboss() > 0
+    }
+
+    fn Apply(self, o CharFormat) void {
+        if !o.Font().IsNone() {
+            self.SetFont(o.Font())
+        }
+        if !numeric.IsNaN(o.Size()) {
+            self.SetSize(o.Size())
+        }
+        if o.Bold() >= 0 {
+            self.SetBold(o.Bold())
+        }
+        if o.Italic() >= 0 {
+            self.SetItalic(o.Italic())
+        }
+        if o.Underline() >= 0 {
+            self.SetUnderline(o.Underline())
+        }
+        if o.Strike() >= 0 {
+            self.SetStrike(o.Strike())
+        }
+        if !o.Color().IsNone() {
+            self.SetColor(o.Color())
+        }
+        if !numeric.IsNaN(o.Tracking()) {
+            self.SetTracking(o.Tracking())
+        }
+        if !numeric.IsNaN(o.BaselineShift()) {
+            self.SetBaselineShift(o.BaselineShift())
+        }
+        if o.Caps() >= 0 {
+            self.SetCaps(o.Caps())
+        }
+        if o.Position() >= 0 {
+            self.SetPosition(o.Position())
+        }
+        if !o.Features().IsNone() {
+            self.SetFeatures(o.Features())
+        }
+        if !o.Variations().IsNone() {
+            self.SetVariations(o.Variations())
+        }
+        if o.Kerning() >= 0 {
+            self.SetKerning(o.Kerning())
+        }
+        if o.Ligatures() >= 0 {
+            self.SetLigatures(o.Ligatures())
+        }
+        if !o.Lang().IsNone() {
+            self.SetLang(o.Lang())
+        }
+        if !o.Link().IsNone() {
+            self.SetLink(o.Link())
+        }
+        if !o.OutlineColor().IsNone() {
+            self.SetOutlineColor(o.OutlineColor())
+        }
+        if !numeric.IsNaN(o.OutlineWidth()) {
+            self.SetOutlineWidth(o.OutlineWidth())
+        }
+        if o.TextShadow() >= 0 {
+            self.SetTextShadow(o.TextShadow())
+        }
+        if !o.GlowColor().IsNone() {
+            self.SetGlowColor(o.GlowColor())
+        }
+        if !numeric.IsNaN(o.GlowSize()) {
+            self.SetGlowSize(o.GlowSize())
+        }
+        if o.Reflection() >= 0 {
+            self.SetReflection(o.Reflection())
+        }
+        if o.Emboss() >= 0 {
+            self.SetEmboss(o.Emboss())
+        }
+    }
+
+    fn Duplicate(self) CharFormat {
+        const f = NewCharFormat()
+        f.Apply(self)
+        return f
+    }
+
+    fn IsEmpty(self) bool {
+        return self.Font().IsNone() && numeric.IsNaN(self.Size()) && self.Bold() < 0 && self.Italic() < 0 && self.Underline() < 0 && self.Strike() < 0 && self.Color().IsNone() && numeric.IsNaN(self.Tracking()) && numeric.IsNaN(self.BaselineShift()) && self.Caps() < 0 && self.Position() < 0 && self.Features().IsNone() && self.Variations().IsNone() && self.Kerning() < 0 && self.Ligatures() < 0 && self.Lang().IsNone() && self.Link().IsNone() && self.OutlineColor().IsNone() && numeric.IsNaN(self.OutlineWidth()) && self.TextShadow() < 0 && self.GlowColor().IsNone() && numeric.IsNaN(self.GlowSize()) && self.Reflection() < 0 && self.Emboss() < 0
+    }
+
+    fn Equals(self, o CharFormat) bool {
+        return cells.SameOption(self.Font(), o.Font()) && CharFormatDeq(self.Size(), o.Size()) && self.Bold() == o.Bold() && self.Italic() == o.Italic() && self.Underline() == o.Underline() && self.Strike() == o.Strike() && cells.SameOption(self.Color(), o.Color()) && CharFormatDeq(self.Tracking(), o.Tracking()) && CharFormatDeq(self.BaselineShift(), o.BaselineShift()) && self.Caps() == o.Caps() && self.Position() == o.Position() && cells.SameOption(self.Features(), o.Features()) && cells.SameOption(self.Variations(), o.Variations()) && self.Kerning() == o.Kerning() && self.Ligatures() == o.Ligatures() && cells.SameOption(self.Lang(), o.Lang()) && cells.SameOption(self.Link(), o.Link()) && cells.SameOption(self.OutlineColor(), o.OutlineColor()) && CharFormatDeq(self.OutlineWidth(), o.OutlineWidth()) && self.TextShadow() == o.TextShadow() && cells.SameOption(self.GlowColor(), o.GlowColor()) && CharFormatDeq(self.GlowSize(), o.GlowSize()) && self.Reflection() == o.Reflection() && self.Emboss() == o.Emboss()
+    }
+
+    fn Write(self, x XmlOut) void {
+        if !self.Font().IsNone() {
+            discard x.A("font", cells.OrEmpty(self.Font()))
+        }
+        if !numeric.IsNaN(self.Size()) {
+            discard x.Ad("size", self.Size())
+        }
+        if self.Bold() >= 0 {
+            discard x.Ai("bold", i64.From(self.Bold()))
+        }
+        if self.Italic() >= 0 {
+            discard x.Ai("italic", i64.From(self.Italic()))
+        }
+        if self.Underline() >= 0 {
+            discard x.Ai("underline", i64.From(self.Underline()))
+        }
+        if self.Strike() >= 0 {
+            discard x.Ai("strike", i64.From(self.Strike()))
+        }
+        if !self.Color().IsNone() {
+            discard x.A("color", cells.OrEmpty(self.Color()))
+        }
+        if !numeric.IsNaN(self.Tracking()) {
+            discard x.Ad("tracking", self.Tracking())
+        }
+        if !numeric.IsNaN(self.BaselineShift()) {
+            discard x.Ad("shift", self.BaselineShift())
+        }
+        if self.Caps() >= 0 {
+            discard x.Ai("caps", i64.From(self.Caps()))
+        }
+        if self.Position() >= 0 {
+            discard x.Ai("position", i64.From(self.Position()))
+        }
+        if !self.Features().IsNone() {
+            discard x.A("features", cells.OrEmpty(self.Features()))
+        }
+        if !self.Variations().IsNone() {
+            discard x.A("variations", cells.OrEmpty(self.Variations()))
+        }
+        if self.Kerning() >= 0 {
+            discard x.Ai("kerning", i64.From(self.Kerning()))
+        }
+        if self.Ligatures() >= 0 {
+            discard x.Ai("ligatures", i64.From(self.Ligatures()))
+        }
+        if !self.Lang().IsNone() {
+            discard x.A("lang", cells.OrEmpty(self.Lang()))
+        }
+        if !self.Link().IsNone() {
+            discard x.A("link", cells.OrEmpty(self.Link()))
+        }
+        if !self.OutlineColor().IsNone() {
+            discard x.A("outline-color", cells.OrEmpty(self.OutlineColor()))
+        }
+        if !numeric.IsNaN(self.OutlineWidth()) {
+            discard x.Ad("outline-width", self.OutlineWidth())
+        }
+        if self.TextShadow() >= 0 {
+            discard x.Ai("text-shadow", i64.From(self.TextShadow()))
+        }
+        if !self.GlowColor().IsNone() {
+            discard x.A("glow-color", cells.OrEmpty(self.GlowColor()))
+        }
+        if !numeric.IsNaN(self.GlowSize()) {
+            discard x.Ad("glow-size", self.GlowSize())
+        }
+        if self.Reflection() >= 0 {
+            discard x.Ai("reflection", i64.From(self.Reflection()))
+        }
+        if self.Emboss() >= 0 {
+            discard x.Ai("emboss", i64.From(self.Emboss()))
+        }
+    }
+}
+
+fn NoCharFormat() CharFormat { CharFormat { cell = cells.NullCell<charFormatData>() } }
+
+fn charFormatFields() charFormatData {
+
+    charFormatData {
+        font = .None
+        size = values.Gap()
+        bold = -1
+        italic = -1
+        underline = -1
+        strike = -1
+        color = .None
+        tracking = values.Gap()
+        baselineShift = values.Gap()
+        caps = -1
+        position = -1
+        features = .None
+        variations = .None
+        kerning = -1
+        ligatures = -1
+        lang = .None
+        link = .None
+        outlineColor = .None
+        outlineWidth = values.Gap()
+        textShadow = -1
+        glowColor = .None
+        glowSize = values.Gap()
+        reflection = -1
+        emboss = -1
+    }
+}
+
+fn freshCharFormat() CharFormat {
+
+    CharFormat { cell = cells.NewCell(charFormatFields()) }
+}
+
+fn NewCharFormat() CharFormat {
+    const made = freshCharFormat()
+    made
+}
+
+fn CharFormatDefaults() CharFormat {
+    const f = NewCharFormat()
+    f.SetFont(.Some("Inter"))
+    f.SetSize(11.0)
+    f.SetBold(0)
+    f.SetItalic(0)
+    f.SetUnderline(0)
+    f.SetStrike(0)
+    f.SetColor(.Some(ColorRefBlack()))
+    f.SetTracking(0.0)
+    f.SetBaselineShift(0.0)
+    f.SetCaps(0)
+    f.SetPosition(0)
+    f.SetFeatures(.Some(""))
+    f.SetVariations(.Some(""))
+    f.SetKerning(1)
+    f.SetLigatures(1)
+    f.SetLang(.Some("en"))
+    f.SetLink(.Some(""))
+    f.SetOutlineColor(.Some(""))
+    f.SetOutlineWidth(0.0)
+    f.SetTextShadow(0)
+    f.SetGlowColor(.Some(""))
+    f.SetGlowSize(0.0)
+    f.SetReflection(0)
+    f.SetEmboss(0)
+    return f
+}
+
+fn CharFormatDeq(a f64, b f64) bool {
+    return numeric.IsNaN(a) && numeric.IsNaN(b) || numeric.Abs(a - b) < 1e-9
+}
+
+fn CharFormatRead(n xmldoc.Node) CharFormat {
+    const f = NewCharFormat()
+    f.SetFont(XmlInAttr(n, "font"))
+    f.SetSize(XmlInDoubleAttr(n, "size", values.Gap()))
+    f.SetBold(XmlInIntAttr(n, "bold", -1))
+    f.SetItalic(XmlInIntAttr(n, "italic", -1))
+    f.SetUnderline(XmlInIntAttr(n, "underline", -1))
+    f.SetStrike(XmlInIntAttr(n, "strike", -1))
+    f.SetColor(XmlInAttr(n, "color"))
+    f.SetTracking(XmlInDoubleAttr(n, "tracking", values.Gap()))
+    f.SetBaselineShift(XmlInDoubleAttr(n, "shift", values.Gap()))
+    f.SetCaps(XmlInIntAttr(n, "caps", -1))
+    f.SetPosition(XmlInIntAttr(n, "position", -1))
+    f.SetFeatures(XmlInAttr(n, "features"))
+    f.SetVariations(XmlInAttr(n, "variations"))
+    f.SetKerning(XmlInIntAttr(n, "kerning", -1))
+    f.SetLigatures(XmlInIntAttr(n, "ligatures", -1))
+    f.SetLang(XmlInAttr(n, "lang"))
+    f.SetLink(XmlInAttr(n, "link"))
+    f.SetOutlineColor(XmlInAttr(n, "outline-color"))
+    f.SetOutlineWidth(XmlInDoubleAttr(n, "outline-width", values.Gap()))
+    f.SetTextShadow(XmlInIntAttr(n, "text-shadow", -1))
+    f.SetGlowColor(XmlInAttr(n, "glow-color"))
+    f.SetGlowSize(XmlInDoubleAttr(n, "glow-size", values.Gap()))
+    f.SetReflection(XmlInIntAttr(n, "reflection", -1))
+    f.SetEmboss(XmlInIntAttr(n, "emboss", -1))
+    return f
+}
+
+struct paraFormatData {
+    align i32
+    leftIndent f64
+    rightIndent f64
+    firstIndent f64
+    spaceBefore f64
+    spaceAfter f64
+    leading f64
+    dropLines i32
+    dropChars i32
+    hyphenate i32
+    alignGrid i32
+    listType i32
+    bullet Option<String>
+    numberFormat i32
+    numberStart i32
+    listLevel i32
+    tabs Option<String>
+    keepNext i32
+    optical i32
+    direction i32
+    keepLines i32
+    ruleAbove Option<String>
+    ruleBelow Option<String>
+    composer i32
+    wordMin f64
+    wordOpt f64
+    wordMax f64
+    letterMin f64
+    letterOpt f64
+    letterMax f64
+    glyphMin f64
+    glyphOpt f64
+    glyphMax f64
+    hyphMinWord i32
+    hyphBefore i32
+    hyphAfter i32
+    hyphLimit i32
+    hyphZone f64
+    hyphCaps i32
+}
+
+struct ParaFormat implements cells.Handle<ParaFormat> {
+    cell cells.Cell<paraFormatData>
+
+    fn Clone(self) ParaFormat { ParaFormat { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParaFormat) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Align(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.align }) }
+
+    fn SetAlign(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.align = value }) }
+
+    fn LeftIndent(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.leftIndent }) }
+
+    fn SetLeftIndent(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.leftIndent = value }) }
+
+    fn RightIndent(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.rightIndent }) }
+
+    fn SetRightIndent(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.rightIndent = value }) }
+
+    fn FirstIndent(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.firstIndent }) }
+
+    fn SetFirstIndent(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.firstIndent = value }) }
+
+    fn SpaceBefore(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.spaceBefore }) }
+
+    fn SetSpaceBefore(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.spaceBefore = value }) }
+
+    fn SpaceAfter(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.spaceAfter }) }
+
+    fn SetSpaceAfter(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.spaceAfter = value }) }
+
+    fn Leading(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.leading }) }
+
+    fn SetLeading(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.leading = value }) }
+
+    fn DropLines(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.dropLines }) }
+
+    fn SetDropLines(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.dropLines = value }) }
+
+    fn DropChars(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.dropChars }) }
+
+    fn SetDropChars(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.dropChars = value }) }
+
+    fn Hyphenate(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.hyphenate }) }
+
+    fn SetHyphenate(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.hyphenate = value }) }
+
+    fn AlignGrid(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.alignGrid }) }
+
+    fn SetAlignGrid(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.alignGrid = value }) }
+
+    fn ListType(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.listType }) }
+
+    fn SetListType(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.listType = value }) }
+
+    fn Bullet(self) Option<String> { cells.Read(self.cell, fn(data paraFormatData) Option<String> { cells.CopyOption(data.bullet) }) }
+
+    fn SetBullet(self, value Option<String>) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.bullet = cells.CopyOption(value) }) }
+
+    fn NumberFormat(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.numberFormat }) }
+
+    fn SetNumberFormat(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.numberFormat = value }) }
+
+    fn NumberStart(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.numberStart }) }
+
+    fn SetNumberStart(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.numberStart = value }) }
+
+    fn ListLevel(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.listLevel }) }
+
+    fn SetListLevel(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.listLevel = value }) }
+
+    fn Tabs(self) Option<String> { cells.Read(self.cell, fn(data paraFormatData) Option<String> { cells.CopyOption(data.tabs) }) }
+
+    fn SetTabs(self, value Option<String>) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.tabs = cells.CopyOption(value) }) }
+
+    fn KeepNext(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.keepNext }) }
+
+    fn SetKeepNext(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.keepNext = value }) }
+
+    fn Optical(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.optical }) }
+
+    fn SetOptical(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.optical = value }) }
+
+    fn Direction(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.direction }) }
+
+    fn SetDirection(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.direction = value }) }
+
+    fn KeepLines(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.keepLines }) }
+
+    fn SetKeepLines(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.keepLines = value }) }
+
+    fn RuleAbove(self) Option<String> { cells.Read(self.cell, fn(data paraFormatData) Option<String> { cells.CopyOption(data.ruleAbove) }) }
+
+    fn SetRuleAbove(self, value Option<String>) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.ruleAbove = cells.CopyOption(value) }) }
+
+    fn RuleBelow(self) Option<String> { cells.Read(self.cell, fn(data paraFormatData) Option<String> { cells.CopyOption(data.ruleBelow) }) }
+
+    fn SetRuleBelow(self, value Option<String>) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.ruleBelow = cells.CopyOption(value) }) }
+
+    fn Composer(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.composer }) }
+
+    fn SetComposer(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.composer = value }) }
+
+    fn WordMin(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.wordMin }) }
+
+    fn SetWordMin(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.wordMin = value }) }
+
+    fn WordOpt(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.wordOpt }) }
+
+    fn SetWordOpt(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.wordOpt = value }) }
+
+    fn WordMax(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.wordMax }) }
+
+    fn SetWordMax(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.wordMax = value }) }
+
+    fn LetterMin(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.letterMin }) }
+
+    fn SetLetterMin(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.letterMin = value }) }
+
+    fn LetterOpt(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.letterOpt }) }
+
+    fn SetLetterOpt(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.letterOpt = value }) }
+
+    fn LetterMax(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.letterMax }) }
+
+    fn SetLetterMax(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.letterMax = value }) }
+
+    fn GlyphMin(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.glyphMin }) }
+
+    fn SetGlyphMin(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.glyphMin = value }) }
+
+    fn GlyphOpt(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.glyphOpt }) }
+
+    fn SetGlyphOpt(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.glyphOpt = value }) }
+
+    fn GlyphMax(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.glyphMax }) }
+
+    fn SetGlyphMax(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.glyphMax = value }) }
+
+    fn HyphMinWord(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.hyphMinWord }) }
+
+    fn SetHyphMinWord(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.hyphMinWord = value }) }
+
+    fn HyphBefore(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.hyphBefore }) }
+
+    fn SetHyphBefore(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.hyphBefore = value }) }
+
+    fn HyphAfter(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.hyphAfter }) }
+
+    fn SetHyphAfter(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.hyphAfter = value }) }
+
+    fn HyphLimit(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.hyphLimit }) }
+
+    fn SetHyphLimit(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.hyphLimit = value }) }
+
+    fn HyphZone(self) f64 { cells.Read(self.cell, fn(data paraFormatData) f64 { data.hyphZone }) }
+
+    fn SetHyphZone(self, value f64) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.hyphZone = value }) }
+
+    fn HyphCaps(self) i32 { cells.Read(self.cell, fn(data paraFormatData) i32 { data.hyphCaps }) }
+
+    fn SetHyphCaps(self, value i32) void { self.cell.Edit(fn(&data paraFormatData) void capture(value) { data.hyphCaps = value }) }
+
+    fn TextAlign(self) TextAlign {
+        return TextAlignOf(numeric.ClampInt(self.Align(), 0, 4))
+    }
+
+    fn Apply(self, o ParaFormat) void {
+        if o.Align() >= 0 {
+            self.SetAlign(o.Align())
+        }
+        if !numeric.IsNaN(o.LeftIndent()) {
+            self.SetLeftIndent(o.LeftIndent())
+        }
+        if !numeric.IsNaN(o.RightIndent()) {
+            self.SetRightIndent(o.RightIndent())
+        }
+        if !numeric.IsNaN(o.FirstIndent()) {
+            self.SetFirstIndent(o.FirstIndent())
+        }
+        if !numeric.IsNaN(o.SpaceBefore()) {
+            self.SetSpaceBefore(o.SpaceBefore())
+        }
+        if !numeric.IsNaN(o.SpaceAfter()) {
+            self.SetSpaceAfter(o.SpaceAfter())
+        }
+        if !numeric.IsNaN(o.Leading()) {
+            self.SetLeading(o.Leading())
+        }
+        if o.DropLines() >= 0 {
+            self.SetDropLines(o.DropLines())
+        }
+        if o.DropChars() >= 0 {
+            self.SetDropChars(o.DropChars())
+        }
+        if o.Hyphenate() >= 0 {
+            self.SetHyphenate(o.Hyphenate())
+        }
+        if o.AlignGrid() >= 0 {
+            self.SetAlignGrid(o.AlignGrid())
+        }
+        if o.ListType() >= 0 {
+            self.SetListType(o.ListType())
+        }
+        if !o.Bullet().IsNone() {
+            self.SetBullet(o.Bullet())
+        }
+        if o.NumberFormat() >= 0 {
+            self.SetNumberFormat(o.NumberFormat())
+        }
+        if o.NumberStart() >= 0 {
+            self.SetNumberStart(o.NumberStart())
+        }
+        if o.ListLevel() >= 0 {
+            self.SetListLevel(o.ListLevel())
+        }
+        if !o.Tabs().IsNone() {
+            self.SetTabs(o.Tabs())
+        }
+        if o.KeepNext() >= 0 {
+            self.SetKeepNext(o.KeepNext())
+        }
+        if o.Optical() >= 0 {
+            self.SetOptical(o.Optical())
+        }
+        if o.Direction() >= 0 {
+            self.SetDirection(o.Direction())
+        }
+        if o.KeepLines() >= 0 {
+            self.SetKeepLines(o.KeepLines())
+        }
+        if !o.RuleAbove().IsNone() {
+            self.SetRuleAbove(o.RuleAbove())
+        }
+        if !o.RuleBelow().IsNone() {
+            self.SetRuleBelow(o.RuleBelow())
+        }
+        if o.Composer() >= 0 {
+            self.SetComposer(o.Composer())
+        }
+        if !numeric.IsNaN(o.WordMin()) {
+            self.SetWordMin(o.WordMin())
+        }
+        if !numeric.IsNaN(o.WordOpt()) {
+            self.SetWordOpt(o.WordOpt())
+        }
+        if !numeric.IsNaN(o.WordMax()) {
+            self.SetWordMax(o.WordMax())
+        }
+        if !numeric.IsNaN(o.LetterMin()) {
+            self.SetLetterMin(o.LetterMin())
+        }
+        if !numeric.IsNaN(o.LetterOpt()) {
+            self.SetLetterOpt(o.LetterOpt())
+        }
+        if !numeric.IsNaN(o.LetterMax()) {
+            self.SetLetterMax(o.LetterMax())
+        }
+        if !numeric.IsNaN(o.GlyphMin()) {
+            self.SetGlyphMin(o.GlyphMin())
+        }
+        if !numeric.IsNaN(o.GlyphOpt()) {
+            self.SetGlyphOpt(o.GlyphOpt())
+        }
+        if !numeric.IsNaN(o.GlyphMax()) {
+            self.SetGlyphMax(o.GlyphMax())
+        }
+        if o.HyphMinWord() >= 0 {
+            self.SetHyphMinWord(o.HyphMinWord())
+        }
+        if o.HyphBefore() >= 0 {
+            self.SetHyphBefore(o.HyphBefore())
+        }
+        if o.HyphAfter() >= 0 {
+            self.SetHyphAfter(o.HyphAfter())
+        }
+        if o.HyphLimit() >= 0 {
+            self.SetHyphLimit(o.HyphLimit())
+        }
+        if !numeric.IsNaN(o.HyphZone()) {
+            self.SetHyphZone(o.HyphZone())
+        }
+        if o.HyphCaps() >= 0 {
+            self.SetHyphCaps(o.HyphCaps())
+        }
+    }
+
+    fn CopyComposition(self, o ParaFormat) void {
+        self.SetComposer(o.Composer())
+        self.SetWordMin(o.WordMin())
+        self.SetWordOpt(o.WordOpt())
+        self.SetWordMax(o.WordMax())
+        self.SetLetterMin(o.LetterMin())
+        self.SetLetterOpt(o.LetterOpt())
+        self.SetLetterMax(o.LetterMax())
+        self.SetGlyphMin(o.GlyphMin())
+        self.SetGlyphOpt(o.GlyphOpt())
+        self.SetGlyphMax(o.GlyphMax())
+        self.SetHyphMinWord(o.HyphMinWord())
+        self.SetHyphBefore(o.HyphBefore())
+        self.SetHyphAfter(o.HyphAfter())
+        self.SetHyphLimit(o.HyphLimit())
+        self.SetHyphZone(o.HyphZone())
+        self.SetHyphCaps(o.HyphCaps())
+    }
+
+    fn Duplicate(self) ParaFormat {
+        const f = NewParaFormat()
+        f.Apply(self)
+        return f
+    }
+
+    fn IsEmpty(self) bool {
+        return self.Align() < 0 && numeric.IsNaN(self.LeftIndent()) && numeric.IsNaN(self.RightIndent()) && numeric.IsNaN(self.FirstIndent()) && numeric.IsNaN(self.SpaceBefore()) && numeric.IsNaN(self.SpaceAfter()) && numeric.IsNaN(self.Leading()) && self.DropLines() < 0 && self.DropChars() < 0 && self.Hyphenate() < 0 && self.AlignGrid() < 0 && self.ListType() < 0 && self.Bullet().IsNone() && self.NumberFormat() < 0 && self.NumberStart() < 0 && self.ListLevel() < 0 && self.Tabs().IsNone() && self.KeepNext() < 0 && self.KeepLines() < 0 && self.RuleAbove().IsNone() && self.RuleBelow().IsNone() && self.Composer() < 0 && numeric.IsNaN(self.WordMin()) && numeric.IsNaN(self.WordOpt()) && numeric.IsNaN(self.WordMax()) && numeric.IsNaN(self.LetterMin()) && numeric.IsNaN(self.LetterOpt()) && numeric.IsNaN(self.LetterMax()) && numeric.IsNaN(self.GlyphMin()) && numeric.IsNaN(self.GlyphOpt()) && numeric.IsNaN(self.GlyphMax()) && self.HyphMinWord() < 0 && self.HyphBefore() < 0 && self.HyphAfter() < 0 && self.HyphLimit() < 0 && numeric.IsNaN(self.HyphZone()) && self.HyphCaps() < 0 && self.Optical() < 0 && self.Direction() < 0
+    }
+
+    fn Write(self, x XmlOut) void {
+        if self.Align() >= 0 {
+            discard x.A("align", self.TextAlign().ToString())
+        }
+        if !numeric.IsNaN(self.LeftIndent()) {
+            discard x.Ad("left-indent", self.LeftIndent())
+        }
+        if !numeric.IsNaN(self.RightIndent()) {
+            discard x.Ad("right-indent", self.RightIndent())
+        }
+        if !numeric.IsNaN(self.FirstIndent()) {
+            discard x.Ad("first-indent", self.FirstIndent())
+        }
+        if !numeric.IsNaN(self.SpaceBefore()) {
+            discard x.Ad("space-before", self.SpaceBefore())
+        }
+        if !numeric.IsNaN(self.SpaceAfter()) {
+            discard x.Ad("space-after", self.SpaceAfter())
+        }
+        if !numeric.IsNaN(self.Leading()) {
+            discard x.Ad("leading", self.Leading())
+        }
+        if self.DropLines() >= 0 {
+            discard x.Ai("drop-lines", i64.From(self.DropLines()))
+        }
+        if self.DropChars() >= 0 {
+            discard x.Ai("drop-chars", i64.From(self.DropChars()))
+        }
+        if self.Hyphenate() >= 0 {
+            discard x.Ai("hyphenate", i64.From(self.Hyphenate()))
+        }
+        if self.AlignGrid() >= 0 {
+            discard x.Ai("align-grid", i64.From(self.AlignGrid()))
+        }
+        if self.ListType() >= 0 {
+            discard x.Ai("list", i64.From(self.ListType()))
+        }
+        if !self.Bullet().IsNone() {
+            discard x.A("bullet", cells.OrEmpty(self.Bullet()))
+        }
+        if self.NumberFormat() >= 0 {
+            discard x.Ai("number-format", i64.From(self.NumberFormat()))
+        }
+        if self.NumberStart() >= 0 {
+            discard x.Ai("number-start", i64.From(self.NumberStart()))
+        }
+        if self.ListLevel() >= 0 {
+            discard x.Ai("list-level", i64.From(self.ListLevel()))
+        }
+        if !self.Tabs().IsNone() {
+            discard x.A("tabs", cells.OrEmpty(self.Tabs()))
+        }
+        if self.KeepNext() >= 0 {
+            discard x.Ai("keep-next", i64.From(self.KeepNext()))
+        }
+        if self.Optical() >= 0 {
+            discard x.Ai("optical", i64.From(self.Optical()))
+        }
+        if self.Direction() >= 0 {
+            discard x.Ai("direction", i64.From(self.Direction()))
+        }
+        if self.KeepLines() >= 0 {
+            discard x.Ai("keep-lines", i64.From(self.KeepLines()))
+        }
+        if !self.RuleAbove().IsNone() {
+            discard x.A("rule-above", cells.OrEmpty(self.RuleAbove()))
+        }
+        if !self.RuleBelow().IsNone() {
+            discard x.A("rule-below", cells.OrEmpty(self.RuleBelow()))
+        }
+        if self.Composer() >= 0 {
+            discard x.Ai("composer", i64.From(self.Composer()))
+        }
+        if !numeric.IsNaN(self.WordMin()) {
+            discard x.Ad("word-min", self.WordMin())
+        }
+        if !numeric.IsNaN(self.WordOpt()) {
+            discard x.Ad("word-opt", self.WordOpt())
+        }
+        if !numeric.IsNaN(self.WordMax()) {
+            discard x.Ad("word-max", self.WordMax())
+        }
+        if !numeric.IsNaN(self.LetterMin()) {
+            discard x.Ad("letter-min", self.LetterMin())
+        }
+        if !numeric.IsNaN(self.LetterOpt()) {
+            discard x.Ad("letter-opt", self.LetterOpt())
+        }
+        if !numeric.IsNaN(self.LetterMax()) {
+            discard x.Ad("letter-max", self.LetterMax())
+        }
+        if !numeric.IsNaN(self.GlyphMin()) {
+            discard x.Ad("glyph-min", self.GlyphMin())
+        }
+        if !numeric.IsNaN(self.GlyphOpt()) {
+            discard x.Ad("glyph-opt", self.GlyphOpt())
+        }
+        if !numeric.IsNaN(self.GlyphMax()) {
+            discard x.Ad("glyph-max", self.GlyphMax())
+        }
+        if self.HyphMinWord() >= 0 {
+            discard x.Ai("hyph-min-word", i64.From(self.HyphMinWord()))
+        }
+        if self.HyphBefore() >= 0 {
+            discard x.Ai("hyph-before", i64.From(self.HyphBefore()))
+        }
+        if self.HyphAfter() >= 0 {
+            discard x.Ai("hyph-after", i64.From(self.HyphAfter()))
+        }
+        if self.HyphLimit() >= 0 {
+            discard x.Ai("hyph-limit", i64.From(self.HyphLimit()))
+        }
+        if !numeric.IsNaN(self.HyphZone()) {
+            discard x.Ad("hyph-zone", self.HyphZone())
+        }
+        if self.HyphCaps() >= 0 {
+            discard x.Ai("hyph-caps", i64.From(self.HyphCaps()))
+        }
+    }
+}
+
+fn NoParaFormat() ParaFormat { ParaFormat { cell = cells.NullCell<paraFormatData>() } }
+
+fn paraFormatFields() paraFormatData {
+
+    paraFormatData {
+        align = -1
+        leftIndent = values.Gap()
+        rightIndent = values.Gap()
+        firstIndent = values.Gap()
+        spaceBefore = values.Gap()
+        spaceAfter = values.Gap()
+        leading = values.Gap()
+        dropLines = -1
+        dropChars = -1
+        hyphenate = -1
+        alignGrid = -1
+        listType = -1
+        bullet = .None
+        numberFormat = -1
+        numberStart = -1
+        listLevel = -1
+        tabs = .None
+        keepNext = -1
+        optical = -1
+        direction = -1
+        keepLines = -1
+        ruleAbove = .None
+        ruleBelow = .None
+        composer = -1
+        wordMin = values.Gap()
+        wordOpt = values.Gap()
+        wordMax = values.Gap()
+        letterMin = values.Gap()
+        letterOpt = values.Gap()
+        letterMax = values.Gap()
+        glyphMin = values.Gap()
+        glyphOpt = values.Gap()
+        glyphMax = values.Gap()
+        hyphMinWord = -1
+        hyphBefore = -1
+        hyphAfter = -1
+        hyphLimit = -1
+        hyphZone = values.Gap()
+        hyphCaps = -1
+    }
+}
+
+fn freshParaFormat() ParaFormat {
+
+    ParaFormat { cell = cells.NewCell(paraFormatFields()) }
+}
+
+fn NewParaFormat() ParaFormat {
+    const made = freshParaFormat()
+    made
+}
+
+fn ParaFormatDefaults() ParaFormat {
+    const f = NewParaFormat()
+    f.SetAlign(0)
+    f.SetLeftIndent(0.0)
+    f.SetRightIndent(0.0)
+    f.SetFirstIndent(0.0)
+    f.SetSpaceBefore(0.0)
+    f.SetSpaceAfter(0.0)
+    f.SetLeading(0.0)
+    f.SetDropLines(0)
+    f.SetDropChars(1)
+    f.SetHyphenate(1)
+    f.SetAlignGrid(0)
+    f.SetListType(0)
+    f.SetBullet(.Some("•"))
+    f.SetNumberFormat(0)
+    f.SetNumberStart(1)
+    f.SetListLevel(0)
+    f.SetTabs(.Some(""))
+    f.SetKeepNext(0)
+    f.SetOptical(0)
+    f.SetDirection(0)
+    f.SetKeepLines(0)
+    f.SetRuleAbove(.Some(""))
+    f.SetRuleBelow(.Some(""))
+    f.SetComposer(0)
+    f.SetWordMin(80.0)
+    f.SetWordOpt(100.0)
+    f.SetWordMax(133.0)
+    f.SetLetterMin(0.0)
+    f.SetLetterOpt(0.0)
+    f.SetLetterMax(0.0)
+    f.SetGlyphMin(100.0)
+    f.SetGlyphOpt(100.0)
+    f.SetGlyphMax(100.0)
+    f.SetHyphMinWord(5)
+    f.SetHyphBefore(2)
+    f.SetHyphAfter(2)
+    f.SetHyphLimit(3)
+    f.SetHyphZone(36.0)
+    f.SetHyphCaps(1)
+    return f
+}
+
+fn ParaFormatRead(n xmldoc.Node) ParaFormat {
+    const f = NewParaFormat()
+    const al = XmlInAttr(n, "align")
+    if !al.IsNone() {
+        f.SetAlign(TextAlignParse(cells.OrEmpty(al)).Value())
+    }
+    f.SetLeftIndent(XmlInDoubleAttr(n, "left-indent", values.Gap()))
+    f.SetRightIndent(XmlInDoubleAttr(n, "right-indent", values.Gap()))
+    f.SetFirstIndent(XmlInDoubleAttr(n, "first-indent", values.Gap()))
+    f.SetSpaceBefore(XmlInDoubleAttr(n, "space-before", values.Gap()))
+    f.SetSpaceAfter(XmlInDoubleAttr(n, "space-after", values.Gap()))
+    f.SetLeading(XmlInDoubleAttr(n, "leading", values.Gap()))
+    f.SetDropLines(XmlInIntAttr(n, "drop-lines", -1))
+    f.SetDropChars(XmlInIntAttr(n, "drop-chars", -1))
+    f.SetHyphenate(XmlInIntAttr(n, "hyphenate", -1))
+    f.SetAlignGrid(XmlInIntAttr(n, "align-grid", -1))
+    f.SetListType(XmlInIntAttr(n, "list", -1))
+    f.SetBullet(XmlInAttr(n, "bullet"))
+    f.SetNumberFormat(XmlInIntAttr(n, "number-format", -1))
+    f.SetNumberStart(XmlInIntAttr(n, "number-start", -1))
+    f.SetListLevel(XmlInIntAttr(n, "list-level", -1))
+    f.SetTabs(XmlInAttr(n, "tabs"))
+    f.SetKeepNext(XmlInIntAttr(n, "keep-next", -1))
+    f.SetOptical(XmlInIntAttr(n, "optical", -1))
+    f.SetDirection(XmlInIntAttr(n, "direction", -1))
+    f.SetKeepLines(XmlInIntAttr(n, "keep-lines", -1))
+    f.SetRuleAbove(XmlInAttr(n, "rule-above"))
+    f.SetRuleBelow(XmlInAttr(n, "rule-below"))
+    f.SetComposer(XmlInIntAttr(n, "composer", -1))
+    f.SetWordMin(XmlInDoubleAttr(n, "word-min", values.Gap()))
+    f.SetWordOpt(XmlInDoubleAttr(n, "word-opt", values.Gap()))
+    f.SetWordMax(XmlInDoubleAttr(n, "word-max", values.Gap()))
+    f.SetLetterMin(XmlInDoubleAttr(n, "letter-min", values.Gap()))
+    f.SetLetterOpt(XmlInDoubleAttr(n, "letter-opt", values.Gap()))
+    f.SetLetterMax(XmlInDoubleAttr(n, "letter-max", values.Gap()))
+    f.SetGlyphMin(XmlInDoubleAttr(n, "glyph-min", values.Gap()))
+    f.SetGlyphOpt(XmlInDoubleAttr(n, "glyph-opt", values.Gap()))
+    f.SetGlyphMax(XmlInDoubleAttr(n, "glyph-max", values.Gap()))
+    f.SetHyphMinWord(XmlInIntAttr(n, "hyph-min-word", -1))
+    f.SetHyphBefore(XmlInIntAttr(n, "hyph-before", -1))
+    f.SetHyphAfter(XmlInIntAttr(n, "hyph-after", -1))
+    f.SetHyphLimit(XmlInIntAttr(n, "hyph-limit", -1))
+    f.SetHyphZone(XmlInDoubleAttr(n, "hyph-zone", values.Gap()))
+    f.SetHyphCaps(XmlInIntAttr(n, "hyph-caps", -1))
+    return f
+}
+
+struct paragraphStyleData {
+    name String
+    group String
+    basedOn String
+    next String
+    para ParaFormat
+    chars CharFormat
+    nested cells.List<NestedStyle>
+    grep cells.List<GrepStyle>
+    tag String
+}
+
+struct ParagraphStyle implements cells.Handle<ParagraphStyle> {
+    cell cells.Cell<paragraphStyleData>
+
+    fn Clone(self) ParagraphStyle { ParagraphStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParagraphStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data paragraphStyleData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Group(self) String { cells.Read(self.cell, fn(data paragraphStyleData) String { strings.Copy(data.group) }) }
+
+    fn SetGroup(self, value String) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.group = strings.Copy(value) }) }
+
+    fn BasedOn(self) String { cells.Read(self.cell, fn(data paragraphStyleData) String { strings.Copy(data.basedOn) }) }
+
+    fn SetBasedOn(self, value String) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.basedOn = strings.Copy(value) }) }
+
+    fn Next(self) String { cells.Read(self.cell, fn(data paragraphStyleData) String { strings.Copy(data.next) }) }
+
+    fn SetNext(self, value String) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.next = strings.Copy(value) }) }
+
+    fn Para(self) ParaFormat { cells.Read(self.cell, fn(data paragraphStyleData) ParaFormat { data.para.Clone() }) }
+
+    fn SetPara(self, value ParaFormat) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Chars(self) CharFormat { cells.Read(self.cell, fn(data paragraphStyleData) CharFormat { data.chars.Clone() }) }
+
+    fn SetChars(self, value CharFormat) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.chars = value.Clone() }) }
+
+    fn Nested(self) cells.List<NestedStyle> { cells.Read(self.cell, fn(data paragraphStyleData) cells.List<NestedStyle> { data.nested.Clone() }) }
+
+    fn SetNested(self, value cells.List<NestedStyle>) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.nested = value.Clone() }) }
+
+    fn Grep(self) cells.List<GrepStyle> { cells.Read(self.cell, fn(data paragraphStyleData) cells.List<GrepStyle> { data.grep.Clone() }) }
+
+    fn SetGrep(self, value cells.List<GrepStyle>) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.grep = value.Clone() }) }
+
+    fn Tag(self) String { cells.Read(self.cell, fn(data paragraphStyleData) String { strings.Copy(data.tag) }) }
+
+    fn SetTag(self, value String) void { self.cell.Edit(fn(&data paragraphStyleData) void capture(value) { data.tag = strings.Copy(value) }) }
+
+    fn Duplicate(self) ParagraphStyle {
+        const s = NewParagraphStyle(self.Name(), self.BasedOn())
+        s.SetNext(self.Next())
+        s.SetGroup(self.Group())
+        s.SetPara(self.Para().Duplicate())
+        s.SetChars(self.Chars().Duplicate())
+        for n in self.Nested().Items() {
+            s.Nested().Add(n.Duplicate())
+        }
+        for g in self.Grep().Items() {
+            s.Grep().Add(g.Duplicate())
+        }
+        s.SetTag(self.Tag())
+        return s
+    }
+}
+
+fn NoParagraphStyle() ParagraphStyle { ParagraphStyle { cell = cells.NullCell<paragraphStyleData>() } }
+
+fn paragraphStyleFields() paragraphStyleData {
+
+    paragraphStyleData {
+        name = ""
+        group = ""
+        basedOn = ""
+        next = ""
+        para = NewParaFormat()
+        chars = NewCharFormat()
+        nested = cells.Handles<NestedStyle>()
+        grep = cells.Handles<GrepStyle>()
+        tag = ""
+    }
+}
+
+fn freshParagraphStyle() ParagraphStyle {
+
+    ParagraphStyle { cell = cells.NewCell(paragraphStyleFields()) }
+}
+
+fn NewParagraphStyle(name String, basedOn String) ParagraphStyle {
+    const made = freshParagraphStyle()
+    made.SetName(strings.Copy(name))
+    made.SetBasedOn(strings.Copy(basedOn))
+    made
+}
+
+struct characterStyleData {
+    name String
+    group String
+    basedOn String
+    chars CharFormat
+}
+
+struct CharacterStyle implements cells.Handle<CharacterStyle> {
+    cell cells.Cell<characterStyleData>
+
+    fn Clone(self) CharacterStyle { CharacterStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other CharacterStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data characterStyleData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data characterStyleData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Group(self) String { cells.Read(self.cell, fn(data characterStyleData) String { strings.Copy(data.group) }) }
+
+    fn SetGroup(self, value String) void { self.cell.Edit(fn(&data characterStyleData) void capture(value) { data.group = strings.Copy(value) }) }
+
+    fn BasedOn(self) String { cells.Read(self.cell, fn(data characterStyleData) String { strings.Copy(data.basedOn) }) }
+
+    fn SetBasedOn(self, value String) void { self.cell.Edit(fn(&data characterStyleData) void capture(value) { data.basedOn = strings.Copy(value) }) }
+
+    fn Chars(self) CharFormat { cells.Read(self.cell, fn(data characterStyleData) CharFormat { data.chars.Clone() }) }
+
+    fn SetChars(self, value CharFormat) void { self.cell.Edit(fn(&data characterStyleData) void capture(value) { data.chars = value.Clone() }) }
+
+    fn Duplicate(self) CharacterStyle {
+        const s = NewCharacterStyle(self.Name(), self.BasedOn())
+        s.SetChars(self.Chars().Duplicate())
+        s.SetGroup(self.Group())
+        return s
+    }
+}
+
+fn NoCharacterStyle() CharacterStyle { CharacterStyle { cell = cells.NullCell<characterStyleData>() } }
+
+fn characterStyleFields() characterStyleData {
+
+    characterStyleData {
+        name = ""
+        group = ""
+        basedOn = ""
+        chars = NewCharFormat()
+    }
+}
+
+fn freshCharacterStyle() CharacterStyle {
+
+    CharacterStyle { cell = cells.NewCell(characterStyleFields()) }
+}
+
+fn NewCharacterStyle(name String, basedOn String) CharacterStyle {
+    const made = freshCharacterStyle()
+    made.SetName(strings.Copy(name))
+    made.SetBasedOn(strings.Copy(basedOn))
+    made
+}
+
+struct styleSheetData {
+    paragraph cells.List<ParagraphStyle>
+    character cells.List<CharacterStyle>
+}
+
+struct StyleSheet implements cells.Handle<StyleSheet> {
+    cell cells.Cell<styleSheetData>
+
+    fn Clone(self) StyleSheet { StyleSheet { cell = self.cell.Clone() } }
+
+    fn Same(self, other StyleSheet) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Paragraph(self) cells.List<ParagraphStyle> { cells.Read(self.cell, fn(data styleSheetData) cells.List<ParagraphStyle> { data.paragraph.Clone() }) }
+
+    fn SetParagraph(self, value cells.List<ParagraphStyle>) void { self.cell.Edit(fn(&data styleSheetData) void capture(value) { data.paragraph = value.Clone() }) }
+
+    fn Character(self) cells.List<CharacterStyle> { cells.Read(self.cell, fn(data styleSheetData) cells.List<CharacterStyle> { data.character.Clone() }) }
+
+    fn SetCharacter(self, value cells.List<CharacterStyle>) void { self.cell.Edit(fn(&data styleSheetData) void capture(value) { data.character = value.Clone() }) }
+
+    fn FindParagraph(self, name String) ParagraphStyle {
+        for p in self.Paragraph().Items() {
+            if p.Name() == name return p.Clone()
+        }
+        return NoParagraphStyle()
+    }
+
+    fn FindCharacter(self, name String) CharacterStyle {
+        for c in self.Character().Items() {
+            if c.Name() == name return c.Clone()
+        }
+        return NoCharacterStyle()
+    }
+
+    fn ParaChain(self, name String) cells.List<ParagraphStyle> {
+        const chain = cells.Handles<ParagraphStyle>()
+        var cur = strings.Copy(name)
+        var guard = 0
+        while true {
+            var holds = cur != ""
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 32
+            }
+            if !holds break
+            const s = self.FindParagraph(cur)
+            if s.IsNull() || chain.Contains(s) break
+            chain.Insert(0, s.Clone())
+            cur = s.BasedOn()
+        }
+        return chain
+    }
+
+    fn ResolveParagraph(self, name String, paraOut ParaFormat, charsOut CharFormat) void {
+        for s in self.ParaChain(name).Items() {
+            paraOut.Apply(s.Para())
+            charsOut.Apply(s.Chars())
+        }
+    }
+
+    fn ResolveCharacter(self, name String, outFmt CharFormat) void {
+        const chain = cells.Handles<CharacterStyle>()
+        var cur = strings.Copy(name)
+        var guard = 0
+        while true {
+            var holds = cur != ""
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 32
+            }
+            if !holds break
+            const s = self.FindCharacter(cur)
+            if s.IsNull() || chain.Contains(s) break
+            chain.Insert(0, s.Clone())
+            cur = s.BasedOn()
+        }
+        for s in chain.Items() {
+            outFmt.Apply(s.Chars())
+        }
+    }
+
+    fn WouldCycle(self, style String, basedOn String) bool {
+        var cur = strings.Copy(basedOn)
+        var guard = 0
+        while true {
+            var holds = cur != ""
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 64
+            }
+            if !holds break
+            if cur == style return true
+            const s = self.FindParagraph(cur)
+            if s.IsNull() return false
+            cur = s.BasedOn()
+        }
+        return false
+    }
+
+    fn UniqueParagraphName(self, baseName String) String {
+        if self.FindParagraph(baseName).IsNull() return strings.Copy(baseName)
+        var i = 2
+        while true {
+            const n = baseName + " " + format.I32(i)
+            if self.FindParagraph(n).IsNull() return strings.Copy(n)
+            i += 1
+        }
+        panic("not reached")
+    }
+
+    fn UniqueCharacterName(self, baseName String) String {
+        if self.FindCharacter(baseName).IsNull() return strings.Copy(baseName)
+        var i = 2
+        while true {
+            const n = baseName + " " + format.I32(i)
+            if self.FindCharacter(n).IsNull() return strings.Copy(n)
+            i += 1
+        }
+        panic("not reached")
+    }
+
+    fn Duplicate(self) StyleSheet {
+        const s = NewStyleSheet()
+        for p in self.Paragraph().Items() {
+            s.Paragraph().Add(p.Duplicate())
+        }
+        for c in self.Character().Items() {
+            s.Character().Add(c.Duplicate())
+        }
+        return s
+    }
+}
+
+fn NoStyleSheet() StyleSheet { StyleSheet { cell = cells.NullCell<styleSheetData>() } }
+
+fn styleSheetFields() styleSheetData {
+
+    styleSheetData {
+        paragraph = cells.Handles<ParagraphStyle>()
+        character = cells.Handles<CharacterStyle>()
+    }
+}
+
+fn freshStyleSheet() StyleSheet {
+
+    StyleSheet { cell = cells.NewCell(styleSheetFields()) }
+}
+
+fn NewStyleSheet() StyleSheet {
+    const made = freshStyleSheet()
+    made
+}
+
+fn StyleSheetBasic() String { "Basic Paragraph" }
+
+fn StyleSheetHyperlink() String { "Hyperlink" }
+
+fn StyleSheetStandard() StyleSheet {
+    const s = NewStyleSheet()
+    const basic = NewParagraphStyle(StyleSheetBasic(), "")
+    basic.Chars().SetFont(.Some("Inter"))
+    basic.Chars().SetSize(10.5)
+    basic.Para().SetLeading(14.0)
+    basic.Para().SetSpaceAfter(4.0)
+    s.Paragraph().Add(basic.Clone())
+    const body = NewParagraphStyle("Body Text", StyleSheetBasic())
+    body.Para().SetAlign(TextAlign.Justify.Value())
+    body.Para().SetFirstIndent(0.0)
+    s.Paragraph().Add(body.Clone())
+    const h1 = NewParagraphStyle("Heading 1", StyleSheetBasic())
+    h1.Chars().SetSize(26.0)
+    h1.Chars().SetBold(1)
+    h1.Para().SetLeading(30.0)
+    h1.Para().SetSpaceAfter(8.0)
+    h1.Para().SetKeepNext(1)
+    h1.Para().SetHyphenate(0)
+    h1.SetNext("Body Text")
+    s.Paragraph().Add(h1.Clone())
+    const h2 = NewParagraphStyle("Heading 2", "Heading 1")
+    h2.Chars().SetSize(16.0)
+    h2.Para().SetLeading(20.0)
+    h2.Para().SetSpaceBefore(8.0)
+    h2.Para().SetSpaceAfter(4.0)
+    s.Paragraph().Add(h2.Clone())
+    const cap = NewParagraphStyle("Caption", StyleSheetBasic())
+    cap.Chars().SetSize(8.5)
+    cap.Chars().SetItalic(1)
+    cap.Para().SetLeading(11.0)
+    s.Paragraph().Add(cap.Clone())
+    const bl = NewParagraphStyle("Bulleted List", StyleSheetBasic())
+    bl.Para().SetListType(1)
+    bl.Para().SetLeftIndent(14.0)
+    bl.Para().SetFirstIndent(-10.0)
+    s.Paragraph().Add(bl.Clone())
+    const nl = NewParagraphStyle("Numbered List", StyleSheetBasic())
+    nl.Para().SetListType(2)
+    nl.Para().SetLeftIndent(16.0)
+    nl.Para().SetFirstIndent(-12.0)
+    s.Paragraph().Add(nl.Clone())
+    const em = NewCharacterStyle("Emphasis", "")
+    em.Chars().SetItalic(1)
+    s.Character().Add(em.Clone())
+    const strong = NewCharacterStyle("Strong", "")
+    strong.Chars().SetBold(1)
+    s.Character().Add(strong.Clone())
+    const link = NewCharacterStyle(StyleSheetHyperlink(), "")
+    link.Chars().SetUnderline(1)
+    link.Chars().SetColor(.Some(ColorRefSwatch(StyleSheetHyperlink(), 100.0)))
+    s.Character().Add(link.Clone())
+    return s
+}

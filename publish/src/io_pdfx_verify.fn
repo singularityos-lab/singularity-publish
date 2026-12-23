@@ -1,0 +1,97 @@
+package publish
+
+import sinty
+import sinty.cells
+import sinty.collections
+import sinty.i18n
+import sinty.pdf
+import sinty.values
+import std.format
+import std.text as strings
+
+struct pdfxReportData {
+    passed bool
+    version String
+    problems cells.List<String>
+}
+
+struct PdfxReport implements cells.Handle<PdfxReport> {
+    cell cells.Cell<pdfxReportData>
+
+    fn Clone(self) PdfxReport { PdfxReport { cell = self.cell.Clone() } }
+
+    fn Same(self, other PdfxReport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Passed(self) bool { cells.Read(self.cell, fn(data pdfxReportData) bool { data.passed }) }
+
+    fn SetPassed(self, value bool) void { self.cell.Edit(fn(&data pdfxReportData) void capture(value) { data.passed = value }) }
+
+    fn Version(self) String { cells.Read(self.cell, fn(data pdfxReportData) String { strings.Copy(data.version) }) }
+
+    fn SetVersion(self, value String) void { self.cell.Edit(fn(&data pdfxReportData) void capture(value) { data.version = strings.Copy(value) }) }
+
+    fn Problems(self) cells.List<String> { cells.Read(self.cell, fn(data pdfxReportData) cells.List<String> { data.problems.Clone() }) }
+
+    fn SetProblems(self, value cells.List<String>) void { self.cell.Edit(fn(&data pdfxReportData) void capture(value) { data.problems = value.Clone() }) }
+}
+
+fn NoPdfxReport() PdfxReport { PdfxReport { cell = cells.NullCell<pdfxReportData>() } }
+
+fn pdfxReportFields() pdfxReportData {
+
+    pdfxReportData {
+        passed = false
+        version = ""
+        problems = cells.Texts()
+    }
+}
+
+fn freshPdfxReport() PdfxReport {
+
+    PdfxReport { cell = cells.NewCell(pdfxReportFields()) }
+}
+
+fn NewPdfxReport() PdfxReport {
+    const made = freshPdfxReport()
+    made
+}
+
+fn PdfxReportVersionOf(mode ColorMode) String {
+    match mode {
+        Pdfx1a: {
+            return "PDF/X-1a"
+        }
+        Pdfx3: {
+            return "PDF/X-3"
+        }
+        Pdfx4: {
+            return "PDF/X-4"
+        }
+        _: {
+            return ""
+        }
+    }
+}
+
+fn PdfxReportVerify(path String, mode ColorMode) PdfxReport {
+    const report = NewPdfxReport()
+    report.SetVersion(PdfxReportVersionOf(mode))
+    if report.Version() == "" return report
+    const opened = pdf.OpenFile(path, "") else fault {
+        report.Problems().Add(strings.Copy(fault.Message))
+        report.SetPassed(false)
+        return report
+    }
+    var doc = opened
+    const issues = pdf.CheckPdfx(&doc, report.Version())
+    for at in range(0, issues.Len(), 1) {
+        const issue = collections.At<pdf.ComplianceIssue>(issues, at)
+        report.Problems().Add(i18n.Fill2(i18n.TrIn("singularity-publish", "Page %d: %s"), format.I32(issue.Page + 1), issue.Message) if issue.Page >= 0 else strings.Copy(issue.Message))
+    }
+    report.SetPassed(report.Problems().Size() == 0)
+    report
+}

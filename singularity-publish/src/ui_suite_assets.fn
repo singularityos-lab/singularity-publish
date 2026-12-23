@@ -1,0 +1,162 @@
+package main
+
+import publish
+import sinty.assets
+import sinty.cells
+import sinty.values
+import std.text as strings
+
+struct suiteAssetsData {
+    made bool
+}
+
+struct SuiteAssets implements cells.Handle<SuiteAssets> {
+    cell cells.Cell<suiteAssetsData>
+
+    fn Clone(self) SuiteAssets { SuiteAssets { cell = self.cell.Clone() } }
+
+    fn Same(self, other SuiteAssets) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoSuiteAssets() SuiteAssets { SuiteAssets { cell = cells.NullCell<suiteAssetsData>() } }
+
+fn suiteAssetsFields() suiteAssetsData {
+
+    suiteAssetsData {
+        made = true
+    }
+}
+
+fn freshSuiteAssets() SuiteAssets {
+
+    SuiteAssets { cell = cells.NewCell(suiteAssetsFields()) }
+}
+
+fn NewSuiteAssets() SuiteAssets {
+    const made = freshSuiteAssets()
+    made
+}
+
+fn SuiteAssetsApp() String { "publish" }
+
+fn SuiteAssetsFromSwatch(sw publish.Swatch) assets.Asset {
+    const a = assets.NewAsset()
+    a.SetKind("color")
+    a.SetName(sw.Name())
+    a.SetApp(SuiteAssetsApp())
+    var c = publish.NewRgba(sw.R(), sw.G(), sw.B(), 1.0)
+    if sw.Model() == publish.ColorModel.Cmyk {
+        const r = (1.0 - sw.C()) * (1.0 - sw.K())
+        const g = (1.0 - sw.M()) * (1.0 - sw.K())
+        const b = (1.0 - sw.Y()) * (1.0 - sw.K())
+        c = publish.NewRgba(r, g, b, 1.0)
+        a.SetField("cmyk", publish.XmlOutNum(sw.C()) + "," + publish.XmlOutNum(sw.M()) + "," + publish.XmlOutNum(sw.Y()) + "," + publish.XmlOutNum(sw.K()))
+    }
+    a.SetField("color", c.ToHex())
+    if sw.Spot() {
+        a.SetField("spot", "true")
+    }
+    return a
+}
+
+fn SuiteAssetsToSwatch(a assets.Asset) publish.Swatch {
+    if a.Kind() != "color" return publish.NoSwatch()
+    const cmyk = a.GetField("cmyk", "")
+    if cmyk != "" {
+        const f = cells.Split(cmyk, ",", 0)
+        if f.Size() == 4 return publish.NewSwatchCmyk(a.Name(), publish.UnitsParseNum(.Some(f.At(0)), 0.0), publish.UnitsParseNum(.Some(f.At(1)), 0.0), publish.UnitsParseNum(.Some(f.At(2)), 0.0), publish.UnitsParseNum(.Some(f.At(3)), 0.0), a.GetField("spot", "") == "true")
+    }
+    const hex = a.GetField("color", "")
+    if hex == "" return publish.NoSwatch()
+    const sw = publish.NewSwatchHex(a.Name(), hex)
+    sw.SetSpot(a.GetField("spot", "") == "true")
+    return sw
+}
+
+fn SuiteAssetsFromParagraphStyle(pubValue publish.Publication, ps publish.ParagraphStyle) assets.Asset {
+    const a = assets.NewAsset()
+    a.SetKind("paragraph-style")
+    a.SetName(ps.Name())
+    a.SetApp(SuiteAssetsApp())
+    const p = publish.PublicationCreate(publish.NoDocSettings(), 1)
+    p.Styles().Paragraph().Clear()
+    for s in pubValue.Styles().ParaChain(ps.Name()).Items() {
+        p.Styles().Paragraph().Add(s.Duplicate())
+    }
+    for cs in pubValue.Styles().Character().Items() {
+        p.Styles().Character().Add(cs.Duplicate())
+    }
+    a.SetField("publish-xml", publish.NativeFormatToXml(p))
+    const pf = publish.ParaFormatDefaults()
+    const cf = publish.CharFormatDefaults()
+    pubValue.Styles().ResolveParagraph(ps.Name(), pf, cf)
+    if !cf.Font().IsNone() {
+        a.SetField("font", cells.OrEmpty(cf.Font()))
+    }
+    a.SetField("size", publish.XmlOutNum(cf.Size()))
+    return a
+}
+
+fn SuiteAssetsImportStyles(pubValue publish.Publication, a assets.Asset) Result<i32, values.Fault> {
+    const xml = a.GetField("publish-xml", "")
+    if xml == "" return .Ok(0)
+    const got = publish.NativeFormatFromXml(xml) else fault { return .Err(fault) }
+    const p = got.Clone()
+    var n = 0
+    for ps in p.Styles().Paragraph().Items() {
+        const old = pubValue.Styles().FindParagraph(ps.Name())
+        if !old.IsNull() {
+            pubValue.Styles().Paragraph().Set(pubValue.Styles().Paragraph().IndexOf(old), ps.Duplicate())
+        } else {
+            pubValue.Styles().Paragraph().Add(ps.Duplicate())
+        }
+        n += 1
+    }
+    for cs in p.Styles().Character().Items() {
+        if pubValue.Styles().FindCharacter(cs.Name()).IsNull() {
+            pubValue.Styles().Character().Add(cs.Duplicate())
+        }
+    }
+    return .Ok(n)
+}
+
+fn SuiteAssetsFromItems(pubValue publish.Publication, name String, items cells.List<publish.Item>) Result<assets.Asset, values.Fault> {
+    const a = assets.NewAsset()
+    a.SetKind("block")
+    a.SetName(strings.Copy(name))
+    a.SetApp(SuiteAssetsApp())
+    const got = publish.BlockPackPack(pubValue, items) else fault { return .Err(fault) }
+    a.SetField("publish-block", values.EncodeBase64(got))
+    const im = items.At(0).AsImageFrame() if items.Size() == 1 else publish.NoImageFrame()
+    if !im.IsNull() {
+        a.SetKind("logo")
+    }
+    return .Ok(a)
+}
+
+fn SuiteAssetsPlace(pubValue publish.Publication, a assets.Asset, target cells.List<publish.Item>) Result<cells.List<publish.Item>, values.Fault> {
+    const data = a.GetField("publish-block", "")
+    if data != "" {
+        const got = publish.BlockPackUnpack(pubValue, values.DecodeBase64(data), target) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    const made = cells.Handles<publish.Item>()
+    const path = a.GetField("path", "")
+    if path != "" && values.IsRegularFile(path) {
+        const im = publish.NewImageFrame()
+        im.base.SetIdValue(pubValue.NextId())
+        im.SetLink(strings.Copy(path))
+        im.base.SetLayer(pubValue.DefaultLayer().IdValue())
+        im.base.SetW(150.0)
+        im.base.SetH(100.0)
+        im.SetFit(publish.FitMode.Fit)
+        im.base.SetAltText(a.Name())
+        target.Add(im.base.Clone())
+        made.Add(im.base.Clone())
+    }
+    return .Ok(made)
+}

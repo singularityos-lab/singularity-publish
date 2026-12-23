@@ -1,0 +1,456 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct filterRowData {
+    field Option<sinty.SelectionRow>
+    op Option<sinty.SelectionRow>
+    value Option<sinty.EntryRow>
+    join Option<sinty.SelectionRow>
+}
+
+struct FilterRow implements cells.Handle<FilterRow> {
+    cell cells.Cell<filterRowData>
+
+    fn Clone(self) FilterRow { FilterRow { cell = self.cell.Clone() } }
+
+    fn Same(self, other FilterRow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Field(self) sinty.SelectionRow { cells.Read(self.cell, fn(data filterRowData) sinty.SelectionRow { values.Must(data.field) }) }
+
+    fn SetField(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data filterRowData) void capture(value) { data.field = .Some(value) }) }
+
+    fn Op(self) sinty.SelectionRow { cells.Read(self.cell, fn(data filterRowData) sinty.SelectionRow { values.Must(data.op) }) }
+
+    fn SetOp(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data filterRowData) void capture(value) { data.op = .Some(value) }) }
+
+    fn Value(self) sinty.EntryRow { cells.Read(self.cell, fn(data filterRowData) sinty.EntryRow { values.Must(data.value) }) }
+
+    fn SetValue(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data filterRowData) void capture(value) { data.value = .Some(value) }) }
+
+    fn Join(self) sinty.SelectionRow { cells.Read(self.cell, fn(data filterRowData) sinty.SelectionRow { values.Must(data.join) }) }
+
+    fn SetJoin(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data filterRowData) void capture(value) { data.join = .Some(value) }) }
+}
+
+fn NoFilterRow() FilterRow { FilterRow { cell = cells.NullCell<filterRowData>() } }
+
+fn filterRowFields() filterRowData {
+
+    filterRowData {
+        field = .None
+        op = .None
+        value = .None
+        join = .None
+    }
+}
+
+fn freshFilterRow() FilterRow {
+
+    FilterRow { cell = cells.NewCell(filterRowFields()) }
+}
+
+fn NewFilterRow() FilterRow {
+    const made = freshFilterRow()
+    made
+}
+
+struct recipientsDialogData {
+    made bool
+}
+
+struct RecipientsDialog implements cells.Handle<RecipientsDialog> {
+    cell cells.Cell<recipientsDialogData>
+
+    fn Clone(self) RecipientsDialog { RecipientsDialog { cell = self.cell.Clone() } }
+
+    fn Same(self, other RecipientsDialog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoRecipientsDialog() RecipientsDialog { RecipientsDialog { cell = cells.NullCell<recipientsDialogData>() } }
+
+fn recipientsDialogFields() recipientsDialogData {
+
+    recipientsDialogData {
+        made = true
+    }
+}
+
+fn freshRecipientsDialog() RecipientsDialog {
+
+    RecipientsDialog { cell = cells.NewCell(recipientsDialogFields()) }
+}
+
+fn NewRecipientsDialog() RecipientsDialog {
+    const made = freshRecipientsDialog()
+    made
+}
+
+fn RecipientsDialogOpen(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const ms = pubValue.Merge()
+    if !ms.Active() {
+        w.Toast(i18n.TrIn("singularity-publish", "Choose a data source first"))
+        return
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Edit Recipient List"), 820, 760)
+    const box = DialogsBody(dlg)
+    const excluded = cells.IntSet()
+    values.AddKeys(excluded, ms.Excluded().Keys())
+    const fields = ms.Fields().Copy()
+    const ops = values.TextsFilled(publish.FilterOpAll().Size(), "")
+    for i in range(0, ops.Size(), 1) {
+        ops.Set(i, publish.FilterOpAll().At(i).Label())
+    }
+    const joins = cells.TextsOf([i18n.TrIn("singularity-publish", "And"), i18n.TrIn("singularity-publish", "Or")])
+    const fg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Filter"), i18n.TrIn("singularity-publish", "Only recipients matching every condition are merged"))
+    const filterRows = cells.Handles<FilterRow>()
+    for i in range(0, 3, 1) {
+        const fr = NewFilterRow()
+        const existing = ms.Filters().At(i) if i < ms.Filters().Size() else publish.NoMergeFilter()
+        if i > 0 {
+            fr.SetJoin(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Combine"), values.PlainTexts(joins), joins.At(1) if !existing.IsNull() && existing.OrPrevious() else joins.At(0)))
+            fg.AddRow(fr.Join().AsWidget())
+        }
+        const fchoices = values.TextsFilled(fields.Size() + 1, "")
+        fchoices.Set(0, i18n.TrIn("singularity-publish", "None"))
+        for k in range(0, fields.Size(), 1) {
+            fchoices.Set(k + 1, fields.At(k))
+        }
+        fr.SetField(sinty.NewSelectionRow(i18n.Fill1(i18n.TrIn("singularity-publish", "Field %d"), format.I32(i + 1)), values.PlainTexts(fchoices), existing.Field() if !existing.IsNull() else fchoices.At(0)))
+        fg.AddRow(fr.Field().AsWidget())
+        fr.SetOp(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Condition"), values.PlainTexts(ops), existing.Op().Label() if !existing.IsNull() else ops.At(0)))
+        fg.AddRow(fr.Op().AsWidget())
+        fr.SetValue(sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Value"), ""))
+        if !existing.IsNull() {
+            fr.Value().Entry.SetText(existing.Value())
+        }
+        fg.AddRow(fr.Value().AsWidget())
+        filterRows.Add(fr.Clone())
+    }
+    box.Append(fg.AsWidget())
+    const sg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Sort"))
+    const schoices = values.TextsFilled(fields.Size() + 1, "")
+    schoices.Set(0, i18n.TrIn("singularity-publish", "None"))
+    for k in range(0, fields.Size(), 1) {
+        schoices.Set(k + 1, fields.At(k))
+    }
+    const sortFields = cells.NewList<sinty.SelectionRow>(fn(value sinty.SelectionRow) sinty.SelectionRow { value }, fn(left sinty.SelectionRow, right sinty.SelectionRow) bool { false })
+    const sortDesc = cells.NewList<sinty.SwitchRow>(fn(value sinty.SwitchRow) sinty.SwitchRow { value }, fn(left sinty.SwitchRow, right sinty.SwitchRow) bool { false })
+    for i in range(0, 2, 1) {
+        const existing = ms.Sorts().At(i) if i < ms.Sorts().Size() else publish.NoMergeSort()
+        const sf = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Sort By") if i == 0 else i18n.TrIn("singularity-publish", "Then By"), values.PlainTexts(schoices), existing.Field() if !existing.IsNull() else schoices.At(0))
+        sg.AddRow(sf.AsWidget())
+        const sd = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Descending"), "", !existing.IsNull() && existing.Descending())
+        sg.AddRow(sd.AsWidget())
+        sortFields.Add(sf)
+        sortDesc.Add(sd)
+    }
+    box.Append(sg.AsWidget())
+    const lg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Recipients"), i18n.TrIn("singularity-publish", "Clear a check box to leave that recipient out"))
+    const search = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Find Recipient"), "")
+    lg.AddRow(search.AsWidget())
+    box.Append(lg.AsWidget())
+    const list = sit.NewListBox()
+    list.SetSelectionMode(sit.SelectionMode.None)
+    list.AddCssClass("boxed-list")
+    const show = numeric.MinInt(fields.Size(), 4)
+    const rows = cells.NewList<sit.ListBoxRow>(fn(value sit.ListBoxRow) sit.ListBoxRow { value }, fn(left sit.ListBoxRow, right sit.ListBoxRow) bool { false })
+    var r = 0
+    while r < ms.Records().Size() {
+        const rec = r
+        const row = sit.NewListBoxRow()
+        const hb = sit.NewBox(sit.Orientation.Horizontal, 12)
+        hb.SetMarginEnd(10)
+        hb.SetMarginStart(hb.GetMarginEnd())
+        hb.SetMarginBottom(6)
+        hb.SetMarginTop(hb.GetMarginBottom())
+        const check = sit.NewCheckButton()
+        check.SetActive(!excluded.Has(rec))
+        const excluded2 = excluded.Clone()
+        discard check.OnToggled(fn() void capture(check, $excluded2, rec) {
+            if check.GetActive() {
+                discard excluded2.Remove(rec)
+            } else {
+                discard excluded2.Add(rec)
+            }
+        })
+        hb.Append(check)
+        for k in range(0, show, 1) {
+            const l = sit.NewLabel(ms.Value(rec, fields.At(k)))
+            l.SetXalign(0)
+            l.SetHexpand(true)
+            l.SetEllipsize(sit.EllipsizeMode.End)
+            l.SetWidthChars(12)
+            hb.Append(l)
+        }
+        row.SetChild(hb)
+        list.Append(row)
+        rows.Add(row)
+        r += 1
+    }
+    const rows2 = rows.Clone()
+    const fields2 = fields.Clone()
+    const ms2 = ms.Clone()
+    discard search.OnChanged(fn() void capture(search, $rows2, $fields2, $ms2) {
+        const q = platform.CaseFold(cells.Strip(search.Entry.GetText()))
+        for r2 in range(0, rows2.Size(), 1) {
+            var hit = q == ""
+            if !hit {
+                for f in fields2.Items() {
+                    if strings.Contains(platform.CaseFold(ms2.Value(r2, f)), q) {
+                        hit = true
+                    }
+                }
+            }
+            rows2.At(r2).SetVisible(hit)
+        }
+    })
+    box.Append(list)
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    const all = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Include All"))
+    const excluded2 = excluded.Clone()
+    const ms3 = ms.Clone()
+    const w2 = w.Clone()
+    discard all.OnClicked(fn() void capture($excluded2, dlg, $ms3, $w2) {
+        excluded2.Clear()
+        dlg.CloseDialog()
+        ms3.Excluded().Clear()
+        RecipientsDialogOpen(w2)
+    })
+    bar.Append(all)
+    box.Append(bar)
+    const filterRows2 = filterRows.Clone()
+    const joins2 = joins.Clone()
+    const sortFields2 = sortFields.Clone()
+    const sortDesc2 = sortDesc.Clone()
+    const w3 = w.Clone()
+    const ms5 = ms.Clone()
+    const excluded4 = excluded.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply"), NewApply(fn() void capture($filterRows2, $joins2, $sortFields2, $sortDesc2, $w3, $ms5, $excluded4) {
+        const filters = cells.Handles<publish.MergeFilter>()
+        for i in range(0, filterRows2.Size(), 1) {
+            const fr = filterRows2.At(i)
+            if strings.Equal(fr.Field().CurrentValue(), i18n.TrIn("singularity-publish", "None")) || fr.Field().CurrentValue() == "" continue
+            var op = publish.FilterOp.Equals
+            for o in publish.FilterOpAll().Items() {
+                if strings.Equal(o.Label(), fr.Op().CurrentValue()) {
+                    op = o
+                }
+            }
+            const orPrev = !fr.Join().IsNull() && strings.Equal(fr.Join().CurrentValue(), joins2.At(1))
+            filters.Add(publish.NewMergeFilter(fr.Field().CurrentValue(), op, fr.Value().Entry.GetText(), orPrev))
+        }
+        const sorts = cells.Handles<publish.MergeSort>()
+        for i in range(0, sortFields2.Size(), 1) {
+            const f = sortFields2.At(i).CurrentValue()
+            if strings.Equal(f, i18n.TrIn("singularity-publish", "None")) || f == "" continue
+            sorts.Add(publish.NewMergeSort(f, sortDesc2.At(i).Switch.GetActive()))
+        }
+        const ms4 = ms5.Clone()
+        const excluded3 = excluded4.Clone()
+        const filters2 = filters.Clone()
+        const sorts2 = sorts.Clone()
+        w3.Edit(i18n.TrIn("singularity-publish", "Edit Recipient List"), publish.NewEditFunc(fn() void capture($ms4, $excluded3, $filters2, $sorts2) {
+            ms4.Excluded().Clear()
+            values.AddKeys(ms4.Excluded(), excluded3.Keys())
+            ms4.SetFilters(filters2.Clone())
+            ms4.SetSorts(sorts2.Clone())
+        }), "")
+        w3.MergePanel().Rebuild()
+        const n = ms5.SelectedRecords().Size()
+        w3.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d recipient will be merged", "Merges %d recipients", n), format.I32(n)))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn RecipientsDialogNewList(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Type a New List"), 760, 620)
+    const box = DialogsBody(dlg)
+    const info = sit.NewLabel(i18n.TrIn("singularity-publish", "Type the field names in the first row and one recipient per row below."))
+    info.SetXalign(0)
+    info.SetWrap(true)
+    info.AddCssClass("dim-label")
+    box.Append(info)
+    const grid = sit.NewGrid()
+    grid.SetRowSpacing(4)
+    grid.SetColumnSpacing(4)
+    const scroll = sit.NewScrolledWindow()
+    scroll.SetVexpand(true)
+    scroll.SetMinContentHeight(320)
+    scroll.SetChild(grid)
+    box.Append(scroll)
+    const cellsValue = cells.Handles<cells.List<sit.Entry>>()
+    const cols = values.NewIntVar(0)
+    const addCol = values.NewVar<Done>(NoDone(), fn(value Done) Done { value.Clone() })
+    const addRow = values.NewVar<Done>(NoDone(), fn(value Done) Done { value.Clone() })
+    const cellsValue2 = cellsValue.Clone()
+    const cols2 = cols.Clone()
+    addCol.Set(NewDone(fn() void capture($cellsValue2, grid, $cols2) {
+        for r in range(0, cellsValue2.Size(), 1) {
+            const e = sit.NewEntry()
+            e.SetWidthChars(14)
+            if r == 0 {
+                e.SetPlaceholderText(i18n.TrIn("singularity-publish", "Field Name"))
+                e.AddCssClass("heading")
+            }
+            grid.Attach(e, cols2.Get(), r, 1, 1)
+            cellsValue2.At(r).Add(e)
+        }
+        cols2.Set(cols2.Get() + 1)
+    }))
+    const cellsValue3 = cellsValue.Clone()
+    const cols3 = cols.Clone()
+    addRow.Set(NewDone(fn() void capture($cellsValue3, $cols3, grid) {
+        const row = cells.NewList<sit.Entry>(fn(value sit.Entry) sit.Entry { value }, fn(left sit.Entry, right sit.Entry) bool { false })
+        const r = cellsValue3.Size()
+        for c in range(0, cols3.Get(), 1) {
+            const e = sit.NewEntry()
+            e.SetWidthChars(14)
+            if r == 0 {
+                e.SetPlaceholderText(i18n.TrIn("singularity-publish", "Field Name"))
+                e.AddCssClass("heading")
+            }
+            grid.Attach(e, c, r, 1, 1)
+            row.Add(e)
+        }
+        cellsValue3.Add(row.Clone())
+    }))
+    cellsValue.Add(cells.NewList<sit.Entry>(fn(value sit.Entry) sit.Entry { value }, fn(left sit.Entry, right sit.Entry) bool { false }))
+    const defaults = cells.TextsOf([i18n.TrIn("singularity-publish", "First Name"), i18n.TrIn("singularity-publish", "Last Name"), i18n.TrIn("singularity-publish", "Email"), i18n.TrIn("singularity-publish", "Address"), i18n.TrIn("singularity-publish", "City")])
+    if pubValue.Merge().Active() && pubValue.Merge().SourceKind() == "list" {
+        for f in pubValue.Merge().Fields().Items() {
+            addCol.Get().Call()
+            cellsValue.At(0).At(cols.Get() - 1).SetText(f)
+        }
+        for rec in pubValue.Merge().Records().Items() {
+            addRow.Get().Call()
+            var c = 0
+            while c < cols.Get() && c < rec.Size() {
+                cellsValue.At(cellsValue.Size() - 1).At(c).SetText(rec.At(c))
+                c += 1
+            }
+        }
+    } else {
+        for f in defaults.Items() {
+            addCol.Get().Call()
+            cellsValue.At(0).At(cols.Get() - 1).SetText(f)
+        }
+    }
+    for i in range(0, 3, 1) {
+        addRow.Get().Call()
+    }
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    const br = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add Recipient"))
+    const addRow2 = addRow.Clone()
+    discard br.OnClicked(fn() void capture($addRow2) {
+        addRow2.Get().Call()
+    })
+    const bc = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add Field"))
+    const addCol2 = addCol.Clone()
+    discard bc.OnClicked(fn() void capture($addCol2) {
+        addCol2.Get().Call()
+    })
+    bar.Append(br)
+    bar.Append(bc)
+    box.Append(bar)
+    const saveCsv = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Also Save as a CSV File"), i18n.TrIn("singularity-publish", "Keep the list for other publications"), false)
+    const og = sinty.NewPreferencesGroup("")
+    og.AddRow(saveCsv.AsWidget())
+    box.Append(og.AsWidget())
+    const cols4 = cols.Clone()
+    const cellsValue4 = cellsValue.Clone()
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Use List"), NewApply(fn() void capture($cols4, $cellsValue4, saveCsv, $w2, $pubValue3) {
+        const t = publish.NewDataTable()
+        const keep = cells.Ints()
+        for c in range(0, cols4.Get(), 1) {
+            const name = cells.Strip(cellsValue4.At(0).At(c).GetText())
+            if name == "" continue
+            keep.Add(c)
+            t.Fields().Add(strings.Copy(name))
+        }
+        for r in range(1, cellsValue4.Size(), 1) {
+            const rec = cells.Texts()
+            var any = false
+            for c in keep.Items() {
+                const v = cellsValue4.At(r).At(c).GetText()
+                if cells.Strip(v) != "" {
+                    any = true
+                }
+                rec.Add(strings.Copy(v))
+            }
+            if any {
+                t.Records().Add(rec.Clone())
+            }
+        }
+        if t.Fields().Size() == 0 return
+        const path = values.NewTextVar("")
+        if saveCsv.Switch.GetActive() {
+            const sb = cells.NewWriter()
+            var i = 0
+            while i < t.Fields().Size() {
+                if i > 0 {
+                    sb.Append(",")
+                }
+                sb.Append(publish.CsvEscape(t.Fields().At(i), 44))
+                i += 1
+            }
+            sb.Append("\n")
+            for rec in t.Records().Items() {
+                for i2 in range(0, rec.Size(), 1) {
+                    if i2 > 0 {
+                        sb.Append(",")
+                    }
+                    sb.Append(publish.CsvEscape(rec.At(i2), 44))
+                }
+                sb.Append("\n")
+            }
+            path.Set(values.JoinPath([cells.OrEmpty(w2.DefaultFolder().GetPath()), w2.BaseName(i18n.TrIn("singularity-publish", "Publication")) + " " + i18n.TrIn("singularity-publish", "Recipients") + ".csv"]))
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = values.WriteFile(path.Get(), values.OctetsOfText(sb.Text())) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            match failure {
+                Some(e): {
+                    w2.ShowError(i18n.TrIn("singularity-publish", "Can't Save the List"), e.Message)
+                    path.Set("")
+                }
+                None: {}
+            }
+        }
+        const pubValue2 = pubValue3.Clone()
+        const t2 = t.Clone()
+        const path2 = path.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "New Recipient List"), publish.NewEditFunc(fn() void capture($pubValue2, $t2, $path2) {
+            publish.MergeSetSource(pubValue2, t2, "csv" if path2.Get() != "" else "list", path2.Get())
+        }), "")
+        w2.TogglePanel("merge", true)
+        w2.MergePanel().Rebuild()
+    }), true)
+    dlg.OpenDialog()
+}

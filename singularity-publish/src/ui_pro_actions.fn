@@ -1,0 +1,721 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.shapes
+import sinty.values
+import std.format
+import std.text as strings
+
+struct proActionsData {
+    made bool
+}
+
+struct ProActions implements cells.Handle<ProActions> {
+    cell cells.Cell<proActionsData>
+
+    fn Clone(self) ProActions { ProActions { cell = self.cell.Clone() } }
+
+    fn Same(self, other ProActions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoProActions() ProActions { ProActions { cell = cells.NullCell<proActionsData>() } }
+
+fn proActionsFields() proActionsData {
+
+    proActionsData {
+        made = true
+    }
+}
+
+fn freshProActions() ProActions {
+
+    ProActions { cell = cells.NewCell(proActionsFields()) }
+}
+
+fn NewProActions() ProActions {
+    const made = freshProActions()
+    made
+}
+
+fn ProActionsImages(w PublishWindow) cells.List<publish.ImageFrame> {
+    const l = cells.Handles<publish.ImageFrame>()
+    for it in w.Sel().Items() {
+        if it.IsImageFrame() {
+            l.Add(it.AsImageFrame())
+        }
+    }
+    return l
+}
+
+fn ProActionsTable(w PublishWindow) publish.TableItem {
+    if !w.Canvas().Edit().IsNull() && !w.Canvas().Edit().Table().IsNull() return w.Canvas().Edit().Table()
+    if w.Sel().Size() == 1 && w.Sel().At(0).IsTableItem() return w.Sel().At(0).AsTableItem()
+    return publish.NoTableItem()
+}
+
+fn ProActionsInstall(w PublishWindow) void {
+    TypographyDialogsInstall(w)
+    BookDialogInstall(w)
+    ReviewPanelInstall(w)
+    const w4 = w.Clone()
+    w.DocAction("export-story", NewDocAct(fn() void capture($w4) {
+        var tf = publish.NoTextFrame()
+        for it in w4.Sel().Items() {
+            if it.IsTextFrame() {
+                tf = it.AsTextFrame()
+            }
+        }
+        if tf.IsNull() && !w4.Canvas().Edit().IsNull() {
+            tf = w4.Canvas().Edit().Frame()
+        }
+        if tf.IsNull() {
+            w4.Toast(i18n.TrIn("singularity-publish", "Select a text frame first"))
+            return
+        }
+        const frame = tf.Clone()
+        const w3 = w4.Clone()
+        const frame2 = frame.Clone()
+        fibers.Start(fn() void capture($w3, $frame2) {
+            const outcome = w3.AskSave(i18n.TrIn("singularity-publish", "Export Story for Writing"), w3.BaseName(i18n.TrIn("singularity-publish", "Story")) + "." + publish.LinkedStoryExt(), cells.TextsOf([publish.LinkedStoryExt()]), i18n.TrIn("singularity-publish", "Publish Story"))
+            const file = outcome.Clone()
+            if file.IsNull() return
+            var failure Option<values.Fault> = .None
+            while true {
+                const st = w3.Doc().Pub().Story(frame2.Story())
+                const w2 = w3.Clone()
+                const st2 = st.Clone()
+                const file2 = file.Clone()
+                w3.Edit(i18n.TrIn("singularity-publish", "Link Story"), publish.NewEditFunc(fn() void capture($w2, $st2, $file2) {
+                    var failure2 Option<values.Fault> = .None
+                    while true {
+                        const done = publish.LinkedStoryExport(w2.Doc().Pub(), st2, cells.OrEmpty(file2.GetPath())) else fault {
+                            failure2 = .Some(fault)
+                            break
+                        }
+                        discard done
+                        break
+                    }
+                }), "")
+                if st.LinkPath() == "" {
+                    failure = .Some(values.NewFault("GLib.FileError.FAILED", i18n.TrIn("singularity-publish", "Couldn't write the file")))
+                    break
+                }
+                w3.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Writers can edit only the text of \"%s\" in Publish"), cells.OrEmpty(file.GetBasename())))
+                break
+            }
+            match failure {
+                Some(e): {
+                    w3.ShowError(i18n.TrIn("singularity-publish", "Can't Export the Story"), e.Message)
+                }
+                None: {}
+            }
+        })
+    }))
+    const ops = cells.TextsOf(["unite", "subtract", "intersect", "exclude"])
+    const items = cells.NewList<shapes.BoolOp>(fn(value shapes.BoolOp) shapes.BoolOp { value }, fn(left shapes.BoolOp, right shapes.BoolOp) bool { left == right })
+    items.Add(shapes.BoolOp.Union)
+    items.Add(shapes.BoolOp.Subtract)
+    items.Add(shapes.BoolOp.Intersect)
+    items.Add(shapes.BoolOp.Exclude)
+    const kinds = items.Clone()
+    for i in range(0, ops.Size(), 1) {
+        const op = kinds.At(i)
+        const w5 = w.Clone()
+        w.DocAction("pathfinder-" + ops.At(i), NewDocAct(fn() void capture($w5, op) {
+            const items2 = cells.Handles<publish.Item>()
+            items2.AddAll(w5.Sel())
+            if items2.Size() < 2 {
+                w5.Toast(i18n.TrIn("singularity-publish", "Select two or more shapes"))
+                return
+            }
+            const list = w5.Canvas().ActiveList()
+            items2.Sort(fn(a publish.Item, b publish.Item) i32 capture(list) {
+                list.IndexOf(a) - list.IndexOf(b)
+            })
+            const made = PathfinderCombine(w5.Doc().Pub(), items2, op)
+            if made.IsNull() {
+                w5.Toast(i18n.TrIn("singularity-publish", "These objects cannot be combined"))
+                return
+            }
+            const list2 = list.Clone()
+            const items22 = items2.Clone()
+            const made2 = made.Clone()
+            w5.Edit(i18n.TrIn("singularity-publish", "Pathfinder"), publish.NewEditFunc(fn() void capture($list2, $items22, $made2) {
+                const at = list2.IndexOf(items22.At(items22.Size() - 1))
+                for it in items22.Items() {
+                    discard list2.Remove(it)
+                }
+                list2.Insert(numeric.MinInt(numeric.MaxInt(0, at - items22.Size() + 1), list2.Size()), made2.base.Clone())
+            }), "")
+            w5.Canvas().SelectOnly(made.base)
+        }))
+    }
+    const w6 = w.Clone()
+    w.DocAction("convert-to-path", NewDocAct(fn() void capture($w6) {
+        const items2 = cells.Handles<publish.Item>()
+        items2.AddAll(w6.Sel())
+        const list = w6.Canvas().ActiveList()
+        const made = cells.Handles<publish.Item>()
+        const items22 = items2.Clone()
+        const w5 = w6.Clone()
+        const list2 = list.Clone()
+        const made2 = made.Clone()
+        w6.Edit(i18n.TrIn("singularity-publish", "Convert to Path"), publish.NewEditFunc(fn() void capture($items22, $w5, $list2, $made2) {
+            for it in items22.Items() {
+                const p = PathfinderConvertToPath(w5.Doc().Pub(), it)
+                if p.IsNull() || it.IsTextFrame() || it.IsImageFrame() continue
+                const at = list2.IndexOf(it)
+                if at < 0 continue
+                list2.Set(at, p.base.Clone())
+                made2.Add(p.base.Clone())
+            }
+        }), "")
+        if made.Size() > 0 {
+            w6.Canvas().SelectOnly(made.At(0))
+        }
+    }))
+    const w8 = w.Clone()
+    w.DocAction("export-html", NewDocAct(fn() void capture($w8) {
+        const w7 = w8.Clone()
+        fibers.Start(fn() void capture($w7) {
+            ProDialogsExportWeb(w7)
+        })
+    }))
+    const w10 = w.Clone()
+    w.DocAction("export-epub", NewDocAct(fn() void capture($w10) {
+        const w9 = w10.Clone()
+        fibers.Start(fn() void capture($w9) {
+            ProDialogsExportEpub(w9, false)
+        })
+    }))
+    const w12 = w.Clone()
+    w.DocAction("export-epub-fixed", NewDocAct(fn() void capture($w12) {
+        const w11 = w12.Clone()
+        fibers.Start(fn() void capture($w11) {
+            ProDialogsExportEpub(w11, true)
+        })
+    }))
+    const w14 = w.Clone()
+    w.DocAction("export-site", NewDocAct(fn() void capture($w14) {
+        const w13 = w14.Clone()
+        fibers.Start(fn() void capture($w13) {
+            ProDialogsExportSite(w13)
+        })
+    }))
+    const w16 = w.Clone()
+    w.DocAction("export-xps", NewDocAct(fn() void capture($w16) {
+        const w15 = w16.Clone()
+        fibers.Start(fn() void capture($w15) {
+            ProDialogsExportXps(w15)
+        })
+    }))
+    const w18 = w.Clone()
+    w.DocAction("export-docx", NewDocAct(fn() void capture($w18) {
+        const w17 = w18.Clone()
+        fibers.Start(fn() void capture($w17) {
+            ProDialogsExportDocx(w17)
+        })
+    }))
+    const w20 = w.Clone()
+    w.DocAction("export-odg", NewDocAct(fn() void capture($w20) {
+        const w19 = w20.Clone()
+        fibers.Start(fn() void capture($w19) {
+            ProDialogsExportOdg(w19)
+        })
+    }))
+    const w22 = w.Clone()
+    w.DocAction("export-idml", NewDocAct(fn() void capture($w22) {
+        const w21 = w22.Clone()
+        fibers.Start(fn() void capture($w21) {
+            ProDialogsExportIdml(w21)
+        })
+    }))
+    const w23 = w.Clone()
+    w.DocAction("send-email", NewDocAct(fn() void capture($w23) {
+        ProDialogsSendEmail(w23)
+    }))
+    const w24 = w.Clone()
+    w.DocAction("insert-building-block", NewDocAct(fn() void capture($w24) {
+        ProDialogsBuildingBlocks(w24)
+    }))
+    const w25 = w.Clone()
+    w.DocAction("save-building-block", NewDocAct(fn() void capture($w25) {
+        ProDialogsSaveBlock(w25)
+    }))
+    const w26 = w.Clone()
+    w.DocAction("insert-wordart", NewDocAct(fn() void capture($w26) {
+        ProDialogsWordart(w26, publish.NoWordArtItem())
+    }))
+    const w27 = w.Clone()
+    w.DocParamAction("insert-preset", NewDocParamAct(fn(id String) void capture($w27) {
+        ProActionsInsertPreset(w27, id)
+    }))
+    const w29 = w.Clone()
+    w.DocAction("insert-text-file", NewDocAct(fn() void capture($w29) {
+        const w28 = w29.Clone()
+        fibers.Start(fn() void capture($w28) {
+            ProDialogsInsertTextFile(w28)
+        })
+    }))
+    const w31 = w.Clone()
+    w.DocAction("import-styles", NewDocAct(fn() void capture($w31) {
+        const w30 = w31.Clone()
+        fibers.Start(fn() void capture($w30) {
+            ProDialogsImportStyles(w30)
+        })
+    }))
+    const w32 = w.Clone()
+    w.DocAction("insert-symbol", NewDocAct(fn() void capture($w32) {
+        SymbolDialogOpen(w32)
+    }))
+    const w33 = w.Clone()
+    w.DocAction("insert-hyperlink", NewDocAct(fn() void capture($w33) {
+        ProDialogsHyperlink(w33)
+    }))
+    const w34 = w.Clone()
+    w.DocAction("remove-hyperlink", NewDocAct(fn() void capture($w34) {
+        ProActionsRemoveLink(w34)
+    }))
+    const w35 = w.Clone()
+    w.DocAction("insert-bookmark", NewDocAct(fn() void capture($w35) {
+        ProDialogsBookmark(w35)
+    }))
+    const w36 = w.Clone()
+    w.DocAction("bookmarks", NewDocAct(fn() void capture($w36) {
+        ProDialogsBookmarks(w36)
+    }))
+    const w37 = w.Clone()
+    w.DocParamAction("insert-business-field", NewDocParamAct(fn(k String) void capture($w37) {
+        w37.InsertFieldOrFrame(publish.FieldsBiz(k))
+    }))
+    const w38 = w.Clone()
+    w.DocAction("insert-time", NewDocAct(fn() void capture($w38) {
+        w38.InsertFieldOrFrame(publish.FieldsTime())
+    }))
+    const w39 = w.Clone()
+    w.DocAction("business-information", NewDocAct(fn() void capture($w39) {
+        ProDialogsBusiness(w39)
+    }))
+    const w40 = w.Clone()
+    w.DocAction("color-schemes", NewDocAct(fn() void capture($w40) {
+        ProDialogsColorSchemes(w40)
+    }))
+    const w41 = w.Clone()
+    w.DocAction("font-schemes", NewDocAct(fn() void capture($w41) {
+        ProDialogsFontSchemes(w41)
+    }))
+    const w42 = w.Clone()
+    w.DocParamAction("picture-style", NewDocParamAct(fn(id String) void capture($w42) {
+        const ims = ProActionsImages(w42)
+        if ims.Size() == 0 return
+        const ims2 = ims.Clone()
+        const id2 = strings.Copy(id)
+        w42.Edit(i18n.TrIn("singularity-publish", "Picture Style"), publish.NewEditFunc(fn() void capture($ims2, $id2) {
+            for im in ims2.Items() {
+                publish.PictureStylesApply(im, id2)
+            }
+        }), "")
+        w42.Inspector().Rebuild()
+    }))
+    const w43 = w.Clone()
+    w.DocParamAction("crop-to-shape", NewDocParamAct(fn(id String) void capture($w43) {
+        const ims = ProActionsImages(w43)
+        if ims.Size() == 0 return
+        const ims2 = ims.Clone()
+        const id2 = strings.Copy(id)
+        w43.Edit(i18n.TrIn("singularity-publish", "Crop to Shape"), publish.NewEditFunc(fn() void capture($ims2, $id2) {
+            for im in ims2.Items() {
+                im.SetClipShape(strings.Copy(id2))
+            }
+        }), "")
+        w43.Inspector().Rebuild()
+    }))
+    const w44 = w.Clone()
+    w.DocAction("reset-picture", NewDocAct(fn() void capture($w44) {
+        const ims = ProActionsImages(w44)
+        if ims.Size() == 0 return
+        const ims2 = ims.Clone()
+        w44.Edit(i18n.TrIn("singularity-publish", "Reset Picture"), publish.NewEditFunc(fn() void capture($ims2) {
+            for im in ims2.Items() {
+                publish.PictureStylesApply(im, "")
+                im.SetBrightness(0.0)
+                im.SetContrast(0.0)
+                im.SetRecolor(0)
+                im.SetTransparentColor("")
+                im.base.SetRotation(0.0)
+            }
+        }), "")
+        w44.Inspector().Rebuild()
+    }))
+    const w46 = w.Clone()
+    w.DocParamAction("add-caption", NewDocParamAct(fn(style String) void capture($w46) {
+        const im = w46.SingleImage()
+        if im.IsNull() {
+            w46.Toast(i18n.TrIn("singularity-publish", "Select a picture first"))
+            return
+        }
+        const g = values.NewVar<publish.GroupItem>(publish.NoGroupItem(), fn(value publish.GroupItem) publish.GroupItem { value.Clone() })
+        const g2 = g.Clone()
+        const w45 = w46.Clone()
+        const im2 = im.Clone()
+        const style2 = strings.Copy(style)
+        w46.Edit(i18n.TrIn("singularity-publish", "Add Caption"), publish.NewEditFunc(fn() void capture($g2, $w45, $im2, $style2) {
+            g2.Set(publish.CaptionsAdd(w45.Doc().Pub(), w45.Canvas().ActiveList(), im2, style2, im2.base.AltText()))
+        }), "")
+        if !g.Get().IsNull() {
+            w46.Canvas().SelectOnly(g.Get().base)
+        }
+    }))
+    const w47 = w.Clone()
+    w.DocAction("swap-pictures", NewDocAct(fn() void capture($w47) {
+        const ims = ProActionsImages(w47)
+        if ims.Size() != 2 {
+            w47.Toast(i18n.TrIn("singularity-publish", "Select exactly two pictures to swap"))
+            return
+        }
+        const ims2 = ims.Clone()
+        w47.Edit(i18n.TrIn("singularity-publish", "Swap Pictures"), publish.NewEditFunc(fn() void capture($ims2) {
+            publish.PictureStylesSwap(ims2.At(0), ims2.At(1))
+        }), "")
+        w47.LinksPanel().Rebuild()
+    }))
+    const w48 = w.Clone()
+    w.DocAction("alt-text", NewDocAct(fn() void capture($w48) {
+        ProDialogsAltText(w48)
+    }))
+    const w50 = w.Clone()
+    w.DocParamAction("table-format", NewDocParamAct(fn(id String) void capture($w50) {
+        const t = ProActionsTable(w50)
+        if t.IsNull() return
+        w50.Canvas().EndEdit()
+        const w49 = w50.Clone()
+        const t2 = t.Clone()
+        const id2 = strings.Copy(id)
+        w50.Edit(i18n.TrIn("singularity-publish", "Table Format"), publish.NewEditFunc(fn() void capture($w49, $t2, $id2) {
+            publish.TableFormatsApply(w49.Doc().Pub(), t2, id2)
+        }), "")
+        w50.Canvas().SelectOnly(t.base)
+    }))
+    const w51 = w.Clone()
+    w.DocParamAction("cell-diagonal", NewDocParamAct(fn(v String) void capture($w51) {
+        const t = ProActionsTable(w51)
+        if t.IsNull() return
+        const r1 = numeric.MinInt(w51.Canvas().CellR1(), w51.Canvas().CellR2()) if w51.Canvas().CellR1() >= 0 else 0
+        const r2 = numeric.MaxInt(w51.Canvas().CellR1(), w51.Canvas().CellR2()) if w51.Canvas().CellR1() >= 0 else t.Rows() - 1
+        const c1 = numeric.MinInt(w51.Canvas().CellC1(), w51.Canvas().CellC2()) if w51.Canvas().CellC1() >= 0 else 0
+        const c2 = numeric.MaxInt(w51.Canvas().CellC1(), w51.Canvas().CellC2()) if w51.Canvas().CellC1() >= 0 else t.Cols() - 1
+        const d = numeric.ParseInt(v)
+        const t2 = t.Clone()
+        w51.Edit(i18n.TrIn("singularity-publish", "Diagonal"), publish.NewEditFunc(fn() void capture(r1, r2, c1, c2, $t2, d) {
+            for r in range(r1, r2 + 1, 1) {
+                for c in range(c1, c2 + 1, 1) {
+                    t2.Cells().At(r).At(c).SetDiagonal(d)
+                }
+            }
+        }), "")
+    }))
+    const w52 = w.Clone()
+    w.DocParamAction("autofit", NewDocParamAct(fn(v String) void capture($w52) {
+        const t = w52.SingleTextFrame()
+        if t.IsNull() return
+        const v2 = strings.Copy(v)
+        const t2 = t.Clone()
+        w52.Edit(i18n.TrIn("singularity-publish", "Text Fit"), publish.NewEditFunc(fn() void capture($v2, $t2) {
+            if v2 == "grow" {
+                t2.SetAutofit(0)
+                t2.SetAutoHeight(true)
+            } else {
+                t2.SetAutofit(numeric.ClampInt(numeric.ParseInt(v2), 0, 2))
+                t2.SetAutoHeight(false)
+            }
+        }), "")
+        w52.Canvas().Invalidate()
+        w52.Inspector().Rebuild()
+    }))
+    const w53 = w.Clone()
+    w.DocAction("autoflow", NewDocAct(fn() void capture($w53) {
+        ProActionsAutoflow(w53)
+    }))
+    const w54 = w.Clone()
+    w.DocAction("text-direction", NewDocAct(fn() void capture($w54) {
+        const t = w54.SingleTextFrame()
+        if t.IsNull() return
+        const t2 = t.Clone()
+        w54.Edit(i18n.TrIn("singularity-publish", "Text Direction"), publish.NewEditFunc(fn() void capture($t2) {
+            t2.SetVertical(!t2.Vertical())
+        }), "")
+        w54.Canvas().Invalidate()
+    }))
+    const w56 = w.Clone()
+    w.DocAction("edit-wrap-points", NewDocAct(fn() void capture($w56) {
+        if !w56.Canvas().WrapItem().IsNull() {
+            w56.Canvas().StopWrapEdit()
+            w56.Inspector().Rebuild()
+            return
+        }
+        if w56.Sel().Size() != 1 {
+            w56.Toast(i18n.TrIn("singularity-publish", "Select one object to edit its wrap points"))
+            return
+        }
+        const it = w56.Sel().At(0)
+        const w55 = w56.Clone()
+        const it2 = it.Clone()
+        w56.Edit(i18n.TrIn("singularity-publish", "Edit Wrap Points"), publish.NewEditFunc(fn() void capture($w55, $it2) {
+            w55.Canvas().StartWrapEdit(it2)
+        }), "")
+        w56.Toast(i18n.TrIn("singularity-publish", "Drag the points, click an edge to add one, Alt-click a point to remove it"))
+        w56.Inspector().Rebuild()
+    }))
+    const w57 = w.Clone()
+    w.DocAction("reset-wrap-points", NewDocAct(fn() void capture($w57) {
+        if w57.Sel().Size() == 0 return
+        const items2 = cells.Handles<publish.Item>()
+        items2.AddAll(w57.Sel())
+        w57.Canvas().StopWrapEdit()
+        const items22 = items2.Clone()
+        w57.Edit(i18n.TrIn("singularity-publish", "Reset Wrap Points"), publish.NewEditFunc(fn() void capture($items22) {
+            for it in items22.Items() {
+                it.WrapPoints().Clear()
+            }
+        }), "")
+        w57.Canvas().Invalidate()
+        w57.Inspector().Rebuild()
+    }))
+    const w58 = w.Clone()
+    w.DocAction("border-art", NewDocAct(fn() void capture($w58) {
+        ProDialogsBorderArt(w58)
+    }))
+    const w59 = w.Clone()
+    w.DocAction("design-checker", NewDocAct(fn() void capture($w59) {
+        w59.PreflightPanel().SetMode(0)
+        w59.TogglePanel("preflight", true)
+    }))
+    const w60 = w.Clone()
+    w.DocAction("accessibility-checker", NewDocAct(fn() void capture($w60) {
+        w60.PreflightPanel().SetMode(2)
+        w60.TogglePanel("preflight", true)
+    }))
+    const w61 = w.Clone()
+    w.DocAction("commercial-checker", NewDocAct(fn() void capture($w61) {
+        w61.PreflightPanel().SetMode(1)
+        w61.TogglePanel("preflight", true)
+    }))
+    const w62 = w.Clone()
+    w.DocAction("macros", NewDocAct(fn() void capture($w62) {
+        MacrosUiManager(w62)
+    }))
+    const w63 = w.Clone()
+    w.DocAction("macro-record", NewDocAct(fn() void capture($w63) {
+        MacrosUiToggleRecord(w63)
+    }))
+    const w64 = w.Clone()
+    w.DocAction("thesaurus", NewDocAct(fn() void capture($w64) {
+        ProDialogsThesaurus(w64)
+    }))
+    const w65 = w.Clone()
+    w.DocAction("find-advanced", NewDocAct(fn() void capture($w65) {
+        FindDialogOpen(w65)
+    }))
+    const w67 = w.Clone()
+    w.DocAction("merge-sheet", NewDocAct(fn() void capture($w67) {
+        const w66 = w67.Clone()
+        fibers.Start(fn() void capture($w66) {
+            ProDialogsMergeSheet(w66)
+        })
+    }))
+    const w69 = w.Clone()
+    w.DocAction("place-spreadsheet", NewDocAct(fn() void capture($w69) {
+        const w68 = w69.Clone()
+        fibers.Start(fn() void capture($w68) {
+            ProDialogsPlaceSpreadsheet(w68)
+        })
+    }))
+    const w71 = w.Clone()
+    w.DocAction("import-xml", NewDocAct(fn() void capture($w71) {
+        const w70 = w71.Clone()
+        fibers.Start(fn() void capture($w70) {
+            ProDialogsImportXml(w70)
+        })
+    }))
+    const w73 = w.Clone()
+    w.DocAction("update-alternate-layouts", NewDocAct(fn() void capture($w73) {
+        const n = values.NewIntVar(0)
+        const n2 = n.Clone()
+        const w72 = w73.Clone()
+        w73.Edit(i18n.TrIn("singularity-publish", "Update Alternate Layouts"), publish.NewEditFunc(fn() void capture($n2, $w72) {
+            n2.Set(publish.AlternateLayoutsUpdate(w72.Doc().Pub()))
+        }), "")
+        w73.Canvas().Invalidate()
+        w73.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Updated %d story", "Updated %d stories", n.Get()), format.I32(n.Get())))
+    }))
+    const w75 = w.Clone()
+    w.DocAction("alternate-layout", NewDocAct(fn() void capture($w75) {
+        const pubValue = w75.Doc().Pub()
+        const dlg = DialogsMake(w75, i18n.TrIn("singularity-publish", "Create Alternate Layout"), 460, 460)
+        const box = DialogsBody(dlg)
+        const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "New Layout"), i18n.TrIn("singularity-publish", "A copy of the pages at another size; objects follow their liquid layout rules and the text stays linked to the original"))
+        const srcNames = publish.AlternateLayoutsNames(pubValue)
+        const labels = values.NewVar<cells.List<String>>(cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+        for n in srcNames.Items() {
+            labels.Get().Add(strings.Copy(n) if n != "" else i18n.TrIn("singularity-publish", "Original"))
+        }
+        const src = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "From"), values.PlainTexts(labels.Get()), labels.Get().At(0))
+        g.AddRow(src.AsWidget())
+        const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+        name.Entry.SetText(i18n.TrIn("singularity-publish", "Landscape"))
+        g.AddRow(name.AsWidget())
+        const unit = pubValue.Settings().Units()
+        const wr = sinty.NewSpinRow(i18n.Fill1(i18n.TrIn("singularity-publish", "Width (%s)"), publish.UnitsLabel(unit)), "", 1.0, 5000.0, 1.0, numeric.Round(publish.UnitsToUnit(pubValue.Settings().Height(), unit)))
+        g.AddRow(wr.AsWidget())
+        const hr = sinty.NewSpinRow(i18n.Fill1(i18n.TrIn("singularity-publish", "Height (%s)"), publish.UnitsLabel(unit)), "", 1.0, 5000.0, 1.0, numeric.Round(publish.UnitsToUnit(pubValue.Settings().Width(), unit)))
+        g.AddRow(hr.AsWidget())
+        box.Append(g.AsWidget())
+        const srcNames2 = srcNames.Clone()
+        const labels2 = labels.Clone()
+        const w74 = w75.Clone()
+        const pubValue3 = pubValue.Clone()
+        const unit3 = strings.Copy(unit)
+        discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Create"), NewApply(fn() void capture($srcNames2, $labels2, src, name, $w74, $pubValue3, wr, $unit3, hr) {
+            const from = values.NewVar<Option<String>>(.Some(srcNames2.At(0)), fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+            for i in range(0, labels2.Get().Size(), 1) {
+                if strings.Equal(labels2.Get().At(i), src.CurrentValue()) {
+                    from.Set(.Some(srcNames2.At(i)))
+                }
+            }
+            const first = values.NewIntVar(-1)
+            const nm = cells.Strip(name.Entry.GetText()) if cells.Strip(name.Entry.GetText()) != "" else i18n.TrIn("singularity-publish", "Alternate")
+            const first2 = first.Clone()
+            const pubValue2 = pubValue3.Clone()
+            const from2 = from.Clone()
+            const nm2 = strings.Copy(nm)
+            const unit2 = strings.Copy(unit3)
+            w74.Edit(i18n.TrIn("singularity-publish", "Create Alternate Layout"), publish.NewEditFunc(fn() void capture($first2, $pubValue2, $from2, $nm2, wr, $unit2, hr) {
+                first2.Set(publish.AlternateLayoutsCreate(pubValue2, cells.OrEmpty(from2.Get()), nm2, publish.UnitsFromUnit(wr.Spin.GetValue(), unit2), publish.UnitsFromUnit(hr.Spin.GetValue(), unit2)))
+            }), "")
+            w74.Canvas().Relayout()
+            w74.PagesPanel().Load()
+            if first.Get() >= 0 {
+                w74.GoToPage(first.Get())
+            }
+        }), true)
+        dlg.OpenDialog()
+    }))
+    const w77 = w.Clone()
+    w.DocAction("merge-database", NewDocAct(fn() void capture($w77) {
+        const w76 = w77.Clone()
+        fibers.Start(fn() void capture($w76) {
+            ProDialogsMergeDatabase(w76)
+        })
+    }))
+    const w78 = w.Clone()
+    w.DocAction("merge-new-list", NewDocAct(fn() void capture($w78) {
+        RecipientsDialogNewList(w78)
+    }))
+    const w79 = w.Clone()
+    w.DocAction("merge-recipients", NewDocAct(fn() void capture($w79) {
+        RecipientsDialogOpen(w79)
+    }))
+    const w81 = w.Clone()
+    w.DocAction("merge-email", NewDocAct(fn() void capture($w81) {
+        const w80 = w81.Clone()
+        fibers.Start(fn() void capture($w80) {
+            ProDialogsMergeEmail(w80)
+        })
+    }))
+    const w83 = w.Clone()
+    w.DocAction("convert-rgb-swatches", NewDocAct(fn() void capture($w83) {
+        const cm = publish.ColorManagerForSettings(w83.Doc().Pub().Settings())
+        const n = values.NewIntVar(0)
+        const w82 = w83.Clone()
+        const cm2 = cm.Clone()
+        const n2 = n.Clone()
+        w83.Edit(i18n.TrIn("singularity-publish", "Convert Swatches to CMYK"), publish.NewEditFunc(fn() void capture($w82, $cm2, $n2) {
+            for sw in w82.Doc().Pub().Swatches().Items() {
+                if sw.Model() != publish.ColorModel.Rgb continue
+                var result f64 = 0.0
+                var result2 f64 = 0.0
+                var result3 f64 = 0.0
+                var result4 f64 = 0.0
+                cm2.RgbToCmyk(sw.R(), sw.G(), sw.B(), &result, &result2, &result3, &result4)
+                sw.SetC(result)
+                sw.SetM(result2)
+                sw.SetY(result3)
+                sw.SetK(result4)
+                sw.SetModel(publish.ColorModel.Cmyk)
+                n2.Set(n2.Get() + 1)
+            }
+        }), "")
+        w83.SwatchesPanel().Rebuild()
+        w83.Toast(i18n.Fill2(i18n.TrNIn("singularity-publish", "Converted %d swatch with %s", "Converted %d swatches with %s", n.Get()), format.I32(n.Get()), cm.Description()))
+    }))
+    const w84 = w.Clone()
+    w.DocAction("tool-freeform", NewDocAct(fn() void capture($w84) {
+        w84.Canvas().ApplyTool(Tool.Freeform)
+    }))
+    const w85 = w.Clone()
+    w.DocAction("tool-pen", NewDocAct(fn() void capture($w85) {
+        w85.Canvas().ApplyTool(Tool.Pen)
+    }))
+    const app = w.App()
+    app.base().SetAccelsForAction("win.insert-hyperlink", ["<Control>k"])
+    app.base().SetAccelsForAction("win.thesaurus", ["<Shift>F7"])
+    app.base().SetAccelsForAction("win.spelling", ["F7", "<Control>i"])
+    app.base().SetAccelsForAction("win.insert-building-block", ["<Control><Alt>k"])
+    app.base().SetAccelsForAction("win.accessibility-checker", ["<Control><Alt><Shift>a"])
+}
+
+fn ProActionsInsertPreset(w PublishWindow, id String) void {
+    const r = w.DefaultFrameRect(140.0, 120.0)
+    const s = publish.ShapeLibMake(w.Doc().Pub(), id, r.X, r.Y, r.W, r.H)
+    w.AddItem(s.base, i18n.TrIn("singularity-publish", "Insert Shape"))
+}
+
+fn ProActionsRemoveLink(w PublishWindow) void {
+    if !w.Canvas().Edit().IsNull() {
+        w.FormatRuns(i18n.TrIn("singularity-publish", "Remove Hyperlink"), NewRunEdit(fn(r publish.Run) void {
+            r.Fmt().SetLink(.Some(""))
+            if strings.Equal(r.Cstyle(), publish.StyleSheetHyperlink()) {
+                r.SetCstyle("")
+            }
+        }), "")
+        return
+    }
+    const items = cells.Handles<publish.Item>()
+    items.AddAll(w.Sel())
+    const items2 = items.Clone()
+    w.Edit(i18n.TrIn("singularity-publish", "Remove Hyperlink"), publish.NewEditFunc(fn() void capture($items2) {
+        for it in items2.Items() {
+            it.SetLink("")
+        }
+    }), "")
+}
+
+fn ProActionsAutoflow(w PublishWindow) void {
+    const t = w.SingleTextFrame()
+    if t.IsNull() {
+        w.Toast(i18n.TrIn("singularity-publish", "Select the text frame whose story does not fit"))
+        return
+    }
+    const sid = t.Story()
+    w.Canvas().EndEdit()
+    const added = values.NewIntVar(0)
+    const added2 = added.Clone()
+    const w2 = w.Clone()
+    w.Edit(i18n.TrIn("singularity-publish", "Autoflow"), publish.NewEditFunc(fn() void capture($added2, $w2, sid) {
+        added2.Set(publish.AutoflowRun(w2.Doc().Pub(), sid, 500))
+    }), "")
+    w.Canvas().Relayout()
+    w.Canvas().base.QueueAllocate()
+    w.Canvas().Invalidate()
+    w.PagesPanel().Load()
+    w.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Added %d page to fit the story", "Added %d pages to fit the story", added.Get()), format.I32(added.Get())) if added.Get() > 0 else i18n.TrIn("singularity-publish", "The story already fits"))
+}

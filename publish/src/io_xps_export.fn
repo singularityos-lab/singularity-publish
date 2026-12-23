@@ -1,0 +1,1342 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.typeset
+import sinty.values
+import sinty.xmldoc
+import sit
+import std.format
+import std.text as strings
+
+struct xpsFontData {
+    path String
+    index i32
+    part String
+    data values.Octets
+}
+
+struct XpsFont implements cells.Handle<XpsFont> {
+    cell cells.Cell<xpsFontData>
+
+    fn Clone(self) XpsFont { XpsFont { cell = self.cell.Clone() } }
+
+    fn Same(self, other XpsFont) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data xpsFontData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data xpsFontData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Index(self) i32 { cells.Read(self.cell, fn(data xpsFontData) i32 { data.index }) }
+
+    fn SetIndex(self, value i32) void { self.cell.Edit(fn(&data xpsFontData) void capture(value) { data.index = value }) }
+
+    fn Part(self) String { cells.Read(self.cell, fn(data xpsFontData) String { strings.Copy(data.part) }) }
+
+    fn SetPart(self, value String) void { self.cell.Edit(fn(&data xpsFontData) void capture(value) { data.part = strings.Copy(value) }) }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data xpsFontData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data xpsFontData) void capture(value) { data.data = value.Clone() }) }
+}
+
+fn NoXpsFont() XpsFont { XpsFont { cell = cells.NullCell<xpsFontData>() } }
+
+fn xpsFontFields() xpsFontData {
+
+    xpsFontData {
+        path = ""
+        index = 0
+        part = ""
+        data = values.NoOctets()
+    }
+}
+
+fn freshXpsFont() XpsFont {
+
+    XpsFont { cell = cells.NewCell(xpsFontFields()) }
+}
+
+fn NewXpsFont(path String, index i32, part String, data values.Octets) XpsFont {
+    const made = freshXpsFont()
+    made.SetPath(strings.Copy(path))
+    made.SetIndex(index)
+    made.SetPart(strings.Copy(part))
+    made.SetData(data.Copy())
+    made
+}
+
+struct xpsResourcesData {
+    fonts cells.Map<String, XpsFont>
+    imageParts cells.List<String>
+    imageData cells.List<values.Octets>
+    pageParts cells.Set<String>
+}
+
+struct XpsResources implements cells.Handle<XpsResources> {
+    cell cells.Cell<xpsResourcesData>
+
+    fn Clone(self) XpsResources { XpsResources { cell = self.cell.Clone() } }
+
+    fn Same(self, other XpsResources) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Fonts(self) cells.Map<String, XpsFont> { cells.Read(self.cell, fn(data xpsResourcesData) cells.Map<String, XpsFont> { data.fonts.Clone() }) }
+
+    fn SetFonts(self, value cells.Map<String, XpsFont>) void { self.cell.Edit(fn(&data xpsResourcesData) void capture(value) { data.fonts = value.Clone() }) }
+
+    fn ImageParts(self) cells.List<String> { cells.Read(self.cell, fn(data xpsResourcesData) cells.List<String> { data.imageParts.Clone() }) }
+
+    fn SetImageParts(self, value cells.List<String>) void { self.cell.Edit(fn(&data xpsResourcesData) void capture(value) { data.imageParts = value.Clone() }) }
+
+    fn ImageData(self) cells.List<values.Octets> { cells.Read(self.cell, fn(data xpsResourcesData) cells.List<values.Octets> { data.imageData.Clone() }) }
+
+    fn SetImageData(self, value cells.List<values.Octets>) void { self.cell.Edit(fn(&data xpsResourcesData) void capture(value) { data.imageData = value.Clone() }) }
+
+    fn PageParts(self) cells.Set<String> { cells.Read(self.cell, fn(data xpsResourcesData) cells.Set<String> { data.pageParts.Clone() }) }
+
+    fn SetPageParts(self, value cells.Set<String>) void { self.cell.Edit(fn(&data xpsResourcesData) void capture(value) { data.pageParts = value.Clone() }) }
+
+    fn FontFor(self, path String, index i32) XpsFont {
+        const key = path + "#" + format.I32(index)
+        if self.Fonts().Has(key) {
+            discard self.PageParts().Add(values.ValueOr<XpsFont>(self.Fonts().Get(key), NoXpsFont()).Part())
+            return values.ValueOr<XpsFont>(self.Fonts().Get(key), NoXpsFont())
+        }
+        const low = values.Down(path)
+        if !(strings.EndsWith(low, ".ttf") || strings.EndsWith(low, ".otf") || strings.EndsWith(low, ".ttc") || strings.EndsWith(low, ".otc")) return NoXpsFont()
+        var data = values.NoOctets()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = values.ReadFile(path) else fault {
+                failure = .Some(fault)
+                break
+            }
+            data = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                return NoXpsFont()
+            }
+            None: {}
+        }
+        if data.Size() < 12 return NoXpsFont()
+        const guid = XpsResourcesNewGuid()
+        const f = NewXpsFont(path, index, "/Resources/Fonts/" + guid + ".odttf", XpsResourcesObfuscate(data, guid))
+        self.Fonts().Set(strings.Copy(key), f.Clone())
+        discard self.PageParts().Add(f.Part())
+        return f
+    }
+
+    fn AddImage(self, data values.Octets, ext String) String {
+        const part = "/Resources/Images/" + format.I32(self.ImageParts().Size() + 1) + "." + ext
+        self.ImageParts().Add(strings.Copy(part))
+        self.ImageData().Add(data.Copy())
+        discard self.PageParts().Add(strings.Copy(part))
+        return part
+    }
+}
+
+fn NoXpsResources() XpsResources { XpsResources { cell = cells.NullCell<xpsResourcesData>() } }
+
+fn xpsResourcesFields() xpsResourcesData {
+
+    xpsResourcesData {
+        fonts = cells.TextMap<XpsFont>(fn(value XpsFont) XpsFont { value.Clone() })
+        imageParts = cells.Texts()
+        imageData = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+        pageParts = cells.TextSet()
+    }
+}
+
+fn freshXpsResources() XpsResources {
+
+    XpsResources { cell = cells.NewCell(xpsResourcesFields()) }
+}
+
+fn NewXpsResources() XpsResources {
+    const made = freshXpsResources()
+    made
+}
+
+fn XpsResourcesNewGuid() String {
+    const sb = cells.NewWriter()
+    for i in range(0, 32, 1) {
+        if i == 8 || i == 12 || i == 16 || i == 20 {
+            sb.AppendChar(45)
+        }
+        sb.Append(values.HexUpper(values.UlongOfI32(values.RandomBetween(0, 16)), 0))
+    }
+    return sb.Text()
+}
+
+fn XpsResourcesObfuscate(font values.Octets, guid String) values.Octets {
+    const map = cells.IntsOf([6, 4, 2, 0, 11, 9, 16, 14, 19, 21, 24, 26, 28, 30, 32, 34])
+    const key = values.NewOctets(16)
+    for i in range(0, 16, 1) {
+        key.Set(i, values.ByteOfU64(values.ParseUlong("0x" + cells.Substring(guid, map.At(i), 2))))
+    }
+    const outData = values.NewOctets(font.Size())
+    outData.Write(0, font, 0, font.Size())
+    var i = 0
+    while i < 32 && i < outData.Size() {
+        outData.Set(i, values.ByteOfI32(i32.From(outData.At(i)) ^ i32.From(key.At(15 - i % 16))))
+        i += 1
+    }
+    return outData.Copy()
+}
+
+struct xpsGlyphSinkData {
+    outXml cells.Writer
+    res XpsResources
+    opacity f64
+    invisible bool
+    runs i32
+}
+
+struct XpsGlyphSink implements cells.Handle<XpsGlyphSink> {
+    base GlyphSink
+    cell cells.Cell<xpsGlyphSinkData>
+
+    fn Clone(self) XpsGlyphSink { XpsGlyphSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other XpsGlyphSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn OutXml(self) cells.Writer { cells.Read(self.cell, fn(data xpsGlyphSinkData) cells.Writer { data.outXml.Clone() }) }
+
+    fn SetOutXml(self, value cells.Writer) void { self.cell.Edit(fn(&data xpsGlyphSinkData) void capture(value) { data.outXml = value.Clone() }) }
+
+    fn Res(self) XpsResources { cells.Read(self.cell, fn(data xpsGlyphSinkData) XpsResources { data.res.Clone() }) }
+
+    fn SetRes(self, value XpsResources) void { self.cell.Edit(fn(&data xpsGlyphSinkData) void capture(value) { data.res = value.Clone() }) }
+
+    fn Opacity(self) f64 { cells.Read(self.cell, fn(data xpsGlyphSinkData) f64 { data.opacity }) }
+
+    fn SetOpacity(self, value f64) void { self.cell.Edit(fn(&data xpsGlyphSinkData) void capture(value) { data.opacity = value }) }
+
+    fn Invisible(self) bool { cells.Read(self.cell, fn(data xpsGlyphSinkData) bool { data.invisible }) }
+
+    fn SetInvisible(self, value bool) void { self.cell.Edit(fn(&data xpsGlyphSinkData) void capture(value) { data.invisible = value }) }
+
+    fn Runs(self) i32 { cells.Read(self.cell, fn(data xpsGlyphSinkData) i32 { data.runs }) }
+
+    fn SetRuns(self, value i32) void { self.cell.Edit(fn(&data xpsGlyphSinkData) void capture(value) { data.runs = value }) }
+
+    fn Line(self, cr sit.Canvas, line typeset.ParagraphLine, x f64, y f64) bool {
+        const ink = drawing.SourceOf(cr).Solid() else { return false }
+        const r = ink.Red
+        const g = ink.Green
+        const b = ink.Blue
+        const a = ink.Alpha
+        const text = line.Paragraph().Text()
+        const runs = line.Runs()
+        const fonts = cells.Handles<XpsFont>()
+        for run in runs.Items() {
+            if (run.Level & 1) == 1 || run.FontFile == "" || run.Size <= 0.0 return false
+            const xf = self.Res().FontFor(run.FontFile, run.FontIndex & 0xFFFF)
+            if xf.IsNull() return false
+            fonts.Add(xf.Clone())
+        }
+        const m = cr.GetMatrix()
+        const transform = XpsGlyphSinkN(m.Xx) + "," + XpsGlyphSinkN(m.Yx) + "," + XpsGlyphSinkN(m.Xy) + "," + XpsGlyphSinkN(m.Yy) + "," + XpsGlyphSinkN(m.X0) + "," + XpsGlyphSinkN(m.Y0)
+        var pen = x
+        for ri in range(0, runs.Size(), 1) {
+            const run = runs.At(ri)
+            const size = run.Size
+            const itemText = cells.Substring(text, run.Offset, run.Length)
+            var runX = pen
+            const ustr = cells.NewWriter()
+            const gids = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+            const advs = cells.Reals()
+            const xos = cells.Reals()
+            const yos = cells.Reals()
+            const prefix = cells.Texts()
+            var gi = 0
+            const count = run.Glyphs.Size()
+            while gi < count {
+                const cstart = run.Glyphs.At(gi).Cluster
+                var gj = gi
+                while gj < count && run.Glyphs.At(gj).Cluster == cstart { gj += 1 }
+                const cend = run.Glyphs.At(gj).Cluster if gj < count else run.Length
+                if cend < cstart return false
+                const ctext = cells.Substring(itemText, cstart, cend - cstart)
+                const nchars = cells.CharCount(ctext)
+                var real = 0
+                for k in range(gi, gj, 1) {
+                    if run.Glyphs.At(k).Glyph != 0x0FFFFFFF {
+                        real += 1
+                    }
+                }
+                if real > 0 {
+                    ustr.Append(ctext)
+                }
+                var firstInCluster = true
+                for k in range(gi, gj, 1) {
+                    var gid = run.Glyphs.At(k).Glyph
+                    const adv = run.Glyphs.At(k).Advance
+                    if gid == 0x0FFFFFFF {
+                        if advs.Size() > 0 {
+                            advs.Set(advs.Size() - 1, advs.At(advs.Size() - 1) + adv)
+                        } else {
+                            runX += adv
+                        }
+                        continue
+                    }
+                    if (gid & 0x10000000) != 0 {
+                        gid = 0
+                    }
+                    gids.Add(gid)
+                    advs.Add(adv)
+                    xos.Add(run.Glyphs.At(k).OffsetX)
+                    yos.Add(run.Glyphs.At(k).OffsetY)
+                    prefix.Add("(" + format.I32(numeric.MaxInt(1, nchars)) + ":" + format.I32(real) + ")" if firstInCluster && (nchars != 1 || real != 1) else "")
+                    firstInCluster = false
+                }
+                gi = gj
+            }
+            const idx = cells.NewWriter()
+            for k in range(0, gids.Size(), 1) {
+                if k > 0 {
+                    idx.AppendChar(59)
+                }
+                idx.Append(prefix.At(k) + format.U32(gids.At(k)) + "," + XpsGlyphSinkN(advs.At(k) / size * 100.0))
+                const xo = xos.At(k)
+                const yo = yos.At(k)
+                if numeric.Abs(xo) > 0.001 || numeric.Abs(yo) > 0.001 {
+                    idx.Append("," + XpsGlyphSinkN(xo / size * 100.0) + "," + XpsGlyphSinkN(-yo / size * 100.0))
+                }
+            }
+            var runW = 0.0
+            for k in range(0, count, 1) {
+                runW += run.Glyphs.At(k).Advance
+            }
+            pen += runW
+            const fr = run.Red if run.HasForeground else r
+            const fg = run.Green if run.HasForeground else g
+            const fb = run.Blue if run.HasForeground else b
+            const fa = (a * run.Alpha) if run.HasAlpha else a
+            const underline = run.Underline
+            const strike = run.Strikethrough
+            if (underline != 0 || strike) && !self.Invisible() {
+                const lc = XpsGlyphSinkColor(fr, fg, fb, fa)
+                if underline != 0 {
+                    const th = numeric.Max(0.3, run.UnderlineThickness)
+                    const uy = y - run.UnderlinePosition + th / 2.0
+                    self.OutXml().Append("<Path RenderTransform=\"" + transform + "\" Data=\"M " + XpsGlyphSinkN(runX) + "," + XpsGlyphSinkN(uy) + " L " + XpsGlyphSinkN(runX + runW) + "," + XpsGlyphSinkN(uy) + "\" Stroke=\"" + lc + "\" StrokeThickness=\"" + XpsGlyphSinkN(th) + "\"/>")
+                    if underline == 2 {
+                        self.OutXml().Append("<Path RenderTransform=\"" + transform + "\" Data=\"M " + XpsGlyphSinkN(runX) + "," + XpsGlyphSinkN(uy + 2.0 * th) + " L " + XpsGlyphSinkN(runX + runW) + "," + XpsGlyphSinkN(uy + 2.0 * th) + "\" Stroke=\"" + lc + "\" StrokeThickness=\"" + XpsGlyphSinkN(th) + "\"/>")
+                    }
+                }
+                if strike {
+                    const th = numeric.Max(0.3, run.StrikethroughThickness)
+                    const sy = y - run.StrikethroughPosition + th / 2.0
+                    self.OutXml().Append("<Path RenderTransform=\"" + transform + "\" Data=\"M " + XpsGlyphSinkN(runX) + "," + XpsGlyphSinkN(sy) + " L " + XpsGlyphSinkN(runX + runW) + "," + XpsGlyphSinkN(sy) + "\" Stroke=\"" + lc + "\" StrokeThickness=\"" + XpsGlyphSinkN(th) + "\"/>")
+                }
+            }
+            if ustr.Len() == 0 || idx.Len() == 0 continue
+            const fill = "#00000000" if self.Invisible() else XpsGlyphSinkColor(fr, fg, fb, fa)
+            self.OutXml().Append("<Glyphs RenderTransform=\"" + transform + "\" OriginX=\"" + XpsGlyphSinkN(runX) + "\" OriginY=\"" + XpsGlyphSinkN(y) + "\" FontRenderingEmSize=\"" + XpsGlyphSinkN(size) + "\" FontUri=\"" + fonts.At(ri).Part() + ("#" + format.I32(fonts.At(ri).Index()) if fonts.At(ri).Index() > 0 else "") + "\" Fill=\"" + fill + "\" UnicodeString=\"" + XpsGlyphSinkUnicodeAttr(ustr.Text()) + "\" Indices=\"" + idx.Text() + "\"" + (" StyleSimulations=\"BoldSimulation\"" if run.Embolden else "") + (" Opacity=\"" + XpsGlyphSinkN(self.Opacity()) + "\"" if self.Opacity() < 0.999 && !self.Invisible() else "") + "/>")
+            self.SetRuns(self.Runs() + 1)
+        }
+        return true
+    }
+}
+
+fn NoXpsGlyphSink() XpsGlyphSink { XpsGlyphSink { base = NoGlyphSink() cell = cells.NullCell<xpsGlyphSinkData>() } }
+
+fn xpsGlyphSinkFields() xpsGlyphSinkData {
+
+    xpsGlyphSinkData {
+        outXml = cells.NewWriter()
+        res = NoXpsResources()
+        opacity = 1.0
+        invisible = false
+        runs = 0
+    }
+}
+
+fn freshXpsGlyphSink() XpsGlyphSink {
+    const cell0 = cells.NewCell(xpsGlyphSinkFields())
+    XpsGlyphSink { base = GlyphSink { cell = cells.NewCell(glyphSinkFields()) sort = .XpsGlyphSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewXpsGlyphSink(res XpsResources) XpsGlyphSink {
+    const made = freshXpsGlyphSink()
+    made.SetRes(res.Clone())
+    made
+}
+
+fn XpsGlyphSinkN(v f64) String {
+    return XmlOutNum(numeric.Round(v * 1000.0) / 1000.0)
+}
+
+fn XpsGlyphSinkColor(r f64, g f64, b f64, a f64) String {
+    return "#" + values.HexUpper(values.UlongOfI32(values.IntOfF64(numeric.Round(numeric.Clamp(a, 0.0, 1.0) * 255.0))), 2) + values.HexUpper(values.UlongOfI32(values.IntOfF64(numeric.Round(numeric.Clamp(r, 0.0, 1.0) * 255.0))), 2) + values.HexUpper(values.UlongOfI32(values.IntOfF64(numeric.Round(numeric.Clamp(g, 0.0, 1.0) * 255.0))), 2) + values.HexUpper(values.UlongOfI32(values.IntOfF64(numeric.Round(numeric.Clamp(b, 0.0, 1.0) * 255.0))), 2)
+}
+
+fn XpsGlyphSinkUnicodeAttr(s String) String {
+    const e = XmlOutEsc(s)
+    return "{}" + e if strings.StartsWith(s, "{") else strings.Copy(e)
+}
+
+struct svgToXpsData {
+    ids cells.Map<String, xmldoc.Node>
+    o cells.Writer
+    res XpsResources
+    depth i32
+}
+
+struct SvgToXps implements cells.Handle<SvgToXps> {
+    cell cells.Cell<svgToXpsData>
+
+    fn Clone(self) SvgToXps { SvgToXps { cell = self.cell.Clone() } }
+
+    fn Same(self, other SvgToXps) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ids(self) cells.Map<String, xmldoc.Node> { cells.Read(self.cell, fn(data svgToXpsData) cells.Map<String, xmldoc.Node> { data.ids.Clone() }) }
+
+    fn SetIds(self, value cells.Map<String, xmldoc.Node>) void { self.cell.Edit(fn(&data svgToXpsData) void capture(value) { data.ids = value.Clone() }) }
+
+    fn O(self) cells.Writer { cells.Read(self.cell, fn(data svgToXpsData) cells.Writer { data.o.Clone() }) }
+
+    fn SetO(self, value cells.Writer) void { self.cell.Edit(fn(&data svgToXpsData) void capture(value) { data.o = value.Clone() }) }
+
+    fn Res(self) XpsResources { cells.Read(self.cell, fn(data svgToXpsData) XpsResources { data.res.Clone() }) }
+
+    fn SetRes(self, value XpsResources) void { self.cell.Edit(fn(&data svgToXpsData) void capture(value) { data.res = value.Clone() }) }
+
+    fn Depth(self) i32 { cells.Read(self.cell, fn(data svgToXpsData) i32 { data.depth }) }
+
+    fn SetDepth(self, value i32) void { self.cell.Edit(fn(&data svgToXpsData) void capture(value) { data.depth = value }) }
+
+    fn Collect(self, e xmldoc.Node) void {
+        var c = e.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            const id = XmlInAttr(c, "id")
+            if !id.IsNone() {
+                self.Ids().Set(cells.OrEmpty(id), c)
+            }
+            self.Collect(c)
+            c = c.Next()
+        }
+    }
+
+    fn Convert(self, svg String) Result<String, values.Fault> {
+        const got = XmlInParse(svg) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const root = doc.Root()
+        self.Collect(root)
+        const done = self.Children(root) else fault { return .Err(fault) }
+        discard done
+        return .Ok(self.O().Text())
+    }
+
+    fn Children(self, e xmldoc.Node) Result<bool, values.Fault> {
+        var c = e.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            const done = self.Element(c) else fault { return .Err(fault) }
+            discard done
+            c = c.Next()
+        }
+        .Ok(true)
+    }
+
+    fn GradientBrush(self, g xmldoc.Node, alpha f64) Result<String, values.Fault> {
+        const tag = g.Name()
+        const units = XmlInAttr(g, "gradientUnits")
+        if !cells.IsText(units, "userSpaceOnUse") {
+            return .Err(SvgToXpsUnsupported("gradient units"))
+        }
+        const spread = XmlInAttr(g, "spreadMethod")
+        const sm = " SpreadMethod=\"Repeat\"" if cells.IsText(spread, "repeat") else (" SpreadMethod=\"Reflect\"" if cells.IsText(spread, "reflect") else "")
+        const got = SvgToXpsMatrix(XmlInAttr(g, "gradientTransform")) else fault { return .Err(fault) }
+        const tr = strings.Copy(got)
+        const stops = cells.NewWriter()
+        var count = 0
+        var s = g.Children()
+        while !s.IsNull() {
+            if s.Kind() != xmldoc.ElementNode() || s.Name() != "stop" {
+                s = s.Next()
+                continue
+            }
+            const so = SvgToXpsNumAttr(s, "stop-opacity", 1.0) * alpha
+            const got2 = SvgToXpsColor(.Some(cells.Or(XmlInAttr(s, "stop-color"), "rgb(0%,0%,0%)")), so) else fault { return .Err(fault) }
+            stops.Append("<GradientStop Color=\"" + cells.OrEmpty(got2) + "\" Offset=\"" + SvgToXpsN(SvgToXpsNumAttr(s, "offset", 0.0)) + "\"/>")
+            count += 1
+            s = s.Next()
+        }
+        if count < 2 {
+            return .Err(SvgToXpsUnsupported("gradient stops"))
+        }
+        if tag == "linearGradient" {
+            return .Ok("<LinearGradientBrush MappingMode=\"Absolute\" StartPoint=\"" + SvgToXpsN(SvgToXpsNumAttr(g, "x1", 0.0)) + "," + SvgToXpsN(SvgToXpsNumAttr(g, "y1", 0.0)) + "\" EndPoint=\"" + SvgToXpsN(SvgToXpsNumAttr(g, "x2", 1.0)) + "," + SvgToXpsN(SvgToXpsNumAttr(g, "y2", 0.0)) + "\"" + sm + (" Transform=\"" + tr + "\"" if tr != "" else "") + "><LinearGradientBrush.GradientStops>" + stops.Text() + "</LinearGradientBrush.GradientStops></LinearGradientBrush>")
+        }
+        if tag == "radialGradient" {
+            const cx = SvgToXpsNumAttr(g, "cx", 0.0)
+            const cy = SvgToXpsNumAttr(g, "cy", 0.0)
+            const r = SvgToXpsNumAttr(g, "r", 1.0)
+            const fx = SvgToXpsNumAttr(g, "fx", cx)
+            const fy = SvgToXpsNumAttr(g, "fy", cy)
+            if SvgToXpsNumAttr(g, "fr", 0.0) > 0.001 {
+                return .Err(SvgToXpsUnsupported("focal radius"))
+            }
+            return .Ok("<RadialGradientBrush MappingMode=\"Absolute\" Center=\"" + SvgToXpsN(cx) + "," + SvgToXpsN(cy) + "\" GradientOrigin=\"" + SvgToXpsN(fx) + "," + SvgToXpsN(fy) + "\" RadiusX=\"" + SvgToXpsN(r) + "\" RadiusY=\"" + SvgToXpsN(r) + "\"" + sm + (" Transform=\"" + tr + "\"" if tr != "" else "") + "><RadialGradientBrush.GradientStops>" + stops.Text() + "</RadialGradientBrush.GradientStops></RadialGradientBrush>")
+        }
+        return .Err(SvgToXpsUnsupported("paint " + tag))
+    }
+
+    fn ClipGeometry(self, id String) Result<String, values.Fault> {
+        if !self.Ids().Has(id) {
+            return .Err(SvgToXpsUnsupported("clip reference"))
+        }
+        const cp = values.ValueOr<xmldoc.Node>(self.Ids().Get(id), xmldoc.NoNode())
+        if !XmlInAttr(cp, "clip-path").IsNone() {
+            return .Err(SvgToXpsUnsupported("nested clip"))
+        }
+        if !XmlInAttr(cp, "clipPathUnits").IsNone() && !cells.IsText(XmlInAttr(cp, "clipPathUnits"), "userSpaceOnUse") {
+            return .Err(SvgToXpsUnsupported("clip units"))
+        }
+        const parts = cells.NewWriter()
+        var rule = "F1 "
+        var count = 0
+        var c = cp.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            if !XmlInAttr(c, "transform").IsNone() {
+                return .Err(SvgToXpsUnsupported("clip transform"))
+            }
+            if c.Name() == "path" {
+                if cells.IsText(XmlInAttr(c, "clip-rule"), "evenodd") {
+                    rule = "F0 "
+                }
+                const got = SvgToXpsPathData(cells.Or(XmlInAttr(c, "d"), "")) else fault { return .Err(fault) }
+                parts.Append(got)
+                parts.AppendChar(32)
+            } else {
+                if c.Name() == "rect" {
+                    const x = SvgToXpsNumAttr(c, "x", 0.0)
+                    const y = SvgToXpsNumAttr(c, "y", 0.0)
+                    const w = SvgToXpsNumAttr(c, "width", 0.0)
+                    const h = SvgToXpsNumAttr(c, "height", 0.0)
+                    parts.Append("M " + SvgToXpsN(x) + "," + SvgToXpsN(y) + " L " + SvgToXpsN(x + w) + "," + SvgToXpsN(y) + " " + SvgToXpsN(x + w) + "," + SvgToXpsN(y + h) + " " + SvgToXpsN(x) + "," + SvgToXpsN(y + h) + " Z ")
+                } else {
+                    return .Err(SvgToXpsUnsupported("clip " + c.Name()))
+                }
+            }
+            count += 1
+            c = c.Next()
+        }
+        if count > 1 {
+            return .Err(SvgToXpsUnsupported("clip union"))
+        }
+        return .Ok(rule + cells.Strip(parts.Text()))
+    }
+
+    fn MaskOpacity(self, id String) Result<f64, values.Fault> {
+        if !self.Ids().Has(id) {
+            return .Err(SvgToXpsUnsupported("mask reference"))
+        }
+        const mk = values.ValueOr<xmldoc.Node>(self.Ids().Get(id), xmldoc.NoNode())
+        var only = xmldoc.NoNode()
+        var count = 0
+        var c = mk.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            only = c
+            count += 1
+            c = c.Next()
+        }
+        if count != 1 {
+            return .Err(SvgToXpsUnsupported("mask"))
+        }
+        var shape = only
+        if only.Name() == "g" {
+            var inner = xmldoc.NoNode()
+            var ic = 0
+            var c2 = only.Children()
+            while !c2.IsNull() {
+                if c2.Kind() != xmldoc.ElementNode() {
+                    c2 = c2.Next()
+                    continue
+                }
+                inner = c2
+                ic += 1
+                c2 = c2.Next()
+            }
+            if ic != 1 {
+                return .Err(SvgToXpsUnsupported("mask group"))
+            }
+            shape = inner
+        }
+        if shape.Name() != "rect" || !XmlInAttr(shape, "transform").IsNone() {
+            return .Err(SvgToXpsUnsupported("mask shape"))
+        }
+        return .Ok(SvgToXpsNumAttr(shape, "fill-opacity", 1.0) * SvgToXpsNumAttr(shape, "opacity", 1.0))
+    }
+
+    fn CanvasOpen(self, e xmldoc.Node) Result<String, values.Fault> {
+        const sb = cells.NewWriterWith("<Canvas")
+        const got = SvgToXpsMatrix(XmlInAttr(e, "transform")) else fault { return .Err(fault) }
+        const tr = strings.Copy(got)
+        if tr != "" {
+            sb.Append(" RenderTransform=\"" + tr + "\"")
+        }
+        const clip = SvgToXpsRefId(XmlInAttr(e, "clip-path"))
+        if !clip.IsNone() {
+            const got2 = self.ClipGeometry(cells.OrEmpty(clip)) else fault { return .Err(fault) }
+            sb.Append(" Clip=\"" + got2 + "\"")
+        }
+        var op = SvgToXpsNumAttr(e, "opacity", 1.0)
+        const mask = SvgToXpsRefId(XmlInAttr(e, "mask"))
+        if !mask.IsNone() {
+            const got2 = self.MaskOpacity(cells.OrEmpty(mask)) else fault { return .Err(fault) }
+            op *= got2
+        }
+        if op < 0.999 {
+            sb.Append(" Opacity=\"" + SvgToXpsN(op) + "\"")
+        }
+        if !XmlInAttr(e, "filter").IsNone() {
+            return .Err(SvgToXpsUnsupported("filter"))
+        }
+        sb.Append(">")
+        return .Ok(sb.Text())
+    }
+
+    fn Element(self, e xmldoc.Node) Result<bool, values.Fault> {
+        self.SetDepth(self.Depth() + 1)
+        if self.Depth() > 200 {
+            return .Err(SvgToXpsUnsupported("depth"))
+        }
+        const subject = e.Name()
+        if subject == "defs" || subject == "title" || subject == "desc" || subject == "metadata" || subject == "clipPath" || subject == "mask" || subject == "filter" || subject == "linearGradient" || subject == "radialGradient" || subject == "symbol" {
+        }
+        if subject == "g" {
+            const got = self.CanvasOpen(e) else fault { return .Err(fault) }
+            self.O().Append(got)
+            const done = self.Children(e) else fault { return .Err(fault) }
+            discard done
+            self.O().Append("</Canvas>")
+        }
+        if subject == "use" {
+            const id = SvgToXpsRefId(XmlInAttrAny(e, "href"))
+            if id.IsNone() || !self.Ids().Has(cells.OrEmpty(id)) {
+                return .Err(SvgToXpsUnsupported("use"))
+            }
+            const got = self.CanvasOpen(e) else fault { return .Err(fault) }
+            self.O().Append(got)
+            const ux = SvgToXpsNumAttr(e, "x", 0.0)
+            const uy = SvgToXpsNumAttr(e, "y", 0.0)
+            self.O().Append("<Canvas RenderTransform=\"1,0,0,1," + SvgToXpsN(ux) + "," + SvgToXpsN(uy) + "\">")
+            const target = values.ValueOr<xmldoc.Node>(self.Ids().Get(cells.OrEmpty(id)), xmldoc.NoNode())
+            if target.Name() == "symbol" || target.Name() == "g" {
+                const got2 = self.CanvasOpen(target) else fault { return .Err(fault) }
+                self.O().Append(got2)
+                const done = self.Children(target) else fault { return .Err(fault) }
+                discard done
+                self.O().Append("</Canvas>")
+            } else {
+                const done = self.Element(target) else fault { return .Err(fault) }
+                discard done
+            }
+            self.O().Append("</Canvas></Canvas>")
+        }
+        if subject == "path" {
+            const got = SvgToXpsPathData(cells.Or(XmlInAttr(e, "d"), "")) else fault { return .Err(fault) }
+            const done = self.Shape(e, got) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "rect" {
+            const x = SvgToXpsNumAttr(e, "x", 0.0)
+            const y = SvgToXpsNumAttr(e, "y", 0.0)
+            const w = SvgToXpsNumAttr(e, "width", 0.0)
+            const h = SvgToXpsNumAttr(e, "height", 0.0)
+            if !XmlInAttr(e, "rx").IsNone() || !XmlInAttr(e, "ry").IsNone() {
+                return .Err(SvgToXpsUnsupported("rounded rect"))
+            }
+            const done = self.Shape(e, "M " + SvgToXpsN(x) + "," + SvgToXpsN(y) + " L " + SvgToXpsN(x + w) + "," + SvgToXpsN(y) + " " + SvgToXpsN(x + w) + "," + SvgToXpsN(y + h) + " " + SvgToXpsN(x) + "," + SvgToXpsN(y + h) + " Z") else fault { return .Err(fault) }
+            discard done
+        }
+        if subject == "image" {
+            const done = self.Image(e) else fault { return .Err(fault) }
+            discard done
+        }
+        if subject != "defs" && subject != "title" && subject != "desc" && subject != "metadata" && subject != "clipPath" && subject != "mask" && subject != "filter" && subject != "linearGradient" && subject != "radialGradient" && subject != "symbol" && subject != "g" && subject != "use" && subject != "path" && subject != "rect" && subject != "image" {
+            return .Err(SvgToXpsUnsupported(e.Name()))
+        }
+        self.SetDepth(self.Depth() - 1)
+        .Ok(true)
+    }
+
+    fn Shape(self, e xmldoc.Node, data String) Result<bool, values.Fault> {
+        if data == "" return .Ok(true)
+        const clip = SvgToXpsRefId(XmlInAttr(e, "clip-path"))
+        const mask = SvgToXpsRefId(XmlInAttr(e, "mask"))
+        if !XmlInAttr(e, "filter").IsNone() {
+            return .Err(SvgToXpsUnsupported("filter"))
+        }
+        var op = SvgToXpsNumAttr(e, "opacity", 1.0)
+        if !mask.IsNone() {
+            const got = self.MaskOpacity(cells.OrEmpty(mask)) else fault { return .Err(fault) }
+            op *= got
+        }
+        const rule = "F0 " if cells.IsText(XmlInAttr(e, "fill-rule"), "evenodd") else "F1 "
+        const sb = cells.NewWriterWith("<Path Data=\"" + rule + data + "\"")
+        const got = SvgToXpsMatrix(XmlInAttr(e, "transform")) else fault { return .Err(fault) }
+        const tr = strings.Copy(got)
+        if tr != "" {
+            sb.Append(" RenderTransform=\"" + tr + "\"")
+        }
+        if !clip.IsNone() {
+            const got2 = self.ClipGeometry(cells.OrEmpty(clip)) else fault { return .Err(fault) }
+            sb.Append(" Clip=\"" + got2 + "\"")
+        }
+        if op < 0.999 {
+            sb.Append(" Opacity=\"" + SvgToXpsN(op) + "\"")
+        }
+        const fill = cells.Or(XmlInAttr(e, "fill"), "rgb(0%,0%,0%)")
+        var fillBrush Option<String> = .None
+        const fid = SvgToXpsRefId(.Some(strings.Copy(fill)))
+        if !fid.IsNone() {
+            if !self.Ids().Has(cells.OrEmpty(fid)) {
+                return .Err(SvgToXpsUnsupported("fill reference"))
+            }
+            const got2 = self.GradientBrush(values.ValueOr<xmldoc.Node>(self.Ids().Get(cells.OrEmpty(fid)), xmldoc.NoNode()), SvgToXpsNumAttr(e, "fill-opacity", 1.0)) else fault { return .Err(fault) }
+            fillBrush = .Some(strings.Copy(got2))
+        } else {
+            const got2 = SvgToXpsColor(.Some(strings.Copy(fill)), SvgToXpsNumAttr(e, "fill-opacity", 1.0)) else fault { return .Err(fault) }
+            const fc = cells.CopyOption(got2)
+            if !fc.IsNone() {
+                sb.Append(" Fill=\"" + cells.OrEmpty(fc) + "\"")
+            }
+        }
+        const stroke = XmlInAttr(e, "stroke")
+        var strokeBrush Option<String> = .None
+        if !stroke.IsNone() && !cells.IsText(stroke, "none") {
+            const sid = SvgToXpsRefId(stroke)
+            if !sid.IsNone() {
+                if !self.Ids().Has(cells.OrEmpty(sid)) {
+                    return .Err(SvgToXpsUnsupported("stroke reference"))
+                }
+                const got2 = self.GradientBrush(values.ValueOr<xmldoc.Node>(self.Ids().Get(cells.OrEmpty(sid)), xmldoc.NoNode()), SvgToXpsNumAttr(e, "stroke-opacity", 1.0)) else fault { return .Err(fault) }
+                strokeBrush = .Some(strings.Copy(got2))
+            } else {
+                const got2 = SvgToXpsColor(stroke, SvgToXpsNumAttr(e, "stroke-opacity", 1.0)) else fault { return .Err(fault) }
+                sb.Append(" Stroke=\"" + cells.OrEmpty(got2) + "\"")
+            }
+            const sw = SvgToXpsNumAttr(e, "stroke-width", 1.0)
+            sb.Append(" StrokeThickness=\"" + SvgToXpsN(sw) + "\"")
+            const cap = cells.Or(XmlInAttr(e, "stroke-linecap"), "butt")
+            const xc = "Round" if cap == "round" else ("Square" if cap == "square" else "Flat")
+            sb.Append(" StrokeStartLineCap=\"" + xc + "\" StrokeEndLineCap=\"" + xc + "\" StrokeDashCap=\"" + xc + "\"")
+            const join = cells.Or(XmlInAttr(e, "stroke-linejoin"), "miter")
+            sb.Append(" StrokeLineJoin=\"" + ("Round" if join == "round" else ("Bevel" if join == "bevel" else "Miter")) + "\"")
+            sb.Append(" StrokeMiterLimit=\"" + SvgToXpsN(numeric.Max(1.0, SvgToXpsNumAttr(e, "stroke-miterlimit", 10.0))) + "\"")
+            const dash = XmlInAttr(e, "stroke-dasharray")
+            if !dash.IsNone() && !cells.IsText(dash, "none") && sw > 0.0 {
+                const ds = cells.NewWriter()
+                for d in SvgToXpsNumbers(cells.OrEmpty(dash)).Items() {
+                    if ds.Len() > 0 {
+                        ds.AppendChar(32)
+                    }
+                    ds.Append(SvgToXpsN(d / sw))
+                }
+                if ds.Len() > 0 {
+                    sb.Append(" StrokeDashArray=\"" + ds.Text() + "\"")
+                }
+                const off = SvgToXpsNumAttr(e, "stroke-dashoffset", 0.0)
+                if numeric.Abs(off) > 0.001 {
+                    sb.Append(" StrokeDashOffset=\"" + SvgToXpsN(off / sw) + "\"")
+                }
+            }
+        }
+        if fillBrush.IsNone() && strokeBrush.IsNone() {
+            sb.Append("/>")
+        } else {
+            sb.Append(">")
+            if !fillBrush.IsNone() {
+                sb.Append("<Path.Fill>" + cells.OrEmpty(fillBrush) + "</Path.Fill>")
+            }
+            if !strokeBrush.IsNone() {
+                sb.Append("<Path.Stroke>" + cells.OrEmpty(strokeBrush) + "</Path.Stroke>")
+            }
+            sb.Append("</Path>")
+        }
+        self.O().Append(sb.Text())
+        .Ok(true)
+    }
+
+    fn Image(self, e xmldoc.Node) Result<bool, values.Fault> {
+        const href = XmlInAttrAny(e, "href")
+        if href.IsNone() || !strings.StartsWith(cells.OrEmpty(href), "data:image/") {
+            return .Err(SvgToXpsUnsupported("image source"))
+        }
+        const comma = cells.IndexOfChar(cells.OrEmpty(href), 44, 0)
+        if comma < 0 || !strings.EndsWith(cells.Substring(cells.OrEmpty(href), 0, comma), ";base64") {
+            return .Err(SvgToXpsUnsupported("image encoding"))
+        }
+        const mime = cells.Substring(cells.OrEmpty(href), 5, cells.IndexOfChar(cells.OrEmpty(href), 59, 0) - 5)
+        const data = values.DecodeBase64(cells.Substring(cells.OrEmpty(href), comma + 1, -1))
+        const ext = "png" if mime == "image/png" else ("jpg" if mime == "image/jpeg" else "")
+        if ext == "" {
+            return .Err(SvgToXpsUnsupported("image type"))
+        }
+        const loader = drawing.NewPictureLoader()
+        loader.Write(data)
+        const done = loader.Close() else fault { return .Err(fault) }
+        discard done
+        const pb = loader.Picture()
+        if pb.IsNull() {
+            return .Err(SvgToXpsUnsupported("image data"))
+        }
+        const x = SvgToXpsNumAttr(e, "x", 0.0)
+        const y = SvgToXpsNumAttr(e, "y", 0.0)
+        const w = SvgToXpsNumAttr(e, "width", f64.From(pb.Width()))
+        const h = SvgToXpsNumAttr(e, "height", f64.From(pb.Height()))
+        const part = self.Res().AddImage(data, ext)
+        const got = self.CanvasOpen(e) else fault { return .Err(fault) }
+        self.O().Append(got)
+        self.O().Append("<Path Data=\"M " + SvgToXpsN(x) + "," + SvgToXpsN(y) + " L " + SvgToXpsN(x + w) + "," + SvgToXpsN(y) + " " + SvgToXpsN(x + w) + "," + SvgToXpsN(y + h) + " " + SvgToXpsN(x) + "," + SvgToXpsN(y + h) + " Z\"><Path.Fill><ImageBrush ImageSource=\"" + part + "\" Viewbox=\"0,0," + format.I32(pb.Width()) + "," + format.I32(pb.Height()) + "\" ViewboxUnits=\"Absolute\" Viewport=\"" + SvgToXpsN(x) + "," + SvgToXpsN(y) + "," + SvgToXpsN(w) + "," + SvgToXpsN(h) + "\" ViewportUnits=\"Absolute\" TileMode=\"None\"/></Path.Fill></Path>")
+        self.O().Append("</Canvas>")
+        .Ok(true)
+    }
+}
+
+fn NoSvgToXps() SvgToXps { SvgToXps { cell = cells.NullCell<svgToXpsData>() } }
+
+fn svgToXpsFields() svgToXpsData {
+
+    svgToXpsData {
+        ids = cells.TextMap<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value })
+        o = cells.NewWriter()
+        res = NoXpsResources()
+        depth = 0
+    }
+}
+
+fn freshSvgToXps() SvgToXps {
+
+    SvgToXps { cell = cells.NewCell(svgToXpsFields()) }
+}
+
+fn NewSvgToXps(res XpsResources) SvgToXps {
+    const made = freshSvgToXps()
+    made.SetRes(res.Clone())
+    made
+}
+
+fn SvgToXpsN(v f64) String {
+    return XmlOutNum(numeric.Round(v * 1000.0) / 1000.0)
+}
+
+fn SvgToXpsUnsupported(what String) values.Fault {
+    return values.NewFault("Singularity.Apps.Publish.XpsError.UNSUPPORTED", what)
+}
+
+fn SvgToXpsNumbers(s String) cells.List<f64> {
+    var v = cells.Reals()
+    const sb = cells.NewWriter()
+    for i in range(0, cells.Length(s) + 1, 1) {
+        const c u8 = cells.ByteAt(s, i) if i < cells.Length(s) else 32
+        const part = cells.IsDigit(values.UintOfI8(values.SmallOfU8(c))) || c == 46 || c == 101 || c == 69 || (c == 45 || c == 43) && (sb.Len() == 0 || cells.ByteAt(sb.Text(), sb.Len() - 1) == 101 || cells.ByteAt(sb.Text(), sb.Len() - 1) == 69)
+        if part {
+            sb.Append(values.ByteText(c))
+        } else {
+            if sb.Len() > 0 {
+                v.Add(values.ParseReal(sb.Text()))
+            }
+            sb.Truncate(0)
+            if c == 45 || c == 43 {
+                sb.Append(values.ByteText(c))
+            }
+        }
+    }
+    return v.Copy()
+}
+
+fn SvgToXpsPathData(d String) Result<String, values.Fault> {
+    const sb = cells.NewWriter()
+    var i = 0
+    var cmd u8 = 77
+    while i < cells.Length(d) {
+        const c = cells.ByteAt(d, i)
+        if cells.IsLetter(values.UintOfI8(values.SmallOfU8(c))) && c != 101 && c != 69 {
+            cmd = c
+            var j = i + 1
+            while j < cells.Length(d) && !(cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(d, j)))) && cells.ByteAt(d, j) != 101 && cells.ByteAt(d, j) != 69) {
+                j += 1
+            }
+            const v = SvgToXpsNumbers(cells.Substring(d, i + 1, j - i - 1))
+            if cmd == 77 || cmd == 76 || cmd == 67 || cmd == 81 || cmd == 109 || cmd == 108 || cmd == 99 || cmd == 113 {
+                if v.Size() % 2 != 0 {
+                    return .Err(SvgToXpsUnsupported("path"))
+                }
+                sb.Append(values.ByteText(cmd))
+                for k in range(0, v.Size(), 2) {
+                    sb.Append(" " + SvgToXpsN(v.At(k)) + "," + SvgToXpsN(v.At(k + 1)))
+                }
+                sb.AppendChar(32)
+            }
+            if cmd == 72 || cmd == 86 || cmd == 104 || cmd == 118 {
+                sb.Append(values.ByteText(cmd))
+                for x in v.Items() {
+                    sb.Append(" " + SvgToXpsN(x))
+                }
+                sb.AppendChar(32)
+            }
+            if cmd == 90 || cmd == 122 {
+                sb.Append("Z ")
+            }
+            if cmd != 77 && cmd != 76 && cmd != 67 && cmd != 81 && cmd != 109 && cmd != 108 && cmd != 99 && cmd != 113 && cmd != 72 && cmd != 86 && cmd != 104 && cmd != 118 && cmd != 90 && cmd != 122 {
+                return .Err(SvgToXpsUnsupported("path command " + values.ByteText(cmd)))
+            }
+            i = j
+        } else {
+            i += 1
+        }
+    }
+    return .Ok(cells.Strip(sb.Text()))
+}
+
+fn SvgToXpsMatrix(t Option<String>) Result<String, values.Fault> {
+    if t.IsNone() || cells.Strip(cells.OrEmpty(t)) == "" return .Ok("")
+    var a = 1.0
+    var b = 0.0
+    var c = 0.0
+    var d = 1.0
+    var e = 0.0
+    var f = 0.0
+    const s = cells.Strip(cells.OrEmpty(t))
+    var pos = 0
+    while pos < cells.Length(s) {
+        const open = cells.IndexOfChar(s, 40, pos)
+        if open < 0 break
+        const close = cells.IndexOfChar(s, 41, open)
+        if close < 0 {
+            return .Err(SvgToXpsUnsupported("transform"))
+        }
+        const fnValue = values.Replaced(cells.Strip(cells.Substring(s, pos, open - pos)), ",", "")
+        const v = SvgToXpsNumbers(cells.Substring(s, open + 1, close - open - 1))
+        var na = 1.0
+        var nb = 0.0
+        var nc = 0.0
+        var nd = 1.0
+        var ne = 0.0
+        var nf = 0.0
+        if fnValue == "matrix" {
+            if v.Size() != 6 {
+                return .Err(SvgToXpsUnsupported("matrix"))
+            }
+            na = v.At(0)
+            nb = v.At(1)
+            nc = v.At(2)
+            nd = v.At(3)
+            ne = v.At(4)
+            nf = v.At(5)
+        }
+        if fnValue == "translate" {
+            ne = v.At(0) if v.Size() > 0 else 0.0
+            nf = v.At(1) if v.Size() > 1 else 0.0
+        }
+        if fnValue == "scale" {
+            na = v.At(0) if v.Size() > 0 else 1.0
+            nd = v.At(1) if v.Size() > 1 else na
+        }
+        if fnValue == "rotate" {
+            const ang = (v.At(0) if v.Size() > 0 else 0.0) * numeric.Pi() / 180.0
+            na = numeric.Cos(ang)
+            nb = numeric.Sin(ang)
+            nc = -numeric.Sin(ang)
+            nd = numeric.Cos(ang)
+        }
+        if fnValue != "matrix" && fnValue != "translate" && fnValue != "scale" && fnValue != "rotate" {
+            return .Err(SvgToXpsUnsupported("transform " + fnValue))
+        }
+        const ra = a * na + c * nb
+        const rb = b * na + d * nb
+        const rc = a * nc + c * nd
+        const rd = b * nc + d * nd
+        const re = a * ne + c * nf + e
+        const rf = b * ne + d * nf + f
+        a = ra
+        b = rb
+        c = rc
+        d = rd
+        e = re
+        f = rf
+        pos = close + 1
+    }
+    return .Ok(SvgToXpsN(a) + "," + SvgToXpsN(b) + "," + SvgToXpsN(c) + "," + SvgToXpsN(d) + "," + SvgToXpsN(e) + "," + SvgToXpsN(f))
+}
+
+fn SvgToXpsColor(spec Option<String>, alpha f64) Result<Option<String>, values.Fault> {
+    if spec.IsNone() || cells.IsText(spec, "none") return .Ok(.None)
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    const s = cells.Strip(cells.OrEmpty(spec))
+    if strings.StartsWith(s, "rgb(") {
+        const inner = cells.Substring(s, 4, cells.Length(s) - 5)
+        const parts = cells.Split(inner, ",", 0)
+        if parts.Size() != 3 {
+            return .Err(SvgToXpsUnsupported("colour"))
+        }
+        const c = values.RealsFilled(3, 0.0)
+        for i in range(0, 3, 1) {
+            const p = cells.Strip(parts.At(i))
+            c.Set(i, values.ParseReal(cells.Substring(p, 0, cells.Length(p) - 1)) / 100.0 if strings.EndsWith(p, "%") else values.ParseReal(p) / 255.0)
+        }
+        r = c.At(0)
+        g = c.At(1)
+        b = c.At(2)
+    } else {
+        if strings.StartsWith(s, "#") && cells.Length(s) == 7 {
+            r = values.RealOfU64(values.ParseUlong("0x" + cells.Substring(s, 1, 2))) / 255.0
+            g = values.RealOfU64(values.ParseUlong("0x" + cells.Substring(s, 3, 2))) / 255.0
+            b = values.RealOfU64(values.ParseUlong("0x" + cells.Substring(s, 5, 2))) / 255.0
+        } else {
+            return .Err(SvgToXpsUnsupported("colour " + s))
+        }
+    }
+    return .Ok(.Some("#" + values.HexUpper(values.UlongOfI32(values.IntOfF64(numeric.Round(numeric.Clamp(alpha, 0.0, 1.0) * 255.0))), 2) + values.HexUpper(values.UlongOfI32(values.IntOfF64(numeric.Round(numeric.Clamp(r, 0.0, 1.0) * 255.0))), 2) + values.HexUpper(values.UlongOfI32(values.IntOfF64(numeric.Round(numeric.Clamp(g, 0.0, 1.0) * 255.0))), 2) + values.HexUpper(values.UlongOfI32(values.IntOfF64(numeric.Round(numeric.Clamp(b, 0.0, 1.0) * 255.0))), 2)))
+}
+
+fn SvgToXpsRefId(v Option<String>) Option<String> {
+    if v.IsNone() return .None
+    const s = cells.Strip(cells.OrEmpty(v))
+    if strings.StartsWith(s, "url(#") && strings.EndsWith(s, ")") return .Some(cells.Substring(s, 5, cells.Length(s) - 6))
+    if strings.StartsWith(s, "#") return .Some(cells.Substring(s, 1, -1))
+    return .None
+}
+
+fn SvgToXpsNumAttr(e xmldoc.Node, name String, fallback f64) f64 {
+    const v = XmlInAttr(e, name)
+    if v.IsNone() return fallback
+    const a = SvgToXpsNumbers(cells.OrEmpty(v))
+    return a.At(0) if a.Size() > 0 else fallback
+}
+
+struct xpsExportData {
+    vectorItems i32
+    rasterItems i32
+    glyphRuns i32
+}
+
+struct XpsExport implements cells.Handle<XpsExport> {
+    cell cells.Cell<xpsExportData>
+
+    fn Clone(self) XpsExport { XpsExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other XpsExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn VectorItems(self) i32 { cells.Read(self.cell, fn(data xpsExportData) i32 { data.vectorItems }) }
+
+    fn SetVectorItems(self, value i32) void { self.cell.Edit(fn(&data xpsExportData) void capture(value) { data.vectorItems = value }) }
+
+    fn RasterItems(self) i32 { cells.Read(self.cell, fn(data xpsExportData) i32 { data.rasterItems }) }
+
+    fn SetRasterItems(self, value i32) void { self.cell.Edit(fn(&data xpsExportData) void capture(value) { data.rasterItems = value }) }
+
+    fn GlyphRuns(self) i32 { cells.Read(self.cell, fn(data xpsExportData) i32 { data.glyphRuns }) }
+
+    fn SetGlyphRuns(self, value i32) void { self.cell.Edit(fn(&data xpsExportData) void capture(value) { data.glyphRuns = value }) }
+
+    fn SvgOf(self, r Renderer, it Item, master bool, page i32, w f64, h f64) Result<String, values.Fault> {
+        const tmp = values.JoinPath([values.TemporaryDirectory(), "publish-xps-" + XpsResourcesNewGuid() + ".svg"])
+        const s = sit.NewSvgSurface(tmp, w, h)
+        const cr = sit.NewCanvas(s)
+        r.DrawItem(cr, it, master, page)
+        s.Finish()
+        var text Option<String> = .None
+        const got = values.ReadFile(tmp) else fault { return .Err(fault) }
+        text = .Some(got.Text())
+        discard values.RemoveFile(tmp)
+        return .Ok(cells.OrEmpty(text))
+    }
+
+    fn RasterOf(self, r Renderer, it Item, master bool, page i32, dpi f64, res XpsResources) String {
+        const b = it.Bounds()
+        const pad = 40.0
+        const x0 = b.X - pad
+        const y0 = b.Y - pad
+        const bw = b.W + 2.0 * pad
+        const bh = b.H + 2.0 * pad
+        const sc = dpi / 72.0
+        const pw = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(bw * sc)))
+        const ph = numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(bh * sc)))
+        const surf = drawing.NewPicture(pw, ph)
+        const cr = surf.Canvas()
+        cr.Scale(sc, sc)
+        cr.Translate(-x0, -y0)
+        r.DrawItem(cr, it, master, page)
+        const part = res.AddImage(XpsExportSurfacePng(surf), "png")
+        return "<Path Data=\"M " + XpsExportN(x0) + "," + XpsExportN(y0) + " L " + XpsExportN(x0 + bw) + "," + XpsExportN(y0) + " " + XpsExportN(x0 + bw) + "," + XpsExportN(y0 + bh) + " " + XpsExportN(x0) + "," + XpsExportN(y0 + bh) + " Z\"><Path.Fill><ImageBrush ImageSource=\"" + part + "\" Viewbox=\"0,0," + format.I32(pw) + "," + format.I32(ph) + "\" ViewboxUnits=\"Absolute\" Viewport=\"" + XpsExportN(x0) + "," + XpsExportN(y0) + "," + XpsExportN(bw) + "," + XpsExportN(bh) + "\" ViewportUnits=\"Absolute\" TileMode=\"None\"/></Path.Fill></Path>"
+    }
+
+    fn Write(self, pubValue Publication, opts ExportOptions, path String) Result<i32, values.Fault> {
+        const pages = ExporterParseRanges(opts.Ranges(), pubValue.Pages().Size())
+        if pages.Size() == 0 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "There are no pages to export.")))
+        }
+        const r = NewRenderer(pubValue, NoLayoutCache())
+        r.Opts().SetPrint(true)
+        r.Opts().SetOversetMarks(false)
+        r.Opts().SetPlaceholders(false)
+        r.Opts().SetLinks(true)
+        const pageMap = cells.IntMap<i32>(fn(value i32) i32 { value })
+        for i in range(0, pages.Size(), 1) {
+            pageMap.Set(pages.At(i), i + 1)
+        }
+        r.Opts().SetPageMap(pageMap.Clone())
+        const res = NewXpsResources()
+        const zip = NewZipWriter()
+        const ns = XpsExportNs()
+        const k = 96.0 / 72.0
+        const dpi = numeric.Max(150.0, opts.Dpi())
+        const w = pubValue.Settings().Width()
+        const h = pubValue.Settings().Height()
+        const fdoc = cells.NewWriterWith("<FixedDocument xmlns=\"" + ns + "\">")
+        const pageXml = cells.Texts()
+        const pageRels = cells.Handles<cells.Set<String>>()
+        for pi in range(0, pages.Size(), 1) {
+            const page = pages.At(pi)
+            fdoc.Append("<PageContent Source=\"/Documents/1/Pages/" + format.I32(pi + 1) + ".fpage\" Width=\"" + XpsExportN(w * k) + "\" Height=\"" + XpsExportN(h * k) + "\"><PageContent.LinkTargets><LinkTarget Name=\"page" + format.I32(pi + 1) + "\"/></PageContent.LinkTargets></PageContent>")
+            res.SetPageParts(cells.TextSet())
+            const sb = cells.NewWriter()
+            sb.Append("<FixedPage xmlns=\"" + ns + "\" Width=\"" + XpsExportN(w * k) + "\" Height=\"" + XpsExportN(h * k) + "\" xml:lang=\"" + XpsExportLangTag() + "\"><Canvas Name=\"page" + format.I32(pi + 1) + "\" RenderTransform=\"" + XpsExportN(k) + ",0,0," + XpsExportN(k) + ",0,0\">")
+            sb.Append("<Path Data=\"M 0,0 L " + XpsExportN(w) + ",0 " + XpsExportN(w) + "," + XpsExportN(h) + " 0," + XpsExportN(h) + " Z\" Fill=\"#FFFFFFFF\"/>")
+            const all = cells.Handles<Item>()
+            const masters = cells.NewSet<Item>(fn(value Item) Item { value.Clone() }, fn(left Item, right Item) bool { left.Same(right) }, fn(value Item) u64 { value.Id() })
+            for it in pubValue.MasterItemsFor(page).Items() {
+                all.Add(it.Clone())
+                discard masters.Add(it.Clone())
+            }
+            all.AddAll(pubValue.Pages().At(page).Items())
+            const links = cells.Handles<LinkArea>()
+            for it2 in r.Ordered(all).Items() {
+                if !r.ItemVisible(it2) continue
+                const master = masters.Has(it2)
+                const sink = NewXpsGlyphSink(res)
+                sink.SetOpacity(it2.Opacity())
+                var graphics Option<String> = .None
+                if XpsExportNeedsRaster(it2) {
+                    r.Opts().SetGlyphSink(NoGlyphSink())
+                    r.Opts().SetLinkSink(cells.NullList<LinkArea>())
+                    graphics = .Some(self.RasterOf(r, it2, master, page, dpi, res))
+                    sink.SetInvisible(true)
+                    r.Opts().SetGlyphSink(sink.base.Clone())
+                    r.Opts().SetLinkSink(links.Clone())
+                    const got = self.SvgOf(r, it2, master, page, w, h) else fault { return .Err(fault) }
+                    self.SetRasterItems(self.RasterItems() + 1)
+                } else {
+                    r.Opts().SetGlyphSink(sink.base.Clone())
+                    r.Opts().SetLinkSink(links.Clone())
+                    const got = self.SvgOf(r, it2, master, page, w, h) else fault { return .Err(fault) }
+                    const svg = strings.Copy(got)
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        const conv = NewSvgToXps(res)
+                        const got2 = conv.Convert(svg) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        graphics = .Some(strings.Copy(got2))
+                        self.SetVectorItems(self.VectorItems() + 1)
+                        break
+                    }
+                    match failure {
+                        Some(raised): {
+                            if raised.Matches("Singularity.Apps.Publish.XpsError") {
+                                const e = raised.Clone()
+                                r.Opts().SetGlyphSink(NoGlyphSink())
+                                r.Opts().SetLinkSink(cells.NullList<LinkArea>())
+                                graphics = .Some(self.RasterOf(r, it2, master, page, dpi, res))
+                                self.SetRasterItems(self.RasterItems() + 1)
+                            } else {
+                                return .Err(raised.Clone())
+                            }
+                        }
+                        None: {}
+                    }
+                }
+                r.Opts().SetGlyphSink(NoGlyphSink())
+                r.Opts().SetLinkSink(cells.NullList<LinkArea>())
+                sb.Append(cells.OrEmpty(graphics))
+                sb.Append(sink.OutXml().Text())
+                self.SetGlyphRuns(self.GlyphRuns() + sink.Runs())
+            }
+            for la in links.Items() {
+                var uri Option<String> = .None
+                if strings.StartsWith(la.Link(), "page:") {
+                    const pg = numeric.ParseInt(cells.Substring(la.Link(), 5, -1))
+                    if pageMap.Has(pg) {
+                        uri = .Some("../FixedDoc.fdoc#page" + format.I32(values.ValueOr<i32>(pageMap.Get(pg), 0)))
+                    }
+                } else {
+                    if strings.StartsWith(la.Link(), "bookmark:") {
+                        const b = pubValue.Bookmark(cells.Substring(la.Link(), 9, -1))
+                        if !b.IsNull() && pageMap.Has(b.Page()) {
+                            uri = .Some("../FixedDoc.fdoc#page" + format.I32(values.ValueOr<i32>(pageMap.Get(b.Page()), 0)))
+                        }
+                    } else {
+                        uri = .Some(HtmlExportLinkHref(la.Link()))
+                    }
+                }
+                if uri.IsNone() continue
+                const x0 = la.Rect().X
+                const y0 = la.Rect().Y
+                const x1 = la.Rect().X + la.Rect().W
+                const y1 = la.Rect().Y + la.Rect().H
+                sb.Append("<Path Data=\"M " + XpsExportN(x0) + "," + XpsExportN(y0) + " L " + XpsExportN(x1) + "," + XpsExportN(y0) + " " + XpsExportN(x1) + "," + XpsExportN(y1) + " " + XpsExportN(x0) + "," + XpsExportN(y1) + " Z\" Fill=\"#00FFFFFF\" FixedPage.NavigateUri=\"" + XmlOutEsc(cells.OrEmpty(uri)) + "\"/>")
+            }
+            sb.Append("</Canvas></FixedPage>")
+            pageXml.Add(sb.Text())
+            pageRels.Add(res.PageParts())
+        }
+        fdoc.Append("</FixedDocument>")
+        const types = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"fdseq\" ContentType=\"application/vnd.ms-package.xps-fixeddocumentsequence+xml\"/><Default Extension=\"fdoc\" ContentType=\"application/vnd.ms-package.xps-fixeddocument+xml\"/><Default Extension=\"fpage\" ContentType=\"application/vnd.ms-package.xps-fixedpage+xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/><Default Extension=\"odttf\" ContentType=\"application/vnd.ms-package.obfuscated-opentype\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>")
+        const done = zip.AddText("[Content_Types].xml", types.Text(), true) else fault { return .Err(fault) }
+        discard done
+        const done2 = zip.AddText("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"R0\" Type=\"" + ns + "/fixedrepresentation\" Target=\"/FixedDocSeq.fdseq\"/><Relationship Id=\"R1\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"/docProps/core.xml\"/></Relationships>", true) else fault { return .Err(fault) }
+        discard done2
+        const core = NewXmlOut(true)
+        discard core.Start("cp:coreProperties").A("xmlns:cp", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties").A("xmlns:dc", "http://purl.org/dc/elements/1.1/").A("xmlns:dcterms", "http://purl.org/dc/terms/").A("xmlns:xsi", "http://www.w3.org/2001/XMLSchema-instance")
+        if pubValue.Meta().Title() != "" {
+            discard core.Element("dc:title", pubValue.Meta().Title())
+        }
+        if pubValue.Meta().Author() != "" {
+            discard core.Element("dc:creator", pubValue.Meta().Author())
+        }
+        if pubValue.Meta().Subject() != "" {
+            discard core.Element("dc:subject", pubValue.Meta().Subject())
+        }
+        if pubValue.Meta().Keywords() != "" {
+            discard core.Element("cp:keywords", pubValue.Meta().Keywords())
+        }
+        discard core.Start("dcterms:created").A("xsi:type", "dcterms:W3CDTF").Text(platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%SZ")).End()
+        discard core.End()
+        const done3 = zip.AddText("docProps/core.xml", core.Finish(), true) else fault { return .Err(fault) }
+        discard done3
+        const done4 = zip.AddText("FixedDocSeq.fdseq", "<FixedDocumentSequence xmlns=\"" + ns + "\"><DocumentReference Source=\"/Documents/1/FixedDoc.fdoc\"/></FixedDocumentSequence>", true) else fault { return .Err(fault) }
+        discard done4
+        const done5 = zip.AddText("Documents/1/FixedDoc.fdoc", fdoc.Text(), true) else fault { return .Err(fault) }
+        discard done5
+        for i in range(0, pageXml.Size(), 1) {
+            const done6 = zip.AddText("Documents/1/Pages/" + format.I32(i + 1) + ".fpage", pageXml.At(i), true) else fault { return .Err(fault) }
+            discard done6
+            const rels = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+            var rid = 1
+            for part in pageRels.At(i).Keys().Items() {
+                const before = rid
+                rid += 1
+                rels.Append("<Relationship Id=\"R" + format.I32(before) + "\" Type=\"" + ns + "/required-resource\" Target=\"" + part + "\"/>")
+            }
+            rels.Append("</Relationships>")
+            const done7 = zip.AddText("Documents/1/Pages/_rels/" + format.I32(i + 1) + ".fpage.rels", rels.Text(), true) else fault { return .Err(fault) }
+            discard done7
+        }
+        var i = 0
+        while i < res.ImageParts().Size() {
+            const done6 = zip.Add(cells.Substring(res.ImageParts().At(i), 1, -1), res.ImageData().At(i), false) else fault { return .Err(fault) }
+            discard done6
+            i += 1
+        }
+        for f in res.Fonts().Values().Items() {
+            const done6 = zip.Add(cells.Substring(f.Part(), 1, -1), f.Data(), true) else fault { return .Err(fault) }
+            discard done6
+        }
+        const done6 = values.WriteFile(path, zip.Finish()) else fault { return .Err(fault) }
+        discard done6
+        return .Ok(pages.Size())
+    }
+}
+
+fn NoXpsExport() XpsExport { XpsExport { cell = cells.NullCell<xpsExportData>() } }
+
+fn xpsExportFields() xpsExportData {
+
+    xpsExportData {
+        vectorItems = 0
+        rasterItems = 0
+        glyphRuns = 0
+    }
+}
+
+fn freshXpsExport() XpsExport {
+
+    XpsExport { cell = cells.NewCell(xpsExportFields()) }
+}
+
+fn NewXpsExport() XpsExport {
+    const made = freshXpsExport()
+    made
+}
+
+fn XpsExportNs() String { "http://schemas.microsoft.com/xps/2005/06" }
+
+fn XpsExportSurfacePng(surf drawing.Picture) values.Octets { surf.Png() }
+
+fn XpsExportN(v f64) String {
+    return XmlOutNum(numeric.Round(v * 1000.0) / 1000.0)
+}
+
+fn XpsExportLangTag() String {
+    const l = values.LanguageNames().At(0)
+    if l == "C" || l == "POSIX" || l == "" return "en-US"
+    return values.Replaced(cells.Split(cells.Split(l, ".", 0).At(0), "@", 0).At(0), "_", "-")
+}
+
+fn XpsExportNeedsRaster(it Item) bool {
+    const fx = it.Effects()
+    if fx.Glow() || fx.Reflection() || fx.Bevel() || fx.SoftEdges() > 0.01 || it.Shadow().Enabled() return true
+    if it.BorderArt().Visible() return true
+    if it.Fill().Kind() == FillKind.Pattern || it.Fill().Kind() == FillKind.Texture return true
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            if XpsExportNeedsRaster(c) return true
+        }
+    }
+    return false
+}
+
+fn XpsExportExport(pubValue Publication, opts ExportOptions, path String) Result<i32, values.Fault> {
+    const got = NewXpsExport().Write(pubValue, opts, path) else fault { return .Err(fault) }
+    return .Ok(got)
+}

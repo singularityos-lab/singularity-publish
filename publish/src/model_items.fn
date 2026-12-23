@@ -1,0 +1,2802 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import std.text as strings
+
+enum ItemKind {
+    Text
+    Image
+    Shape
+    Table
+    Group
+}
+
+methods ItemKind {
+    fn Value(self) i32 {
+        match self {
+            Text: 0
+            Image: 1
+            Shape: 2
+            Table: 3
+            Group: 4
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            Image: {
+                return "image"
+            }
+            Shape: {
+                return "shape"
+            }
+            Table: {
+                return "table"
+            }
+            Group: {
+                return "group"
+            }
+            _: {
+                return "text"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ItemKindOf(value i32) ItemKind {
+    if value == 1 return ItemKind.Image
+    if value == 2 return ItemKind.Shape
+    if value == 3 return ItemKind.Table
+    if value == 4 return ItemKind.Group
+    ItemKind.Text
+}
+
+enum FillKind {
+    None
+    Solid
+    Linear
+    Radial
+    Pattern
+    Texture
+    Picture
+}
+
+methods FillKind {
+    fn Value(self) i32 {
+        match self {
+            None: 0
+            Solid: 1
+            Linear: 2
+            Radial: 3
+            Pattern: 4
+            Texture: 5
+            Picture: 6
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            Solid: {
+                return "solid"
+            }
+            Linear: {
+                return "linear"
+            }
+            Radial: {
+                return "radial"
+            }
+            Pattern: {
+                return "pattern"
+            }
+            Texture: {
+                return "texture"
+            }
+            Picture: {
+                return "picture"
+            }
+            _: {
+                return "none"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn FillKindOf(value i32) FillKind {
+    if value == 1 return FillKind.Solid
+    if value == 2 return FillKind.Linear
+    if value == 3 return FillKind.Radial
+    if value == 4 return FillKind.Pattern
+    if value == 5 return FillKind.Texture
+    if value == 6 return FillKind.Picture
+    FillKind.None
+}
+
+fn FillKindParse(s String) FillKind {
+    if s == "solid" return FillKind.Solid
+    if s == "linear" return FillKind.Linear
+    if s == "radial" return FillKind.Radial
+    if s == "pattern" return FillKind.Pattern
+    if s == "texture" return FillKind.Texture
+    if s == "picture" return FillKind.Picture
+    return FillKind.None
+}
+
+enum DashKind {
+    Solid
+    Dash
+    Dot
+    DashDot
+}
+
+methods DashKind {
+    fn Value(self) i32 {
+        match self {
+            Solid: 0
+            Dash: 1
+            Dot: 2
+            DashDot: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn DashKindOf(value i32) DashKind {
+    if value == 1 return DashKind.Dash
+    if value == 2 return DashKind.Dot
+    if value == 3 return DashKind.DashDot
+    DashKind.Solid
+}
+
+enum CornerKind {
+    None
+    Rounded
+    Bevel
+    Inset
+    InverseRounded
+}
+
+methods CornerKind {
+    fn Value(self) i32 {
+        match self {
+            None: 0
+            Rounded: 1
+            Bevel: 2
+            Inset: 3
+            InverseRounded: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn CornerKindOf(value i32) CornerKind {
+    if value == 1 return CornerKind.Rounded
+    if value == 2 return CornerKind.Bevel
+    if value == 3 return CornerKind.Inset
+    if value == 4 return CornerKind.InverseRounded
+    CornerKind.None
+}
+
+enum WrapMode {
+    None
+    BoundingBox
+    Contour
+    Jump
+    Through
+    Behind
+    InFront
+}
+
+methods WrapMode {
+    fn Value(self) i32 {
+        match self {
+            None: 0
+            BoundingBox: 1
+            Contour: 2
+            Jump: 3
+            Through: 4
+            Behind: 5
+            InFront: 6
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            BoundingBox: {
+                return "box"
+            }
+            Contour: {
+                return "contour"
+            }
+            Jump: {
+                return "jump"
+            }
+            Through: {
+                return "through"
+            }
+            Behind: {
+                return "behind"
+            }
+            InFront: {
+                return "front"
+            }
+            _: {
+                return "none"
+            }
+        }
+    }
+
+    fn Wraps(self) bool {
+        return self.Value() == WrapMode.BoundingBox.Value() || self.Value() == WrapMode.Contour.Value() || self.Value() == WrapMode.Jump.Value() || self.Value() == WrapMode.Through.Value()
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn WrapModeOf(value i32) WrapMode {
+    if value == 1 return WrapMode.BoundingBox
+    if value == 2 return WrapMode.Contour
+    if value == 3 return WrapMode.Jump
+    if value == 4 return WrapMode.Through
+    if value == 5 return WrapMode.Behind
+    if value == 6 return WrapMode.InFront
+    WrapMode.None
+}
+
+fn WrapModeParse(s String) WrapMode {
+    if s == "box" return WrapMode.BoundingBox
+    if s == "contour" return WrapMode.Contour
+    if s == "jump" return WrapMode.Jump
+    if s == "through" return WrapMode.Through
+    if s == "behind" return WrapMode.Behind
+    if s == "front" return WrapMode.InFront
+    return WrapMode.None
+}
+
+enum WrapSide {
+    Both
+    Largest
+    Left
+    Right
+}
+
+methods WrapSide {
+    fn Value(self) i32 {
+        match self {
+            Both: 0
+            Largest: 1
+            Left: 2
+            Right: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn WrapSideOf(value i32) WrapSide {
+    if value == 1 return WrapSide.Largest
+    if value == 2 return WrapSide.Left
+    if value == 3 return WrapSide.Right
+    WrapSide.Both
+}
+
+enum FitMode {
+    Fill
+    Fit
+    Stretch
+    Manual
+}
+
+methods FitMode {
+    fn Value(self) i32 {
+        match self {
+            Fill: 0
+            Fit: 1
+            Stretch: 2
+            Manual: 3
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            Fit: {
+                return "fit"
+            }
+            Stretch: {
+                return "stretch"
+            }
+            Manual: {
+                return "manual"
+            }
+            _: {
+                return "fill"
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn FitModeOf(value i32) FitMode {
+    if value == 1 return FitMode.Fit
+    if value == 2 return FitMode.Stretch
+    if value == 3 return FitMode.Manual
+    FitMode.Fill
+}
+
+fn FitModeParse(s String) FitMode {
+    if s == "fit" return FitMode.Fit
+    if s == "stretch" return FitMode.Stretch
+    if s == "manual" return FitMode.Manual
+    return FitMode.Fill
+}
+
+enum ShapeKind {
+    Rect
+    Ellipse
+    Polygon
+    Star
+    Line
+    Path
+    Wordart
+}
+
+methods ShapeKind {
+    fn Value(self) i32 {
+        match self {
+            Rect: 0
+            Ellipse: 1
+            Polygon: 2
+            Star: 3
+            Line: 4
+            Path: 5
+            Wordart: 6
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            Ellipse: {
+                return "ellipse"
+            }
+            Polygon: {
+                return "polygon"
+            }
+            Star: {
+                return "star"
+            }
+            Line: {
+                return "line"
+            }
+            Path: {
+                return "path"
+            }
+            Wordart: {
+                return "wordart"
+            }
+            _: {
+                return "rect"
+            }
+        }
+    }
+
+    fn Label(self) String {
+        match self {
+            Ellipse: {
+                return i18n.TrIn("singularity-publish", "Ellipse")
+            }
+            Polygon: {
+                return i18n.TrIn("singularity-publish", "Polygon")
+            }
+            Star: {
+                return i18n.TrIn("singularity-publish", "Star")
+            }
+            Line: {
+                return i18n.TrIn("singularity-publish", "Line")
+            }
+            Path: {
+                return i18n.TrIn("singularity-publish", "Path")
+            }
+            Wordart: {
+                return i18n.TrIn("singularity-publish", "WordArt")
+            }
+            _: {
+                return i18n.TrIn("singularity-publish", "Rectangle")
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ShapeKindOf(value i32) ShapeKind {
+    if value == 1 return ShapeKind.Ellipse
+    if value == 2 return ShapeKind.Polygon
+    if value == 3 return ShapeKind.Star
+    if value == 4 return ShapeKind.Line
+    if value == 5 return ShapeKind.Path
+    if value == 6 return ShapeKind.Wordart
+    ShapeKind.Rect
+}
+
+fn ShapeKindParse(s String) ShapeKind {
+    if s == "ellipse" return ShapeKind.Ellipse
+    if s == "polygon" return ShapeKind.Polygon
+    if s == "star" return ShapeKind.Star
+    if s == "line" return ShapeKind.Line
+    if s == "path" return ShapeKind.Path
+    if s == "wordart" return ShapeKind.Wordart
+    return ShapeKind.Rect
+}
+
+enum WarpKind {
+    None
+    ArchUp
+    ArchDown
+    Circle
+    Wave
+    Inflate
+    Deflate
+    SlantUp
+    SlantDown
+    TriangleUp
+    FadeRight
+    Cascade
+}
+
+methods WarpKind {
+    fn Value(self) i32 {
+        match self {
+            None: 0
+            ArchUp: 1
+            ArchDown: 2
+            Circle: 3
+            Wave: 4
+            Inflate: 5
+            Deflate: 6
+            SlantUp: 7
+            SlantDown: 8
+            TriangleUp: 9
+            FadeRight: 10
+            Cascade: 11
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            ArchUp: {
+                return "arch-up"
+            }
+            ArchDown: {
+                return "arch-down"
+            }
+            Circle: {
+                return "circle"
+            }
+            Wave: {
+                return "wave"
+            }
+            Inflate: {
+                return "inflate"
+            }
+            Deflate: {
+                return "deflate"
+            }
+            SlantUp: {
+                return "slant-up"
+            }
+            SlantDown: {
+                return "slant-down"
+            }
+            TriangleUp: {
+                return "triangle-up"
+            }
+            FadeRight: {
+                return "fade-right"
+            }
+            Cascade: {
+                return "cascade"
+            }
+            _: {
+                return "none"
+            }
+        }
+    }
+
+    fn Label(self) String {
+        match self {
+            ArchUp: {
+                return i18n.TrIn("singularity-publish", "Arch Up")
+            }
+            ArchDown: {
+                return i18n.TrIn("singularity-publish", "Arch Down")
+            }
+            Circle: {
+                return i18n.TrIn("singularity-publish", "Circle")
+            }
+            Wave: {
+                return i18n.TrIn("singularity-publish", "Wave")
+            }
+            Inflate: {
+                return i18n.TrIn("singularity-publish", "Inflate")
+            }
+            Deflate: {
+                return i18n.TrIn("singularity-publish", "Deflate")
+            }
+            SlantUp: {
+                return i18n.TrIn("singularity-publish", "Slant Up")
+            }
+            SlantDown: {
+                return i18n.TrIn("singularity-publish", "Slant Down")
+            }
+            TriangleUp: {
+                return i18n.TrIn("singularity-publish", "Triangle")
+            }
+            FadeRight: {
+                return i18n.TrIn("singularity-publish", "Fade Right")
+            }
+            Cascade: {
+                return i18n.TrIn("singularity-publish", "Cascade Up")
+            }
+            _: {
+                return i18n.TrIn("singularity-publish", "Plain")
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn WarpKindOf(value i32) WarpKind {
+    if value == 1 return WarpKind.ArchUp
+    if value == 2 return WarpKind.ArchDown
+    if value == 3 return WarpKind.Circle
+    if value == 4 return WarpKind.Wave
+    if value == 5 return WarpKind.Inflate
+    if value == 6 return WarpKind.Deflate
+    if value == 7 return WarpKind.SlantUp
+    if value == 8 return WarpKind.SlantDown
+    if value == 9 return WarpKind.TriangleUp
+    if value == 10 return WarpKind.FadeRight
+    if value == 11 return WarpKind.Cascade
+    WarpKind.None
+}
+
+fn WarpKindParse(s String) WarpKind {
+    for k in WarpKindAll().Items() {
+        if k.ToString() == s return k
+    }
+    return WarpKind.None
+}
+
+fn WarpKindAll() cells.List<WarpKind> {
+    const items = cells.NewList<WarpKind>(fn(value WarpKind) WarpKind { value }, fn(left WarpKind, right WarpKind) bool { left == right })
+    items.Add(WarpKind.None)
+    items.Add(WarpKind.ArchUp)
+    items.Add(WarpKind.ArchDown)
+    items.Add(WarpKind.Circle)
+    items.Add(WarpKind.Wave)
+    items.Add(WarpKind.Inflate)
+    items.Add(WarpKind.Deflate)
+    items.Add(WarpKind.SlantUp)
+    items.Add(WarpKind.SlantDown)
+    items.Add(WarpKind.TriangleUp)
+    items.Add(WarpKind.FadeRight)
+    items.Add(WarpKind.Cascade)
+    return items.Clone()
+}
+
+struct Point {
+    X f64
+    Y f64
+
+}
+
+fn ZeroPoint() Point {
+    Point { X = 0.0 Y = 0.0 }
+}
+
+fn valuePoint(from Option<Point>) Point {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+fn NewPoint(x f64, y f64) Point {
+    var made = ZeroPoint()
+    made.X = x
+    made.Y = y
+    made
+}
+
+struct gradientStopData {
+    offset f64
+    color String
+    opacity f64
+}
+
+struct GradientStop implements cells.Handle<GradientStop> {
+    cell cells.Cell<gradientStopData>
+
+    fn Clone(self) GradientStop { GradientStop { cell = self.cell.Clone() } }
+
+    fn Same(self, other GradientStop) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Offset(self) f64 { cells.Read(self.cell, fn(data gradientStopData) f64 { data.offset }) }
+
+    fn SetOffset(self, value f64) void { self.cell.Edit(fn(&data gradientStopData) void capture(value) { data.offset = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data gradientStopData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data gradientStopData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Opacity(self) f64 { cells.Read(self.cell, fn(data gradientStopData) f64 { data.opacity }) }
+
+    fn SetOpacity(self, value f64) void { self.cell.Edit(fn(&data gradientStopData) void capture(value) { data.opacity = value }) }
+}
+
+fn NoGradientStop() GradientStop { GradientStop { cell = cells.NullCell<gradientStopData>() } }
+
+fn gradientStopFields() gradientStopData {
+
+    gradientStopData {
+        offset = 0.0
+        color = ""
+        opacity = 0.0
+    }
+}
+
+fn freshGradientStop() GradientStop {
+
+    GradientStop { cell = cells.NewCell(gradientStopFields()) }
+}
+
+fn NewGradientStop(offset f64, color String, opacity f64) GradientStop {
+    const made = freshGradientStop()
+    made.SetOffset(offset)
+    made.SetColor(strings.Copy(color))
+    made.SetOpacity(opacity)
+    made
+}
+
+struct fillData {
+    kind FillKind
+    color String
+    angle f64
+    stops cells.List<GradientStop>
+    pattern String
+    bgColor String
+    texture String
+    media String
+    link String
+    tile bool
+    tileScale f64
+}
+
+struct Fill implements cells.Handle<Fill> {
+    cell cells.Cell<fillData>
+
+    fn Clone(self) Fill { Fill { cell = self.cell.Clone() } }
+
+    fn Same(self, other Fill) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) FillKind { cells.Read(self.cell, fn(data fillData) FillKind { data.kind }) }
+
+    fn SetKind(self, value FillKind) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.kind = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data fillData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Angle(self) f64 { cells.Read(self.cell, fn(data fillData) f64 { data.angle }) }
+
+    fn SetAngle(self, value f64) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.angle = value }) }
+
+    fn Stops(self) cells.List<GradientStop> { cells.Read(self.cell, fn(data fillData) cells.List<GradientStop> { data.stops.Clone() }) }
+
+    fn SetStops(self, value cells.List<GradientStop>) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.stops = value.Clone() }) }
+
+    fn Pattern(self) String { cells.Read(self.cell, fn(data fillData) String { strings.Copy(data.pattern) }) }
+
+    fn SetPattern(self, value String) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.pattern = strings.Copy(value) }) }
+
+    fn BgColor(self) String { cells.Read(self.cell, fn(data fillData) String { strings.Copy(data.bgColor) }) }
+
+    fn SetBgColor(self, value String) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.bgColor = strings.Copy(value) }) }
+
+    fn Texture(self) String { cells.Read(self.cell, fn(data fillData) String { strings.Copy(data.texture) }) }
+
+    fn SetTexture(self, value String) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.texture = strings.Copy(value) }) }
+
+    fn Media(self) String { cells.Read(self.cell, fn(data fillData) String { strings.Copy(data.media) }) }
+
+    fn SetMedia(self, value String) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.media = strings.Copy(value) }) }
+
+    fn Link(self) String { cells.Read(self.cell, fn(data fillData) String { strings.Copy(data.link) }) }
+
+    fn SetLink(self, value String) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.link = strings.Copy(value) }) }
+
+    fn Tile(self) bool { cells.Read(self.cell, fn(data fillData) bool { data.tile }) }
+
+    fn SetTile(self, value bool) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.tile = value }) }
+
+    fn TileScale(self) f64 { cells.Read(self.cell, fn(data fillData) f64 { data.tileScale }) }
+
+    fn SetTileScale(self, value f64) void { self.cell.Edit(fn(&data fillData) void capture(value) { data.tileScale = value }) }
+
+    fn Duplicate(self) Fill {
+        const f = NewFill()
+        f.SetKind(self.Kind())
+        f.SetColor(self.Color())
+        f.SetAngle(self.Angle())
+        for s in self.Stops().Items() {
+            f.Stops().Add(NewGradientStop(s.Offset(), s.Color(), s.Opacity()))
+        }
+        f.SetPattern(self.Pattern())
+        f.SetBgColor(self.BgColor())
+        f.SetTexture(self.Texture())
+        f.SetMedia(self.Media())
+        f.SetLink(self.Link())
+        f.SetTile(self.Tile())
+        f.SetTileScale(self.TileScale())
+        return f
+    }
+
+    fn Visible(self) bool {
+        return self.Kind() != FillKind.None && (self.Kind() != FillKind.Solid || self.Color() != ColorRefNone())
+    }
+
+    fn Colors(self) cells.List<String> {
+        const l = cells.Texts()
+        if self.Kind() == FillKind.Solid {
+            l.Add(self.Color())
+        } else {
+            if self.Kind() == FillKind.Pattern {
+                l.Add(self.Color())
+                if self.BgColor() != ColorRefNone() {
+                    l.Add(self.BgColor())
+                }
+            } else {
+                if self.Kind() == FillKind.Linear || self.Kind() == FillKind.Radial {
+                    for s in self.Stops().Items() {
+                        l.Add(s.Color())
+                    }
+                }
+            }
+        }
+        return l
+    }
+}
+
+fn NoFill() Fill { Fill { cell = cells.NullCell<fillData>() } }
+
+fn fillFields() fillData {
+
+    fillData {
+        kind = FillKind.None
+        color = ColorRefNone()
+        angle = 90.0
+        stops = cells.Handles<GradientStop>()
+        pattern = ""
+        bgColor = ColorRefPaper()
+        texture = ""
+        media = ""
+        link = ""
+        tile = false
+        tileScale = 1.0
+    }
+}
+
+fn freshFill() Fill {
+
+    Fill { cell = cells.NewCell(fillFields()) }
+}
+
+fn NewFill() Fill {
+    const made = freshFill()
+    made
+}
+
+fn NewFillSolid(color String) Fill {
+    const made = freshFill()
+    made.SetKind(FillKind.None if color == ColorRefNone() else FillKind.Solid)
+    made.SetColor(strings.Copy(color))
+    made
+}
+
+fn NewFillLinear(a String, b String, angle f64) Fill {
+    const made = freshFill()
+    made.SetKind(FillKind.Linear)
+    made.SetAngle(angle)
+    made.SetColor(strings.Copy(a))
+    made.Stops().Add(NewGradientStop(0.0, a, 1.0))
+    made.Stops().Add(NewGradientStop(1.0, b, 1.0))
+    made
+}
+
+struct strokeData {
+    color String
+    width f64
+    dash DashKind
+    cap i32
+    join i32
+    arrowStart i32
+    arrowEnd i32
+}
+
+struct Stroke implements cells.Handle<Stroke> {
+    cell cells.Cell<strokeData>
+
+    fn Clone(self) Stroke { Stroke { cell = self.cell.Clone() } }
+
+    fn Same(self, other Stroke) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data strokeData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data strokeData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data strokeData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data strokeData) void capture(value) { data.width = value }) }
+
+    fn Dash(self) DashKind { cells.Read(self.cell, fn(data strokeData) DashKind { data.dash }) }
+
+    fn SetDash(self, value DashKind) void { self.cell.Edit(fn(&data strokeData) void capture(value) { data.dash = value }) }
+
+    fn Cap(self) i32 { cells.Read(self.cell, fn(data strokeData) i32 { data.cap }) }
+
+    fn SetCap(self, value i32) void { self.cell.Edit(fn(&data strokeData) void capture(value) { data.cap = value }) }
+
+    fn Join(self) i32 { cells.Read(self.cell, fn(data strokeData) i32 { data.join }) }
+
+    fn SetJoin(self, value i32) void { self.cell.Edit(fn(&data strokeData) void capture(value) { data.join = value }) }
+
+    fn ArrowStart(self) i32 { cells.Read(self.cell, fn(data strokeData) i32 { data.arrowStart }) }
+
+    fn SetArrowStart(self, value i32) void { self.cell.Edit(fn(&data strokeData) void capture(value) { data.arrowStart = value }) }
+
+    fn ArrowEnd(self) i32 { cells.Read(self.cell, fn(data strokeData) i32 { data.arrowEnd }) }
+
+    fn SetArrowEnd(self, value i32) void { self.cell.Edit(fn(&data strokeData) void capture(value) { data.arrowEnd = value }) }
+
+    fn Visible(self) bool {
+        return self.Color() != ColorRefNone() && self.Width() > 0.0
+    }
+
+    fn Duplicate(self) Stroke {
+        const s = NewStrokeWith(self.Color(), self.Width())
+        s.SetDash(self.Dash())
+        s.SetCap(self.Cap())
+        s.SetJoin(self.Join())
+        s.SetArrowStart(self.ArrowStart())
+        s.SetArrowEnd(self.ArrowEnd())
+        return s
+    }
+}
+
+fn NoStroke() Stroke { Stroke { cell = cells.NullCell<strokeData>() } }
+
+fn strokeFields() strokeData {
+
+    strokeData {
+        color = ColorRefNone()
+        width = 1.0
+        dash = DashKind.Solid
+        cap = 0
+        join = 0
+        arrowStart = 0
+        arrowEnd = 0
+    }
+}
+
+fn freshStroke() Stroke {
+
+    Stroke { cell = cells.NewCell(strokeFields()) }
+}
+
+fn NewStroke() Stroke {
+    const made = freshStroke()
+    made
+}
+
+fn NewStrokeWith(color String, width f64) Stroke {
+    const made = freshStroke()
+    made.SetColor(strings.Copy(color))
+    made.SetWidth(width)
+    made
+}
+
+struct shadowData {
+    enabled bool
+    dx f64
+    dy f64
+    blur f64
+    color String
+    opacity f64
+}
+
+struct Shadow implements cells.Handle<Shadow> {
+    cell cells.Cell<shadowData>
+
+    fn Clone(self) Shadow { Shadow { cell = self.cell.Clone() } }
+
+    fn Same(self, other Shadow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Enabled(self) bool { cells.Read(self.cell, fn(data shadowData) bool { data.enabled }) }
+
+    fn SetEnabled(self, value bool) void { self.cell.Edit(fn(&data shadowData) void capture(value) { data.enabled = value }) }
+
+    fn Dx(self) f64 { cells.Read(self.cell, fn(data shadowData) f64 { data.dx }) }
+
+    fn SetDx(self, value f64) void { self.cell.Edit(fn(&data shadowData) void capture(value) { data.dx = value }) }
+
+    fn Dy(self) f64 { cells.Read(self.cell, fn(data shadowData) f64 { data.dy }) }
+
+    fn SetDy(self, value f64) void { self.cell.Edit(fn(&data shadowData) void capture(value) { data.dy = value }) }
+
+    fn Blur(self) f64 { cells.Read(self.cell, fn(data shadowData) f64 { data.blur }) }
+
+    fn SetBlur(self, value f64) void { self.cell.Edit(fn(&data shadowData) void capture(value) { data.blur = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data shadowData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data shadowData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Opacity(self) f64 { cells.Read(self.cell, fn(data shadowData) f64 { data.opacity }) }
+
+    fn SetOpacity(self, value f64) void { self.cell.Edit(fn(&data shadowData) void capture(value) { data.opacity = value }) }
+
+    fn Duplicate(self) Shadow {
+        const s = NewShadow()
+        s.SetEnabled(self.Enabled())
+        s.SetDx(self.Dx())
+        s.SetDy(self.Dy())
+        s.SetBlur(self.Blur())
+        s.SetColor(self.Color())
+        s.SetOpacity(self.Opacity())
+        return s
+    }
+}
+
+fn NoShadow() Shadow { Shadow { cell = cells.NullCell<shadowData>() } }
+
+fn shadowFields() shadowData {
+
+    shadowData {
+        enabled = false
+        dx = 3.0
+        dy = 3.0
+        blur = 6.0
+        color = ColorRefBlack()
+        opacity = 0.35
+    }
+}
+
+fn freshShadow() Shadow {
+
+    Shadow { cell = cells.NewCell(shadowFields()) }
+}
+
+fn NewShadow() Shadow {
+    const made = freshShadow()
+    made
+}
+
+struct itemData {
+    id i32
+    name String
+    x f64
+    y f64
+    w f64
+    h f64
+    rotation f64
+    flipH bool
+    flipV bool
+    layer i32
+    locked bool
+    hidden bool
+    nonprinting bool
+    fill Fill
+    stroke Stroke
+    opacity f64
+    shadow Shadow
+    corner CornerKind
+    cornerRadius f64
+    wrap WrapMode
+    wrapOffset f64
+    wrapSide WrapSide
+    shapeEllipse bool
+    altText String
+    altDecorative bool
+    link String
+    overprintFill bool
+    overprintStroke bool
+    wrapPoints cells.List<Point>
+    effects Effects
+    borderArt BorderArt
+    objectStyle String
+    showWhen MergeFilter
+    form FormSpec
+    liquidMode i32
+    liquidPins i32
+}
+
+enum itemSort {
+    Plain
+    TextFrame(cells.Cell<textFrameData>)
+    ImageFrame(cells.Cell<imageFrameData>)
+    ShapeItem(cells.Cell<shapeItemData>)
+    WordArtItem(wordArtItemCells)
+    TableItem(cells.Cell<tableItemData>)
+    GroupItem(cells.Cell<groupItemData>)
+}
+
+struct wordArtItemCells {
+    cell0 cells.Cell<shapeItemData>
+    cell1 cells.Cell<wordArtItemData>
+
+    fn Clone(self) wordArtItemCells { wordArtItemCells { cell0 = self.cell0.Clone() cell1 = self.cell1.Clone() } }
+}
+
+methods itemSort {
+    fn Clone(self) itemSort {
+        match self {
+            Plain: .Plain
+            TextFrame(held): .TextFrame(held.Clone())
+            ImageFrame(held): .ImageFrame(held.Clone())
+            ShapeItem(held): .ShapeItem(held.Clone())
+            WordArtItem(held): .WordArtItem(held.Clone())
+            TableItem(held): .TableItem(held.Clone())
+            GroupItem(held): .GroupItem(held.Clone())
+        }
+    }
+
+    fn asTextFrame(self, node Item) TextFrame {
+        match self {
+            TextFrame(held): TextFrame { base = node.Clone() cell = held.Clone() }
+            _: NoTextFrame()
+        }
+    }
+
+    fn isTextFrame(self) bool {
+        match self {
+            TextFrame(_held): true
+            _: false
+        }
+    }
+
+    fn asImageFrame(self, node Item) ImageFrame {
+        match self {
+            ImageFrame(held): ImageFrame { base = node.Clone() cell = held.Clone() }
+            _: NoImageFrame()
+        }
+    }
+
+    fn isImageFrame(self) bool {
+        match self {
+            ImageFrame(_held): true
+            _: false
+        }
+    }
+
+    fn asShapeItem(self, node Item) ShapeItem {
+        match self {
+            ShapeItem(held): ShapeItem { base = node.Clone() cell = held.Clone() }
+            WordArtItem(held): ShapeItem { base = node.Clone() cell = held.cell0.Clone() }
+            _: NoShapeItem()
+        }
+    }
+
+    fn isShapeItem(self) bool {
+        match self {
+            ShapeItem(_held): true
+            WordArtItem(_held): true
+            _: false
+        }
+    }
+
+    fn asWordArtItem(self, node Item) WordArtItem {
+        match self {
+            WordArtItem(held): WordArtItem { base = ShapeItem { base = node.Clone() cell = held.cell0.Clone() } cell = held.cell1.Clone() }
+            _: NoWordArtItem()
+        }
+    }
+
+    fn isWordArtItem(self) bool {
+        match self {
+            WordArtItem(_held): true
+            _: false
+        }
+    }
+
+    fn asTableItem(self, node Item) TableItem {
+        match self {
+            TableItem(held): TableItem { base = node.Clone() cell = held.Clone() }
+            _: NoTableItem()
+        }
+    }
+
+    fn isTableItem(self) bool {
+        match self {
+            TableItem(_held): true
+            _: false
+        }
+    }
+
+    fn asGroupItem(self, node Item) GroupItem {
+        match self {
+            GroupItem(held): GroupItem { base = node.Clone() cell = held.Clone() }
+            _: NoGroupItem()
+        }
+    }
+
+    fn isGroupItem(self) bool {
+        match self {
+            GroupItem(_held): true
+            _: false
+        }
+    }
+}
+
+struct Item implements cells.Handle<Item> {
+    cell cells.Cell<itemData>
+    sort itemSort
+
+    fn Clone(self) Item { Item { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other Item) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data itemData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.id = value }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data itemData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data itemData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data itemData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.y = value }) }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data itemData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.w = value }) }
+
+    fn H(self) f64 { cells.Read(self.cell, fn(data itemData) f64 { data.h }) }
+
+    fn SetH(self, value f64) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.h = value }) }
+
+    fn Rotation(self) f64 { cells.Read(self.cell, fn(data itemData) f64 { data.rotation }) }
+
+    fn SetRotation(self, value f64) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.rotation = value }) }
+
+    fn FlipH(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.flipH }) }
+
+    fn SetFlipH(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.flipH = value }) }
+
+    fn FlipV(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.flipV }) }
+
+    fn SetFlipV(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.flipV = value }) }
+
+    fn Layer(self) i32 { cells.Read(self.cell, fn(data itemData) i32 { data.layer }) }
+
+    fn SetLayer(self, value i32) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.layer = value }) }
+
+    fn Locked(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.locked }) }
+
+    fn SetLocked(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.locked = value }) }
+
+    fn Hidden(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.hidden }) }
+
+    fn SetHidden(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.hidden = value }) }
+
+    fn Nonprinting(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.nonprinting }) }
+
+    fn SetNonprinting(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.nonprinting = value }) }
+
+    fn Fill(self) Fill { cells.Read(self.cell, fn(data itemData) Fill { data.fill.Clone() }) }
+
+    fn SetFill(self, value Fill) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.fill = value.Clone() }) }
+
+    fn Stroke(self) Stroke { cells.Read(self.cell, fn(data itemData) Stroke { data.stroke.Clone() }) }
+
+    fn SetStroke(self, value Stroke) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.stroke = value.Clone() }) }
+
+    fn Opacity(self) f64 { cells.Read(self.cell, fn(data itemData) f64 { data.opacity }) }
+
+    fn SetOpacity(self, value f64) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.opacity = value }) }
+
+    fn Shadow(self) Shadow { cells.Read(self.cell, fn(data itemData) Shadow { data.shadow.Clone() }) }
+
+    fn SetShadow(self, value Shadow) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.shadow = value.Clone() }) }
+
+    fn Corner(self) CornerKind { cells.Read(self.cell, fn(data itemData) CornerKind { data.corner }) }
+
+    fn SetCorner(self, value CornerKind) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.corner = value }) }
+
+    fn CornerRadius(self) f64 { cells.Read(self.cell, fn(data itemData) f64 { data.cornerRadius }) }
+
+    fn SetCornerRadius(self, value f64) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.cornerRadius = value }) }
+
+    fn Wrap(self) WrapMode { cells.Read(self.cell, fn(data itemData) WrapMode { data.wrap }) }
+
+    fn SetWrap(self, value WrapMode) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.wrap = value }) }
+
+    fn WrapOffset(self) f64 { cells.Read(self.cell, fn(data itemData) f64 { data.wrapOffset }) }
+
+    fn SetWrapOffset(self, value f64) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.wrapOffset = value }) }
+
+    fn WrapSide(self) WrapSide { cells.Read(self.cell, fn(data itemData) WrapSide { data.wrapSide }) }
+
+    fn SetWrapSide(self, value WrapSide) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.wrapSide = value }) }
+
+    fn ShapeEllipse(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.shapeEllipse }) }
+
+    fn SetShapeEllipse(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.shapeEllipse = value }) }
+
+    fn AltText(self) String { cells.Read(self.cell, fn(data itemData) String { strings.Copy(data.altText) }) }
+
+    fn SetAltText(self, value String) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.altText = strings.Copy(value) }) }
+
+    fn AltDecorative(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.altDecorative }) }
+
+    fn SetAltDecorative(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.altDecorative = value }) }
+
+    fn Link(self) String { cells.Read(self.cell, fn(data itemData) String { strings.Copy(data.link) }) }
+
+    fn SetLink(self, value String) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.link = strings.Copy(value) }) }
+
+    fn OverprintFill(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.overprintFill }) }
+
+    fn SetOverprintFill(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.overprintFill = value }) }
+
+    fn OverprintStroke(self) bool { cells.Read(self.cell, fn(data itemData) bool { data.overprintStroke }) }
+
+    fn SetOverprintStroke(self, value bool) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.overprintStroke = value }) }
+
+    fn WrapPoints(self) cells.List<Point> { cells.Read(self.cell, fn(data itemData) cells.List<Point> { data.wrapPoints.Clone() }) }
+
+    fn SetWrapPoints(self, value cells.List<Point>) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.wrapPoints = value.Clone() }) }
+
+    fn Effects(self) Effects { cells.Read(self.cell, fn(data itemData) Effects { data.effects.Clone() }) }
+
+    fn SetEffects(self, value Effects) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.effects = value.Clone() }) }
+
+    fn BorderArt(self) BorderArt { cells.Read(self.cell, fn(data itemData) BorderArt { data.borderArt.Clone() }) }
+
+    fn SetBorderArt(self, value BorderArt) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.borderArt = value.Clone() }) }
+
+    fn ObjectStyle(self) String { cells.Read(self.cell, fn(data itemData) String { strings.Copy(data.objectStyle) }) }
+
+    fn SetObjectStyle(self, value String) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.objectStyle = strings.Copy(value) }) }
+
+    fn ShowWhen(self) MergeFilter { cells.Read(self.cell, fn(data itemData) MergeFilter { data.showWhen.Clone() }) }
+
+    fn SetShowWhen(self, value MergeFilter) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.showWhen = value.Clone() }) }
+
+    fn Form(self) FormSpec { cells.Read(self.cell, fn(data itemData) FormSpec { data.form.Clone() }) }
+
+    fn SetForm(self, value FormSpec) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.form = value.Clone() }) }
+
+    fn LiquidMode(self) i32 { cells.Read(self.cell, fn(data itemData) i32 { data.liquidMode }) }
+
+    fn SetLiquidMode(self, value i32) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.liquidMode = value }) }
+
+    fn LiquidPins(self) i32 { cells.Read(self.cell, fn(data itemData) i32 { data.liquidPins }) }
+
+    fn SetLiquidPins(self, value i32) void { self.cell.Edit(fn(&data itemData) void capture(value) { data.liquidPins = value }) }
+
+    fn Kind(self) ItemKind {
+        if self.IsGroupItem() return self.AsGroupItem().Kind()
+        if self.IsTableItem() return self.AsTableItem().Kind()
+        if self.IsWordArtItem() return self.AsShapeItem().Kind()
+        if self.IsShapeItem() return self.AsShapeItem().Kind()
+        if self.IsImageFrame() return self.AsImageFrame().Kind()
+        if self.IsTextFrame() return self.AsTextFrame().Kind()
+        panic("abstract")
+    }
+
+    fn Duplicate(self) Item {
+        if self.IsGroupItem() return self.AsGroupItem().Duplicate()
+        if self.IsTableItem() return self.AsTableItem().Duplicate()
+        if self.IsWordArtItem() return self.AsWordArtItem().Duplicate()
+        if self.IsShapeItem() return self.AsShapeItem().ownDuplicate()
+        if self.IsImageFrame() return self.AsImageFrame().Duplicate()
+        if self.IsTextFrame() return self.AsTextFrame().Duplicate()
+        panic("abstract")
+    }
+
+    fn CopyBase(self, o Item) void {
+        o.SetIdValue(self.IdValue())
+        o.SetName(self.Name())
+        o.SetX(self.X())
+        o.SetY(self.Y())
+        o.SetW(self.W())
+        o.SetH(self.H())
+        o.SetRotation(self.Rotation())
+        o.SetFlipH(self.FlipH())
+        o.SetFlipV(self.FlipV())
+        o.SetLayer(self.Layer())
+        o.SetLocked(self.Locked())
+        o.SetHidden(self.Hidden())
+        o.SetNonprinting(self.Nonprinting())
+        o.SetFill(self.Fill().Duplicate())
+        o.SetStroke(self.Stroke().Duplicate())
+        o.SetOpacity(self.Opacity())
+        o.SetShadow(self.Shadow().Duplicate())
+        o.SetCorner(self.Corner())
+        o.SetCornerRadius(self.CornerRadius())
+        o.SetWrap(self.Wrap())
+        o.SetWrapOffset(self.WrapOffset())
+        o.SetWrapSide(self.WrapSide())
+        o.SetShapeEllipse(self.ShapeEllipse())
+        o.SetAltText(self.AltText())
+        o.SetAltDecorative(self.AltDecorative())
+        o.SetLink(self.Link())
+        o.SetOverprintFill(self.OverprintFill())
+        o.SetOverprintStroke(self.OverprintStroke())
+        o.WrapPoints().Clear()
+        for p in self.WrapPoints().Items() {
+            o.WrapPoints().Add(p)
+        }
+        o.SetEffects(self.Effects().Duplicate())
+        o.SetBorderArt(self.BorderArt().Duplicate())
+        o.SetObjectStyle(self.ObjectStyle())
+        o.SetShowWhen(self.ShowWhen().Duplicate() if !self.ShowWhen().IsNull() else NoMergeFilter())
+        o.SetForm(self.Form().Duplicate() if !self.Form().IsNull() else NoFormSpec())
+        o.SetLiquidMode(self.LiquidMode())
+        o.SetLiquidPins(self.LiquidPins())
+    }
+
+    fn WrapOutline(self) cells.List<Point> {
+        if self.WrapPoints().Size() < 3 return self.Outline()
+        const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        for p in self.WrapPoints().Items() {
+            pts.Add(self.ToPage(p.X * self.W(), p.Y * self.H()))
+        }
+        return pts
+    }
+
+    fn Box(self) Rect {
+        return NewRect(self.X(), self.Y(), self.W(), self.H())
+    }
+
+    fn Center(self) Point {
+        return NewPoint(self.X() + self.W() / 2.0, self.Y() + self.H() / 2.0)
+    }
+
+    fn ToPage(self, lx f64, ly f64) Point {
+        const cx = self.X() + self.W() / 2.0
+        const cy = self.Y() + self.H() / 2.0
+        var dx = lx - self.W() / 2.0
+        var dy = ly - self.H() / 2.0
+        if self.FlipH() {
+            dx = -dx
+        }
+        if self.FlipV() {
+            dy = -dy
+        }
+        const a = self.Rotation() * numeric.Pi() / 180.0
+        const c = numeric.Cos(a)
+        const s = numeric.Sin(a)
+        return NewPoint(cx + dx * c - dy * s, cy + dx * s + dy * c)
+    }
+
+    fn ToLocal(self, px f64, py f64) Point {
+        const cx = self.X() + self.W() / 2.0
+        const cy = self.Y() + self.H() / 2.0
+        const a = -self.Rotation() * numeric.Pi() / 180.0
+        const c = numeric.Cos(a)
+        const s = numeric.Sin(a)
+        const dx = px - cx
+        const dy = py - cy
+        var lx = dx * c - dy * s
+        var ly = dx * s + dy * c
+        if self.FlipH() {
+            lx = -lx
+        }
+        if self.FlipV() {
+            ly = -ly
+        }
+        return NewPoint(lx + self.W() / 2.0, ly + self.H() / 2.0)
+    }
+
+    fn Bounds(self) Rect {
+        if self.Rotation() == 0.0 return self.Box()
+        var minx = numeric.MaxReal()
+        var miny = numeric.MaxReal()
+        var maxx = -numeric.MaxReal()
+        var maxy = -numeric.MaxReal()
+        const xs = cells.RealsOf([0.0, self.W(), self.W(), 0.0])
+        const ys = cells.RealsOf([0.0, 0.0, self.H(), self.H()])
+        for i in range(0, 4, 1) {
+            const p = self.ToPage(xs.At(i), ys.At(i))
+            minx = numeric.Min(minx, p.X)
+            miny = numeric.Min(miny, p.Y)
+            maxx = numeric.Max(maxx, p.X)
+            maxy = numeric.Max(maxy, p.Y)
+        }
+        return NewRect(minx, miny, maxx - minx, maxy - miny)
+    }
+
+    fn Outline(self) cells.List<Point> {
+        if self.IsWordArtItem() return self.AsShapeItem().Outline()
+        if self.IsShapeItem() return self.AsShapeItem().Outline()
+        self.ownOutline()
+    }
+
+    fn ownOutline(self) cells.List<Point> {
+        const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        if self.ShapeEllipse() {
+            for i in range(0, 48, 1) {
+                const t = 2.0 * numeric.Pi() * f64.From(i) / 48.0
+                pts.Add(self.ToPage(self.W() / 2.0 + self.W() / 2.0 * numeric.Cos(t), self.H() / 2.0 + self.H() / 2.0 * numeric.Sin(t)))
+            }
+            return pts
+        }
+        pts.Add(self.ToPage(0.0, 0.0))
+        pts.Add(self.ToPage(self.W(), 0.0))
+        pts.Add(self.ToPage(self.W(), self.H()))
+        pts.Add(self.ToPage(0.0, self.H()))
+        return pts
+    }
+
+    fn Hit(self, px f64, py f64, tolerance f64) bool {
+        const l = self.ToLocal(px, py)
+        return l.X >= -tolerance && l.Y >= -tolerance && l.X <= self.W() + tolerance && l.Y <= self.H() + tolerance
+    }
+
+    fn Colors(self) cells.List<String> {
+        if self.IsGroupItem() return self.AsGroupItem().Colors()
+        if self.IsTableItem() return self.AsTableItem().Colors()
+        self.ownColors()
+    }
+
+    fn ownColors(self) cells.List<String> {
+        const l = self.Fill().Colors()
+        if self.Stroke().Visible() {
+            l.Add(self.Stroke().Color())
+        }
+        if self.Shadow().Enabled() {
+            l.Add(self.Shadow().Color())
+        }
+        if self.Effects().Glow() {
+            l.Add(self.Effects().GlowColor())
+        }
+        if self.BorderArt().Visible() && self.BorderArt().Color() != ColorRefNone() {
+            l.Add(self.BorderArt().Color())
+        }
+        return l
+    }
+
+    fn KindLabel(self) String {
+        const subject = self.Kind()
+        match subject {
+            Text: {
+                return i18n.TrIn("singularity-publish", "Text Frame")
+            }
+            Image: {
+                return i18n.TrIn("singularity-publish", "Image Frame")
+            }
+            Table: {
+                return i18n.TrIn("singularity-publish", "Table")
+            }
+            Group: {
+                return i18n.TrIn("singularity-publish", "Group")
+            }
+            _: {
+                return self.AsShapeItem().Shape().Label()
+            }
+        }
+    }
+
+    fn AsTextFrame(self) TextFrame { self.sort.asTextFrame(self) }
+
+    fn IsTextFrame(self) bool { self.sort.isTextFrame() }
+
+    fn AsImageFrame(self) ImageFrame { self.sort.asImageFrame(self) }
+
+    fn IsImageFrame(self) bool { self.sort.isImageFrame() }
+
+    fn AsShapeItem(self) ShapeItem { self.sort.asShapeItem(self) }
+
+    fn IsShapeItem(self) bool { self.sort.isShapeItem() }
+
+    fn AsWordArtItem(self) WordArtItem { self.sort.asWordArtItem(self) }
+
+    fn IsWordArtItem(self) bool { self.sort.isWordArtItem() }
+
+    fn AsTableItem(self) TableItem { self.sort.asTableItem(self) }
+
+    fn IsTableItem(self) bool { self.sort.isTableItem() }
+
+    fn AsGroupItem(self) GroupItem { self.sort.asGroupItem(self) }
+
+    fn IsGroupItem(self) bool { self.sort.isGroupItem() }
+}
+
+fn NoItem() Item { Item { cell = cells.NullCell<itemData>() sort = .Plain } }
+
+fn itemFields() itemData {
+
+    itemData {
+        id = 0
+        name = ""
+        x = 0.0
+        y = 0.0
+        w = 0.0
+        h = 0.0
+        rotation = 0.0
+        flipH = false
+        flipV = false
+        layer = 0
+        locked = false
+        hidden = false
+        nonprinting = false
+        fill = NewFill()
+        stroke = NewStroke()
+        opacity = 1.0
+        shadow = NewShadow()
+        corner = CornerKind.None
+        cornerRadius = 0.0
+        wrap = WrapMode.None
+        wrapOffset = 6.0
+        wrapSide = WrapSide.Both
+        shapeEllipse = false
+        altText = ""
+        altDecorative = false
+        link = ""
+        overprintFill = false
+        overprintStroke = false
+        wrapPoints = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        effects = NewEffects()
+        borderArt = NewBorderArt()
+        objectStyle = ""
+        showWhen = NoMergeFilter()
+        form = NoFormSpec()
+        liquidMode = 0
+        liquidPins = 0
+    }
+}
+
+struct textFrameData {
+    story i32
+    columns i32
+    gutter f64
+    insetTop f64
+    insetRight f64
+    insetBottom f64
+    insetLeft f64
+    valign i32
+    ignoreWrap bool
+    autoHeight bool
+    autofit i32
+    vertical bool
+    ownGrid bool
+    gridStart f64
+    gridStep f64
+    gridColor String
+}
+
+struct TextFrame implements cells.Handle<TextFrame> {
+    base Item
+    cell cells.Cell<textFrameData>
+
+    fn Clone(self) TextFrame { TextFrame { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other TextFrame) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Story(self) i32 { cells.Read(self.cell, fn(data textFrameData) i32 { data.story }) }
+
+    fn SetStory(self, value i32) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.story = value }) }
+
+    fn Columns(self) i32 { cells.Read(self.cell, fn(data textFrameData) i32 { data.columns }) }
+
+    fn SetColumns(self, value i32) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.columns = value }) }
+
+    fn Gutter(self) f64 { cells.Read(self.cell, fn(data textFrameData) f64 { data.gutter }) }
+
+    fn SetGutter(self, value f64) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.gutter = value }) }
+
+    fn InsetTop(self) f64 { cells.Read(self.cell, fn(data textFrameData) f64 { data.insetTop }) }
+
+    fn SetInsetTop(self, value f64) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.insetTop = value }) }
+
+    fn InsetRight(self) f64 { cells.Read(self.cell, fn(data textFrameData) f64 { data.insetRight }) }
+
+    fn SetInsetRight(self, value f64) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.insetRight = value }) }
+
+    fn InsetBottom(self) f64 { cells.Read(self.cell, fn(data textFrameData) f64 { data.insetBottom }) }
+
+    fn SetInsetBottom(self, value f64) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.insetBottom = value }) }
+
+    fn InsetLeft(self) f64 { cells.Read(self.cell, fn(data textFrameData) f64 { data.insetLeft }) }
+
+    fn SetInsetLeft(self, value f64) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.insetLeft = value }) }
+
+    fn Valign(self) i32 { cells.Read(self.cell, fn(data textFrameData) i32 { data.valign }) }
+
+    fn SetValign(self, value i32) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.valign = value }) }
+
+    fn IgnoreWrap(self) bool { cells.Read(self.cell, fn(data textFrameData) bool { data.ignoreWrap }) }
+
+    fn SetIgnoreWrap(self, value bool) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.ignoreWrap = value }) }
+
+    fn AutoHeight(self) bool { cells.Read(self.cell, fn(data textFrameData) bool { data.autoHeight }) }
+
+    fn SetAutoHeight(self, value bool) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.autoHeight = value }) }
+
+    fn Autofit(self) i32 { cells.Read(self.cell, fn(data textFrameData) i32 { data.autofit }) }
+
+    fn SetAutofit(self, value i32) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.autofit = value }) }
+
+    fn Vertical(self) bool { cells.Read(self.cell, fn(data textFrameData) bool { data.vertical }) }
+
+    fn SetVertical(self, value bool) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.vertical = value }) }
+
+    fn OwnGrid(self) bool { cells.Read(self.cell, fn(data textFrameData) bool { data.ownGrid }) }
+
+    fn SetOwnGrid(self, value bool) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.ownGrid = value }) }
+
+    fn GridStart(self) f64 { cells.Read(self.cell, fn(data textFrameData) f64 { data.gridStart }) }
+
+    fn SetGridStart(self, value f64) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.gridStart = value }) }
+
+    fn GridStep(self) f64 { cells.Read(self.cell, fn(data textFrameData) f64 { data.gridStep }) }
+
+    fn SetGridStep(self, value f64) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.gridStep = value }) }
+
+    fn GridColor(self) String { cells.Read(self.cell, fn(data textFrameData) String { strings.Copy(data.gridColor) }) }
+
+    fn SetGridColor(self, value String) void { self.cell.Edit(fn(&data textFrameData) void capture(value) { data.gridColor = strings.Copy(value) }) }
+
+    fn Kind(self) ItemKind {
+        return ItemKind.Text
+    }
+
+    fn Duplicate(self) Item {
+        const t = NewTextFrame()
+        self.base.CopyBase(t.base)
+        t.SetStory(self.Story())
+        t.SetColumns(self.Columns())
+        t.SetGutter(self.Gutter())
+        t.SetInsetTop(self.InsetTop())
+        t.SetInsetRight(self.InsetRight())
+        t.SetInsetBottom(self.InsetBottom())
+        t.SetInsetLeft(self.InsetLeft())
+        t.SetValign(self.Valign())
+        t.SetIgnoreWrap(self.IgnoreWrap())
+        t.SetAutoHeight(self.AutoHeight())
+        t.SetAutofit(self.Autofit())
+        t.SetVertical(self.Vertical())
+        t.SetOwnGrid(self.OwnGrid())
+        t.SetGridStart(self.GridStart())
+        t.SetGridStep(self.GridStep())
+        t.SetGridColor(self.GridColor())
+        return t.base.Clone()
+    }
+}
+
+fn NoTextFrame() TextFrame { TextFrame { base = NoItem() cell = cells.NullCell<textFrameData>() } }
+
+fn textFrameFields() textFrameData {
+
+    textFrameData {
+        story = 0
+        columns = 1
+        gutter = 12.0
+        insetTop = 0.0
+        insetRight = 0.0
+        insetBottom = 0.0
+        insetLeft = 0.0
+        valign = 0
+        ignoreWrap = false
+        autoHeight = false
+        autofit = 0
+        vertical = false
+        ownGrid = false
+        gridStart = 0.0
+        gridStep = 12.0
+        gridColor = "#99c2f2"
+    }
+}
+
+fn freshTextFrame() TextFrame {
+    const cell0 = cells.NewCell(textFrameFields())
+    TextFrame { base = Item { cell = cells.NewCell(itemFields()) sort = .TextFrame(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewTextFrame() TextFrame {
+    const made = freshTextFrame()
+    made
+}
+
+struct imageFrameData {
+    link String
+    media String
+    fit FitMode
+    imgX f64
+    imgY f64
+    imgScale f64
+    focusX f64
+    focusY f64
+    mergeField String
+    linkStamp String
+    brightness f64
+    contrast f64
+    recolor i32
+    recolorColor String
+    transparentColor String
+    clipShape String
+    clipSides i32
+    clipInset f64
+    contourSource i32
+    clipPath bool
+    pdfPage i32
+}
+
+struct ImageFrame implements cells.Handle<ImageFrame> {
+    base Item
+    cell cells.Cell<imageFrameData>
+
+    fn Clone(self) ImageFrame { ImageFrame { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other ImageFrame) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Link(self) String { cells.Read(self.cell, fn(data imageFrameData) String { strings.Copy(data.link) }) }
+
+    fn SetLink(self, value String) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.link = strings.Copy(value) }) }
+
+    fn Media(self) String { cells.Read(self.cell, fn(data imageFrameData) String { strings.Copy(data.media) }) }
+
+    fn SetMedia(self, value String) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.media = strings.Copy(value) }) }
+
+    fn Fit(self) FitMode { cells.Read(self.cell, fn(data imageFrameData) FitMode { data.fit }) }
+
+    fn SetFit(self, value FitMode) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.fit = value }) }
+
+    fn ImgX(self) f64 { cells.Read(self.cell, fn(data imageFrameData) f64 { data.imgX }) }
+
+    fn SetImgX(self, value f64) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.imgX = value }) }
+
+    fn ImgY(self) f64 { cells.Read(self.cell, fn(data imageFrameData) f64 { data.imgY }) }
+
+    fn SetImgY(self, value f64) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.imgY = value }) }
+
+    fn ImgScale(self) f64 { cells.Read(self.cell, fn(data imageFrameData) f64 { data.imgScale }) }
+
+    fn SetImgScale(self, value f64) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.imgScale = value }) }
+
+    fn FocusX(self) f64 { cells.Read(self.cell, fn(data imageFrameData) f64 { data.focusX }) }
+
+    fn SetFocusX(self, value f64) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.focusX = value }) }
+
+    fn FocusY(self) f64 { cells.Read(self.cell, fn(data imageFrameData) f64 { data.focusY }) }
+
+    fn SetFocusY(self, value f64) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.focusY = value }) }
+
+    fn MergeField(self) String { cells.Read(self.cell, fn(data imageFrameData) String { strings.Copy(data.mergeField) }) }
+
+    fn SetMergeField(self, value String) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.mergeField = strings.Copy(value) }) }
+
+    fn LinkStamp(self) String { cells.Read(self.cell, fn(data imageFrameData) String { strings.Copy(data.linkStamp) }) }
+
+    fn SetLinkStamp(self, value String) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.linkStamp = strings.Copy(value) }) }
+
+    fn Brightness(self) f64 { cells.Read(self.cell, fn(data imageFrameData) f64 { data.brightness }) }
+
+    fn SetBrightness(self, value f64) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.brightness = value }) }
+
+    fn Contrast(self) f64 { cells.Read(self.cell, fn(data imageFrameData) f64 { data.contrast }) }
+
+    fn SetContrast(self, value f64) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.contrast = value }) }
+
+    fn Recolor(self) i32 { cells.Read(self.cell, fn(data imageFrameData) i32 { data.recolor }) }
+
+    fn SetRecolor(self, value i32) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.recolor = value }) }
+
+    fn RecolorColor(self) String { cells.Read(self.cell, fn(data imageFrameData) String { strings.Copy(data.recolorColor) }) }
+
+    fn SetRecolorColor(self, value String) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.recolorColor = strings.Copy(value) }) }
+
+    fn TransparentColor(self) String { cells.Read(self.cell, fn(data imageFrameData) String { strings.Copy(data.transparentColor) }) }
+
+    fn SetTransparentColor(self, value String) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.transparentColor = strings.Copy(value) }) }
+
+    fn ClipShape(self) String { cells.Read(self.cell, fn(data imageFrameData) String { strings.Copy(data.clipShape) }) }
+
+    fn SetClipShape(self, value String) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.clipShape = strings.Copy(value) }) }
+
+    fn ClipSides(self) i32 { cells.Read(self.cell, fn(data imageFrameData) i32 { data.clipSides }) }
+
+    fn SetClipSides(self, value i32) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.clipSides = value }) }
+
+    fn ClipInset(self) f64 { cells.Read(self.cell, fn(data imageFrameData) f64 { data.clipInset }) }
+
+    fn SetClipInset(self, value f64) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.clipInset = value }) }
+
+    fn ContourSource(self) i32 { cells.Read(self.cell, fn(data imageFrameData) i32 { data.contourSource }) }
+
+    fn SetContourSource(self, value i32) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.contourSource = value }) }
+
+    fn ClipPath(self) bool { cells.Read(self.cell, fn(data imageFrameData) bool { data.clipPath }) }
+
+    fn SetClipPath(self, value bool) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.clipPath = value }) }
+
+    fn PdfPage(self) i32 { cells.Read(self.cell, fn(data imageFrameData) i32 { data.pdfPage }) }
+
+    fn SetPdfPage(self, value i32) void { self.cell.Edit(fn(&data imageFrameData) void capture(value) { data.pdfPage = value }) }
+
+    fn Kind(self) ItemKind {
+        return ItemKind.Image
+    }
+
+    fn Adjusted(self) bool {
+        return numeric.Abs(self.Brightness()) > 0.001 || numeric.Abs(self.Contrast()) > 0.001 || self.Recolor() != 0 || self.TransparentColor() != ""
+    }
+
+    fn HasImage(self) bool {
+        return self.Link() != "" || self.Media() != ""
+    }
+
+    fn Duplicate(self) Item {
+        const t = NewImageFrame()
+        self.base.CopyBase(t.base)
+        t.SetLink(self.Link())
+        t.SetMedia(self.Media())
+        t.SetFit(self.Fit())
+        t.SetImgX(self.ImgX())
+        t.SetImgY(self.ImgY())
+        t.SetImgScale(self.ImgScale())
+        t.SetFocusX(self.FocusX())
+        t.SetFocusY(self.FocusY())
+        t.SetMergeField(self.MergeField())
+        t.SetLinkStamp(self.LinkStamp())
+        t.SetBrightness(self.Brightness())
+        t.SetContrast(self.Contrast())
+        t.SetRecolor(self.Recolor())
+        t.SetRecolorColor(self.RecolorColor())
+        t.SetTransparentColor(self.TransparentColor())
+        t.SetClipShape(self.ClipShape())
+        t.SetClipSides(self.ClipSides())
+        t.SetClipInset(self.ClipInset())
+        t.SetContourSource(self.ContourSource())
+        t.SetClipPath(self.ClipPath())
+        t.SetPdfPage(self.PdfPage())
+        return t.base.Clone()
+    }
+}
+
+fn NoImageFrame() ImageFrame { ImageFrame { base = NoItem() cell = cells.NullCell<imageFrameData>() } }
+
+fn imageFrameFields() imageFrameData {
+
+    imageFrameData {
+        link = ""
+        media = ""
+        fit = FitMode.Fill
+        imgX = 0.0
+        imgY = 0.0
+        imgScale = 1.0
+        focusX = 0.5
+        focusY = 0.5
+        mergeField = ""
+        linkStamp = ""
+        brightness = 0.0
+        contrast = 0.0
+        recolor = 0
+        recolorColor = "swatch:Blue"
+        transparentColor = ""
+        clipShape = ""
+        clipSides = 5
+        clipInset = 0.5
+        contourSource = 0
+        clipPath = false
+        pdfPage = 0
+    }
+}
+
+fn freshImageFrame() ImageFrame {
+    const cell0 = cells.NewCell(imageFrameFields())
+    ImageFrame { base = Item { cell = cells.NewCell(itemFields()) sort = .ImageFrame(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewImageFrame() ImageFrame {
+    const made = freshImageFrame()
+    made
+}
+
+struct shapeItemData {
+    shape ShapeKind
+    sides i32
+    starInset f64
+    lineReverse bool
+    points cells.List<Point>
+    closed bool
+    pathD String
+    evenOdd bool
+}
+
+struct ShapeItem implements cells.Handle<ShapeItem> {
+    base Item
+    cell cells.Cell<shapeItemData>
+
+    fn Clone(self) ShapeItem { ShapeItem { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other ShapeItem) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Shape(self) ShapeKind { cells.Read(self.cell, fn(data shapeItemData) ShapeKind { data.shape }) }
+
+    fn SetShape(self, value ShapeKind) void { self.cell.Edit(fn(&data shapeItemData) void capture(value) { data.shape = value }) }
+
+    fn Sides(self) i32 { cells.Read(self.cell, fn(data shapeItemData) i32 { data.sides }) }
+
+    fn SetSides(self, value i32) void { self.cell.Edit(fn(&data shapeItemData) void capture(value) { data.sides = value }) }
+
+    fn StarInset(self) f64 { cells.Read(self.cell, fn(data shapeItemData) f64 { data.starInset }) }
+
+    fn SetStarInset(self, value f64) void { self.cell.Edit(fn(&data shapeItemData) void capture(value) { data.starInset = value }) }
+
+    fn LineReverse(self) bool { cells.Read(self.cell, fn(data shapeItemData) bool { data.lineReverse }) }
+
+    fn SetLineReverse(self, value bool) void { self.cell.Edit(fn(&data shapeItemData) void capture(value) { data.lineReverse = value }) }
+
+    fn Points(self) cells.List<Point> { cells.Read(self.cell, fn(data shapeItemData) cells.List<Point> { data.points.Clone() }) }
+
+    fn SetPoints(self, value cells.List<Point>) void { self.cell.Edit(fn(&data shapeItemData) void capture(value) { data.points = value.Clone() }) }
+
+    fn Closed(self) bool { cells.Read(self.cell, fn(data shapeItemData) bool { data.closed }) }
+
+    fn SetClosed(self, value bool) void { self.cell.Edit(fn(&data shapeItemData) void capture(value) { data.closed = value }) }
+
+    fn PathD(self) String { cells.Read(self.cell, fn(data shapeItemData) String { strings.Copy(data.pathD) }) }
+
+    fn SetPathD(self, value String) void { self.cell.Edit(fn(&data shapeItemData) void capture(value) { data.pathD = strings.Copy(value) }) }
+
+    fn EvenOdd(self) bool { cells.Read(self.cell, fn(data shapeItemData) bool { data.evenOdd }) }
+
+    fn SetEvenOdd(self, value bool) void { self.cell.Edit(fn(&data shapeItemData) void capture(value) { data.evenOdd = value }) }
+
+    fn Kind(self) ItemKind {
+        return ItemKind.Shape
+    }
+
+    fn CopyShape(self, t ShapeItem) void {
+        self.base.CopyBase(t.base)
+        t.SetSides(self.Sides())
+        t.SetStarInset(self.StarInset())
+        t.SetLineReverse(self.LineReverse())
+        t.SetClosed(self.Closed())
+        t.SetPathD(self.PathD())
+        t.SetEvenOdd(self.EvenOdd())
+        for p in self.Points().Items() {
+            t.Points().Add(p)
+        }
+    }
+
+    fn Duplicate(self) Item {
+        if self.base.IsWordArtItem() return self.base.AsWordArtItem().Duplicate()
+        self.ownDuplicate()
+    }
+
+    fn ownDuplicate(self) Item {
+        const t = NewShapeItem(self.Shape())
+        self.base.CopyBase(t.base)
+        t.SetSides(self.Sides())
+        t.SetStarInset(self.StarInset())
+        t.SetLineReverse(self.LineReverse())
+        t.SetClosed(self.Closed())
+        t.SetPathD(self.PathD())
+        t.SetEvenOdd(self.EvenOdd())
+        for p in self.Points().Items() {
+            t.Points().Add(p)
+        }
+        return t.base.Clone()
+    }
+
+    fn LocalPoints(self) cells.List<Point> {
+        if self.Shape() == ShapeKind.Path && self.PathD() != "" return SvgPathFlatten(self.PathD(), self.base.W(), self.base.H())
+        const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        const subject = self.Shape()
+        match subject {
+            Polygon: {
+                const n = numeric.MaxInt(3, self.Sides())
+                for i in range(0, n, 1) {
+                    const t = -numeric.Pi() / 2.0 + 2.0 * numeric.Pi() * f64.From(i) / f64.From(n)
+                    pts.Add(NewPoint(self.base.W() / 2.0 + self.base.W() / 2.0 * numeric.Cos(t), self.base.H() / 2.0 + self.base.H() / 2.0 * numeric.Sin(t)))
+                }
+            }
+            Star: {
+                const n = numeric.MaxInt(3, self.Sides())
+                for i in range(0, n * 2, 1) {
+                    const t = -numeric.Pi() / 2.0 + numeric.Pi() * f64.From(i) / f64.From(n)
+                    const f = 1.0 if i % 2 == 0 else numeric.Clamp(self.StarInset(), 0.05, 1.0)
+                    pts.Add(NewPoint(self.base.W() / 2.0 + self.base.W() / 2.0 * f * numeric.Cos(t), self.base.H() / 2.0 + self.base.H() / 2.0 * f * numeric.Sin(t)))
+                }
+            }
+            Line: {
+                if self.LineReverse() {
+                    pts.Add(NewPoint(0.0, self.base.H()))
+                    pts.Add(NewPoint(self.base.W(), 0.0))
+                } else {
+                    pts.Add(NewPoint(0.0, 0.0))
+                    pts.Add(NewPoint(self.base.W(), self.base.H()))
+                }
+            }
+            Path: {
+                for p in self.Points().Items() {
+                    pts.Add(NewPoint(p.X * self.base.W(), p.Y * self.base.H()))
+                }
+            }
+            _: {
+                pts.Add(NewPoint(0.0, 0.0))
+                pts.Add(NewPoint(self.base.W(), 0.0))
+                pts.Add(NewPoint(self.base.W(), self.base.H()))
+                pts.Add(NewPoint(0.0, self.base.H()))
+            }
+        }
+        return pts
+    }
+
+    fn Outline(self) cells.List<Point> {
+        if self.Shape() == ShapeKind.Ellipse || self.Shape() == ShapeKind.Rect return self.base.ownOutline()
+        const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        for p in self.LocalPoints().Items() {
+            pts.Add(self.base.ToPage(p.X, p.Y))
+        }
+        return pts
+    }
+}
+
+fn NoShapeItem() ShapeItem { ShapeItem { base = NoItem() cell = cells.NullCell<shapeItemData>() } }
+
+fn shapeItemFields() shapeItemData {
+
+    shapeItemData {
+        shape = ShapeKind.Rect
+        sides = 6
+        starInset = 0.5
+        lineReverse = false
+        points = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        closed = true
+        pathD = ""
+        evenOdd = false
+    }
+}
+
+fn freshShapeItem() ShapeItem {
+    const cell0 = cells.NewCell(shapeItemFields())
+    ShapeItem { base = Item { cell = cells.NewCell(itemFields()) sort = .ShapeItem(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewShapeItem(shape ShapeKind) ShapeItem {
+    const made = freshShapeItem()
+    made.SetShape(shape)
+    made.base.SetShapeEllipse(shape == ShapeKind.Ellipse)
+    made
+}
+
+struct wordArtItemData {
+    text String
+    font String
+    bold bool
+    italic bool
+    warp WarpKind
+    warpAmount f64
+    evenHeight bool
+}
+
+struct WordArtItem implements cells.Handle<WordArtItem> {
+    base ShapeItem
+    cell cells.Cell<wordArtItemData>
+
+    fn Clone(self) WordArtItem { WordArtItem { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other WordArtItem) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data wordArtItemData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data wordArtItemData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Font(self) String { cells.Read(self.cell, fn(data wordArtItemData) String { strings.Copy(data.font) }) }
+
+    fn SetFont(self, value String) void { self.cell.Edit(fn(&data wordArtItemData) void capture(value) { data.font = strings.Copy(value) }) }
+
+    fn Bold(self) bool { cells.Read(self.cell, fn(data wordArtItemData) bool { data.bold }) }
+
+    fn SetBold(self, value bool) void { self.cell.Edit(fn(&data wordArtItemData) void capture(value) { data.bold = value }) }
+
+    fn Italic(self) bool { cells.Read(self.cell, fn(data wordArtItemData) bool { data.italic }) }
+
+    fn SetItalic(self, value bool) void { self.cell.Edit(fn(&data wordArtItemData) void capture(value) { data.italic = value }) }
+
+    fn Warp(self) WarpKind { cells.Read(self.cell, fn(data wordArtItemData) WarpKind { data.warp }) }
+
+    fn SetWarp(self, value WarpKind) void { self.cell.Edit(fn(&data wordArtItemData) void capture(value) { data.warp = value }) }
+
+    fn WarpAmount(self) f64 { cells.Read(self.cell, fn(data wordArtItemData) f64 { data.warpAmount }) }
+
+    fn SetWarpAmount(self, value f64) void { self.cell.Edit(fn(&data wordArtItemData) void capture(value) { data.warpAmount = value }) }
+
+    fn EvenHeight(self) bool { cells.Read(self.cell, fn(data wordArtItemData) bool { data.evenHeight }) }
+
+    fn SetEvenHeight(self, value bool) void { self.cell.Edit(fn(&data wordArtItemData) void capture(value) { data.evenHeight = value }) }
+
+    fn Duplicate(self) Item {
+        const t = NewWordArtItem()
+        self.base.CopyShape(t.base)
+        t.SetText(self.Text())
+        t.SetFont(self.Font())
+        t.SetBold(self.Bold())
+        t.SetItalic(self.Italic())
+        t.SetWarp(self.Warp())
+        t.SetWarpAmount(self.WarpAmount())
+        t.SetEvenHeight(self.EvenHeight())
+        return t.base.base.Clone()
+    }
+}
+
+fn NoWordArtItem() WordArtItem { WordArtItem { base = NoShapeItem() cell = cells.NullCell<wordArtItemData>() } }
+
+fn wordArtItemFields() wordArtItemData {
+
+    wordArtItemData {
+        text = ""
+        font = "Inter"
+        bold = true
+        italic = false
+        warp = WarpKind.None
+        warpAmount = 0.5
+        evenHeight = false
+    }
+}
+
+fn freshWordArtItem() WordArtItem {
+    const cell0 = cells.NewCell(shapeItemFields())
+    const cell1 = cells.NewCell(wordArtItemFields())
+    WordArtItem { base = ShapeItem { base = Item { cell = cells.NewCell(itemFields()) sort = .WordArtItem(wordArtItemCells { cell0 = cell0.Clone() cell1 = cell1.Clone() }) } cell = cell0 } cell = cell1 }
+}
+
+fn NewWordArtItem() WordArtItem {
+    const made = freshWordArtItem()
+    const shape = ShapeKind.Wordart
+    made.base.SetShape(shape)
+    made.base.base.SetShapeEllipse(shape == ShapeKind.Ellipse)
+    made
+}
+
+struct cellData {
+    story Story
+    fill String
+    rowSpan i32
+    colSpan i32
+    covered bool
+    valign i32
+    diagonal i32
+    cellStyle String
+}
+
+struct Cell implements cells.Handle<Cell> {
+    cell cells.Cell<cellData>
+
+    fn Clone(self) Cell { Cell { cell = self.cell.Clone() } }
+
+    fn Same(self, other Cell) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Story(self) Story { cells.Read(self.cell, fn(data cellData) Story { data.story.Clone() }) }
+
+    fn SetStory(self, value Story) void { self.cell.Edit(fn(&data cellData) void capture(value) { data.story = value.Clone() }) }
+
+    fn Fill(self) String { cells.Read(self.cell, fn(data cellData) String { strings.Copy(data.fill) }) }
+
+    fn SetFill(self, value String) void { self.cell.Edit(fn(&data cellData) void capture(value) { data.fill = strings.Copy(value) }) }
+
+    fn RowSpan(self) i32 { cells.Read(self.cell, fn(data cellData) i32 { data.rowSpan }) }
+
+    fn SetRowSpan(self, value i32) void { self.cell.Edit(fn(&data cellData) void capture(value) { data.rowSpan = value }) }
+
+    fn ColSpan(self) i32 { cells.Read(self.cell, fn(data cellData) i32 { data.colSpan }) }
+
+    fn SetColSpan(self, value i32) void { self.cell.Edit(fn(&data cellData) void capture(value) { data.colSpan = value }) }
+
+    fn Covered(self) bool { cells.Read(self.cell, fn(data cellData) bool { data.covered }) }
+
+    fn SetCovered(self, value bool) void { self.cell.Edit(fn(&data cellData) void capture(value) { data.covered = value }) }
+
+    fn Valign(self) i32 { cells.Read(self.cell, fn(data cellData) i32 { data.valign }) }
+
+    fn SetValign(self, value i32) void { self.cell.Edit(fn(&data cellData) void capture(value) { data.valign = value }) }
+
+    fn Diagonal(self) i32 { cells.Read(self.cell, fn(data cellData) i32 { data.diagonal }) }
+
+    fn SetDiagonal(self, value i32) void { self.cell.Edit(fn(&data cellData) void capture(value) { data.diagonal = value }) }
+
+    fn CellStyle(self) String { cells.Read(self.cell, fn(data cellData) String { strings.Copy(data.cellStyle) }) }
+
+    fn SetCellStyle(self, value String) void { self.cell.Edit(fn(&data cellData) void capture(value) { data.cellStyle = strings.Copy(value) }) }
+
+    fn Duplicate(self) Cell {
+        const c = NewCell(self.Story().IdValue())
+        c.SetStory(self.Story().Duplicate())
+        c.SetFill(self.Fill())
+        c.SetRowSpan(self.RowSpan())
+        c.SetColSpan(self.ColSpan())
+        c.SetCovered(self.Covered())
+        c.SetValign(self.Valign())
+        c.SetDiagonal(self.Diagonal())
+        c.SetCellStyle(self.CellStyle())
+        return c
+    }
+}
+
+fn NoCell() Cell { Cell { cell = cells.NullCell<cellData>() } }
+
+fn cellFields() cellData {
+
+    cellData {
+        story = NoStory()
+        fill = ColorRefNone()
+        rowSpan = 1
+        colSpan = 1
+        covered = false
+        valign = 0
+        diagonal = 0
+        cellStyle = ""
+    }
+}
+
+fn freshCell() Cell {
+
+    Cell { cell = cells.NewCell(cellFields()) }
+}
+
+fn NewCell(storyId i32) Cell {
+    const made = freshCell()
+    made.SetStory(NewStory(storyId))
+    made
+}
+
+struct tableItemData {
+    rows i32
+    cols i32
+    colW cells.List<f64>
+    rowH cells.List<f64>
+    cells cells.List<cells.List<Cell>>
+    headerRows i32
+    borderColor String
+    borderWidth f64
+    headerFill String
+    altFill String
+    cellInset f64
+    continueTo i32
+    continueFrom i32
+    repeatHeader bool
+    tableStyle String
+    linkPath String
+    linkSheet i32
+    linkStamp String
+}
+
+struct TableItem implements cells.Handle<TableItem> {
+    base Item
+    cell cells.Cell<tableItemData>
+
+    fn Clone(self) TableItem { TableItem { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other TableItem) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Rows(self) i32 { cells.Read(self.cell, fn(data tableItemData) i32 { data.rows }) }
+
+    fn SetRows(self, value i32) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.rows = value }) }
+
+    fn Cols(self) i32 { cells.Read(self.cell, fn(data tableItemData) i32 { data.cols }) }
+
+    fn SetCols(self, value i32) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.cols = value }) }
+
+    fn ColW(self) cells.List<f64> { cells.Read(self.cell, fn(data tableItemData) cells.List<f64> { data.colW.Clone() }) }
+
+    fn SetColW(self, value cells.List<f64>) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.colW = value.Clone() }) }
+
+    fn RowH(self) cells.List<f64> { cells.Read(self.cell, fn(data tableItemData) cells.List<f64> { data.rowH.Clone() }) }
+
+    fn SetRowH(self, value cells.List<f64>) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.rowH = value.Clone() }) }
+
+    fn Cells(self) cells.List<cells.List<Cell>> { cells.Read(self.cell, fn(data tableItemData) cells.List<cells.List<Cell>> { data.cells.Clone() }) }
+
+    fn SetCells(self, value cells.List<cells.List<Cell>>) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.cells = value.Clone() }) }
+
+    fn HeaderRows(self) i32 { cells.Read(self.cell, fn(data tableItemData) i32 { data.headerRows }) }
+
+    fn SetHeaderRows(self, value i32) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.headerRows = value }) }
+
+    fn BorderColor(self) String { cells.Read(self.cell, fn(data tableItemData) String { strings.Copy(data.borderColor) }) }
+
+    fn SetBorderColor(self, value String) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.borderColor = strings.Copy(value) }) }
+
+    fn BorderWidth(self) f64 { cells.Read(self.cell, fn(data tableItemData) f64 { data.borderWidth }) }
+
+    fn SetBorderWidth(self, value f64) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.borderWidth = value }) }
+
+    fn HeaderFill(self) String { cells.Read(self.cell, fn(data tableItemData) String { strings.Copy(data.headerFill) }) }
+
+    fn SetHeaderFill(self, value String) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.headerFill = strings.Copy(value) }) }
+
+    fn AltFill(self) String { cells.Read(self.cell, fn(data tableItemData) String { strings.Copy(data.altFill) }) }
+
+    fn SetAltFill(self, value String) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.altFill = strings.Copy(value) }) }
+
+    fn CellInset(self) f64 { cells.Read(self.cell, fn(data tableItemData) f64 { data.cellInset }) }
+
+    fn SetCellInset(self, value f64) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.cellInset = value }) }
+
+    fn ContinueTo(self) i32 { cells.Read(self.cell, fn(data tableItemData) i32 { data.continueTo }) }
+
+    fn SetContinueTo(self, value i32) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.continueTo = value }) }
+
+    fn ContinueFrom(self) i32 { cells.Read(self.cell, fn(data tableItemData) i32 { data.continueFrom }) }
+
+    fn SetContinueFrom(self, value i32) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.continueFrom = value }) }
+
+    fn RepeatHeader(self) bool { cells.Read(self.cell, fn(data tableItemData) bool { data.repeatHeader }) }
+
+    fn SetRepeatHeader(self, value bool) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.repeatHeader = value }) }
+
+    fn TableStyle(self) String { cells.Read(self.cell, fn(data tableItemData) String { strings.Copy(data.tableStyle) }) }
+
+    fn SetTableStyle(self, value String) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.tableStyle = strings.Copy(value) }) }
+
+    fn LinkPath(self) String { cells.Read(self.cell, fn(data tableItemData) String { strings.Copy(data.linkPath) }) }
+
+    fn SetLinkPath(self, value String) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.linkPath = strings.Copy(value) }) }
+
+    fn LinkSheet(self) i32 { cells.Read(self.cell, fn(data tableItemData) i32 { data.linkSheet }) }
+
+    fn SetLinkSheet(self, value i32) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.linkSheet = value }) }
+
+    fn LinkStamp(self) String { cells.Read(self.cell, fn(data tableItemData) String { strings.Copy(data.linkStamp) }) }
+
+    fn SetLinkStamp(self, value String) void { self.cell.Edit(fn(&data tableItemData) void capture(value) { data.linkStamp = strings.Copy(value) }) }
+
+    fn Kind(self) ItemKind {
+        return ItemKind.Table
+    }
+
+    fn Flows(self) bool {
+        return self.ContinueTo() != 0 || self.ContinueFrom() != 0
+    }
+
+    fn InitCells(self, pubValue Publication) void {
+        self.Cells().Clear()
+        var r = 0
+        while r < self.Rows() {
+            const row = cells.Handles<Cell>()
+            var c = 0
+            while c < self.Cols() {
+                row.Add(NewCell(pubValue.NextId()))
+                c += 1
+            }
+            self.Cells().Add(row.Clone())
+            r += 1
+        }
+        self.ColW().Clear()
+        self.RowH().Clear()
+        var c = 0
+        while c < self.Cols() {
+            self.ColW().Add(self.base.W() / f64.From(self.Cols()))
+            c += 1
+        }
+        var r2 = 0
+        while r2 < self.Rows() {
+            self.RowH().Add(self.base.H() / f64.From(self.Rows()))
+            r2 += 1
+        }
+    }
+
+    fn Cell(self, r i32, c i32) Cell {
+        return self.Cells().At(r).At(c)
+    }
+
+    fn Duplicate(self) Item {
+        const t = NewTableItem(self.Rows(), self.Cols())
+        self.base.CopyBase(t.base)
+        for v in self.ColW().Items() {
+            t.ColW().Add(v)
+        }
+        for v2 in self.RowH().Items() {
+            t.RowH().Add(v2)
+        }
+        for row in self.Cells().Items() {
+            const nr = cells.Handles<Cell>()
+            for c in row.Items() {
+                nr.Add(c.Duplicate())
+            }
+            t.Cells().Add(nr.Clone())
+        }
+        t.SetHeaderRows(self.HeaderRows())
+        t.SetBorderColor(self.BorderColor())
+        t.SetBorderWidth(self.BorderWidth())
+        t.SetHeaderFill(self.HeaderFill())
+        t.SetAltFill(self.AltFill())
+        t.SetCellInset(self.CellInset())
+        t.SetContinueTo(self.ContinueTo())
+        t.SetContinueFrom(self.ContinueFrom())
+        t.SetRepeatHeader(self.RepeatHeader())
+        t.SetTableStyle(self.TableStyle())
+        t.SetLinkPath(self.LinkPath())
+        t.SetLinkSheet(self.LinkSheet())
+        t.SetLinkStamp(self.LinkStamp())
+        return t.base.Clone()
+    }
+
+    fn ColX(self, c i32) f64 {
+        var v = 0.0
+        var i = 0
+        while i < c && i < self.ColW().Size() {
+            v = v + self.ColW().At(i)
+            i += 1
+        }
+        return v
+    }
+
+    fn RowY(self, r i32) f64 {
+        var v = 0.0
+        var i = 0
+        while i < r && i < self.RowH().Size() {
+            v = v + self.RowH().At(i)
+            i += 1
+        }
+        return v
+    }
+
+    fn SyncSize(self) void {
+        var tw = 0.0
+        var th = 0.0
+        for v in self.ColW().Items() {
+            tw += v
+        }
+        for v2 in self.RowH().Items() {
+            th += v2
+        }
+        self.base.SetW(tw)
+        if !self.Flows() {
+            self.base.SetH(th)
+        }
+    }
+
+    fn ScaleTo(self, nw f64, nh f64) void {
+        if self.Flows() {
+            var sw = 0.0
+            for v in self.ColW().Items() {
+                sw += v
+            }
+            if sw > 0.0 {
+                for i in range(0, self.ColW().Size(), 1) {
+                    self.ColW().Set(i, self.ColW().At(i) * nw / sw)
+                }
+            }
+            self.base.SetW(nw)
+            self.base.SetH(nh)
+            return
+        }
+        var tw = 0.0
+        var th = 0.0
+        for v in self.ColW().Items() {
+            tw += v
+        }
+        for v2 in self.RowH().Items() {
+            th += v2
+        }
+        if tw > 0.0 {
+            for i in range(0, self.ColW().Size(), 1) {
+                self.ColW().Set(i, self.ColW().At(i) * nw / tw)
+            }
+        }
+        if th > 0.0 {
+            for i in range(0, self.RowH().Size(), 1) {
+                self.RowH().Set(i, self.RowH().At(i) * nh / th)
+            }
+        }
+        self.base.SetW(nw)
+        self.base.SetH(nh)
+    }
+
+    fn InsertRow(self, pubValue Publication, at i32) void {
+        const row = cells.Handles<Cell>()
+        var c = 0
+        while c < self.Cols() {
+            row.Add(NewCell(pubValue.NextId()))
+            c += 1
+        }
+        self.Cells().Insert(at, row.Clone())
+        self.RowH().Insert(at, self.RowH().At(numeric.MinInt(at, self.Rows() - 1)) if self.Rows() > 0 else 20.0)
+        self.SetRows(self.Rows() + 1)
+        self.SyncSize()
+    }
+
+    fn InsertCol(self, pubValue Publication, at i32) void {
+        for row in self.Cells().Items() {
+            row.Insert(at, NewCell(pubValue.NextId()))
+        }
+        self.ColW().Insert(at, self.ColW().At(numeric.MinInt(at, self.Cols() - 1)) if self.Cols() > 0 else 60.0)
+        self.SetCols(self.Cols() + 1)
+        self.SyncSize()
+    }
+
+    fn DeleteRow(self, at i32) void {
+        if self.Rows() <= 1 return
+        discard self.Cells().RemoveAt(at)
+        discard self.RowH().RemoveAt(at)
+        self.SetRows(self.Rows() - 1)
+        self.UnmergeAll()
+        self.SyncSize()
+    }
+
+    fn DeleteCol(self, at i32) void {
+        if self.Cols() <= 1 return
+        for row in self.Cells().Items() {
+            discard row.RemoveAt(at)
+        }
+        discard self.ColW().RemoveAt(at)
+        self.SetCols(self.Cols() - 1)
+        self.UnmergeAll()
+        self.SyncSize()
+    }
+
+    fn UnmergeAll(self) void {
+        for row in self.Cells().Items() {
+            for c in row.Items() {
+                c.SetRowSpan(1)
+                c.SetColSpan(1)
+                c.SetCovered(false)
+            }
+        }
+    }
+
+    fn Merge(self, r1 i32, c1 i32, r2 i32, c2 i32) void {
+        const ra = numeric.MinInt(r1, r2)
+        const rb = numeric.MaxInt(r1, r2)
+        const ca = numeric.MinInt(c1, c2)
+        const cb = numeric.MaxInt(c1, c2)
+        for r in range(ra, rb + 1, 1) {
+            for c in range(ca, cb + 1, 1) {
+                const cell = self.Cells().At(r).At(c)
+                if r == ra && c == ca continue
+                if !cell.Story().IsEmpty() {
+                    const head = self.Cells().At(ra).At(ca).Story()
+                    discard head.InsertStory(head.EndPos(), cell.Story())
+                }
+                cell.SetCovered(true)
+                cell.SetStory(NewStory(cell.Story().IdValue()))
+            }
+        }
+        self.Cells().At(ra).At(ca).SetRowSpan(rb - ra + 1)
+        self.Cells().At(ra).At(ca).SetColSpan(cb - ca + 1)
+    }
+
+    fn Split(self, r i32, c i32) void {
+        const cell = self.Cells().At(r).At(c)
+        var i = r
+        while i < r + cell.RowSpan() && i < self.Rows() {
+            var j = c
+            while j < c + cell.ColSpan() && j < self.Cols() {
+                self.Cells().At(i).At(j).SetCovered(false)
+                j += 1
+            }
+            i += 1
+        }
+        cell.SetRowSpan(1)
+        cell.SetColSpan(1)
+    }
+
+    fn Colors(self) cells.List<String> {
+        const l = self.base.ownColors()
+        l.Add(self.BorderColor())
+        if self.HeaderFill() != ColorRefNone() {
+            l.Add(self.HeaderFill())
+        }
+        if self.AltFill() != ColorRefNone() {
+            l.Add(self.AltFill())
+        }
+        for row in self.Cells().Items() {
+            for c in row.Items() {
+                if c.Fill() != ColorRefNone() {
+                    l.Add(c.Fill())
+                }
+            }
+        }
+        return l
+    }
+}
+
+fn NoTableItem() TableItem { TableItem { base = NoItem() cell = cells.NullCell<tableItemData>() } }
+
+fn tableItemFields() tableItemData {
+
+    tableItemData {
+        rows = 0
+        cols = 0
+        colW = cells.Reals()
+        rowH = cells.Reals()
+        cells = cells.Handles<cells.List<Cell>>()
+        headerRows = 1
+        borderColor = ColorRefBlack()
+        borderWidth = 0.5
+        headerFill = ColorRefNone()
+        altFill = ColorRefNone()
+        cellInset = 4.0
+        continueTo = 0
+        continueFrom = 0
+        repeatHeader = true
+        tableStyle = ""
+        linkPath = ""
+        linkSheet = 0
+        linkStamp = ""
+    }
+}
+
+fn freshTableItem() TableItem {
+    const cell0 = cells.NewCell(tableItemFields())
+    TableItem { base = Item { cell = cells.NewCell(itemFields()) sort = .TableItem(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewTableItem(rows i32, cols i32) TableItem {
+    const made = freshTableItem()
+    made.SetRows(rows)
+    made.SetCols(cols)
+    made
+}
+
+struct groupItemData {
+    children cells.List<Item>
+}
+
+struct GroupItem implements cells.Handle<GroupItem> {
+    base Item
+    cell cells.Cell<groupItemData>
+
+    fn Clone(self) GroupItem { GroupItem { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other GroupItem) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Children(self) cells.List<Item> { cells.Read(self.cell, fn(data groupItemData) cells.List<Item> { data.children.Clone() }) }
+
+    fn SetChildren(self, value cells.List<Item>) void { self.cell.Edit(fn(&data groupItemData) void capture(value) { data.children = value.Clone() }) }
+
+    fn Kind(self) ItemKind {
+        return ItemKind.Group
+    }
+
+    fn Duplicate(self) Item {
+        const g = NewGroupItem()
+        self.base.CopyBase(g.base)
+        for c in self.Children().Items() {
+            g.Children().Add(c.Duplicate())
+        }
+        return g.base.Clone()
+    }
+
+    fn FitChildren(self) void {
+        if self.Children().Size() == 0 return
+        var r = self.Children().At(0).Bounds()
+        for c in self.Children().Items() {
+            r = r.Union(c.Bounds())
+        }
+        self.base.SetX(r.X)
+        self.base.SetY(r.Y)
+        self.base.SetW(r.W)
+        self.base.SetH(r.H)
+    }
+
+    fn MoveBy(self, dx f64, dy f64) void {
+        self.base.SetX(self.base.X() + dx)
+        self.base.SetY(self.base.Y() + dy)
+        for c in self.Children().Items() {
+            const g = c.AsGroupItem()
+            if !g.IsNull() {
+                g.MoveBy(dx, dy)
+            } else {
+                c.SetX(c.X() + dx)
+                c.SetY(c.Y() + dy)
+            }
+        }
+    }
+
+    fn ScaleChildren(self, from Rect, to Rect) void {
+        const sx = to.W / from.W if from.W > 0.0 else 1.0
+        const sy = to.H / from.H if from.H > 0.0 else 1.0
+        for c in self.Children().Items() {
+            const g = c.AsGroupItem()
+            const old = c.Box()
+            const nb = NewRect(to.X + (old.X - from.X) * sx, to.Y + (old.Y - from.Y) * sy, old.W * sx, old.H * sy)
+            if !g.IsNull() {
+                g.ScaleChildren(old, nb)
+            } else {
+                if c.IsTableItem() {
+                    c.AsTableItem().ScaleTo(nb.W, nb.H)
+                }
+            }
+            c.SetX(nb.X)
+            c.SetY(nb.Y)
+            c.SetW(nb.W)
+            c.SetH(nb.H)
+        }
+    }
+
+    fn Colors(self) cells.List<String> {
+        const l = self.base.ownColors()
+        for c in self.Children().Items() {
+            l.AddAll(c.Colors())
+        }
+        return l
+    }
+}
+
+fn NoGroupItem() GroupItem { GroupItem { base = NoItem() cell = cells.NullCell<groupItemData>() } }
+
+fn groupItemFields() groupItemData {
+
+    groupItemData {
+        children = cells.Handles<Item>()
+    }
+}
+
+fn freshGroupItem() GroupItem {
+    const cell0 = cells.NewCell(groupItemFields())
+    GroupItem { base = Item { cell = cells.NewCell(itemFields()) sort = .GroupItem(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewGroupItem() GroupItem {
+    const made = freshGroupItem()
+    made
+}

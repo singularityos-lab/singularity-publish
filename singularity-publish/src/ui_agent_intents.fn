@@ -1,0 +1,804 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct publishIntentsData {
+    made bool
+}
+
+struct PublishIntents implements cells.Handle<PublishIntents> {
+    cell cells.Cell<publishIntentsData>
+
+    fn Clone(self) PublishIntents { PublishIntents { cell = self.cell.Clone() } }
+
+    fn Same(self, other PublishIntents) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPublishIntents() PublishIntents { PublishIntents { cell = cells.NullCell<publishIntentsData>() } }
+
+fn publishIntentsFields() publishIntentsData {
+
+    publishIntentsData {
+        made = true
+    }
+}
+
+fn freshPublishIntents() PublishIntents {
+
+    PublishIntents { cell = cells.NewCell(publishIntentsFields()) }
+}
+
+fn NewPublishIntents() PublishIntents {
+    const made = freshPublishIntents()
+    made
+}
+
+@threadlocal
+var publishIntentsShapesKept cells.List<String> = cells.TextsOf(["rect", "ellipse", "line", "polygon", "star"])
+
+fn PublishIntentsShapes() cells.List<String> { publishIntentsShapesKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+fn PublishIntentsText(args jsondoc.Object, key String) String {
+    return args.GetStringMember(key) if args.HasMember(key) else ""
+}
+
+fn PublishIntentsNum(args jsondoc.Object, key String, fallback f64) f64 {
+    return args.GetDoubleMember(key) if args.HasMember(key) else fallback
+}
+
+fn PublishIntentsFlag(args jsondoc.Object, key String) bool {
+    return args.HasMember(key) && args.GetBooleanMember(key)
+}
+
+fn PublishIntentsObj(o jsondoc.Object) jsondoc.Node {
+    const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+    node.SetObject(o)
+    return node
+}
+
+fn PublishIntentsList(valuesValue cells.List<String>) String {
+    const b = cells.NewWriterWith("[")
+    for i in range(0, valuesValue.Size(), 1) {
+        if i > 0 {
+            b.Append(",")
+        }
+        b.Append("\"")
+        b.Append(valuesValue.At(i))
+        b.Append("\"")
+    }
+    return unported("ui_agent_intents:30", "member GLib.StringBuilder.str of void")
+}
+
+fn PublishIntentsMm(pt f64) f64 {
+    return numeric.Round(pt / publish.UnitsPtPerMm() * 100.0) / 100.0
+}
+
+fn PublishIntentsPt(mm f64) f64 {
+    return mm * publish.UnitsPtPerMm()
+}
+
+fn PublishIntentsNeedDoc(w PublishWindow) Result<publish.Document, values.Fault> {
+    if w.Doc().IsNull() {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "no publication is open; create one with publish_new"))
+    }
+    return .Ok(w.Doc())
+}
+
+fn PublishIntentsPageArg(w PublishWindow, args jsondoc.Object) Result<i32, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const d = got.Clone()
+    if !args.HasMember("page") return .Ok(numeric.ClampInt(d.CurrentPage(), 0, d.Pub().Pages().Size() - 1))
+    const p = values.IntOfI64(args.GetIntMember("page")) - 1
+    if p < 0 || p >= d.Pub().Pages().Size() {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "page must be between 1 and " + format.I32(d.Pub().Pages().Size())))
+    }
+    return .Ok(p)
+}
+
+fn PublishIntentsColorArg(pubValue publish.Publication, spec String) Result<String, values.Fault> {
+    if spec == "" || spec == "none" return .Ok(publish.ColorRefNone())
+    if strings.StartsWith(spec, "#") {
+        var c = publish.ZeroRgba()
+        if !publish.RgbaParseHex(spec, &c) {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", spec + " is not a #rrggbb color"))
+        }
+        return .Ok(strings.Copy(spec))
+    }
+    if pubValue.Swatch(spec).IsNull() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no swatch named " + spec + "; publish_outline lists them"))
+    }
+    return .Ok(publish.ColorRefSwatch(spec, 100.0))
+}
+
+fn PublishIntentsNeedItem(w PublishWindow, args jsondoc.Object, &page i32) Result<publish.Item, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const d = got.Clone()
+    if !args.HasMember("id") {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "name the frame by its id from publish_outline"))
+    }
+    const r = d.Pub().FindItem(values.IntOfI64(args.GetIntMember("id")))
+    if r.IsNull() {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no frame with id " + format.I32(values.IntOfI64(args.GetIntMember("id")))))
+    }
+    page = d.Pub().PageIndexOf(r.Page()) if !r.Page().IsNull() else -1
+    return .Ok(r.Item())
+}
+
+fn PublishIntentsKindId(it publish.Item) String {
+    if it.IsTextFrame() return "text"
+    if it.IsImageFrame() return "image"
+    if it.IsTableItem() return "table"
+    if it.IsGroupItem() return "group"
+    const s = it.AsShapeItem()
+    return s.Shape().ToString() if !s.IsNull() else "item"
+}
+
+fn PublishIntentsItemInfo(pubValue publish.Publication, it publish.Item) jsondoc.Object {
+    const o = jsondoc.NewObject()
+    o.SetIntMember("id", i64.From(it.IdValue()))
+    o.SetStringMember("kind", PublishIntentsKindId(it))
+    if it.Name() != "" {
+        o.SetStringMember("name", it.Name())
+    }
+    o.SetDoubleMember("x", PublishIntentsMm(it.X()))
+    o.SetDoubleMember("y", PublishIntentsMm(it.Y()))
+    o.SetDoubleMember("w", PublishIntentsMm(it.W()))
+    o.SetDoubleMember("h", PublishIntentsMm(it.H()))
+    if it.Rotation() != 0.0 {
+        o.SetDoubleMember("rotation", it.Rotation())
+    }
+    const t = it.AsTextFrame()
+    if !t.IsNull() && pubValue.Stories().Has(t.Story()) {
+        const s = values.ValueOr<publish.Story>(pubValue.Stories().Get(t.Story()), publish.NoStory())
+        const plain = s.PlainText()
+        o.SetStringMember("text", cells.Substring(plain, 0, cells.CharOffset(plain, 400)) + "…" if cells.CharCount(plain) > 400 else strings.Copy(plain))
+        const styles = jsondoc.NewArray()
+        const seen = cells.TextSet()
+        for p in s.Paras().Items() {
+            if seen.Add(p.Style()) {
+                styles.AddStringElement(p.Style())
+            }
+        }
+        o.SetArrayMember("paragraph_styles", styles)
+    }
+    const im = it.AsImageFrame()
+    if !im.IsNull() {
+        o.SetStringMember("image", im.Link() if im.Link() != "" else ("embedded" if im.Media() != "" else ""))
+    }
+    if it.Fill().Visible() {
+        o.SetStringMember("fill", it.Fill().Color())
+    }
+    return o
+}
+
+fn PublishIntentsOutline(w PublishWindow) jsondoc.Node {
+    const o = jsondoc.NewObject()
+    const d = w.Doc()
+    if d.IsNull() {
+        o.SetBooleanMember("open", false)
+        const tpl = jsondoc.NewArray()
+        for t in publish.TemplatesAll().Items() {
+            tpl.AddStringElement(t.IdValue())
+        }
+        o.SetArrayMember("templates", tpl)
+        return PublishIntentsObj(o)
+    }
+    const pubValue = d.Pub()
+    o.SetBooleanMember("open", true)
+    o.SetStringMember("path", cells.Or(d.Path(), ""))
+    o.SetBooleanMember("modified", d.Modified())
+    o.SetBooleanMember("can_undo", d.CanUndo())
+    o.SetBooleanMember("can_redo", d.CanRedo())
+    const s = pubValue.Settings()
+    const so = jsondoc.NewObject()
+    so.SetStringMember("page_size", s.PageSize())
+    so.SetDoubleMember("width_mm", PublishIntentsMm(s.Width()))
+    so.SetDoubleMember("height_mm", PublishIntentsMm(s.Height()))
+    so.SetBooleanMember("facing", s.Facing())
+    so.SetDoubleMember("margin_mm", PublishIntentsMm(s.MarginTop()))
+    so.SetIntMember("columns", i64.From(s.Columns()))
+    o.SetObjectMember("settings", so)
+    o.SetIntMember("current_page", i64.From(d.CurrentPage() + 1))
+    const pages = jsondoc.NewArray()
+    var i = 0
+    while i < pubValue.Pages().Size() {
+        const po = jsondoc.NewObject()
+        po.SetIntMember("page", i64.From(i + 1))
+        po.SetStringMember("master", pubValue.Pages().At(i).Master())
+        const items = jsondoc.NewArray()
+        for it in pubValue.Pages().At(i).Items().Items() {
+            items.AddObjectElement(PublishIntentsItemInfo(pubValue, it))
+        }
+        po.SetArrayMember("frames", items)
+        pages.AddObjectElement(po)
+        i += 1
+    }
+    o.SetArrayMember("pages", pages)
+    const ps = jsondoc.NewArray()
+    for st in pubValue.Styles().Paragraph().Items() {
+        ps.AddStringElement(st.Name())
+    }
+    o.SetArrayMember("paragraph_styles", ps)
+    const sw = jsondoc.NewArray()
+    for x in pubValue.Swatches().Items() {
+        sw.AddStringElement(x.Name())
+    }
+    o.SetArrayMember("swatches", sw)
+    return PublishIntentsObj(o)
+}
+
+fn PublishIntentsNewDoc(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    if !w.Doc().IsNull() && w.Doc().Modified() && !PublishIntentsFlag(args, "discard") {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "the open publication has unsaved changes; save it first or pass discard"))
+    }
+    const template = PublishIntentsText(args, "template")
+    var p = publish.NoPublication()
+    if template != "" {
+        var known = false
+        for t in publish.TemplatesAll().Items() {
+            if t.IdValue() == template {
+                known = true
+            }
+        }
+        if !known {
+            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no template " + template + "; publish_outline lists them when nothing is open"))
+        }
+        p = publish.TemplatesBuild(template)
+    } else {
+        const s = publish.NewDocSettings()
+        var size = PublishIntentsText(args, "page_size")
+        if size == "" {
+            size = "a4"
+        }
+        if size == "custom" {
+            const wmm = PublishIntentsNum(args, "width_mm", 0.0)
+            const hmm = PublishIntentsNum(args, "height_mm", 0.0)
+            if wmm < 10.0 || hmm < 10.0 || wmm > 5000.0 || hmm > 5000.0 {
+                return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "width_mm and height_mm must be between 10 and 5000"))
+            }
+            s.SetWidth(PublishIntentsPt(wmm))
+            s.SetHeight(PublishIntentsPt(hmm))
+            s.SetPageSize("custom")
+        } else {
+            const ps = publish.PageSizeFind(size)
+            if ps.IsNull() {
+                return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "unknown page size " + size))
+            }
+            s.SetWidth(ps.Width())
+            s.SetHeight(ps.Height())
+            s.SetPageSize(ps.IdValue())
+        }
+        if PublishIntentsFlag(args, "landscape") && s.Width() < s.Height() {
+            const tmp = s.Width()
+            s.SetWidth(s.Height())
+            s.SetHeight(tmp)
+        }
+        s.SetMargins(PublishIntentsPt(PublishIntentsNum(args, "margin_mm", 12.7)))
+        s.SetBleed(PublishIntentsPt(PublishIntentsNum(args, "bleed_mm", 3.0)))
+        s.SetFacing(PublishIntentsFlag(args, "facing"))
+        s.SetColumns(values.IntOfF64(numeric.Clamp(PublishIntentsNum(args, "columns", 1.0), 1.0, 12.0)))
+        const pages = values.IntOfF64(PublishIntentsNum(args, "pages", 1.0))
+        if pages < 1 || pages > 999 {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "pages must be between 1 and 999"))
+        }
+        p = publish.TemplatesBlank(s, pages)
+    }
+    w.LoadDocument(publish.NewDocument(p))
+    return .Ok(PublishIntentsOutline(w))
+}
+
+fn PublishIntentsOpen(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const path = PublishIntentsText(args, "path")
+    if !values.IsRegularFile(path) {
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no file at " + path))
+    }
+    if !w.Doc().IsNull() && w.Doc().Modified() && !PublishIntentsFlag(args, "discard") {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "the open publication has unsaved changes; save it first or pass discard"))
+    }
+    const got = publish.DocumentOpen(path) else fault { return .Err(fault) }
+    w.LoadDocument(got)
+    return .Ok(PublishIntentsOutline(w))
+}
+
+fn PublishIntentsPage(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const d = got.Clone()
+    const actionValue = PublishIntentsText(args, "action")
+    const n = d.Pub().Pages().Size()
+    if actionValue == "add" {
+        const count = values.IntOfF64(PublishIntentsNum(args, "count", 1.0))
+        if count < 1 || count > 100 {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "count must be between 1 and 100"))
+        }
+        const at = values.IntOfI64(args.GetIntMember("page")) - 1 if args.HasMember("page") else n
+        if at < 0 || at > n {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "page must be between 1 and " + format.I32(n + 1)))
+        }
+        w.AddPages(at, count, .None)
+    }
+    if actionValue == "delete" {
+        if n <= 1 {
+            return .Err(values.NewFault("GLib.IOError.FAILED", "a publication needs at least one page"))
+        }
+        const got2 = PublishIntentsPageArg(w, args) else fault { return .Err(fault) }
+        w.DeletePage(got2)
+    }
+    if actionValue == "duplicate" {
+        const got2 = PublishIntentsPageArg(w, args) else fault { return .Err(fault) }
+        w.DuplicatePage(got2)
+    }
+    if actionValue == "move" {
+        const got2 = PublishIntentsPageArg(w, args) else fault { return .Err(fault) }
+        const from = got2
+        const to = values.IntOfF64(PublishIntentsNum(args, "to", 0.0)) - 1
+        if to < 0 || to >= n || to == from {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "to must be another page between 1 and " + format.I32(n)))
+        }
+        w.MovePage(from, to)
+    }
+    if actionValue == "go" {
+        const got2 = PublishIntentsPageArg(w, args) else fault { return .Err(fault) }
+        w.GoToPage(got2)
+    }
+    if actionValue != "add" && actionValue != "delete" && actionValue != "duplicate" && actionValue != "move" && actionValue != "go" {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "action must be add, delete, duplicate, move or go"))
+    }
+    return .Ok(PublishIntentsOutline(w))
+}
+
+fn PublishIntentsSetStoryText(pubValue publish.Publication, t publish.TextFrame, body String, style String) void {
+    const s = pubValue.Story(t.Story())
+    const useValue = strings.Copy(style) if style != "" else (s.Paras().At(0).Style() if s.Paras().Size() > 0 else publish.StyleSheetBasic())
+    s.Paras().Clear()
+    for line in cells.Split(body, "\n", 0).Items() {
+        s.Paras().Add(publish.NewParagraphWithText(line, useValue))
+    }
+}
+
+fn PublishIntentsApplyGeometry(it publish.Item, args jsondoc.Object) void {
+    if args.HasMember("x") {
+        it.SetX(PublishIntentsPt(args.GetDoubleMember("x")))
+    }
+    if args.HasMember("y") {
+        it.SetY(PublishIntentsPt(args.GetDoubleMember("y")))
+    }
+    if args.HasMember("w") {
+        it.SetW(PublishIntentsPt(args.GetDoubleMember("w")))
+    }
+    if args.HasMember("h") {
+        it.SetH(PublishIntentsPt(args.GetDoubleMember("h")))
+    }
+    if args.HasMember("rotation") {
+        it.SetRotation(args.GetDoubleMember("rotation"))
+    }
+    if args.HasMember("name") {
+        it.SetName(args.GetStringMember("name"))
+    }
+}
+
+fn PublishIntentsCheckGeometry(args jsondoc.Object) Result<bool, values.Fault> {
+    for k in cells.TextsOf(["w", "h"]).Items() {
+        if args.HasMember(k) && (args.GetDoubleMember(k) < 0.0 || args.GetDoubleMember(k) > 5000.0) {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", k + " must be between 0 and 5000 mm"))
+        }
+    }
+    .Ok(true)
+}
+
+fn PublishIntentsFrame(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const d = got.Clone()
+    const actionValue = PublishIntentsText(args, "action")
+    const done = PublishIntentsCheckGeometry(args) else fault { return .Err(fault) }
+    discard done
+    if actionValue == "add" {
+        const kind = PublishIntentsText(args, "kind")
+        const got2 = PublishIntentsPageArg(w, args) else fault { return .Err(fault) }
+        const p = got2
+        const m = d.Pub().MarginRect(p)
+        const x = PublishIntentsPt(PublishIntentsNum(args, "x", 0.0)) if args.HasMember("x") else m.X
+        const y = PublishIntentsPt(PublishIntentsNum(args, "y", 0.0)) if args.HasMember("y") else m.Y
+        const fw = PublishIntentsPt(PublishIntentsNum(args, "w", 0.0)) if args.HasMember("w") else m.W
+        const fh = PublishIntentsPt(PublishIntentsNum(args, "h", 0.0)) if args.HasMember("h") else m.H / 3.0
+        const style = PublishIntentsText(args, "style")
+        if style != "" && d.Pub().Styles().FindParagraph(style).IsNull() {
+            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no paragraph style " + style))
+        }
+        var chosen String = ""
+        if args.HasMember("fill") {
+            const got3 = PublishIntentsColorArg(d.Pub(), PublishIntentsText(args, "fill")) else fault { return .Err(fault) }
+            chosen = strings.Copy(got3)
+        } else {
+            chosen = ""
+        }
+        const fill = strings.Copy(chosen)
+        var chosen2 String = ""
+        if args.HasMember("stroke") {
+            const got4 = PublishIntentsColorArg(d.Pub(), PublishIntentsText(args, "stroke")) else fault { return .Err(fault) }
+            chosen2 = strings.Copy(got4)
+        } else {
+            chosen2 = ""
+        }
+        const stroke = strings.Copy(chosen2)
+        const made = values.NewVar<publish.Item>(publish.NoItem(), fn(value publish.Item) publish.Item { value.Clone() })
+        if kind == "text" {
+            const body = PublishIntentsText(args, "text")
+            w.GoToPage(p)
+            const d2 = d.Clone()
+            const body2 = strings.Copy(body)
+            const style2 = strings.Copy(style)
+            const args2 = args.Clone()
+            const fill2 = strings.Copy(fill)
+            const made2 = made.Clone()
+            w.Edit("Insert Text Frame", publish.NewEditFunc(fn() void capture($d2, p, x, y, fw, fh, $body2, $style2, $args2, $fill2, $made2) {
+                const t = d2.Pub().AddTextFrame(d2.Pub().Pages().At(p).Items(), x, y, fw, fh, publish.NoStory())
+                if body2 != "" || style2 != "" {
+                    PublishIntentsSetStoryText(d2.Pub(), t, body2, style2)
+                }
+                PublishIntentsApplyGeometry(t.base, args2)
+                if fill2 != "" {
+                    t.base.SetFill(publish.NewFillSolid(fill2))
+                }
+                made2.Set(t.base.Clone())
+            }), "")
+        } else {
+            if kind == "image" {
+                const path = PublishIntentsText(args, "path")
+                if !values.IsRegularFile(path) {
+                    return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no image at " + path))
+                }
+                var data = values.NoOctets()
+                const got5 = values.ReadFile(path) else fault { return .Err(fault) }
+                data = got5.Clone()
+                if publish.ImageStoreDecode(data, 0).IsNull() {
+                    return .Err(values.NewFault("GLib.IOError.INVALID_DATA", path + " is not an image Publish can read"))
+                }
+                w.GoToPage(p)
+                const im = publish.NewImageFrame()
+                im.base.SetIdValue(d.Pub().NextId())
+                im.base.SetX(x)
+                im.base.SetY(y)
+                im.base.SetW(fw)
+                im.base.SetH(fh)
+                im.base.SetLayer(d.Pub().DefaultLayer().IdValue())
+                const d2 = d.Clone()
+                const im2 = im.Clone()
+                w.Edit("Insert Image Frame", publish.NewEditFunc(fn() void capture($d2, p, $im2) {
+                    d2.Pub().Pages().At(p).Items().Add(im2.base.Clone())
+                }), "")
+                w.Canvas().SelectOnly(im.base)
+                const items = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
+                items.Add(platform.FileForPath(path))
+                w.PlaceFiles(items)
+                const r = d.Pub().FindItem(im.base.IdValue())
+                made.Set(r.Item() if !r.IsNull() else publish.NoItem())
+                const placed = made.Get().AsImageFrame()
+                if placed.IsNull() || placed.Link() == "" && placed.Media() == "" {
+                    return .Err(values.NewFault("GLib.IOError.FAILED", "could not place " + path))
+                }
+            } else {
+                if PublishIntentsShapes().Contains(kind) {
+                    const s = publish.NewShapeItem(publish.ShapeKindParse(kind))
+                    s.base.SetIdValue(d.Pub().NextId())
+                    s.base.SetX(x)
+                    s.base.SetY(y)
+                    s.base.SetW(fw)
+                    s.base.SetH(0.0 if kind == "line" else fh)
+                    s.base.SetLayer(d.Pub().DefaultLayer().IdValue())
+                    s.base.SetStroke(publish.NewStrokeWith(strings.Copy(stroke) if stroke != "" else publish.ColorRefBlack(), PublishIntentsNum(args, "stroke_width", 1.0)))
+                    if kind != "line" {
+                        s.base.SetFill(publish.NewFillSolid(strings.Copy(fill) if fill != "" else publish.ColorRefSwatch("Cyan", 20.0)))
+                    }
+                    if kind == "star" || kind == "polygon" {
+                        s.SetSides(values.IntOfF64(numeric.Clamp(PublishIntentsNum(args, "sides", 5.0), 3.0, 64.0)))
+                    }
+                    w.GoToPage(p)
+                    const d2 = d.Clone()
+                    const s2 = s.Clone()
+                    w.Edit("Insert Shape", publish.NewEditFunc(fn() void capture($d2, p, $s2) {
+                        d2.Pub().Pages().At(p).Items().Add(s2.base.Clone())
+                    }), "")
+                    made.Set(s.base.Clone())
+                } else {
+                    return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "kind must be text, image or one of " + cells.Join(", ", PublishIntentsShapes())))
+                }
+            }
+        }
+        w.Canvas().SelectOnly(made.Get())
+        return .Ok(PublishIntentsObj(PublishIntentsItemInfo(d.Pub(), made.Get())))
+    }
+    if actionValue == "update" {
+        var page = 0
+        const got2 = PublishIntentsNeedItem(w, args, &page) else fault { return .Err(fault) }
+        const it = got2.Clone()
+        var chosen String = ""
+        if args.HasMember("fill") {
+            const got3 = PublishIntentsColorArg(d.Pub(), PublishIntentsText(args, "fill")) else fault { return .Err(fault) }
+            chosen = strings.Copy(got3)
+        } else {
+            chosen = ""
+        }
+        const fill = strings.Copy(chosen)
+        var chosen2 String = ""
+        if args.HasMember("stroke") {
+            const got4 = PublishIntentsColorArg(d.Pub(), PublishIntentsText(args, "stroke")) else fault { return .Err(fault) }
+            chosen2 = strings.Copy(got4)
+        } else {
+            chosen2 = ""
+        }
+        const stroke = strings.Copy(chosen2)
+        const t = it.AsTextFrame()
+        if (args.HasMember("text") || args.HasMember("style")) && t.IsNull() {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "text and style apply to text frames only"))
+        }
+        const style = PublishIntentsText(args, "style")
+        if style != "" && d.Pub().Styles().FindParagraph(style).IsNull() {
+            return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no paragraph style " + style))
+        }
+        const id = it.IdValue()
+        const d2 = d.Clone()
+        const args2 = args.Clone()
+        const fill2 = strings.Copy(fill)
+        const stroke2 = strings.Copy(stroke)
+        const style2 = strings.Copy(style)
+        w.Edit("Change Frame", publish.NewEditFunc(fn() void capture($d2, id, $args2, $fill2, $stroke2, $style2) {
+            const cur = d2.Pub().FindItem(id).Item()
+            PublishIntentsApplyGeometry(cur, args2)
+            if args2.HasMember("fill") {
+                cur.SetFill(publish.NewFill() if fill2 == "" else publish.NewFillSolid(fill2))
+            }
+            if args2.HasMember("stroke") {
+                cur.SetStroke(publish.NewStrokeWith(stroke2, PublishIntentsNum(args2, "stroke_width", cur.Stroke().Width())))
+            }
+            const ct = cur.AsTextFrame()
+            if !ct.IsNull() && args2.HasMember("text") {
+                PublishIntentsSetStoryText(d2.Pub(), ct, PublishIntentsText(args2, "text"), style2)
+            } else {
+                if !ct.IsNull() && style2 != "" {
+                    for para in d2.Pub().Story(ct.Story()).Paras().Items() {
+                        para.SetStyle(strings.Copy(style2))
+                    }
+                }
+            }
+        }), "")
+        return .Ok(PublishIntentsObj(PublishIntentsItemInfo(d.Pub(), d.Pub().FindItem(id).Item())))
+    }
+    if actionValue == "delete" {
+        var page = 0
+        const got2 = PublishIntentsNeedItem(w, args, &page) else fault { return .Err(fault) }
+        const it = got2.Clone()
+        if page >= 0 {
+            w.GoToPage(page)
+        }
+        w.Canvas().EndEdit()
+        w.Canvas().SelectOnly(it)
+        w.Run("delete")
+        if !d.Pub().FindItem(it.IdValue()).IsNull() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", "frame " + format.I32(it.IdValue()) + " was not deleted"))
+        }
+        return .Ok(PublishIntentsOutline(w))
+    }
+    return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "action must be add, update or delete"))
+}
+
+fn PublishIntentsReplace(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const find = PublishIntentsText(args, "find")
+    if find == "" {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "find must not be empty"))
+    }
+    const o = jsondoc.NewObject()
+    if !args.HasMember("replace") {
+        var count = 0
+        for s in w.StoriesForFind().Items() {
+            const plain = s.PlainText()
+            var at = 0
+            while true {
+                at = cells.IndexOf(plain, find, at)
+                if !(at >= 0) break
+                count += 1
+                at += cells.Length(find)
+            }
+        }
+        o.SetIntMember("matches", i64.From(count))
+        return .Ok(PublishIntentsObj(o))
+    }
+    o.SetStringMember("result", w.ReplaceAllPublic(find, PublishIntentsText(args, "replace")))
+    return .Ok(PublishIntentsObj(o))
+}
+
+fn PublishIntentsHistory(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const d = got.Clone()
+    const actionValue = PublishIntentsText(args, "action")
+    w.Canvas().EndEdit()
+    if actionValue == "undo" {
+        if !d.CanUndo() {
+            return .Err(values.NewFault("GLib.IOError.FAILED", "nothing to undo"))
+        }
+        d.Undo()
+    } else {
+        if actionValue == "redo" {
+            if !d.CanRedo() {
+                return .Err(values.NewFault("GLib.IOError.FAILED", "nothing to redo"))
+            }
+            d.Redo()
+        } else {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "action must be undo or redo"))
+        }
+    }
+    return .Ok(PublishIntentsOutline(w))
+}
+
+fn PublishIntentsPreflight(w PublishWindow) Result<jsondoc.Node, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const d = got.Clone()
+    const pf = publish.NewPreflight(d.Pub())
+    pf.SetFontCheck(publish.NewFontCheck(fn(value1 String) bool { publish.PreflightSystemHasFont(value1) }))
+    const o = jsondoc.NewObject()
+    const a = jsondoc.NewArray()
+    for i in pf.Run().Items() {
+        const io = jsondoc.NewObject()
+        io.SetStringMember("severity", "error" if i.Severity() == publish.Severity.Error else ("warning" if i.Severity() == publish.Severity.Warning else "info"))
+        io.SetStringMember("category", i.Category())
+        io.SetStringMember("message", i.Message())
+        if i.Page() >= 0 {
+            io.SetIntMember("page", i64.From(i.Page() + 1))
+        }
+        if i.Item() >= 0 {
+            io.SetIntMember("id", i64.From(i.Item()))
+        }
+        a.AddObjectElement(io)
+    }
+    o.SetIntMember("errors", i64.From(pf.Count(publish.Severity.Error)))
+    o.SetIntMember("warnings", i64.From(pf.Count(publish.Severity.Warning)))
+    o.SetArrayMember("issues", a)
+    return .Ok(PublishIntentsObj(o))
+}
+
+fn PublishIntentsSave(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const d = got.Clone()
+    var path = PublishIntentsText(args, "path")
+    if path == "" {
+        path = cells.Or(d.Path(), "")
+    }
+    if path == "" {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "the publication has never been saved; pass a path"))
+    }
+    if !strings.StartsWith(path, "/") {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "path must be absolute"))
+    }
+    w.Canvas().EndEdit()
+    const done = d.SaveTo(path) else fault { return .Err(fault) }
+    discard done
+    w.UpdateTitle()
+    const o = jsondoc.NewObject()
+    o.SetStringMember("path", path)
+    return .Ok(PublishIntentsObj(o))
+}
+
+fn PublishIntentsExport(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const got = PublishIntentsNeedDoc(w) else fault { return .Err(fault) }
+    const d = got.Clone()
+    const path = PublishIntentsText(args, "path")
+    var formatValue = PublishIntentsText(args, "format")
+    if formatValue == "" {
+        formatValue = "pdf"
+    }
+    if !strings.StartsWith(path, "/") {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "path must be absolute"))
+    }
+    const opts = publish.NewExportOptions()
+    opts.SetRanges(PublishIntentsText(args, "pages"))
+    if args.HasMember("bleed") {
+        opts.SetBleed(PublishIntentsFlag(args, "bleed"))
+    }
+    opts.SetCropMarks(PublishIntentsFlag(args, "crop_marks"))
+    w.Canvas().EndEdit()
+    const o = jsondoc.NewObject()
+    const ex = publish.NewExporter(d.Pub(), opts)
+    if formatValue == "pdf" {
+        if values.FileExists(path) && !PublishIntentsFlag(args, "overwrite") {
+            return .Err(values.NewFault("GLib.IOError.EXISTS", path + " already exists; pass overwrite to replace it"))
+        }
+        const got2 = ex.ExportPdf(path) else fault { return .Err(fault) }
+        const n = got2
+        o.SetStringMember("path", path)
+        o.SetIntMember("pages", i64.From(n))
+        const got3 = platform.QueryInfo(platform.FileForPath(path), true) else fault { return .Err(fault) }
+        const info = got3.Clone()
+        o.SetIntMember("bytes", info.GetSize())
+    } else {
+        if formatValue == "png" || formatValue == "jpeg" {
+            if !values.IsDirectory(path) {
+                return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "for images, path must be an existing folder"))
+            }
+            if args.HasMember("dpi") {
+                opts.SetDpi(numeric.Clamp(PublishIntentsNum(args, "dpi", 150.0), 36.0, 1200.0))
+            }
+            const got2 = ex.ExportImages(path, w.BaseName("page"), formatValue) else fault { return .Err(fault) }
+            const files = got2.Clone()
+            const a = jsondoc.NewArray()
+            for f in files.Items() {
+                a.AddStringElement(f)
+            }
+            o.SetArrayMember("files", a)
+        } else {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "format must be pdf, png or jpeg"))
+        }
+    }
+    return .Ok(PublishIntentsObj(o))
+}
+
+fn PublishIntentsHandle(app PublishApp, name String, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const w = app.ShownWindow()
+    if name == "publish_outline" return .Ok(PublishIntentsOutline(w))
+    if name == "publish_new" {
+        const got = PublishIntentsNewDoc(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "publish_open" {
+        const got = PublishIntentsOpen(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "publish_page" {
+        const got = PublishIntentsPage(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "publish_frame" {
+        const got = PublishIntentsFrame(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "publish_replace" {
+        const got = PublishIntentsReplace(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "publish_history" {
+        const got = PublishIntentsHistory(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "publish_preflight" {
+        const got = PublishIntentsPreflight(w) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "publish_save" {
+        const got = PublishIntentsSave(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if name == "publish_export" {
+        const got = PublishIntentsExport(w, args) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", "unknown intent " + name))
+}
+
+fn PublishIntentsAdd(app PublishApp, name String, description String, schema String, risk Unported_Singularity_AppIntentRisk) void {
+    unported("ui_agent_intents:491", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
+}
+
+fn PublishIntentsInstall(app PublishApp) void {
+    const geometry = "\"x\":{\"type\":\"number\",\"description\":\"mm from the page's left edge\"},\"y\":{\"type\":\"number\",\"description\":\"mm from the page's top edge\"},\"w\":{\"type\":\"number\",\"description\":\"mm\"},\"h\":{\"type\":\"number\",\"description\":\"mm\"},\"rotation\":{\"type\":\"number\"},\"name\":{\"type\":\"string\"}"
+    PublishIntentsAdd(app, "publish_outline", "Describe the open publication: page setup, every page with its frames (ids, kinds, positions in mm, text), paragraph styles and swatches. With nothing open, lists the templates.", "{\"type\":\"object\",\"properties\":{}}", sinty.IntentRisk.Read)
+    PublishIntentsAdd(app, "publish_new", "Create a publication from a page size or a template.", "{\"type\":\"object\",\"properties\":{\"template\":{\"type\":\"string\"},\"page_size\":{\"type\":\"string\",\"description\":\"a3, a4, a5, a6, b5, letter, ... or custom\"},\"width_mm\":{\"type\":\"number\"},\"height_mm\":{\"type\":\"number\"},\"landscape\":{\"type\":\"boolean\"},\"pages\":{\"type\":\"integer\"},\"facing\":{\"type\":\"boolean\"},\"margin_mm\":{\"type\":\"number\"},\"bleed_mm\":{\"type\":\"number\"},\"columns\":{\"type\":\"integer\"},\"discard\":{\"type\":\"boolean\",\"description\":\"discard unsaved changes\"}}}", sinty.IntentRisk.Undoable)
+    PublishIntentsAdd(app, "publish_open", "Open a publication file.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"discard\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}", sinty.IntentRisk.Undoable)
+    PublishIntentsAdd(app, "publish_page", "Add, delete, duplicate, move or go to pages. Pages are numbered from 1.", "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"add\",\"delete\",\"duplicate\",\"move\",\"go\"]},\"page\":{\"type\":\"integer\"},\"count\":{\"type\":\"integer\"},\"to\":{\"type\":\"integer\"}},\"required\":[\"action\"]}", sinty.IntentRisk.Undoable)
+    PublishIntentsAdd(app, "publish_frame", "Add a text frame, image frame or shape to a page, or update or delete a frame by id. Text replaces the frame's story; new lines start paragraphs. Colors are swatch names or #rrggbb.", "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"add\",\"update\",\"delete\"]},\"id\":{\"type\":\"integer\"},\"kind\":{\"type\":\"string\",\"enum\":" + PublishIntentsList(cells.TextsOf(["text", "image", "rect", "ellipse", "line", "polygon", "star"])) + "},\"page\":{\"type\":\"integer\"}," + geometry + ",\"text\":{\"type\":\"string\"},\"style\":{\"type\":\"string\",\"description\":\"paragraph style\"},\"path\":{\"type\":\"string\",\"description\":\"image file\"},\"fill\":{\"type\":\"string\"},\"stroke\":{\"type\":\"string\"},\"stroke_width\":{\"type\":\"number\"},\"sides\":{\"type\":\"integer\"}},\"required\":[\"action\"]}", sinty.IntentRisk.Undoable)
+    PublishIntentsAdd(app, "publish_replace", "Count matches of text across all stories, or replace every match when replace is given.", "{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"replace\":{\"type\":\"string\"}},\"required\":[\"find\"]}", sinty.IntentRisk.Undoable)
+    PublishIntentsAdd(app, "publish_history", "Undo or redo the last change.", "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"undo\",\"redo\"]}},\"required\":[\"action\"]}", sinty.IntentRisk.Undoable)
+    PublishIntentsAdd(app, "publish_preflight", "Check the publication for print problems: missing or low resolution images, overset text, missing fonts and more.", "{\"type\":\"object\",\"properties\":{}}", sinty.IntentRisk.Read)
+    PublishIntentsAdd(app, "publish_save", "Save the publication, to its file or to path.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}}}", sinty.IntentRisk.Irreversible)
+    PublishIntentsAdd(app, "publish_export", "Export to PDF, or each page to PNG or JPEG images in a folder.", "{\"type\":\"object\",\"properties\":{\"format\":{\"type\":\"string\",\"enum\":[\"pdf\",\"png\",\"jpeg\"]},\"path\":{\"type\":\"string\",\"description\":\"PDF file, or folder for images\"},\"pages\":{\"type\":\"string\",\"description\":\"page ranges such as 1-3,5\"},\"bleed\":{\"type\":\"boolean\"},\"crop_marks\":{\"type\":\"boolean\"},\"dpi\":{\"type\":\"number\"},\"overwrite\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}", sinty.IntentRisk.Irreversible)
+}

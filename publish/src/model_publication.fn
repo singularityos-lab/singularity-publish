@@ -1,0 +1,2560 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+enum NumberStyle {
+    Arabic
+    RomanLower
+    RomanUpper
+    AlphaLower
+    AlphaUpper
+}
+
+methods NumberStyle {
+    fn Value(self) i32 {
+        match self {
+            Arabic: 0
+            RomanLower: 1
+            RomanUpper: 2
+            AlphaLower: 3
+            AlphaUpper: 4
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            RomanLower: {
+                return "roman"
+            }
+            RomanUpper: {
+                return "ROMAN"
+            }
+            AlphaLower: {
+                return "alpha"
+            }
+            AlphaUpper: {
+                return "ALPHA"
+            }
+            _: {
+                return "arabic"
+            }
+        }
+    }
+
+    fn Label(self) String {
+        match self {
+            RomanLower: {
+                return "i, ii, iii"
+            }
+            RomanUpper: {
+                return "I, II, III"
+            }
+            AlphaLower: {
+                return "a, b, c"
+            }
+            AlphaUpper: {
+                return "A, B, C"
+            }
+            _: {
+                return "1, 2, 3"
+            }
+        }
+    }
+
+    fn Format(self, n i32) String {
+        match self {
+            RomanLower: {
+                return values.Down(NumberFormatRoman(n))
+            }
+            RomanUpper: {
+                return NumberFormatRoman(n)
+            }
+            AlphaLower: {
+                return values.Down(NumberFormatAlpha(n))
+            }
+            AlphaUpper: {
+                return NumberFormatAlpha(n)
+            }
+            _: {
+                return format.I32(n)
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn NumberStyleOf(value i32) NumberStyle {
+    if value == 1 return NumberStyle.RomanLower
+    if value == 2 return NumberStyle.RomanUpper
+    if value == 3 return NumberStyle.AlphaLower
+    if value == 4 return NumberStyle.AlphaUpper
+    NumberStyle.Arabic
+}
+
+fn NumberStyleParse(s String) NumberStyle {
+    if s == "roman" return NumberStyle.RomanLower
+    if s == "ROMAN" return NumberStyle.RomanUpper
+    if s == "alpha" return NumberStyle.AlphaLower
+    if s == "ALPHA" return NumberStyle.AlphaUpper
+    return NumberStyle.Arabic
+}
+
+struct layerData {
+    id i32
+    name String
+    visible bool
+    locked bool
+    printable bool
+    color String
+}
+
+struct Layer implements cells.Handle<Layer> {
+    cell cells.Cell<layerData>
+
+    fn Clone(self) Layer { Layer { cell = self.cell.Clone() } }
+
+    fn Same(self, other Layer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data layerData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data layerData) void capture(value) { data.id = value }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data layerData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data layerData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Visible(self) bool { cells.Read(self.cell, fn(data layerData) bool { data.visible }) }
+
+    fn SetVisible(self, value bool) void { self.cell.Edit(fn(&data layerData) void capture(value) { data.visible = value }) }
+
+    fn Locked(self) bool { cells.Read(self.cell, fn(data layerData) bool { data.locked }) }
+
+    fn SetLocked(self, value bool) void { self.cell.Edit(fn(&data layerData) void capture(value) { data.locked = value }) }
+
+    fn Printable(self) bool { cells.Read(self.cell, fn(data layerData) bool { data.printable }) }
+
+    fn SetPrintable(self, value bool) void { self.cell.Edit(fn(&data layerData) void capture(value) { data.printable = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data layerData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data layerData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Duplicate(self) Layer {
+        const l = NewLayer(self.IdValue(), self.Name())
+        l.SetVisible(self.Visible())
+        l.SetLocked(self.Locked())
+        l.SetPrintable(self.Printable())
+        l.SetColor(self.Color())
+        return l
+    }
+}
+
+fn NoLayer() Layer { Layer { cell = cells.NullCell<layerData>() } }
+
+fn layerFields() layerData {
+
+    layerData {
+        id = 0
+        name = ""
+        visible = true
+        locked = false
+        printable = true
+        color = "#4a86e8"
+    }
+}
+
+fn freshLayer() Layer {
+
+    Layer { cell = cells.NewCell(layerFields()) }
+}
+
+fn NewLayer(id i32, name String) Layer {
+    const made = freshLayer()
+    made.SetIdValue(id)
+    made.SetName(strings.Copy(name))
+    made
+}
+
+struct guideData {
+    vertical bool
+    pos f64
+}
+
+struct Guide implements cells.Handle<Guide> {
+    cell cells.Cell<guideData>
+
+    fn Clone(self) Guide { Guide { cell = self.cell.Clone() } }
+
+    fn Same(self, other Guide) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Vertical(self) bool { cells.Read(self.cell, fn(data guideData) bool { data.vertical }) }
+
+    fn SetVertical(self, value bool) void { self.cell.Edit(fn(&data guideData) void capture(value) { data.vertical = value }) }
+
+    fn Pos(self) f64 { cells.Read(self.cell, fn(data guideData) f64 { data.pos }) }
+
+    fn SetPos(self, value f64) void { self.cell.Edit(fn(&data guideData) void capture(value) { data.pos = value }) }
+
+    fn Duplicate(self) Guide {
+        return NewGuide(self.Vertical(), self.Pos())
+    }
+}
+
+fn NoGuide() Guide { Guide { cell = cells.NullCell<guideData>() } }
+
+fn guideFields() guideData {
+
+    guideData {
+        vertical = false
+        pos = 0.0
+    }
+}
+
+fn freshGuide() Guide {
+
+    Guide { cell = cells.NewCell(guideFields()) }
+}
+
+fn NewGuide(vertical bool, pos f64) Guide {
+    const made = freshGuide()
+    made.SetVertical(vertical)
+    made.SetPos(pos)
+    made
+}
+
+struct numberFormatData {
+    made bool
+}
+
+struct NumberFormat implements cells.Handle<NumberFormat> {
+    cell cells.Cell<numberFormatData>
+
+    fn Clone(self) NumberFormat { NumberFormat { cell = self.cell.Clone() } }
+
+    fn Same(self, other NumberFormat) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoNumberFormat() NumberFormat { NumberFormat { cell = cells.NullCell<numberFormatData>() } }
+
+fn numberFormatFields() numberFormatData {
+
+    numberFormatData {
+        made = true
+    }
+}
+
+fn freshNumberFormat() NumberFormat {
+
+    NumberFormat { cell = cells.NewCell(numberFormatFields()) }
+}
+
+fn NewNumberFormat() NumberFormat {
+    const made = freshNumberFormat()
+    made
+}
+
+fn NumberFormatRoman(n i32) String {
+    var n2 = n
+    if n2 <= 0 || n2 >= 4000 return format.I32(n2)
+    const vals = cells.IntsOf([1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1])
+    const syms = cells.TextsOf(["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"])
+    const sb = cells.NewWriter()
+    for i in range(0, vals.Size(), 1) {
+        while n2 >= vals.At(i) {
+            sb.Append(syms.At(i))
+            n2 -= vals.At(i)
+        }
+    }
+    return sb.Text()
+}
+
+fn NumberFormatAlpha(n i32) String {
+    var n2 = n
+    if n2 <= 0 return format.I32(n2)
+    const sb = cells.NewWriter()
+    while n2 > 0 {
+        n2 -= 1
+        sb.Prepend(cells.CharText(values.UintOfI8(values.SmallOfU8(values.ByteOfI32(65 + n2 % 26)))))
+        n2 /= 26
+    }
+    return sb.Text()
+}
+
+struct sectionData {
+    startPage i32
+    prefix String
+    name String
+    style NumberStyle
+    startNumber i32
+    continueNumbering bool
+}
+
+struct Section implements cells.Handle<Section> {
+    cell cells.Cell<sectionData>
+
+    fn Clone(self) Section { Section { cell = self.cell.Clone() } }
+
+    fn Same(self, other Section) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn StartPage(self) i32 { cells.Read(self.cell, fn(data sectionData) i32 { data.startPage }) }
+
+    fn SetStartPage(self, value i32) void { self.cell.Edit(fn(&data sectionData) void capture(value) { data.startPage = value }) }
+
+    fn Prefix(self) String { cells.Read(self.cell, fn(data sectionData) String { strings.Copy(data.prefix) }) }
+
+    fn SetPrefix(self, value String) void { self.cell.Edit(fn(&data sectionData) void capture(value) { data.prefix = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data sectionData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data sectionData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Style(self) NumberStyle { cells.Read(self.cell, fn(data sectionData) NumberStyle { data.style }) }
+
+    fn SetStyle(self, value NumberStyle) void { self.cell.Edit(fn(&data sectionData) void capture(value) { data.style = value }) }
+
+    fn StartNumber(self) i32 { cells.Read(self.cell, fn(data sectionData) i32 { data.startNumber }) }
+
+    fn SetStartNumber(self, value i32) void { self.cell.Edit(fn(&data sectionData) void capture(value) { data.startNumber = value }) }
+
+    fn ContinueNumbering(self) bool { cells.Read(self.cell, fn(data sectionData) bool { data.continueNumbering }) }
+
+    fn SetContinueNumbering(self, value bool) void { self.cell.Edit(fn(&data sectionData) void capture(value) { data.continueNumbering = value }) }
+
+    fn Duplicate(self) Section {
+        const s = NewSection(self.StartPage())
+        s.SetPrefix(self.Prefix())
+        s.SetName(self.Name())
+        s.SetStyle(self.Style())
+        s.SetStartNumber(self.StartNumber())
+        s.SetContinueNumbering(self.ContinueNumbering())
+        return s
+    }
+}
+
+fn NoSection() Section { Section { cell = cells.NullCell<sectionData>() } }
+
+fn sectionFields() sectionData {
+
+    sectionData {
+        startPage = 0
+        prefix = ""
+        name = ""
+        style = NumberStyle.Arabic
+        startNumber = 1
+        continueNumbering = false
+    }
+}
+
+fn freshSection() Section {
+
+    Section { cell = cells.NewCell(sectionFields()) }
+}
+
+fn NewSection(startPage i32) Section {
+    const made = freshSection()
+    made.SetStartPage(startPage)
+    made
+}
+
+struct masterPageData {
+    id String
+    name String
+    basedOn String
+    items cells.List<Item>
+    leftItems cells.List<Item>
+    guides cells.List<Guide>
+}
+
+struct MasterPage implements cells.Handle<MasterPage> {
+    cell cells.Cell<masterPageData>
+
+    fn Clone(self) MasterPage { MasterPage { cell = self.cell.Clone() } }
+
+    fn Same(self, other MasterPage) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data masterPageData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data masterPageData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data masterPageData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data masterPageData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn BasedOn(self) String { cells.Read(self.cell, fn(data masterPageData) String { strings.Copy(data.basedOn) }) }
+
+    fn SetBasedOn(self, value String) void { self.cell.Edit(fn(&data masterPageData) void capture(value) { data.basedOn = strings.Copy(value) }) }
+
+    fn Items(self) cells.List<Item> { cells.Read(self.cell, fn(data masterPageData) cells.List<Item> { data.items.Clone() }) }
+
+    fn SetItems(self, value cells.List<Item>) void { self.cell.Edit(fn(&data masterPageData) void capture(value) { data.items = value.Clone() }) }
+
+    fn LeftItems(self) cells.List<Item> { cells.Read(self.cell, fn(data masterPageData) cells.List<Item> { data.leftItems.Clone() }) }
+
+    fn SetLeftItems(self, value cells.List<Item>) void { self.cell.Edit(fn(&data masterPageData) void capture(value) { data.leftItems = value.Clone() }) }
+
+    fn Guides(self) cells.List<Guide> { cells.Read(self.cell, fn(data masterPageData) cells.List<Guide> { data.guides.Clone() }) }
+
+    fn SetGuides(self, value cells.List<Guide>) void { self.cell.Edit(fn(&data masterPageData) void capture(value) { data.guides = value.Clone() }) }
+
+    fn DisplayName(self) String {
+        return self.IdValue() + "-" + self.Name()
+    }
+
+    fn Duplicate(self) MasterPage {
+        const m = NewMasterPage(self.IdValue(), self.Name())
+        m.SetBasedOn(self.BasedOn())
+        for i in self.Items().Items() {
+            m.Items().Add(i.Duplicate())
+        }
+        for i2 in self.LeftItems().Items() {
+            m.LeftItems().Add(i2.Duplicate())
+        }
+        for g in self.Guides().Items() {
+            m.Guides().Add(g.Duplicate())
+        }
+        return m
+    }
+
+    fn ItemsFor(self, left bool) cells.List<Item> {
+        return self.LeftItems() if left else self.Items()
+    }
+}
+
+fn NoMasterPage() MasterPage { MasterPage { cell = cells.NullCell<masterPageData>() } }
+
+fn masterPageFields() masterPageData {
+
+    masterPageData {
+        id = ""
+        name = ""
+        basedOn = ""
+        items = cells.Handles<Item>()
+        leftItems = cells.Handles<Item>()
+        guides = cells.Handles<Guide>()
+    }
+}
+
+fn freshMasterPage() MasterPage {
+
+    MasterPage { cell = cells.NewCell(masterPageFields()) }
+}
+
+fn NewMasterPage(id String, name String) MasterPage {
+    const made = freshMasterPage()
+    made.SetIdValue(strings.Copy(id))
+    made.SetName(strings.Copy(name))
+    made
+}
+
+struct pageData {
+    id i32
+    master String
+    items cells.List<Item>
+    guides cells.List<Guide>
+    overridden cells.Set<i32>
+    hideMaster bool
+    width f64
+    height f64
+    joinPrev bool
+    transition String
+    layoutName String
+    transitionDuration f64
+}
+
+struct Page implements cells.Handle<Page> {
+    cell cells.Cell<pageData>
+
+    fn Clone(self) Page { Page { cell = self.cell.Clone() } }
+
+    fn Same(self, other Page) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data pageData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.id = value }) }
+
+    fn Master(self) String { cells.Read(self.cell, fn(data pageData) String { strings.Copy(data.master) }) }
+
+    fn SetMaster(self, value String) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.master = strings.Copy(value) }) }
+
+    fn Items(self) cells.List<Item> { cells.Read(self.cell, fn(data pageData) cells.List<Item> { data.items.Clone() }) }
+
+    fn SetItems(self, value cells.List<Item>) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.items = value.Clone() }) }
+
+    fn Guides(self) cells.List<Guide> { cells.Read(self.cell, fn(data pageData) cells.List<Guide> { data.guides.Clone() }) }
+
+    fn SetGuides(self, value cells.List<Guide>) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.guides = value.Clone() }) }
+
+    fn Overridden(self) cells.Set<i32> { cells.Read(self.cell, fn(data pageData) cells.Set<i32> { data.overridden.Clone() }) }
+
+    fn SetOverridden(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.overridden = value.Clone() }) }
+
+    fn HideMaster(self) bool { cells.Read(self.cell, fn(data pageData) bool { data.hideMaster }) }
+
+    fn SetHideMaster(self, value bool) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.hideMaster = value }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data pageData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.width = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data pageData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.height = value }) }
+
+    fn JoinPrev(self) bool { cells.Read(self.cell, fn(data pageData) bool { data.joinPrev }) }
+
+    fn SetJoinPrev(self, value bool) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.joinPrev = value }) }
+
+    fn Transition(self) String { cells.Read(self.cell, fn(data pageData) String { strings.Copy(data.transition) }) }
+
+    fn SetTransition(self, value String) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.transition = strings.Copy(value) }) }
+
+    fn LayoutName(self) String { cells.Read(self.cell, fn(data pageData) String { strings.Copy(data.layoutName) }) }
+
+    fn SetLayoutName(self, value String) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.layoutName = strings.Copy(value) }) }
+
+    fn TransitionDuration(self) f64 { cells.Read(self.cell, fn(data pageData) f64 { data.transitionDuration }) }
+
+    fn SetTransitionDuration(self, value f64) void { self.cell.Edit(fn(&data pageData) void capture(value) { data.transitionDuration = value }) }
+
+    fn Duplicate(self) Page {
+        const p = NewPage(self.IdValue())
+        p.SetMaster(self.Master())
+        p.SetHideMaster(self.HideMaster())
+        p.SetWidth(self.Width())
+        p.SetHeight(self.Height())
+        p.SetJoinPrev(self.JoinPrev())
+        p.SetTransition(self.Transition())
+        p.SetLayoutName(self.LayoutName())
+        p.SetTransitionDuration(self.TransitionDuration())
+        for i in self.Items().Items() {
+            p.Items().Add(i.Duplicate())
+        }
+        for g in self.Guides().Items() {
+            p.Guides().Add(g.Duplicate())
+        }
+        values.AddKeys(p.Overridden(), self.Overridden().Keys())
+        return p
+    }
+}
+
+fn NoPage() Page { Page { cell = cells.NullCell<pageData>() } }
+
+fn pageFields() pageData {
+
+    pageData {
+        id = 0
+        master = "A"
+        items = cells.Handles<Item>()
+        guides = cells.Handles<Guide>()
+        overridden = cells.IntSet()
+        hideMaster = false
+        width = values.Gap()
+        height = values.Gap()
+        joinPrev = false
+        transition = ""
+        layoutName = ""
+        transitionDuration = 1.0
+    }
+}
+
+fn freshPage() Page {
+
+    Page { cell = cells.NewCell(pageFields()) }
+}
+
+fn NewPage(id i32) Page {
+    const made = freshPage()
+    made.SetIdValue(id)
+    made
+}
+
+struct docSettingsData {
+    width f64
+    height f64
+    facing bool
+    startLeft bool
+    marginTop f64
+    marginBottom f64
+    marginInside f64
+    marginOutside f64
+    columns i32
+    gutter f64
+    bleedTop f64
+    bleedBottom f64
+    bleedInside f64
+    bleedOutside f64
+    slug f64
+    baselineStart f64
+    baselineStep f64
+    units String
+    cmyk bool
+    pageSize String
+    impose String
+    iccProfile String
+    intent i32
+    overprintBlack bool
+    proof bool
+}
+
+struct DocSettings implements cells.Handle<DocSettings> {
+    cell cells.Cell<docSettingsData>
+
+    fn Clone(self) DocSettings { DocSettings { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocSettings) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.width = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.height = value }) }
+
+    fn Facing(self) bool { cells.Read(self.cell, fn(data docSettingsData) bool { data.facing }) }
+
+    fn SetFacing(self, value bool) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.facing = value }) }
+
+    fn StartLeft(self) bool { cells.Read(self.cell, fn(data docSettingsData) bool { data.startLeft }) }
+
+    fn SetStartLeft(self, value bool) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.startLeft = value }) }
+
+    fn MarginTop(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.marginTop }) }
+
+    fn SetMarginTop(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.marginTop = value }) }
+
+    fn MarginBottom(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.marginBottom }) }
+
+    fn SetMarginBottom(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.marginBottom = value }) }
+
+    fn MarginInside(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.marginInside }) }
+
+    fn SetMarginInside(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.marginInside = value }) }
+
+    fn MarginOutside(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.marginOutside }) }
+
+    fn SetMarginOutside(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.marginOutside = value }) }
+
+    fn Columns(self) i32 { cells.Read(self.cell, fn(data docSettingsData) i32 { data.columns }) }
+
+    fn SetColumns(self, value i32) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.columns = value }) }
+
+    fn Gutter(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.gutter }) }
+
+    fn SetGutter(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.gutter = value }) }
+
+    fn BleedTop(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.bleedTop }) }
+
+    fn SetBleedTop(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.bleedTop = value }) }
+
+    fn BleedBottom(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.bleedBottom }) }
+
+    fn SetBleedBottom(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.bleedBottom = value }) }
+
+    fn BleedInside(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.bleedInside }) }
+
+    fn SetBleedInside(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.bleedInside = value }) }
+
+    fn BleedOutside(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.bleedOutside }) }
+
+    fn SetBleedOutside(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.bleedOutside = value }) }
+
+    fn Slug(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.slug }) }
+
+    fn SetSlug(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.slug = value }) }
+
+    fn BaselineStart(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.baselineStart }) }
+
+    fn SetBaselineStart(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.baselineStart = value }) }
+
+    fn BaselineStep(self) f64 { cells.Read(self.cell, fn(data docSettingsData) f64 { data.baselineStep }) }
+
+    fn SetBaselineStep(self, value f64) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.baselineStep = value }) }
+
+    fn Units(self) String { cells.Read(self.cell, fn(data docSettingsData) String { strings.Copy(data.units) }) }
+
+    fn SetUnits(self, value String) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.units = strings.Copy(value) }) }
+
+    fn Cmyk(self) bool { cells.Read(self.cell, fn(data docSettingsData) bool { data.cmyk }) }
+
+    fn SetCmyk(self, value bool) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.cmyk = value }) }
+
+    fn PageSize(self) String { cells.Read(self.cell, fn(data docSettingsData) String { strings.Copy(data.pageSize) }) }
+
+    fn SetPageSize(self, value String) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.pageSize = strings.Copy(value) }) }
+
+    fn Impose(self) String { cells.Read(self.cell, fn(data docSettingsData) String { strings.Copy(data.impose) }) }
+
+    fn SetImpose(self, value String) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.impose = strings.Copy(value) }) }
+
+    fn IccProfile(self) String { cells.Read(self.cell, fn(data docSettingsData) String { strings.Copy(data.iccProfile) }) }
+
+    fn SetIccProfile(self, value String) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.iccProfile = strings.Copy(value) }) }
+
+    fn Intent(self) i32 { cells.Read(self.cell, fn(data docSettingsData) i32 { data.intent }) }
+
+    fn SetIntent(self, value i32) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.intent = value }) }
+
+    fn OverprintBlack(self) bool { cells.Read(self.cell, fn(data docSettingsData) bool { data.overprintBlack }) }
+
+    fn SetOverprintBlack(self, value bool) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.overprintBlack = value }) }
+
+    fn Proof(self) bool { cells.Read(self.cell, fn(data docSettingsData) bool { data.proof }) }
+
+    fn SetProof(self, value bool) void { self.cell.Edit(fn(&data docSettingsData) void capture(value) { data.proof = value }) }
+
+    fn Duplicate(self) DocSettings {
+        const s = NewDocSettings()
+        s.SetWidth(self.Width())
+        s.SetHeight(self.Height())
+        s.SetFacing(self.Facing())
+        s.SetStartLeft(self.StartLeft())
+        s.SetMarginTop(self.MarginTop())
+        s.SetMarginBottom(self.MarginBottom())
+        s.SetMarginInside(self.MarginInside())
+        s.SetMarginOutside(self.MarginOutside())
+        s.SetColumns(self.Columns())
+        s.SetGutter(self.Gutter())
+        s.SetBleedTop(self.BleedTop())
+        s.SetBleedBottom(self.BleedBottom())
+        s.SetBleedInside(self.BleedInside())
+        s.SetBleedOutside(self.BleedOutside())
+        s.SetSlug(self.Slug())
+        s.SetBaselineStart(self.BaselineStart())
+        s.SetBaselineStep(self.BaselineStep())
+        s.SetUnits(self.Units())
+        s.SetCmyk(self.Cmyk())
+        s.SetPageSize(self.PageSize())
+        s.SetImpose(self.Impose())
+        s.SetIccProfile(self.IccProfile())
+        s.SetIntent(self.Intent())
+        s.SetOverprintBlack(self.OverprintBlack())
+        s.SetProof(self.Proof())
+        return s
+    }
+
+    fn SetBleed(self, b f64) void {
+        self.SetBleedOutside(b)
+        self.SetBleedInside(self.BleedOutside())
+        self.SetBleedBottom(self.BleedInside())
+        self.SetBleedTop(self.BleedBottom())
+    }
+
+    fn SetMargins(self, m f64) void {
+        self.SetMarginOutside(m)
+        self.SetMarginInside(self.MarginOutside())
+        self.SetMarginBottom(self.MarginInside())
+        self.SetMarginTop(self.MarginBottom())
+    }
+
+    fn Landscape(self) bool {
+        return self.Width() > self.Height()
+    }
+
+    fn MaxBleed(self) f64 {
+        return numeric.Max(numeric.Max(self.BleedTop(), self.BleedBottom()), numeric.Max(self.BleedInside(), self.BleedOutside()))
+    }
+}
+
+fn NoDocSettings() DocSettings { DocSettings { cell = cells.NullCell<docSettingsData>() } }
+
+fn docSettingsFields() docSettingsData {
+
+    docSettingsData {
+        width = 210.0 * UnitsPtPerMm()
+        height = 297.0 * UnitsPtPerMm()
+        facing = false
+        startLeft = false
+        marginTop = 36.0
+        marginBottom = 36.0
+        marginInside = 36.0
+        marginOutside = 36.0
+        columns = 1
+        gutter = 12.0
+        bleedTop = 0.0
+        bleedBottom = 0.0
+        bleedInside = 0.0
+        bleedOutside = 0.0
+        slug = 0.0
+        baselineStart = 36.0
+        baselineStep = 14.0
+        units = "mm"
+        cmyk = true
+        pageSize = "a4"
+        impose = ""
+        iccProfile = ""
+        intent = 1
+        overprintBlack = true
+        proof = false
+    }
+}
+
+fn freshDocSettings() DocSettings {
+
+    DocSettings { cell = cells.NewCell(docSettingsFields()) }
+}
+
+fn NewDocSettings() DocSettings {
+    const made = freshDocSettings()
+    made
+}
+
+struct mergeSettingsData {
+    sourceKind String
+    sourcePath String
+    fields cells.List<String>
+    records cells.List<cells.List<String>>
+    preview i32
+    catalogue bool
+    catRows i32
+    catCols i32
+    catX f64
+    catY f64
+    catW f64
+    catH f64
+    catGapX f64
+    catGapY f64
+    excluded cells.Set<i32>
+    filters cells.List<MergeFilter>
+    sorts cells.List<MergeSort>
+    emailField String
+    emailSubject String
+    removeBlankLines bool
+    imageFit i32
+    hideMissingImages bool
+}
+
+struct MergeSettings implements cells.Handle<MergeSettings> {
+    cell cells.Cell<mergeSettingsData>
+
+    fn Clone(self) MergeSettings { MergeSettings { cell = self.cell.Clone() } }
+
+    fn Same(self, other MergeSettings) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn SourceKind(self) String { cells.Read(self.cell, fn(data mergeSettingsData) String { strings.Copy(data.sourceKind) }) }
+
+    fn SetSourceKind(self, value String) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.sourceKind = strings.Copy(value) }) }
+
+    fn SourcePath(self) String { cells.Read(self.cell, fn(data mergeSettingsData) String { strings.Copy(data.sourcePath) }) }
+
+    fn SetSourcePath(self, value String) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.sourcePath = strings.Copy(value) }) }
+
+    fn Fields(self) cells.List<String> { cells.Read(self.cell, fn(data mergeSettingsData) cells.List<String> { data.fields.Clone() }) }
+
+    fn SetFields(self, value cells.List<String>) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.fields = value.Clone() }) }
+
+    fn Records(self) cells.List<cells.List<String>> { cells.Read(self.cell, fn(data mergeSettingsData) cells.List<cells.List<String>> { data.records.Clone() }) }
+
+    fn SetRecords(self, value cells.List<cells.List<String>>) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.records = value.Clone() }) }
+
+    fn Preview(self) i32 { cells.Read(self.cell, fn(data mergeSettingsData) i32 { data.preview }) }
+
+    fn SetPreview(self, value i32) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.preview = value }) }
+
+    fn Catalogue(self) bool { cells.Read(self.cell, fn(data mergeSettingsData) bool { data.catalogue }) }
+
+    fn SetCatalogue(self, value bool) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catalogue = value }) }
+
+    fn CatRows(self) i32 { cells.Read(self.cell, fn(data mergeSettingsData) i32 { data.catRows }) }
+
+    fn SetCatRows(self, value i32) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catRows = value }) }
+
+    fn CatCols(self) i32 { cells.Read(self.cell, fn(data mergeSettingsData) i32 { data.catCols }) }
+
+    fn SetCatCols(self, value i32) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catCols = value }) }
+
+    fn CatX(self) f64 { cells.Read(self.cell, fn(data mergeSettingsData) f64 { data.catX }) }
+
+    fn SetCatX(self, value f64) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catX = value }) }
+
+    fn CatY(self) f64 { cells.Read(self.cell, fn(data mergeSettingsData) f64 { data.catY }) }
+
+    fn SetCatY(self, value f64) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catY = value }) }
+
+    fn CatW(self) f64 { cells.Read(self.cell, fn(data mergeSettingsData) f64 { data.catW }) }
+
+    fn SetCatW(self, value f64) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catW = value }) }
+
+    fn CatH(self) f64 { cells.Read(self.cell, fn(data mergeSettingsData) f64 { data.catH }) }
+
+    fn SetCatH(self, value f64) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catH = value }) }
+
+    fn CatGapX(self) f64 { cells.Read(self.cell, fn(data mergeSettingsData) f64 { data.catGapX }) }
+
+    fn SetCatGapX(self, value f64) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catGapX = value }) }
+
+    fn CatGapY(self) f64 { cells.Read(self.cell, fn(data mergeSettingsData) f64 { data.catGapY }) }
+
+    fn SetCatGapY(self, value f64) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.catGapY = value }) }
+
+    fn Excluded(self) cells.Set<i32> { cells.Read(self.cell, fn(data mergeSettingsData) cells.Set<i32> { data.excluded.Clone() }) }
+
+    fn SetExcluded(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.excluded = value.Clone() }) }
+
+    fn Filters(self) cells.List<MergeFilter> { cells.Read(self.cell, fn(data mergeSettingsData) cells.List<MergeFilter> { data.filters.Clone() }) }
+
+    fn SetFilters(self, value cells.List<MergeFilter>) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.filters = value.Clone() }) }
+
+    fn Sorts(self) cells.List<MergeSort> { cells.Read(self.cell, fn(data mergeSettingsData) cells.List<MergeSort> { data.sorts.Clone() }) }
+
+    fn SetSorts(self, value cells.List<MergeSort>) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.sorts = value.Clone() }) }
+
+    fn EmailField(self) String { cells.Read(self.cell, fn(data mergeSettingsData) String { strings.Copy(data.emailField) }) }
+
+    fn SetEmailField(self, value String) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.emailField = strings.Copy(value) }) }
+
+    fn EmailSubject(self) String { cells.Read(self.cell, fn(data mergeSettingsData) String { strings.Copy(data.emailSubject) }) }
+
+    fn SetEmailSubject(self, value String) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.emailSubject = strings.Copy(value) }) }
+
+    fn RemoveBlankLines(self) bool { cells.Read(self.cell, fn(data mergeSettingsData) bool { data.removeBlankLines }) }
+
+    fn SetRemoveBlankLines(self, value bool) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.removeBlankLines = value }) }
+
+    fn ImageFit(self) i32 { cells.Read(self.cell, fn(data mergeSettingsData) i32 { data.imageFit }) }
+
+    fn SetImageFit(self, value i32) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.imageFit = value }) }
+
+    fn HideMissingImages(self) bool { cells.Read(self.cell, fn(data mergeSettingsData) bool { data.hideMissingImages }) }
+
+    fn SetHideMissingImages(self, value bool) void { self.cell.Edit(fn(&data mergeSettingsData) void capture(value) { data.hideMissingImages = value }) }
+
+    fn Duplicate(self) MergeSettings {
+        const m = NewMergeSettings()
+        m.SetSourceKind(self.SourceKind())
+        m.SetSourcePath(self.SourcePath())
+        m.Fields().AddAll(self.Fields())
+        for r in self.Records().Items() {
+            const nr = cells.Texts()
+            nr.AddAll(r)
+            m.Records().Add(nr.Clone())
+        }
+        m.SetPreview(self.Preview())
+        m.SetCatalogue(self.Catalogue())
+        m.SetRemoveBlankLines(self.RemoveBlankLines())
+        m.SetImageFit(self.ImageFit())
+        m.SetHideMissingImages(self.HideMissingImages())
+        m.SetCatRows(self.CatRows())
+        m.SetCatCols(self.CatCols())
+        m.SetCatX(self.CatX())
+        m.SetCatY(self.CatY())
+        m.SetCatW(self.CatW())
+        m.SetCatH(self.CatH())
+        m.SetCatGapX(self.CatGapX())
+        m.SetCatGapY(self.CatGapY())
+        values.AddKeys(m.Excluded(), self.Excluded().Keys())
+        for f in self.Filters().Items() {
+            m.Filters().Add(f.Duplicate())
+        }
+        for o in self.Sorts().Items() {
+            m.Sorts().Add(o.Duplicate())
+        }
+        m.SetEmailField(self.EmailField())
+        m.SetEmailSubject(self.EmailSubject())
+        return m
+    }
+
+    fn PassesFilters(self, record i32) bool {
+        if self.Filters().Size() == 0 return true
+        var result = true
+        var i = 0
+        while i < self.Filters().Size() {
+            const f = self.Filters().At(i)
+            const m = f.Matches(self.Value(record, f.Field()))
+            if i == 0 {
+                result = m
+            } else {
+                if f.OrPrevious() {
+                    result = result || m
+                } else {
+                    result = result && m
+                }
+            }
+            i += 1
+        }
+        return result
+    }
+
+    fn SelectedRecords(self) cells.List<i32> {
+        const list = cells.Ints()
+        var i = 0
+        while i < self.Records().Size() {
+            if !self.Excluded().Has(i) && self.PassesFilters(i) {
+                list.Add(i)
+            }
+            i += 1
+        }
+        if self.Sorts().Size() > 0 {
+            list.Sort(fn(a i32, b i32) i32 capture(self) {
+                for o in self.Sorts().Items() {
+                    const va = self.Value(a, o.Field())
+                    const vb = self.Value(b, o.Field())
+                    var x = 0.0
+                    var y = 0.0
+                    var c = 0
+                    if values.TryReal(cells.Strip(va), &x) && values.TryReal(cells.Strip(vb), &y) && cells.Strip(va) != "" && cells.Strip(vb) != "" {
+                        c = -1 if x < y else (1 if x > y else 0)
+                    } else {
+                        c = values.Collate(va, vb)
+                    }
+                    if c != 0 {
+                        return -c if o.Descending() else c
+                    }
+                }
+                return a - b
+            })
+        }
+        return list
+    }
+
+    fn Active(self) bool {
+        return self.Fields().Size() > 0
+    }
+
+    fn Value(self, record i32, field String) String {
+        const fi = self.Fields().IndexOf(field)
+        if fi < 0 || record < 0 || record >= self.Records().Size() return ""
+        const r = self.Records().At(record)
+        return r.At(fi) if fi < r.Size() else ""
+    }
+
+    fn Area(self) Rect {
+        return NewRect(self.CatX(), self.CatY(), self.CatW(), self.CatH())
+    }
+}
+
+fn NoMergeSettings() MergeSettings { MergeSettings { cell = cells.NullCell<mergeSettingsData>() } }
+
+fn mergeSettingsFields() mergeSettingsData {
+
+    mergeSettingsData {
+        sourceKind = ""
+        sourcePath = ""
+        fields = cells.Texts()
+        records = cells.Handles<cells.List<String>>()
+        preview = -1
+        catalogue = false
+        catRows = 2
+        catCols = 2
+        catX = 36.0
+        catY = 36.0
+        catW = 200.0
+        catH = 200.0
+        catGapX = 0.0
+        catGapY = 0.0
+        excluded = cells.IntSet()
+        filters = cells.Handles<MergeFilter>()
+        sorts = cells.Handles<MergeSort>()
+        emailField = ""
+        emailSubject = ""
+        removeBlankLines = true
+        imageFit = -1
+        hideMissingImages = false
+    }
+}
+
+fn freshMergeSettings() MergeSettings {
+
+    MergeSettings { cell = cells.NewCell(mergeSettingsFields()) }
+}
+
+fn NewMergeSettings() MergeSettings {
+    const made = freshMergeSettings()
+    made
+}
+
+struct metadataData {
+    title String
+    author String
+    subject String
+    keywords String
+    created String
+    modified String
+}
+
+struct Metadata implements cells.Handle<Metadata> {
+    cell cells.Cell<metadataData>
+
+    fn Clone(self) Metadata { Metadata { cell = self.cell.Clone() } }
+
+    fn Same(self, other Metadata) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data metadataData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data metadataData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn Author(self) String { cells.Read(self.cell, fn(data metadataData) String { strings.Copy(data.author) }) }
+
+    fn SetAuthor(self, value String) void { self.cell.Edit(fn(&data metadataData) void capture(value) { data.author = strings.Copy(value) }) }
+
+    fn Subject(self) String { cells.Read(self.cell, fn(data metadataData) String { strings.Copy(data.subject) }) }
+
+    fn SetSubject(self, value String) void { self.cell.Edit(fn(&data metadataData) void capture(value) { data.subject = strings.Copy(value) }) }
+
+    fn Keywords(self) String { cells.Read(self.cell, fn(data metadataData) String { strings.Copy(data.keywords) }) }
+
+    fn SetKeywords(self, value String) void { self.cell.Edit(fn(&data metadataData) void capture(value) { data.keywords = strings.Copy(value) }) }
+
+    fn Created(self) String { cells.Read(self.cell, fn(data metadataData) String { strings.Copy(data.created) }) }
+
+    fn SetCreated(self, value String) void { self.cell.Edit(fn(&data metadataData) void capture(value) { data.created = strings.Copy(value) }) }
+
+    fn Modified(self) String { cells.Read(self.cell, fn(data metadataData) String { strings.Copy(data.modified) }) }
+
+    fn SetModified(self, value String) void { self.cell.Edit(fn(&data metadataData) void capture(value) { data.modified = strings.Copy(value) }) }
+
+    fn Duplicate(self) Metadata {
+        const m = NewMetadata()
+        m.SetTitle(self.Title())
+        m.SetAuthor(self.Author())
+        m.SetSubject(self.Subject())
+        m.SetKeywords(self.Keywords())
+        m.SetCreated(self.Created())
+        m.SetModified(self.Modified())
+        return m
+    }
+}
+
+fn NoMetadata() Metadata { Metadata { cell = cells.NullCell<metadataData>() } }
+
+fn metadataFields() metadataData {
+
+    metadataData {
+        title = ""
+        author = ""
+        subject = ""
+        keywords = ""
+        created = ""
+        modified = ""
+    }
+}
+
+fn freshMetadata() Metadata {
+
+    Metadata { cell = cells.NewCell(metadataFields()) }
+}
+
+fn NewMetadata() Metadata {
+    const made = freshMetadata()
+    made
+}
+
+struct spreadData {
+    pages cells.List<i32>
+    firstIsLeft bool
+}
+
+struct Spread implements cells.Handle<Spread> {
+    cell cells.Cell<spreadData>
+
+    fn Clone(self) Spread { Spread { cell = self.cell.Clone() } }
+
+    fn Same(self, other Spread) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pages(self) cells.List<i32> { cells.Read(self.cell, fn(data spreadData) cells.List<i32> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.List<i32>) void { self.cell.Edit(fn(&data spreadData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn FirstIsLeft(self) bool { cells.Read(self.cell, fn(data spreadData) bool { data.firstIsLeft }) }
+
+    fn SetFirstIsLeft(self, value bool) void { self.cell.Edit(fn(&data spreadData) void capture(value) { data.firstIsLeft = value }) }
+}
+
+fn NoSpread() Spread { Spread { cell = cells.NullCell<spreadData>() } }
+
+fn spreadFields() spreadData {
+
+    spreadData {
+        pages = cells.Ints()
+        firstIsLeft = false
+    }
+}
+
+fn freshSpread() Spread {
+
+    Spread { cell = cells.NewCell(spreadFields()) }
+}
+
+fn NewSpread() Spread {
+    const made = freshSpread()
+    made
+}
+
+struct itemRefData {
+    item Item
+    page Page
+    master MasterPage
+    list cells.List<Item>
+    group GroupItem
+}
+
+struct ItemRef implements cells.Handle<ItemRef> {
+    cell cells.Cell<itemRefData>
+
+    fn Clone(self) ItemRef { ItemRef { cell = self.cell.Clone() } }
+
+    fn Same(self, other ItemRef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Item(self) Item { cells.Read(self.cell, fn(data itemRefData) Item { data.item.Clone() }) }
+
+    fn SetItem(self, value Item) void { self.cell.Edit(fn(&data itemRefData) void capture(value) { data.item = value.Clone() }) }
+
+    fn Page(self) Page { cells.Read(self.cell, fn(data itemRefData) Page { data.page.Clone() }) }
+
+    fn SetPage(self, value Page) void { self.cell.Edit(fn(&data itemRefData) void capture(value) { data.page = value.Clone() }) }
+
+    fn Master(self) MasterPage { cells.Read(self.cell, fn(data itemRefData) MasterPage { data.master.Clone() }) }
+
+    fn SetMaster(self, value MasterPage) void { self.cell.Edit(fn(&data itemRefData) void capture(value) { data.master = value.Clone() }) }
+
+    fn List(self) cells.List<Item> { cells.Read(self.cell, fn(data itemRefData) cells.List<Item> { data.list.Clone() }) }
+
+    fn SetList(self, value cells.List<Item>) void { self.cell.Edit(fn(&data itemRefData) void capture(value) { data.list = value.Clone() }) }
+
+    fn Group(self) GroupItem { cells.Read(self.cell, fn(data itemRefData) GroupItem { data.group.Clone() }) }
+
+    fn SetGroup(self, value GroupItem) void { self.cell.Edit(fn(&data itemRefData) void capture(value) { data.group = value.Clone() }) }
+}
+
+fn NoItemRef() ItemRef { ItemRef { cell = cells.NullCell<itemRefData>() } }
+
+fn itemRefFields() itemRefData {
+
+    itemRefData {
+        item = NoItem()
+        page = NoPage()
+        master = NoMasterPage()
+        list = cells.NullList<Item>()
+        group = NoGroupItem()
+    }
+}
+
+fn freshItemRef() ItemRef {
+
+    ItemRef { cell = cells.NewCell(itemRefFields()) }
+}
+
+fn NewItemRef(item Item, page Page, master MasterPage, list cells.List<Item>, group GroupItem) ItemRef {
+    const made = freshItemRef()
+    made.SetItem(item.Clone())
+    made.SetPage(page.Clone())
+    made.SetMaster(master.Clone())
+    made.SetList(list.Clone())
+    made.SetGroup(group.Clone())
+    made
+}
+
+struct itemVisitorData {
+    run fn(ItemRef) bool
+}
+
+struct ItemVisitor implements cells.Handle<ItemVisitor> {
+    cell cells.Cell<itemVisitorData>
+
+    fn Clone(self) ItemVisitor { ItemVisitor { cell = self.cell.Clone() } }
+
+    fn Same(self, other ItemVisitor) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, r ItemRef) bool { cells.Read(self.cell, fn(data itemVisitorData) bool capture(r) { runItemVisitor(data.run, r) }) }
+}
+
+fn NoItemVisitor() ItemVisitor { ItemVisitor { cell = cells.NullCell<itemVisitorData>() } }
+
+fn NewItemVisitor($run fn(ItemRef) bool) ItemVisitor { ItemVisitor { cell = cells.NewCell<itemVisitorData>(itemVisitorData { run = run }) } }
+
+fn runItemVisitor(call fn(ItemRef) bool, r ItemRef) bool { call(r) }
+
+struct publicationData {
+    settings DocSettings
+    meta Metadata
+    layers cells.List<Layer>
+    masters cells.List<MasterPage>
+    pages cells.List<Page>
+    stories cells.Map<i32, Story>
+    styles StyleSheet
+    swatches cells.List<Swatch>
+    media cells.Map<String, values.Octets>
+    sections cells.List<Section>
+    merge MergeSettings
+    bookmarks cells.List<Bookmark>
+    business BusinessInfo
+    colorScheme String
+    fontScheme String
+    macros cells.List<MacroDef>
+    hyphExceptions cells.Map<String, String>
+    textVars cells.List<TextVariable>
+    objectStyles cells.List<ObjectStyle>
+    preflightProfiles cells.List<PreflightProfile>
+    preflightProfile String
+    toc TocSettings
+    footnotes FootnoteOptions
+    endnoteStory i32
+    xmlMap String
+    comments cells.List<ReviewComment>
+    conditions cells.List<TextCondition>
+    conditionSets cells.List<ConditionSet>
+    activeConditionSet String
+    tableStyles cells.List<TableStyle>
+    cellStyles cells.List<CellStyle>
+    index IndexSettings
+    fileName String
+    chapterNumber i32
+    output ColorOutput
+    idCounter i32
+    baseDir String
+}
+
+struct Publication implements cells.Handle<Publication> {
+    cell cells.Cell<publicationData>
+
+    fn Clone(self) Publication { Publication { cell = self.cell.Clone() } }
+
+    fn Same(self, other Publication) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Settings(self) DocSettings { cells.Read(self.cell, fn(data publicationData) DocSettings { data.settings.Clone() }) }
+
+    fn SetSettings(self, value DocSettings) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.settings = value.Clone() }) }
+
+    fn Meta(self) Metadata { cells.Read(self.cell, fn(data publicationData) Metadata { data.meta.Clone() }) }
+
+    fn SetMeta(self, value Metadata) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.meta = value.Clone() }) }
+
+    fn Layers(self) cells.List<Layer> { cells.Read(self.cell, fn(data publicationData) cells.List<Layer> { data.layers.Clone() }) }
+
+    fn SetLayers(self, value cells.List<Layer>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.layers = value.Clone() }) }
+
+    fn Masters(self) cells.List<MasterPage> { cells.Read(self.cell, fn(data publicationData) cells.List<MasterPage> { data.masters.Clone() }) }
+
+    fn SetMasters(self, value cells.List<MasterPage>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.masters = value.Clone() }) }
+
+    fn Pages(self) cells.List<Page> { cells.Read(self.cell, fn(data publicationData) cells.List<Page> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.List<Page>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn Stories(self) cells.Map<i32, Story> { cells.Read(self.cell, fn(data publicationData) cells.Map<i32, Story> { data.stories.Clone() }) }
+
+    fn SetStories(self, value cells.Map<i32, Story>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.stories = value.Clone() }) }
+
+    fn Styles(self) StyleSheet { cells.Read(self.cell, fn(data publicationData) StyleSheet { data.styles.Clone() }) }
+
+    fn SetStyles(self, value StyleSheet) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.styles = value.Clone() }) }
+
+    fn Swatches(self) cells.List<Swatch> { cells.Read(self.cell, fn(data publicationData) cells.List<Swatch> { data.swatches.Clone() }) }
+
+    fn SetSwatches(self, value cells.List<Swatch>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.swatches = value.Clone() }) }
+
+    fn Media(self) cells.Map<String, values.Octets> { cells.Read(self.cell, fn(data publicationData) cells.Map<String, values.Octets> { data.media.Clone() }) }
+
+    fn SetMedia(self, value cells.Map<String, values.Octets>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.media = value.Clone() }) }
+
+    fn Sections(self) cells.List<Section> { cells.Read(self.cell, fn(data publicationData) cells.List<Section> { data.sections.Clone() }) }
+
+    fn SetSections(self, value cells.List<Section>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.sections = value.Clone() }) }
+
+    fn Merge(self) MergeSettings { cells.Read(self.cell, fn(data publicationData) MergeSettings { data.merge.Clone() }) }
+
+    fn SetMerge(self, value MergeSettings) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.merge = value.Clone() }) }
+
+    fn Bookmarks(self) cells.List<Bookmark> { cells.Read(self.cell, fn(data publicationData) cells.List<Bookmark> { data.bookmarks.Clone() }) }
+
+    fn SetBookmarks(self, value cells.List<Bookmark>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.bookmarks = value.Clone() }) }
+
+    fn Business(self) BusinessInfo { cells.Read(self.cell, fn(data publicationData) BusinessInfo { data.business.Clone() }) }
+
+    fn SetBusiness(self, value BusinessInfo) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.business = value.Clone() }) }
+
+    fn ColorScheme(self) String { cells.Read(self.cell, fn(data publicationData) String { strings.Copy(data.colorScheme) }) }
+
+    fn SetColorScheme(self, value String) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.colorScheme = strings.Copy(value) }) }
+
+    fn FontScheme(self) String { cells.Read(self.cell, fn(data publicationData) String { strings.Copy(data.fontScheme) }) }
+
+    fn SetFontScheme(self, value String) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.fontScheme = strings.Copy(value) }) }
+
+    fn Macros(self) cells.List<MacroDef> { cells.Read(self.cell, fn(data publicationData) cells.List<MacroDef> { data.macros.Clone() }) }
+
+    fn SetMacros(self, value cells.List<MacroDef>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.macros = value.Clone() }) }
+
+    fn HyphExceptions(self) cells.Map<String, String> { cells.Read(self.cell, fn(data publicationData) cells.Map<String, String> { data.hyphExceptions.Clone() }) }
+
+    fn SetHyphExceptions(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.hyphExceptions = value.Clone() }) }
+
+    fn TextVars(self) cells.List<TextVariable> { cells.Read(self.cell, fn(data publicationData) cells.List<TextVariable> { data.textVars.Clone() }) }
+
+    fn SetTextVars(self, value cells.List<TextVariable>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.textVars = value.Clone() }) }
+
+    fn ObjectStyles(self) cells.List<ObjectStyle> { cells.Read(self.cell, fn(data publicationData) cells.List<ObjectStyle> { data.objectStyles.Clone() }) }
+
+    fn SetObjectStyles(self, value cells.List<ObjectStyle>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.objectStyles = value.Clone() }) }
+
+    fn PreflightProfiles(self) cells.List<PreflightProfile> { cells.Read(self.cell, fn(data publicationData) cells.List<PreflightProfile> { data.preflightProfiles.Clone() }) }
+
+    fn SetPreflightProfiles(self, value cells.List<PreflightProfile>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.preflightProfiles = value.Clone() }) }
+
+    fn PreflightProfile(self) String { cells.Read(self.cell, fn(data publicationData) String { strings.Copy(data.preflightProfile) }) }
+
+    fn SetPreflightProfile(self, value String) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.preflightProfile = strings.Copy(value) }) }
+
+    fn Toc(self) TocSettings { cells.Read(self.cell, fn(data publicationData) TocSettings { data.toc.Clone() }) }
+
+    fn SetToc(self, value TocSettings) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.toc = value.Clone() }) }
+
+    fn Footnotes(self) FootnoteOptions { cells.Read(self.cell, fn(data publicationData) FootnoteOptions { data.footnotes.Clone() }) }
+
+    fn SetFootnotes(self, value FootnoteOptions) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.footnotes = value.Clone() }) }
+
+    fn EndnoteStory(self) i32 { cells.Read(self.cell, fn(data publicationData) i32 { data.endnoteStory }) }
+
+    fn SetEndnoteStory(self, value i32) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.endnoteStory = value }) }
+
+    fn XmlMap(self) String { cells.Read(self.cell, fn(data publicationData) String { strings.Copy(data.xmlMap) }) }
+
+    fn SetXmlMap(self, value String) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.xmlMap = strings.Copy(value) }) }
+
+    fn Comments(self) cells.List<ReviewComment> { cells.Read(self.cell, fn(data publicationData) cells.List<ReviewComment> { data.comments.Clone() }) }
+
+    fn SetComments(self, value cells.List<ReviewComment>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.comments = value.Clone() }) }
+
+    fn Conditions(self) cells.List<TextCondition> { cells.Read(self.cell, fn(data publicationData) cells.List<TextCondition> { data.conditions.Clone() }) }
+
+    fn SetConditions(self, value cells.List<TextCondition>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.conditions = value.Clone() }) }
+
+    fn ConditionSets(self) cells.List<ConditionSet> { cells.Read(self.cell, fn(data publicationData) cells.List<ConditionSet> { data.conditionSets.Clone() }) }
+
+    fn SetConditionSets(self, value cells.List<ConditionSet>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.conditionSets = value.Clone() }) }
+
+    fn ActiveConditionSet(self) String { cells.Read(self.cell, fn(data publicationData) String { strings.Copy(data.activeConditionSet) }) }
+
+    fn SetActiveConditionSet(self, value String) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.activeConditionSet = strings.Copy(value) }) }
+
+    fn TableStyles(self) cells.List<TableStyle> { cells.Read(self.cell, fn(data publicationData) cells.List<TableStyle> { data.tableStyles.Clone() }) }
+
+    fn SetTableStyles(self, value cells.List<TableStyle>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.tableStyles = value.Clone() }) }
+
+    fn CellStyles(self) cells.List<CellStyle> { cells.Read(self.cell, fn(data publicationData) cells.List<CellStyle> { data.cellStyles.Clone() }) }
+
+    fn SetCellStyles(self, value cells.List<CellStyle>) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.cellStyles = value.Clone() }) }
+
+    fn Index(self) IndexSettings { cells.Read(self.cell, fn(data publicationData) IndexSettings { data.index.Clone() }) }
+
+    fn SetIndex(self, value IndexSettings) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.index = value.Clone() }) }
+
+    fn FileName(self) String { cells.Read(self.cell, fn(data publicationData) String { strings.Copy(data.fileName) }) }
+
+    fn SetFileName(self, value String) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.fileName = strings.Copy(value) }) }
+
+    fn ChapterNumber(self) i32 { cells.Read(self.cell, fn(data publicationData) i32 { data.chapterNumber }) }
+
+    fn SetChapterNumber(self, value i32) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.chapterNumber = value }) }
+
+    fn Output(self) ColorOutput { cells.Read(self.cell, fn(data publicationData) ColorOutput { data.output.Clone() }) }
+
+    fn SetOutput(self, value ColorOutput) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.output = value.Clone() }) }
+
+    fn IdCounter(self) i32 { cells.Read(self.cell, fn(data publicationData) i32 { data.idCounter }) }
+
+    fn SetIdCounter(self, value i32) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.idCounter = value }) }
+
+    fn BaseDir(self) String { cells.Read(self.cell, fn(data publicationData) String { strings.Copy(data.baseDir) }) }
+
+    fn SetBaseDir(self, value String) void { self.cell.Edit(fn(&data publicationData) void capture(value) { data.baseDir = strings.Copy(value) }) }
+
+    fn ObjectStyle(self, name String) ObjectStyle {
+        for o in self.ObjectStyles().Items() {
+            if o.Name() == name return o.Clone()
+        }
+        return NoObjectStyle()
+    }
+
+    fn TextVar(self, name String) TextVariable {
+        for v in self.TextVars().Items() {
+            if v.Name() == name return v.Clone()
+        }
+        return NoTextVariable()
+    }
+
+    fn NextId(self) i32 {
+        const before = self.IdCounter()
+        self.SetIdCounter(self.IdCounter() + 1)
+        return before
+    }
+
+    fn Duplicate(self) Publication {
+        const p = NewPublication()
+        p.SetSettings(self.Settings().Duplicate())
+        p.SetMeta(self.Meta().Duplicate())
+        for l in self.Layers().Items() {
+            p.Layers().Add(l.Duplicate())
+        }
+        for m in self.Masters().Items() {
+            p.Masters().Add(m.Duplicate())
+        }
+        for pg in self.Pages().Items() {
+            p.Pages().Add(pg.Duplicate())
+        }
+        const table = self.Stories()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            p.Stories().Set(key, entry.Duplicate())
+        }
+        p.SetStyles(self.Styles().Duplicate())
+        for s in self.Swatches().Items() {
+            p.Swatches().Add(s.Duplicate())
+        }
+        const table2 = self.Media()
+        for key2 in table2.Keys().Items() {
+            const entry2 = table2.At(key2)
+            p.Media().Set(strings.Copy(key2), entry2.Clone())
+        }
+        for s2 in self.Sections().Items() {
+            p.Sections().Add(s2.Duplicate())
+        }
+        p.SetMerge(self.Merge().Duplicate())
+        for b in self.Bookmarks().Items() {
+            p.Bookmarks().Add(b.Duplicate())
+        }
+        p.SetBusiness(self.Business().Duplicate())
+        p.SetColorScheme(self.ColorScheme())
+        p.SetFontScheme(self.FontScheme())
+        for m2 in self.Macros().Items() {
+            p.Macros().Add(m2.Duplicate())
+        }
+        const table3 = self.HyphExceptions()
+        for key3 in table3.Keys().Items() {
+            const entry3 = table3.At(key3)
+            p.HyphExceptions().Set(strings.Copy(key3), strings.Copy(entry3))
+        }
+        for v in self.TextVars().Items() {
+            p.TextVars().Add(v.Duplicate())
+        }
+        for o in self.ObjectStyles().Items() {
+            p.ObjectStyles().Add(o.Duplicate())
+        }
+        for pp in self.PreflightProfiles().Items() {
+            p.PreflightProfiles().Add(pp.Duplicate())
+        }
+        p.SetPreflightProfile(self.PreflightProfile())
+        p.SetFootnotes(self.Footnotes().Duplicate())
+        p.SetEndnoteStory(self.EndnoteStory())
+        p.SetXmlMap(self.XmlMap())
+        for c in self.Comments().Items() {
+            p.Comments().Add(c.Duplicate())
+        }
+        for c2 in self.Conditions().Items() {
+            p.Conditions().Add(c2.Duplicate())
+        }
+        for c3 in self.ConditionSets().Items() {
+            p.ConditionSets().Add(c3.Duplicate())
+        }
+        p.SetActiveConditionSet(self.ActiveConditionSet())
+        for ts in self.TableStyles().Items() {
+            p.TableStyles().Add(ts.Duplicate())
+        }
+        for cs in self.CellStyles().Items() {
+            p.CellStyles().Add(cs.Duplicate())
+        }
+        p.SetIndex(self.Index().Duplicate() if !self.Index().IsNull() else NoIndexSettings())
+        if !self.Toc().IsNull() {
+            p.SetToc(self.Toc().Duplicate())
+        }
+        p.SetFileName(self.FileName())
+        p.SetChapterNumber(self.ChapterNumber())
+        p.SetIdCounter(self.IdCounter())
+        p.SetBaseDir(self.BaseDir())
+        return p
+    }
+
+    fn AddPage(self, at i32, master String) Page {
+        const pg = NewPage(self.NextId())
+        pg.SetMaster(strings.Copy(master))
+        if at < 0 || at > self.Pages().Size() {
+            self.Pages().Add(pg.Clone())
+        } else {
+            self.Pages().Insert(at, pg.Clone())
+            for s in self.Sections().Items() {
+                if s.StartPage() >= at && s.StartPage() > 0 {
+                    s.SetStartPage(s.StartPage() + 1)
+                }
+            }
+            for b in self.Bookmarks().Items() {
+                if b.Page() >= at {
+                    b.SetPage(b.Page() + 1)
+                }
+            }
+        }
+        return pg
+    }
+
+    fn RemovePage(self, index i32) void {
+        if index < 0 || index >= self.Pages().Size() || self.Pages().Size() <= 1 return
+        const deadMarks = cells.Handles<Bookmark>()
+        for b in self.Bookmarks().Items() {
+            if b.Page() == index {
+                deadMarks.Add(b.Clone())
+            } else {
+                if b.Page() > index {
+                    b.SetPage(b.Page() - 1)
+                }
+            }
+        }
+        self.Bookmarks().RemoveAll(deadMarks)
+        const pg = self.Pages().At(index)
+        for it in pg.Items().Items() {
+            self.ForgetItem(it)
+        }
+        discard self.Pages().RemoveAt(index)
+        const drop = cells.Handles<Section>()
+        for s in self.Sections().Items() {
+            if s.StartPage() == index && index > 0 {
+                drop.Add(s.Clone())
+            } else {
+                if s.StartPage() > index {
+                    s.SetStartPage(s.StartPage() - 1)
+                }
+            }
+        }
+        self.Sections().RemoveAll(drop)
+        self.PruneStories()
+    }
+
+    fn MovePage(self, from i32, to i32) void {
+        var to2 = to
+        if from < 0 || from >= self.Pages().Size() return
+        const pg = self.Pages().RemoveAt(from)
+        to2 = numeric.ClampInt(to2, 0, self.Pages().Size())
+        self.Pages().Insert(to2, pg.Clone())
+        for b in self.Bookmarks().Items() {
+            if b.Page() == from {
+                b.SetPage(to2)
+            } else {
+                if from < to2 && b.Page() > from && b.Page() <= to2 {
+                    b.SetPage(b.Page() - 1)
+                } else {
+                    if from > to2 && b.Page() >= to2 && b.Page() < from {
+                        b.SetPage(b.Page() + 1)
+                    }
+                }
+            }
+        }
+    }
+
+    fn ForgetItem(self, it Item) void {
+        const t = it.AsTextFrame()
+        if !t.IsNull() && self.Stories().Has(t.Story()) {
+            discard values.ValueOr<Story>(self.Stories().Get(t.Story()), NoStory()).Frames().Remove(t.base.IdValue())
+        }
+        const g = it.AsGroupItem()
+        if !g.IsNull() {
+            for c in g.Children().Items() {
+                self.ForgetItem(c)
+            }
+        }
+    }
+
+    fn PruneStories(self) void {
+        const used = cells.IntSet()
+        for r in self.AllItems().Items() {
+            const t = r.Item().AsTextFrame()
+            if !t.IsNull() {
+                discard used.Add(t.Story())
+            }
+        }
+        const dead = cells.Ints()
+        for k in self.Stories().Keys().Items() {
+            if !used.Has(k) {
+                dead.Add(k)
+            }
+        }
+        for k2 in dead.Items() {
+            discard self.Stories().Unset(k2)
+        }
+        for s in self.Stories().Values().Items() {
+            const keep = cells.Ints()
+            for fid in s.Frames().Items() {
+                const r2 = self.FindItem(fid)
+                if !r2.IsNull() && r2.Item().IsTextFrame() && r2.Item().AsTextFrame().Story() == s.IdValue() && !keep.Contains(fid) {
+                    keep.Add(fid)
+                }
+            }
+            s.SetFrames(keep.Clone())
+        }
+    }
+
+    fn Layer(self, id i32) Layer {
+        for l in self.Layers().Items() {
+            if l.IdValue() == id return l.Clone()
+        }
+        return NoLayer()
+    }
+
+    fn LayerIndex(self, id i32) i32 {
+        for i in range(0, self.Layers().Size(), 1) {
+            if self.Layers().At(i).IdValue() == id return i
+        }
+        return 0
+    }
+
+    fn DefaultLayer(self) Layer {
+        for l in self.Layers().Items() {
+            if l.Visible() && !l.Locked() return l.Clone()
+        }
+        return self.Layers().At(0)
+    }
+
+    fn Master(self, id String) MasterPage {
+        for m in self.Masters().Items() {
+            if m.IdValue() == id return m.Clone()
+        }
+        return NoMasterPage()
+    }
+
+    fn NextMasterId(self) String {
+        for i in range(0, 26 * 27, 1) {
+            const id = NumberFormatAlpha(i + 1)
+            if self.Master(id).IsNull() return strings.Copy(id)
+        }
+        return "M" + format.I32(self.Masters().Size() + 1)
+    }
+
+    fn MasterChain(self, id String) cells.List<MasterPage> {
+        const chain = cells.Handles<MasterPage>()
+        var cur = strings.Copy(id)
+        var guard = 0
+        while true {
+            var holds = cur != ""
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 16
+            }
+            if !holds break
+            const m = self.Master(cur)
+            if m.IsNull() || chain.Contains(m) break
+            chain.Insert(0, m.Clone())
+            cur = m.BasedOn()
+        }
+        return chain
+    }
+
+    fn Joined(self, index i32) bool {
+        return index > 0 && index < self.Pages().Size() && self.Pages().At(index).JoinPrev()
+    }
+
+    fn IsLeftPage(self, index i32) bool {
+        if !self.Settings().Facing() return false
+        if self.Joined(index) return false
+        var n = 0 if self.Settings().StartLeft() else 1
+        var i = 0
+        while i < index && i < self.Pages().Size() {
+            if !self.Joined(i) {
+                n += 1
+            }
+            i += 1
+        }
+        return n % 2 == 0
+    }
+
+    fn PageW(self, index i32) f64 {
+        if index >= 0 && index < self.Pages().Size() && !numeric.IsNaN(self.Pages().At(index).Width()) return self.Pages().At(index).Width()
+        return self.Settings().Width()
+    }
+
+    fn PageH(self, index i32) f64 {
+        if index >= 0 && index < self.Pages().Size() && !numeric.IsNaN(self.Pages().At(index).Height()) return self.Pages().At(index).Height()
+        return self.Settings().Height()
+    }
+
+    fn Spreads(self) cells.List<Spread> {
+        const list = cells.Handles<Spread>()
+        if !self.Settings().Facing() {
+            var prev = NoSpread()
+            var i = 0
+            while i < self.Pages().Size() {
+                if self.Joined(i) && !prev.IsNull() {
+                    prev.Pages().Add(i)
+                    i += 1
+                    continue
+                }
+                const s = NewSpread()
+                s.Pages().Add(i)
+                list.Add(s.Clone())
+                prev = s.Clone()
+                i += 1
+            }
+            return list
+        }
+        var cur = NoSpread()
+        var last = NoSpread()
+        var i = 0
+        while i < self.Pages().Size() {
+            if self.Joined(i) && !last.IsNull() {
+                last.Pages().Add(i)
+                i += 1
+                continue
+            }
+            const left = self.IsLeftPage(i)
+            if left || cur.IsNull() {
+                cur = NewSpread()
+                cur.SetFirstIsLeft(left)
+                list.Add(cur.Clone())
+            }
+            cur.Pages().Add(i)
+            last = cur.Clone()
+            if !left {
+                cur = NoSpread()
+            }
+            i += 1
+        }
+        return list
+    }
+
+    fn SpreadOf(self, pageIndex i32) i32 {
+        const sp = self.Spreads()
+        for i in range(0, sp.Size(), 1) {
+            if sp.At(i).Pages().Contains(pageIndex) return i
+        }
+        return 0
+    }
+
+    fn SectionFor(self, pageIndex i32) Section {
+        var best = self.Sections().At(0) if self.Sections().Size() > 0 else NewSection(0)
+        for s in self.Sections().Items() {
+            if s.StartPage() <= pageIndex && s.StartPage() >= best.StartPage() {
+                best = s.Clone()
+            }
+        }
+        return best
+    }
+
+    fn SectionStarting(self, pageIndex i32) Section {
+        var found = NoSection()
+        for s in self.Sections().Items() {
+            if s.StartPage() == pageIndex {
+                found = s.Clone()
+            }
+        }
+        return found
+    }
+
+    fn PageNumber(self, pageIndex i32) i32 {
+        var number = 1
+        for i in range(0, pageIndex + 1, 1) {
+            if i > 0 {
+                number += 1
+            }
+            const s = self.SectionStarting(i)
+            if !s.IsNull() && (i == 0 || !s.ContinueNumbering()) {
+                number = s.StartNumber()
+            }
+        }
+        return number
+    }
+
+    fn PageLabel(self, pageIndex i32) String {
+        if pageIndex < 0 return ""
+        const s = self.SectionFor(pageIndex)
+        return s.Prefix() + s.Style().Format(self.PageNumber(pageIndex))
+    }
+
+    fn Story(self, id i32) Story {
+        if !self.Stories().Has(id) {
+            const s = NewStory(id)
+            self.Stories().Set(id, s.Clone())
+        }
+        return values.ValueOr<Story>(self.Stories().Get(id), NoStory())
+    }
+
+    fn NewStory(self) Story {
+        const s = NewStory(self.NextId())
+        self.Stories().Set(s.IdValue(), s.Clone())
+        return s
+    }
+
+    fn AddTextFrame(self, list cells.List<Item>, x f64, y f64, w f64, h f64, story Story) TextFrame {
+        const t = NewTextFrame()
+        t.base.SetIdValue(self.NextId())
+        t.base.SetX(x)
+        t.base.SetY(y)
+        t.base.SetW(w)
+        t.base.SetH(h)
+        t.base.SetLayer(self.DefaultLayer().IdValue())
+        const found = story.Clone()
+        const s = found.Clone() if !found.IsNull() else self.NewStory()
+        t.SetStory(s.IdValue())
+        s.Frames().Add(t.base.IdValue())
+        list.Add(t.base.Clone())
+        return t
+    }
+
+    fn ThreadFrames(self, storyId i32) cells.List<TextFrame> {
+        const list = cells.Handles<TextFrame>()
+        if !self.Stories().Has(storyId) return list
+        for fid in values.ValueOr<Story>(self.Stories().Get(storyId), NoStory()).Frames().Items() {
+            const r = self.FindItem(fid)
+            if !r.IsNull() && r.Item().IsTextFrame() {
+                list.Add(r.Item().AsTextFrame())
+            }
+        }
+        return list
+    }
+
+    fn LinkFrames(self, from TextFrame, to TextFrame) void {
+        if from.base.IdValue() == to.base.IdValue() || from.Story() == to.Story() return
+        const src = self.Story(from.Story())
+        const dst = self.Story(to.Story())
+        if !dst.IsEmpty() {
+            var end = src.EndPos()
+            if !src.IsEmpty() {
+                end = src.SplitParagraph(end)
+            }
+            discard src.InsertStory(end, dst)
+            if src.Paras().Size() > 1 && src.Paras().At(src.Paras().Size() - 1).Length() == 0 && dst.Paras().Size() > 0 && dst.Paras().At(dst.Paras().Size() - 1).Length() != 0 {
+                discard src.Paras().RemoveAt(src.Paras().Size() - 1)
+            }
+        }
+        const moving = cells.Ints()
+        moving.AddAll(dst.Frames())
+        if !moving.Contains(to.base.IdValue()) {
+            moving.Insert(0, to.base.IdValue())
+        }
+        var at = src.Frames().IndexOf(from.base.IdValue()) + 1
+        for fid in moving.Items() {
+            const r = self.FindItem(fid)
+            if r.IsNull() || !r.Item().IsTextFrame() continue
+            r.Item().AsTextFrame().SetStory(src.IdValue())
+            discard src.Frames().Remove(fid)
+            src.Frames().Insert(numeric.ClampInt(at, 0, src.Frames().Size()), fid)
+            at += 1
+        }
+        discard self.Stories().Unset(dst.IdValue())
+    }
+
+    fn UnlinkAfter(self, frame TextFrame) void {
+        const s = self.Story(frame.Story())
+        const idx = s.Frames().IndexOf(frame.base.IdValue())
+        if idx < 0 || idx >= s.Frames().Size() - 1 return
+        const ns = self.NewStory()
+        ns.Paras().Clear()
+        ns.Paras().Add(NewParagraphWithText("", StyleSheetBasic()))
+        while s.Frames().Size() > idx + 1 {
+            const fid = s.Frames().RemoveAt(idx + 1)
+            ns.Frames().Add(fid)
+            const r = self.FindItem(fid)
+            if !r.IsNull() && r.Item().IsTextFrame() {
+                r.Item().AsTextFrame().SetStory(ns.IdValue())
+            }
+        }
+    }
+
+    fn DetachFrame(self, frame TextFrame) void {
+        const s = self.Story(frame.Story())
+        if s.Frames().Size() <= 1 return
+        discard s.Frames().Remove(frame.base.IdValue())
+        const ns = self.NewStory()
+        ns.Frames().Add(frame.base.IdValue())
+        frame.SetStory(ns.IdValue())
+    }
+
+    fn WalkList(self, list cells.List<Item>, page Page, master MasterPage, group GroupItem, f ItemVisitor) bool {
+        for it in list.Items() {
+            if !f.Call(NewItemRef(it, page, master, list, group)) return false
+            const g = it.AsGroupItem()
+            if !g.IsNull() && !self.WalkList(g.Children(), page, master, g, f) return false
+        }
+        return true
+    }
+
+    fn Walk(self, f ItemVisitor) void {
+        for m in self.Masters().Items() {
+            if !self.WalkList(m.Items(), NoPage(), m, NoGroupItem(), f) return
+            if !self.WalkList(m.LeftItems(), NoPage(), m, NoGroupItem(), f) return
+        }
+        for pg in self.Pages().Items() {
+            if !self.WalkList(pg.Items(), pg, NoMasterPage(), NoGroupItem(), f) return
+        }
+    }
+
+    fn AllItems(self) cells.List<ItemRef> {
+        const list = cells.Handles<ItemRef>()
+        const list2 = list.Clone()
+        self.Walk(NewItemVisitor(fn(r ItemRef) bool capture($list2) {
+            list2.Add(r.Clone())
+            return true
+        }))
+        return list
+    }
+
+    fn FindItem(self, id i32) ItemRef {
+        const found = values.NewVar<ItemRef>(NoItemRef(), fn(value ItemRef) ItemRef { value.Clone() })
+        const found2 = found.Clone()
+        self.Walk(NewItemVisitor(fn(r ItemRef) bool capture(id, $found2) {
+            if r.Item().IdValue() == id {
+                found2.Set(r.Clone())
+                return false
+            }
+            return true
+        }))
+        if found.Get().IsNull() {
+            found.Set(self.FindAnchored(id))
+        }
+        return found.Get()
+    }
+
+    fn FindAnchored(self, id i32) ItemRef {
+        for st in self.Stories().Values().Items() {
+            for p in st.Paras().Items() {
+                for r in p.Runs().Items() {
+                    if r.Anchor().IsNull() continue
+                    const it = PublicationFindIn(r.Anchor(), id)
+                    if !it.IsNull() return NewItemRef(it, NoPage(), NoMasterPage(), cells.Handles<Item>(), NoGroupItem())
+                }
+            }
+        }
+        return NoItemRef()
+    }
+
+    fn AnchoredItems(self) cells.List<Item> {
+        const list = cells.Handles<Item>()
+        for st in self.Stories().Values().Items() {
+            for p in st.Paras().Items() {
+                for r in p.Runs().Items() {
+                    if !r.Anchor().IsNull() {
+                        list.Add(r.Anchor())
+                    }
+                }
+            }
+        }
+        return list
+    }
+
+    fn PageIndexOf(self, p Page) i32 {
+        if p.IsNull() return -1
+        return self.Pages().IndexOf(p)
+    }
+
+    fn Bookmark(self, name String) Bookmark {
+        for b in self.Bookmarks().Items() {
+            if b.Name() == name return b.Clone()
+        }
+        return NoBookmark()
+    }
+
+    fn Swatch(self, name String) Swatch {
+        for s in self.Swatches().Items() {
+            if s.Name() == name return s.Clone()
+        }
+        return NoSwatch()
+    }
+
+    fn UniqueSwatchName(self, baseName String) String {
+        if self.Swatch(baseName).IsNull() return strings.Copy(baseName)
+        var i = 2
+        while true {
+            const n = baseName + " " + format.I32(i)
+            if self.Swatch(n).IsNull() return strings.Copy(n)
+            i += 1
+        }
+        panic("not reached")
+    }
+
+    fn Canonical(self, spec String) String {
+        if !ColorRefIsSwatch(spec) return strings.Copy(spec)
+        var cur = strings.Copy(spec)
+        for guard in range(0, 8, 1) {
+            const sw = self.Swatch(ColorRefSwatchName(cur))
+            if sw.IsNull() || sw.TintOf() == "" || sw.TintOf() == sw.Name() return strings.Copy(cur)
+            const t = ColorRefTintOf(cur)
+            const combined = (t if t < 99.99 else 100.0) * sw.Tint() / 100.0
+            cur = ColorRefSwatch(sw.TintOf(), combined)
+        }
+        return cur
+    }
+
+    fn Resolve(self, raw String) Rgba {
+        const spec = self.Canonical(raw)
+        if !self.Output().IsNull() return self.Output().Map(self, spec, self.ResolveScreen(spec))
+        return self.ResolveScreen(spec)
+    }
+
+    fn CmykScreen(self, c f64, m f64, y f64, k f64) Rgba {
+        if self.Settings().Proof() return ColorManagerForSettings(self.Settings()).CmykToRgb(c, m, y, k)
+        return ColorMathCmykToRgb(c, m, y, k)
+    }
+
+    fn RgbScreen(self, v Rgba) Rgba {
+        if !self.Settings().Proof() return v
+        const cm = ColorManagerForSettings(self.Settings())
+        var c = 0.0
+        var m = 0.0
+        var y = 0.0
+        var k = 0.0
+        cm.RgbToCmyk(v.R, v.G, v.B, &c, &m, &y, &k)
+        var o = cm.CmykToRgb(c, m, y, k)
+        o.A = v.A
+        return o
+    }
+
+    fn ResolveScreen(self, raw String) Rgba {
+        if raw == ColorRefNone() return NewRgba(0.0, 0.0, 0.0, 0.0)
+        const spec = self.Canonical(raw)
+        if ColorRefIsSwatch(spec) {
+            const sw = self.Swatch(ColorRefSwatchName(spec))
+            if sw.IsNull() return NewRgba(0.0, 0.0, 0.0, 1.0)
+            const t = ColorRefTintOf(spec)
+            if sw.Model() == ColorModel.Cmyk {
+                const f = t / 100.0 if t < 99.99 else 1.0
+                return self.CmykScreen(sw.C() * f, sw.M() * f, sw.Y() * f, sw.K() * f)
+            }
+            const c = sw.Rgba()
+            if t < 99.99 return self.RgbScreen(ColorMathTint(c, t))
+            return self.RgbScreen(c)
+        }
+        if strings.StartsWith(spec, "cmyk:") {
+            const f = cells.Split(cells.Substring(spec, 5, -1), ",", 0)
+            if f.Size() == 4 return self.CmykScreen(UnitsParseNum(.Some(f.At(0)), 0.0), UnitsParseNum(.Some(f.At(1)), 0.0), UnitsParseNum(.Some(f.At(2)), 0.0), UnitsParseNum(.Some(f.At(3)), 0.0))
+        }
+        var c = ZeroRgba()
+        if RgbaParseHex(spec, &c) return self.RgbScreen(c)
+        return NewRgba(0.0, 0.0, 0.0, 1.0)
+    }
+
+    fn IsRgbColor(self, spec String) bool {
+        if spec == ColorRefNone() return false
+        if ColorRefIsSwatch(spec) {
+            const sw = self.Swatch(ColorRefSwatchName(spec))
+            return !sw.IsNull() && sw.Model() == ColorModel.Rgb
+        }
+        return !strings.StartsWith(spec, "cmyk:")
+    }
+
+    fn PageRect(self, pageIndex i32) Rect {
+        return NewRect(0.0, 0.0, self.PageW(pageIndex), self.PageH(pageIndex))
+    }
+
+    fn BleedRect(self, pageIndex i32) Rect {
+        const s = self.Settings()
+        const left = self.IsLeftPage(pageIndex)
+        var l = (s.BleedOutside() if left else s.BleedInside()) if s.Facing() else s.BleedInside()
+        var r = (s.BleedInside() if left else s.BleedOutside()) if s.Facing() else s.BleedOutside()
+        const sp = self.Spreads().At(self.SpreadOf(pageIndex))
+        if sp.Pages().Size() > 1 {
+            const at = sp.Pages().IndexOf(pageIndex)
+            if at > 0 {
+                l = 0.0
+            }
+            if at < sp.Pages().Size() - 1 {
+                r = 0.0
+            }
+            if s.Facing() && left {
+                r = 0.0
+            }
+        }
+        return NewRect(-l, -s.BleedTop(), self.PageW(pageIndex) + l + r, self.PageH(pageIndex) + s.BleedTop() + s.BleedBottom())
+    }
+
+    fn MarginRect(self, pageIndex i32) Rect {
+        const s = self.Settings()
+        const left = self.IsLeftPage(pageIndex)
+        var ml = s.MarginOutside() if s.Facing() && left else s.MarginInside()
+        var mr = s.MarginInside() if s.Facing() && left else s.MarginOutside()
+        if !s.Facing() {
+            ml = s.MarginInside()
+            mr = s.MarginOutside()
+        }
+        return NewRect(ml, s.MarginTop(), self.PageW(pageIndex) - ml - mr, self.PageH(pageIndex) - s.MarginTop() - s.MarginBottom())
+    }
+
+    fn ColumnRects(self, pageIndex i32) cells.List<Rect> {
+        const list = cells.NewList<Rect>(fn(value Rect) Rect { value }, fn(left Rect, right Rect) bool { false })
+        const m = self.MarginRect(pageIndex)
+        const n = numeric.MaxInt(1, self.Settings().Columns())
+        const cw = (m.W - self.Settings().Gutter() * f64.From(n - 1)) / f64.From(n)
+        for i in range(0, n, 1) {
+            list.Add(NewRect(m.X + f64.From(i) * (cw + self.Settings().Gutter()), m.Y, cw, m.H))
+        }
+        return list
+    }
+
+    fn MasterItemsFor(self, pageIndex i32) cells.List<Item> {
+        const list = cells.Handles<Item>()
+        if pageIndex < 0 || pageIndex >= self.Pages().Size() return list
+        const pg = self.Pages().At(pageIndex)
+        if pg.HideMaster() || pg.Master() == "" return list
+        const left = self.IsLeftPage(pageIndex)
+        for m in self.MasterChain(pg.Master()).Items() {
+            for it in m.ItemsFor(left && self.Settings().Facing()).Items() {
+                if !pg.Overridden().Has(it.IdValue()) {
+                    list.Add(it.Clone())
+                }
+            }
+        }
+        return list
+    }
+
+    fn OverrideMasterItem(self, pageIndex i32, masterItem Item) Item {
+        const pg = self.Pages().At(pageIndex)
+        if pg.Overridden().Has(masterItem.IdValue()) return NoItem()
+        const copy = masterItem.Duplicate()
+        self.Reassign(copy)
+        discard pg.Overridden().Add(masterItem.IdValue())
+        pg.Items().Insert(0, copy.Clone())
+        return copy
+    }
+
+    fn Reassign(self, it Item) void {
+        it.SetIdValue(self.NextId())
+        const t = it.AsTextFrame()
+        if !t.IsNull() {
+            const src = values.ValueOr<Story>(self.Stories().Get(t.Story()), NoStory()) if self.Stories().Has(t.Story()) else NoStory()
+            const ns = src.Duplicate() if !src.IsNull() else NewStory(0)
+            ns.SetIdValue(self.NextId())
+            ns.Frames().Clear()
+            ns.Frames().Add(t.base.IdValue())
+            self.Stories().Set(ns.IdValue(), ns.Clone())
+            t.SetStory(ns.IdValue())
+        }
+        const tb = it.AsTableItem()
+        if !tb.IsNull() {
+            for row in tb.Cells().Items() {
+                for c in row.Items() {
+                    c.Story().SetIdValue(self.NextId())
+                }
+            }
+        }
+        const g = it.AsGroupItem()
+        if !g.IsNull() {
+            for c in g.Children().Items() {
+                self.Reassign(c)
+            }
+        }
+    }
+
+    fn UsedFonts(self) cells.List<String> {
+        const set = cells.TextSet().Ordered(cells.CompareTexts)
+        for st in self.Styles().Paragraph().Items() {
+            if !st.Chars().Font().IsNone() {
+                discard set.Add(cells.OrEmpty(st.Chars().Font()))
+            }
+        }
+        for st2 in self.Styles().Character().Items() {
+            if !st2.Chars().Font().IsNone() {
+                discard set.Add(cells.OrEmpty(st2.Chars().Font()))
+            }
+        }
+        for s in self.Stories().Values().Items() {
+            self.CollectFonts(s, set)
+        }
+        const owner = self.Clone()
+        const set2 = set.Clone()
+        self.Walk(NewItemVisitor(fn(r ItemRef) bool capture($owner, $set2) {
+            const tb = r.Item().AsTableItem()
+            if !tb.IsNull() {
+                for row in tb.Cells().Items() {
+                    for c in row.Items() {
+                        owner.CollectFonts(c.Story(), set2)
+                    }
+                }
+            }
+            return true
+        }))
+        const l = cells.Texts()
+        l.AddAll(set.Keys())
+        return l
+    }
+
+    fn CollectFonts(self, s Story, set cells.Set<String>) void {
+        for p in s.Paras().Items() {
+            const pf = NewParaFormat()
+            const cf = CharFormatDefaults()
+            self.Styles().ResolveParagraph(p.Style(), pf, cf)
+            if !cf.Font().IsNone() {
+                discard set.Add(cells.OrEmpty(cf.Font()))
+            }
+            for r in p.Runs().Items() {
+                if !r.Fmt().Font().IsNone() {
+                    discard set.Add(cells.OrEmpty(r.Fmt().Font()))
+                }
+            }
+        }
+    }
+
+    fn RenameSwatch(self, oldName String, newName String) void {
+        const sw = self.Swatch(oldName)
+        if sw.IsNull() return
+        sw.SetName(strings.Copy(newName))
+        const owner = self.Clone()
+        const oldName2 = strings.Copy(oldName)
+        const newName2 = strings.Copy(newName)
+        self.Walk(NewItemVisitor(fn(r ItemRef) bool capture($owner, $oldName2, $newName2) {
+            owner.RemapItemColors(r.Item(), oldName2, newName2)
+            return true
+        }))
+        for st in self.Styles().Paragraph().Items() {
+            st.Chars().SetColor(PublicationRemap(st.Chars().Color(), oldName, newName))
+        }
+        for st2 in self.Styles().Character().Items() {
+            st2.Chars().SetColor(PublicationRemap(st2.Chars().Color(), oldName, newName))
+        }
+        for s in self.Stories().Values().Items() {
+            for p in s.Paras().Items() {
+                for run in p.Runs().Items() {
+                    run.Fmt().SetColor(PublicationRemap(run.Fmt().Color(), oldName, newName))
+                    run.Fmt().SetOutlineColor(PublicationRemap(run.Fmt().OutlineColor(), oldName, newName))
+                    run.Fmt().SetGlowColor(PublicationRemap(run.Fmt().GlowColor(), oldName, newName))
+                }
+            }
+        }
+    }
+
+    fn RemapItemColors(self, it Item, o String, n String) void {
+        it.Fill().SetColor(cells.OrEmpty(PublicationRemap(.Some(it.Fill().Color()), o, n)))
+        for st in it.Fill().Stops().Items() {
+            st.SetColor(cells.OrEmpty(PublicationRemap(.Some(st.Color()), o, n)))
+        }
+        it.Stroke().SetColor(cells.OrEmpty(PublicationRemap(.Some(it.Stroke().Color()), o, n)))
+        it.Shadow().SetColor(cells.OrEmpty(PublicationRemap(.Some(it.Shadow().Color()), o, n)))
+        it.Fill().SetBgColor(cells.OrEmpty(PublicationRemap(.Some(it.Fill().BgColor()), o, n)))
+        it.Effects().SetGlowColor(cells.OrEmpty(PublicationRemap(.Some(it.Effects().GlowColor()), o, n)))
+        it.BorderArt().SetColor(cells.OrEmpty(PublicationRemap(.Some(it.BorderArt().Color()), o, n)))
+        const im = it.AsImageFrame()
+        if !im.IsNull() {
+            im.SetRecolorColor(cells.OrEmpty(PublicationRemap(.Some(im.RecolorColor()), o, n)))
+        }
+        const tb = it.AsTableItem()
+        if !tb.IsNull() {
+            tb.SetBorderColor(cells.OrEmpty(PublicationRemap(.Some(tb.BorderColor()), o, n)))
+            tb.SetHeaderFill(cells.OrEmpty(PublicationRemap(.Some(tb.HeaderFill()), o, n)))
+            tb.SetAltFill(cells.OrEmpty(PublicationRemap(.Some(tb.AltFill()), o, n)))
+            for row in tb.Cells().Items() {
+                for c in row.Items() {
+                    c.SetFill(cells.OrEmpty(PublicationRemap(.Some(c.Fill()), o, n)))
+                }
+            }
+        }
+    }
+
+    fn SwatchInUse(self, name String) bool {
+        for t in self.Swatches().Items() {
+            if t.TintOf() == name && t.Name() != name && self.SwatchInUse(t.Name()) return true
+        }
+        const used = values.NewFlagVar(false)
+        const name2 = strings.Copy(name)
+        const used2 = used.Clone()
+        self.Walk(NewItemVisitor(fn(r ItemRef) bool capture($name2, $used2) {
+            for c in r.Item().Colors().Items() {
+                if ColorRefIsSwatch(c) && strings.Equal(ColorRefSwatchName(c), name2) {
+                    used2.Set(true)
+                }
+            }
+            return !used2.Get()
+        }))
+        if used.Get() return true
+        for st in self.Styles().Paragraph().Items() {
+            if !st.Chars().Color().IsNone() && ColorRefSwatchName(cells.OrEmpty(st.Chars().Color())) == name return true
+        }
+        for s in self.Stories().Values().Items() {
+            for p in s.Paras().Items() {
+                for run in p.Runs().Items() {
+                    if !run.Fmt().Color().IsNone() && ColorRefSwatchName(cells.OrEmpty(run.Fmt().Color())) == name return true
+                }
+            }
+        }
+        return false
+    }
+
+    fn AddMedia(self, data values.Octets, suggested String) String {
+        var ext = "bin"
+        const dot = values.LastIndexOf(suggested, ".", 0)
+        if dot >= 0 {
+            ext = values.Down(cells.Substring(suggested, dot + 1, -1))
+        }
+        const hash = cells.Substring(platform.ComputeForOctets(platform.ChecksumType.Sha1, data), 0, 12)
+        const key = hash + "." + ext
+        if !self.Media().Has(key) {
+            self.Media().Set(strings.Copy(key), data.Copy())
+        }
+        return key
+    }
+
+    fn PruneMedia(self) void {
+        const used = cells.TextSet()
+        const used2 = used.Clone()
+        self.Walk(NewItemVisitor(fn(r ItemRef) bool capture($used2) {
+            const im = r.Item().AsImageFrame()
+            if !im.IsNull() && im.Media() != "" {
+                discard used2.Add(im.Media())
+            }
+            return true
+        }))
+        const dead = cells.Texts()
+        for k in self.Media().Keys().Items() {
+            if !used.Has(k) {
+                dead.Add(strings.Copy(k))
+            }
+        }
+        for k2 in dead.Items() {
+            discard self.Media().Unset(k2)
+        }
+    }
+}
+
+fn NoPublication() Publication { Publication { cell = cells.NullCell<publicationData>() } }
+
+fn publicationFields() publicationData {
+
+    publicationData {
+        settings = NewDocSettings()
+        meta = NewMetadata()
+        layers = cells.Handles<Layer>()
+        masters = cells.Handles<MasterPage>()
+        pages = cells.Handles<Page>()
+        stories = cells.IntMap<Story>(fn(value Story) Story { value.Clone() })
+        styles = StyleSheetStandard()
+        swatches = cells.Handles<Swatch>()
+        media = cells.TextMap<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() })
+        sections = cells.Handles<Section>()
+        merge = NewMergeSettings()
+        bookmarks = cells.Handles<Bookmark>()
+        business = NewBusinessInfo()
+        colorScheme = ""
+        fontScheme = ""
+        macros = cells.Handles<MacroDef>()
+        hyphExceptions = cells.TextTable().Ordered(cells.CompareTexts)
+        textVars = cells.Handles<TextVariable>()
+        objectStyles = cells.Handles<ObjectStyle>()
+        preflightProfiles = cells.Handles<PreflightProfile>()
+        preflightProfile = ""
+        toc = NoTocSettings()
+        footnotes = NewFootnoteOptions()
+        endnoteStory = 0
+        xmlMap = ""
+        comments = cells.Handles<ReviewComment>()
+        conditions = cells.Handles<TextCondition>()
+        conditionSets = cells.Handles<ConditionSet>()
+        activeConditionSet = ""
+        tableStyles = cells.Handles<TableStyle>()
+        cellStyles = cells.Handles<CellStyle>()
+        index = NoIndexSettings()
+        fileName = ""
+        chapterNumber = 1
+        output = NoColorOutput()
+        idCounter = 1
+        baseDir = ""
+    }
+}
+
+fn freshPublication() Publication {
+
+    Publication { cell = cells.NewCell(publicationFields()) }
+}
+
+fn NewPublication() Publication {
+    const made = freshPublication()
+    made
+}
+
+fn PublicationCreate(s DocSettings, pageCount i32) Publication {
+    const p = NewPublication()
+    if !s.IsNull() {
+        p.SetSettings(s.Clone())
+    }
+    p.Layers().Add(NewLayer(p.NextId(), i18n.TrIn("singularity-publish", "Layer 1")))
+    p.Masters().Add(NewMasterPage("A", i18n.TrIn("singularity-publish", "Master")))
+    p.Swatches().AddAll(PublicationStandardSwatches())
+    p.Sections().Add(NewSection(0))
+    for i in range(0, pageCount, 1) {
+        discard p.AddPage(-1, "A")
+    }
+    return p
+}
+
+fn PublicationStandardSwatches() cells.List<Swatch> {
+    const l = cells.Handles<Swatch>()
+    l.Add(NewSwatchCmyk("Paper", 0.0, 0.0, 0.0, 0.0, false))
+    l.Add(NewSwatchCmyk("Black", 0.0, 0.0, 0.0, 1.0, false))
+    const reg = NewSwatchCmyk("Registration", 1.0, 1.0, 1.0, 1.0, false)
+    l.Add(reg.Clone())
+    l.Add(NewSwatchCmyk("Cyan", 1.0, 0.0, 0.0, 0.0, false))
+    l.Add(NewSwatchCmyk("Magenta", 0.0, 1.0, 0.0, 0.0, false))
+    l.Add(NewSwatchCmyk("Yellow", 0.0, 0.0, 1.0, 0.0, false))
+    l.Add(NewSwatchCmyk("Red", 0.0, 1.0, 1.0, 0.0, false))
+    l.Add(NewSwatchCmyk("Green", 1.0, 0.0, 1.0, 0.0, false))
+    l.Add(NewSwatchCmyk("Blue", 1.0, 1.0, 0.0, 0.0, false))
+    l.Add(NewSwatchCmyk(StyleSheetHyperlink(), 1.0, 0.7, 0.0, 0.05, false))
+    return l
+}
+
+fn PublicationFindIn(it Item, id i32) Item {
+    if it.IdValue() == id return it.Clone()
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            const f = PublicationFindIn(c, id)
+            if !f.IsNull() return f.Clone()
+        }
+    }
+    return NoItem()
+}
+
+fn PublicationRemap(spec Option<String>, oldName String, newName String) Option<String> {
+    if spec.IsNone() || !ColorRefIsSwatch(cells.OrEmpty(spec)) || ColorRefSwatchName(cells.OrEmpty(spec)) != oldName return cells.CopyOption(spec)
+    return .Some(ColorRefSwatch(newName, ColorRefTintOf(cells.OrEmpty(spec))))
+}

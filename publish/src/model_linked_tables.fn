@@ -1,0 +1,216 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import std.text as strings
+
+struct linkedTablesData {
+    made bool
+}
+
+struct LinkedTables implements cells.Handle<LinkedTables> {
+    cell cells.Cell<linkedTablesData>
+
+    fn Clone(self) LinkedTables { LinkedTables { cell = self.cell.Clone() } }
+
+    fn Same(self, other LinkedTables) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoLinkedTables() LinkedTables { LinkedTables { cell = cells.NullCell<linkedTablesData>() } }
+
+fn linkedTablesFields() linkedTablesData {
+
+    linkedTablesData {
+        made = true
+    }
+}
+
+fn freshLinkedTables() LinkedTables {
+
+    LinkedTables { cell = cells.NewCell(linkedTablesFields()) }
+}
+
+fn NewLinkedTables() LinkedTables {
+    const made = freshLinkedTables()
+    made
+}
+
+fn LinkedTablesLoad(pubValue Publication, t TableItem) Result<cells.List<cells.List<String>>, values.Fault> {
+    const path = ImageStoreResolveLink(pubValue, t.LinkPath())
+    var data = values.NoOctets()
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    data = got.Clone()
+    const got2 = SheetReaderReadRows(data, t.LinkSheet()) else fault { return .Err(fault) }
+    const rows = got2.Clone()
+    const trimmed = cells.Handles<cells.List<String>>()
+    for r in rows.Items() {
+        var any = false
+        for v in r.Items() {
+            if cells.Strip(v) != "" {
+                any = true
+            }
+        }
+        if any {
+            trimmed.Add(r.Clone())
+        }
+    }
+    return .Ok(trimmed)
+}
+
+fn LinkedTablesCreate(pubValue Publication, path String, sheet i32, x f64, y f64, width f64) Result<TableItem, values.Fault> {
+    const t = NewTableItem(1, 1)
+    t.base.SetIdValue(pubValue.NextId())
+    t.SetLinkPath(strings.Copy(path))
+    t.SetLinkSheet(sheet)
+    const got = LinkedTablesLoad(pubValue, t) else fault { return .Err(fault) }
+    const rows = got.Clone()
+    var cols = 1
+    for r in rows.Items() {
+        cols = numeric.MaxInt(cols, r.Size())
+    }
+    t.SetRows(numeric.MaxInt(1, rows.Size()))
+    t.SetCols(cols)
+    t.base.SetX(x)
+    t.base.SetY(y)
+    t.base.SetW(width)
+    t.base.SetH(f64.From(18 * t.Rows()))
+    t.InitCells(pubValue)
+    LinkedTablesFill(t, rows)
+    t.SetLinkStamp(ImageStoreStampFor(ImageStoreResolveLink(pubValue, path)))
+    return .Ok(t)
+}
+
+fn LinkedTablesFill(t TableItem, rows cells.List<cells.List<String>>) void {
+    var r = 0
+    while r < t.Rows() {
+        var c = 0
+        while c < t.Cols() {
+            const v Option<String> = .Some(rows.At(r).At(c)) if r < rows.Size() && c < rows.At(r).Size() else .Some("")
+            const st = t.Cells().At(r).At(c).Story()
+            if st.Paras().Size() == 0 {
+                st.Paras().Add(NewParagraphWithText("", StyleSheetBasic()))
+            }
+            const p = st.Paras().At(0)
+            while st.Paras().Size() > 1 {
+                discard st.Paras().RemoveAt(st.Paras().Size() - 1)
+            }
+            if p.Runs().Size() == 0 {
+                p.Runs().Add(NewRun(""))
+            }
+            const keep = p.Runs().At(0)
+            p.Runs().Clear()
+            keep.SetText(cells.OrEmpty(v))
+            keep.SetField("")
+            p.Runs().Add(keep.Clone())
+            c += 1
+        }
+        r += 1
+    }
+}
+
+fn LinkedTablesModified(pubValue Publication, t TableItem) bool {
+    if t.LinkPath() == "" return false
+    const path = ImageStoreResolveLink(pubValue, t.LinkPath())
+    if !values.IsRegularFile(path) return false
+    return ImageStoreStampFor(path) != t.LinkStamp()
+}
+
+fn LinkedTablesMissing(pubValue Publication, t TableItem) bool {
+    return t.LinkPath() != "" && !values.IsRegularFile(ImageStoreResolveLink(pubValue, t.LinkPath()))
+}
+
+fn LinkedTablesUpdate(pubValue Publication, t TableItem) Result<bool, values.Fault> {
+    const got = LinkedTablesLoad(pubValue, t) else fault { return .Err(fault) }
+    const rows = got.Clone()
+    var cols = 1
+    for r in rows.Items() {
+        cols = numeric.MaxInt(cols, r.Size())
+    }
+    const nr = numeric.MaxInt(1, rows.Size())
+    while t.Rows() < nr {
+        const row = cells.Handles<Cell>()
+        var c = 0
+        while c < t.Cols() {
+            const cell = NewCell(pubValue.NextId())
+            if t.Rows() > 0 {
+                const above = t.Cells().At(t.Rows() - 1).At(c)
+                cell.SetFill(above.Fill())
+                cell.SetValign(above.Valign())
+                cell.SetCellStyle(above.CellStyle())
+                cell.Story().Paras().At(0).SetStyle(above.Story().Paras().At(0).Style() if above.Story().Paras().Size() > 0 else StyleSheetBasic())
+            }
+            row.Add(cell.Clone())
+            c += 1
+        }
+        t.Cells().Add(row.Clone())
+        t.RowH().Add(t.RowH().At(t.RowH().Size() - 1) if t.RowH().Size() > 0 else 18.0)
+        t.SetRows(t.Rows() + 1)
+    }
+    while t.Rows() > nr {
+        discard t.Cells().RemoveAt(t.Rows() - 1)
+        discard t.RowH().RemoveAt(t.Rows() - 1)
+        t.SetRows(t.Rows() - 1)
+    }
+    while t.Cols() < cols {
+        for row in t.Cells().Items() {
+            const cell = NewCell(pubValue.NextId())
+            row.Add(cell.Clone())
+        }
+        t.ColW().Add(t.ColW().At(t.ColW().Size() - 1) if t.ColW().Size() > 0 else 60.0)
+        t.SetCols(t.Cols() + 1)
+    }
+    while t.Cols() > cols {
+        for row in t.Cells().Items() {
+            discard row.RemoveAt(t.Cols() - 1)
+        }
+        discard t.ColW().RemoveAt(t.Cols() - 1)
+        t.SetCols(t.Cols() - 1)
+    }
+    for row in t.Cells().Items() {
+        for c in row.Items() {
+            c.SetCovered(false)
+            c.SetRowSpan(1)
+            c.SetColSpan(1)
+        }
+    }
+    LinkedTablesFill(t, rows)
+    var h = 0.0
+    var w = 0.0
+    for v in t.RowH().Items() {
+        h += v
+    }
+    for v2 in t.ColW().Items() {
+        w += v2
+    }
+    t.base.SetH(h)
+    t.base.SetW(w)
+    t.SetLinkStamp(ImageStoreStampFor(ImageStoreResolveLink(pubValue, t.LinkPath())))
+    .Ok(true)
+}
+
+fn LinkedTablesUpdateAll(pubValue Publication, onlyModified bool) i32 {
+    const n = values.NewIntVar(0)
+    const pubValue2 = pubValue.Clone()
+    const n2 = n.Clone()
+    pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture(onlyModified, $pubValue2, $n2) {
+        const t = r.Item().AsTableItem()
+        if t.IsNull() || t.LinkPath() == "" || onlyModified && !LinkedTablesModified(pubValue2, t) return true
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = LinkedTablesUpdate(pubValue2, t) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            n2.Set(n2.Get() + 1)
+            break
+        }
+        return true
+    }))
+    return n.Get()
+}

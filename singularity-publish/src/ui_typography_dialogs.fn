@@ -1,0 +1,1940 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct sourceFuncData {
+    run fn() bool
+}
+
+struct SourceFunc implements cells.Handle<SourceFunc> {
+    cell cells.Cell<sourceFuncData>
+
+    fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other SourceFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+}
+
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
+
+fn runSourceFunc(call fn() bool) bool { call() }
+
+struct typographyDialogsData {
+    made bool
+}
+
+struct TypographyDialogs implements cells.Handle<TypographyDialogs> {
+    cell cells.Cell<typographyDialogsData>
+
+    fn Clone(self) TypographyDialogs { TypographyDialogs { cell = self.cell.Clone() } }
+
+    fn Same(self, other TypographyDialogs) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTypographyDialogs() TypographyDialogs { TypographyDialogs { cell = cells.NullCell<typographyDialogsData>() } }
+
+fn typographyDialogsFields() typographyDialogsData {
+
+    typographyDialogsData {
+        made = true
+    }
+}
+
+fn freshTypographyDialogs() TypographyDialogs {
+
+    TypographyDialogs { cell = cells.NewCell(typographyDialogsFields()) }
+}
+
+fn NewTypographyDialogs() TypographyDialogs {
+    const made = freshTypographyDialogs()
+    made
+}
+
+fn TypographyDialogsSpin(g sinty.PreferencesGroup, title String, min f64, max f64, step f64, valueValue f64, digits i32) sinty.SpinRow {
+    const r = sinty.NewSpinRow(title, "", min, max, step, valueValue)
+    r.Spin.SetDigits(values.UintOfI32(digits))
+    g.AddRow(r.AsWidget())
+    return r
+}
+
+fn TypographyDialogsInstall(w PublishWindow) void {
+    const w2 = w.Clone()
+    w.DocAction("justification", NewDocAct(fn() void capture($w2) {
+        TypographyDialogsJustification(w2)
+    }))
+    const w3 = w.Clone()
+    w.DocAction("hyphenation-settings", NewDocAct(fn() void capture($w3) {
+        TypographyDialogsHyphenation(w3)
+    }))
+    const w4 = w.Clone()
+    w.DocAction("hyphenation-exceptions", NewDocAct(fn() void capture($w4) {
+        TypographyDialogsExceptions(w4)
+    }))
+    const w5 = w.Clone()
+    w.DocAction("text-variables", NewDocAct(fn() void capture($w5) {
+        TypographyDialogsVariables(w5)
+    }))
+    const w6 = w.Clone()
+    w.DocAction("anchored-options", NewDocAct(fn() void capture($w6) {
+        TypographyDialogsAnchored(w6)
+    }))
+    const w7 = w.Clone()
+    w.DocAction("table-continue", NewDocAct(fn() void capture($w7) {
+        TypographyDialogsTableContinue(w7)
+    }))
+    const w8 = w.Clone()
+    w.DocAction("table-flow-options", NewDocAct(fn() void capture($w8) {
+        TypographyDialogsTableOptions(w8)
+    }))
+    const w9 = w.Clone()
+    w.DocAction("toc", NewDocAct(fn() void capture($w9) {
+        TypographyDialogsToc(w9)
+    }))
+    const w10 = w.Clone()
+    w.DocAction("toc-update", NewDocAct(fn() void capture($w10) {
+        TypographyDialogsTocUpdate(w10)
+    }))
+    const w11 = w.Clone()
+    w.DocAction("insert-footnote", NewDocAct(fn() void capture($w11) {
+        if w11.Canvas().Edit().IsNull() {
+            w11.Toast(i18n.TrIn("singularity-publish", "Click in the text where the footnote reference goes"))
+            return
+        }
+        const run = w11.Canvas().InsertFootnote()
+        if !run.IsNull() {
+            TypographyDialogsEditNote(w11, run, true)
+        }
+    }))
+    const w12 = w.Clone()
+    w.DocAction("edit-footnote", NewDocAct(fn() void capture($w12) {
+        const e = w12.Canvas().Edit()
+        const run = e.Story().NoteNear(e.Caret()) if !e.IsNull() else publish.NoRun()
+        if run.IsNull() {
+            w12.Toast(i18n.TrIn("singularity-publish", "Place the text cursor next to a footnote reference"))
+            return
+        }
+        TypographyDialogsEditNote(w12, run, false)
+    }))
+    const w13 = w.Clone()
+    w.DocAction("footnote-options", NewDocAct(fn() void capture($w13) {
+        TypographyDialogsFootnoteOptions(w13)
+    }))
+    const w14 = w.Clone()
+    w.DocAction("insert-cross-reference", NewDocAct(fn() void capture($w14) {
+        TypographyDialogsCrossReference(w14)
+    }))
+    const w15 = w.Clone()
+    w.DocAction("text-anchor", NewDocAct(fn() void capture($w15) {
+        TypographyDialogsTextAnchor(w15)
+    }))
+    const w16 = w.Clone()
+    w.DocAction("index-entry", NewDocAct(fn() void capture($w16) {
+        TypographyDialogsIndexEntry(w16)
+    }))
+    const w17 = w.Clone()
+    w.DocAction("style-rules", NewDocAct(fn() void capture($w17) {
+        TypographyDialogsStyleRules(w17, .None)
+    }))
+    const w18 = w.Clone()
+    w.DocAction("conditions", NewDocAct(fn() void capture($w18) {
+        TypographyDialogsConditions(w18)
+    }))
+    const w19 = w.Clone()
+    w.DocAction("generate-index", NewDocAct(fn() void capture($w19) {
+        TypographyDialogsGenerateIndex(w19)
+    }))
+    const w20 = w.Clone()
+    w.DocAction("insert-endnote", NewDocAct(fn() void capture($w20) {
+        const e = w20.Canvas().Edit()
+        if e.IsNull() {
+            w20.Toast(i18n.TrIn("singularity-publish", "Click in the text where the endnote reference goes"))
+            return
+        }
+        w20.Doc().Checkpoint(i18n.TrIn("singularity-publish", "Insert Endnote"), "")
+        const run = publish.FootnotesMakeEndnote(w20.Doc().Pub(), "")
+        const pos = e.Story().InsertRun(e.Caret(), run)
+        e.Collapse(pos)
+        w20.Doc().Touch()
+        w20.Canvas().TextEdited("", "")
+        TypographyDialogsEditNote(w20, run, true)
+    }))
+    const w22 = w.Clone()
+    w.DocAction("update-endnotes", NewDocAct(fn() void capture($w22) {
+        const n = values.NewIntVar(0)
+        const n2 = n.Clone()
+        const w21 = w22.Clone()
+        w22.Edit(i18n.TrIn("singularity-publish", "Update Endnotes"), publish.NewEditFunc(fn() void capture($n2, $w21) {
+            n2.Set(publish.FootnotesUpdateEndnotes(w21.Doc().Pub(), i18n.TrIn("singularity-publish", "Notes")))
+        }), "")
+        w22.Canvas().Relayout()
+        w22.PagesPanel().Load()
+        w22.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d endnote collected at the end of the publication", "%d endnotes collected at the end of the publication", n.Get()), format.I32(n.Get())))
+    }))
+}
+
+fn TypographyDialogsJustification(w PublishWindow) void {
+    const pf = w.CurrentParaFormat()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Justification"), 520, 640)
+    const box = DialogsBody(dlg)
+    const cg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Composer"), i18n.TrIn("singularity-publish", "The paragraph composer weighs every line of the paragraph together; the single-line composer fills one line at a time"))
+    const comps = cells.TextsOf([i18n.TrIn("singularity-publish", "Paragraph Composer"), i18n.TrIn("singularity-publish", "Single-line Composer")])
+    const comp = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Composer"), values.PlainTexts(comps), comps.At(1 if pf.Composer() == 1 else 0))
+    cg.AddRow(comp.AsWidget())
+    box.Append(cg.AsWidget())
+    const wg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Word Spacing"), i18n.TrIn("singularity-publish", "Percent of the normal space"))
+    const wmin = TypographyDialogsSpin(wg, i18n.TrIn("singularity-publish", "Minimum"), 0.0, 1000.0, 1.0, pf.WordMin(), 0)
+    const wopt = TypographyDialogsSpin(wg, i18n.TrIn("singularity-publish", "Desired"), 0.0, 1000.0, 1.0, pf.WordOpt(), 0)
+    const wmax = TypographyDialogsSpin(wg, i18n.TrIn("singularity-publish", "Maximum"), 0.0, 1000.0, 1.0, pf.WordMax(), 0)
+    box.Append(wg.AsWidget())
+    const lg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Letter Spacing"), i18n.TrIn("singularity-publish", "Percent of the normal space, added between letters"))
+    const lmin = TypographyDialogsSpin(lg, i18n.TrIn("singularity-publish", "Minimum"), -100.0, 500.0, 1.0, pf.LetterMin(), 0)
+    const lopt = TypographyDialogsSpin(lg, i18n.TrIn("singularity-publish", "Desired"), -100.0, 500.0, 1.0, pf.LetterOpt(), 0)
+    const lmax = TypographyDialogsSpin(lg, i18n.TrIn("singularity-publish", "Maximum"), -100.0, 500.0, 1.0, pf.LetterMax(), 0)
+    box.Append(lg.AsWidget())
+    const gg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Glyph Scaling"), i18n.TrIn("singularity-publish", "Percent of the normal glyph width"))
+    const gmin = TypographyDialogsSpin(gg, i18n.TrIn("singularity-publish", "Minimum"), 50.0, 200.0, 1.0, pf.GlyphMin(), 0)
+    const gopt = TypographyDialogsSpin(gg, i18n.TrIn("singularity-publish", "Desired"), 50.0, 200.0, 1.0, pf.GlyphOpt(), 0)
+    const gmax = TypographyDialogsSpin(gg, i18n.TrIn("singularity-publish", "Maximum"), 50.0, 200.0, 1.0, pf.GlyphMax(), 0)
+    box.Append(gg.AsWidget())
+    const w2 = w.Clone()
+    const comps2 = comps.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply"), NewApply(fn() void capture(wmin, wopt, wmax, lmin, lopt, lmax, gmin, gopt, gmax, $w2, comp, $comps2) {
+        const a = wmin.Spin.GetValue()
+        const b = wopt.Spin.GetValue()
+        const c = wmax.Spin.GetValue()
+        const d = lmin.Spin.GetValue()
+        const e = lopt.Spin.GetValue()
+        const f = lmax.Spin.GetValue()
+        const g1 = gmin.Spin.GetValue()
+        const g2 = gopt.Spin.GetValue()
+        const g3 = gmax.Spin.GetValue()
+        if a > b || b > c || d > e || e > f || g1 > g2 || g2 > g3 {
+            w2.ShowError(i18n.TrIn("singularity-publish", "Check the Values"), i18n.TrIn("singularity-publish", "Each minimum must not be larger than the desired value, and the desired value must not be larger than the maximum."))
+            return
+        }
+        const composer = 1 if strings.Equal(comp.CurrentValue(), comps2.At(1)) else 0
+        w2.FormatParas(i18n.TrIn("singularity-publish", "Justification"), NewParaEdit(fn(p publish.Paragraph) void capture(composer, a, b, c, d, e, f, g1, g2, g3) {
+            p.Fmt().SetComposer(composer)
+            p.Fmt().SetWordMin(a)
+            p.Fmt().SetWordOpt(b)
+            p.Fmt().SetWordMax(c)
+            p.Fmt().SetLetterMin(d)
+            p.Fmt().SetLetterOpt(e)
+            p.Fmt().SetLetterMax(f)
+            p.Fmt().SetGlyphMin(g1)
+            p.Fmt().SetGlyphOpt(g2)
+            p.Fmt().SetGlyphMax(g3)
+        }), "")
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsHyphenation(w PublishWindow) void {
+    const pf = w.CurrentParaFormat()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Hyphenation"), 480, 600)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Hyphenation"), i18n.TrIn("singularity-publish", "Where words may break at the end of a line"))
+    const on = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Hyphenate"), "", pf.Hyphenate() == 1)
+    g.AddRow(on.AsWidget())
+    const minw = TypographyDialogsSpin(g, i18n.TrIn("singularity-publish", "Words with at Least (letters)"), 2.0, 25.0, 1.0, f64.From(pf.HyphMinWord()), 0)
+    const before = TypographyDialogsSpin(g, i18n.TrIn("singularity-publish", "After First (letters)"), 1.0, 15.0, 1.0, f64.From(pf.HyphBefore()), 0)
+    const after = TypographyDialogsSpin(g, i18n.TrIn("singularity-publish", "Before Last (letters)"), 1.0, 15.0, 1.0, f64.From(pf.HyphAfter()), 0)
+    const limit = TypographyDialogsSpin(g, i18n.TrIn("singularity-publish", "Hyphen Limit (lines in a row)"), 0.0, 25.0, 1.0, f64.From(pf.HyphLimit()), 0)
+    const zone = TypographyDialogsSpin(g, i18n.TrIn("singularity-publish", "Hyphenation Zone (pt)"), 0.0, 720.0, 1.0, pf.HyphZone(), 1)
+    unported("ui_typography_dialogs:132", "assignment to Singularity.Widgets.ActionRow.subtitle")
+    const caps = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Hyphenate Capitalized Words"), "", pf.HyphCaps() != 0)
+    g.AddRow(caps.AsWidget())
+    box.Append(g.AsWidget())
+    const eg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Exceptions"), i18n.TrIn("singularity-publish", "Words with a fixed hyphenation for this publication"))
+    const er = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Hyphenation Exceptions"), i18n.Fill1(i18n.TrNIn("singularity-publish", "%d word", "%d words", w.Doc().Pub().HyphExceptions().Size()), format.I32(w.Doc().Pub().HyphExceptions().Size())))
+    const eb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Edit…"))
+    eb.SetValign(sit.Align.Center)
+    const w2 = w.Clone()
+    discard eb.OnClicked(fn() void capture(dlg, $w2) {
+        dlg.CloseDialog()
+        TypographyDialogsExceptions(w2)
+    })
+    er.AddSuffix(eb)
+    eg.AddRow(er.AsWidget())
+    box.Append(eg.AsWidget())
+    const w3 = w.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply"), NewApply(fn() void capture(on, minw, before, after, limit, zone, caps, $w3) {
+        const h = 1 if on.Switch.GetActive() else 0
+        const mw = values.IntOfF64(minw.Spin.GetValue())
+        const bf = values.IntOfF64(before.Spin.GetValue())
+        const af = values.IntOfF64(after.Spin.GetValue())
+        const lm = values.IntOfF64(limit.Spin.GetValue())
+        const zn = zone.Spin.GetValue()
+        const cp = 1 if caps.Switch.GetActive() else 0
+        w3.FormatParas(i18n.TrIn("singularity-publish", "Hyphenation"), NewParaEdit(fn(p publish.Paragraph) void capture(h, mw, bf, af, lm, zn, cp) {
+            p.Fmt().SetHyphenate(h)
+            p.Fmt().SetHyphMinWord(mw)
+            p.Fmt().SetHyphBefore(bf)
+            p.Fmt().SetHyphAfter(af)
+            p.Fmt().SetHyphLimit(lm)
+            p.Fmt().SetHyphZone(zn)
+            p.Fmt().SetHyphCaps(cp)
+        }), "")
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsExceptions(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Hyphenation Exceptions"), 460, 560)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Words"), i18n.TrIn("singularity-publish", "Write the word with a hyphen at each place it may break, for example type-set-ting; a word without hyphens is never broken"))
+    const entry = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Add a Word"), "")
+    g.AddRow(entry.AsWidget())
+    box.Append(g.AsWidget())
+    const lg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "In This Publication"))
+    box.Append(lg.AsWidget())
+    const rows = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+    const refresh = values.NewVar<Done>(NoDone(), fn(value Done) Done { value.Clone() })
+    const rows2 = rows.Clone()
+    const pubValue4 = pubValue.Clone()
+    const w3 = w.Clone()
+    const refresh3 = refresh.Clone()
+    refresh.Set(NewDone(fn() void capture($rows2, lg, $pubValue4, $w3, $refresh3) {
+        for r in rows2.Items() {
+            lg.RemoveRow(r)
+        }
+        rows2.Clear()
+        const table = pubValue4.HyphExceptions()
+        for key in table.Keys().Items() {
+            const entry2 = table.At(key)
+            const key2 = strings.Copy(key)
+            const row = sinty.NewActionRow(entry2, "")
+            const del = sit.NewButtonFromIconName("user-trash-symbolic")
+            del.AddCssClass("flat")
+            del.SetValign(sit.Align.Center)
+            del.SetTooltipText(i18n.TrIn("singularity-publish", "Remove"))
+            const w2 = w3.Clone()
+            const pubValue3 = pubValue4.Clone()
+            const key23 = strings.Copy(key2)
+            const refresh2 = refresh3.Clone()
+            discard del.OnClicked(fn() void capture($w2, $pubValue3, $key23, $refresh2) {
+                const pubValue2 = pubValue3.Clone()
+                const key22 = strings.Copy(key23)
+                w2.Edit(i18n.TrIn("singularity-publish", "Hyphenation Exceptions"), publish.NewEditFunc(fn() void capture($pubValue2, $key22) {
+                    discard pubValue2.HyphExceptions().Unset(key22)
+                }), "")
+                refresh2.Get().Call()
+            })
+            row.AddSuffix(del)
+            lg.AddRow(row.AsWidget())
+            rows2.Add(row.AsWidget())
+        }
+    }))
+    refresh.Get().Call()
+    const add = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add"))
+    add.SetValign(sit.Align.Center)
+    entry.AddSuffix(add)
+    const w4 = w.Clone()
+    const pubValue6 = pubValue.Clone()
+    const refresh4 = refresh.Clone()
+    const commit = NewDone(fn() void capture(entry, $w4, $pubValue6, $refresh4) {
+        const word = cells.Strip(entry.Entry.GetText())
+        if word == "" || strings.Contains(word, " ") return
+        const key = values.Down(values.Replaced(values.Replaced(word, "-", ""), "~", ""))
+        const pubValue5 = pubValue6.Clone()
+        const key2 = strings.Copy(key)
+        const word2 = strings.Copy(word)
+        w4.Edit(i18n.TrIn("singularity-publish", "Hyphenation Exceptions"), publish.NewEditFunc(fn() void capture($pubValue5, $key2, $word2) {
+            pubValue5.HyphExceptions().Set(strings.Copy(key2), values.Down(word2))
+        }), "")
+        entry.Entry.SetText("")
+        refresh4.Get().Call()
+    })
+    const commit2 = commit.Clone()
+    discard add.OnClicked(fn() void capture($commit2) {
+        commit2.Call()
+    })
+    const commit3 = commit.Clone()
+    discard entry.Entry.OnActivate(fn() void capture($commit3) {
+        commit3.Call()
+    })
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Done"), NewApply(fn() void {
+
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsNewTint(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    var bases = cells.Texts()
+    for sw in pubValue.Swatches().Items() {
+        if sw.TintOf() == "" && sw.Name() != "Paper" && sw.Name() != "Registration" {
+            bases.Add(sw.Name())
+        }
+    }
+    if bases.Size() == 0 return
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "New Tint Swatch"), 420, 360)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Tint"), i18n.TrIn("singularity-publish", "A named tint follows its base colour when the base changes; spot tints print on the spot plate"))
+    const baseRow = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Base Colour"), values.PlainTexts(bases), bases.At(0))
+    g.AddRow(baseRow.AsWidget())
+    const pct = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Tint (%)"), "", 1.0, 100.0, 5.0, 50.0)
+    g.AddRow(pct.AsWidget())
+    box.Append(g.AsWidget())
+    const pubValue3 = pubValue.Clone()
+    const w2 = w.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Add"), NewApply(fn() void capture(baseRow, pct, $pubValue3, $w2) {
+        const b = baseRow.CurrentValue()
+        const t = pct.Spin.GetValue()
+        const src = pubValue3.Swatch(b)
+        if src.IsNull() return
+        const nm = pubValue3.UniqueSwatchName(b + " " + format.I32(values.IntOfF64(t)) + "%")
+        const sw2 = src.Duplicate()
+        sw2.SetName(strings.Copy(nm))
+        sw2.SetTintOf(strings.Copy(b))
+        sw2.SetTint(t)
+        sw2.SetSpot(false)
+        const pubValue2 = pubValue3.Clone()
+        const sw22 = sw2.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "New Tint Swatch"), publish.NewEditFunc(fn() void capture($pubValue2, $sw22) {
+            pubValue2.Swatches().Add(sw22.Clone())
+        }), "")
+        w2.SwatchesPanel().Rebuild()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsTocUpdate(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    if pubValue.Toc().IsNull() || publish.TocFrameOf(pubValue, pubValue.Toc().Story()).IsNull() {
+        TypographyDialogsToc(w)
+        return
+    }
+    const n = values.NewIntVar(0)
+    const n2 = n.Clone()
+    const pubValue2 = pubValue.Clone()
+    w.Edit(i18n.TrIn("singularity-publish", "Update Table of Contents"), publish.NewEditFunc(fn() void capture($n2, $pubValue2) {
+        n2.Set(publish.TocUpdate(pubValue2, pubValue2.Toc()))
+    }), "")
+    w.ContentEdited()
+    w.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Table of contents updated with %d entry", "Table of contents updated with %d entries", n.Get()), format.I32(n.Get())))
+}
+
+fn TypographyDialogsToc(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const cur = pubValue.Toc().Duplicate() if !pubValue.Toc().IsNull() else publish.NewTocSettings()
+    if pubValue.Toc().IsNull() {
+        cur.SetTitle(i18n.TrIn("singularity-publish", "Contents"))
+        for h in cells.TextsOf(["Heading 1", "Heading 2"]).Items() {
+            if !pubValue.Styles().FindParagraph(h).IsNull() {
+                cur.Levels().Add(publish.NewTocLevel(h, 1 if h == "Heading 1" else 2, ""))
+            }
+        }
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Table of Contents"), 500, 660)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Contents"))
+    const title = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Title"), "")
+    title.Entry.SetText(cur.Title())
+    g.AddRow(title.AsWidget())
+    const pn = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Page Numbers"), i18n.TrIn("singularity-publish", "After each entry, right aligned with a dot leader"), cur.PageNumbers())
+    g.AddRow(pn.AsWidget())
+    box.Append(g.AsWidget())
+    const lg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Paragraph Styles"), i18n.TrIn("singularity-publish", "Paragraphs in these styles become entries; the level sets the indent"))
+    const switches = cells.NewList<sinty.SwitchRow>(fn(value sinty.SwitchRow) sinty.SwitchRow { value }, fn(left sinty.SwitchRow, right sinty.SwitchRow) bool { false })
+    const levels = cells.NewList<sinty.SpinRow>(fn(value sinty.SpinRow) sinty.SpinRow { value }, fn(left sinty.SpinRow, right sinty.SpinRow) bool { false })
+    const names = cells.Texts()
+    for st in pubValue.Styles().Paragraph().Items() {
+        if strings.StartsWith(st.Name(), i18n.TrIn("singularity-publish", "TOC Level")) continue
+        const existing = cur.LevelFor(st.Name())
+        const sw = sinty.NewSwitchRow(st.Name(), "", !existing.IsNull())
+        lg.AddRow(sw.AsWidget())
+        const lv = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Level"), "", 1.0, 9.0, 1.0, f64.From(existing.Level()) if !existing.IsNull() else 1.0)
+        lv.Row.SetVisible(!existing.IsNull())
+        discard sw.Switch.OnNotify("active", fn() void capture(lv, sw) {
+            lv.Row.SetVisible(sw.Switch.GetActive())
+        })
+        lg.AddRow(lv.AsWidget())
+        switches.Add(sw)
+        levels.Add(lv)
+        names.Add(st.Name())
+    }
+    box.Append(lg.AsWidget())
+    const names2 = names.Clone()
+    const switches2 = switches.Clone()
+    const levels2 = levels.Clone()
+    const w3 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Update") if !pubValue.Toc().IsNull() && !publish.TocFrameOf(pubValue, pubValue.Toc().Story()).IsNull() else i18n.TrIn("singularity-publish", "Insert"), NewApply(fn() void capture(title, pn, $names2, $switches2, $levels2, $w3, $pubValue3) {
+        const ns = publish.NewTocSettings()
+        ns.SetTitle(cells.Strip(title.Entry.GetText()))
+        ns.SetPageNumbers(pn.Switch.GetActive())
+        for k in range(0, names2.Size(), 1) {
+            if switches2.At(k).Switch.GetActive() {
+                ns.Levels().Add(publish.NewTocLevel(names2.At(k), values.IntOfF64(levels2.At(k).Spin.GetValue()), ""))
+            }
+        }
+        if ns.Levels().Size() == 0 {
+            w3.ShowError(i18n.TrIn("singularity-publish", "Choose a Style"), i18n.TrIn("singularity-publish", "Switch on at least one paragraph style to collect entries from."))
+            return
+        }
+        const n = values.NewIntVar(0)
+        w3.Canvas().EndEdit()
+        const pubValue2 = pubValue3.Clone()
+        const w2 = w3.Clone()
+        const ns2 = ns.Clone()
+        const n2 = n.Clone()
+        w3.Edit(i18n.TrIn("singularity-publish", "Table of Contents"), publish.NewEditFunc(fn() void capture($pubValue2, $w2, $ns2, $n2) {
+            var frame = publish.TocFrameOf(pubValue2, pubValue2.Toc().Story()) if !pubValue2.Toc().IsNull() else publish.NoTextFrame()
+            if frame.IsNull() {
+                const page = numeric.MaxInt(0, w2.Doc().CurrentPage())
+                const mr = pubValue2.MarginRect(page)
+                frame = pubValue2.AddTextFrame(pubValue2.Pages().At(page).Items(), mr.X, mr.Y, mr.W, mr.H, publish.NoStory())
+                frame.base.SetName(i18n.TrIn("singularity-publish", "Table of Contents"))
+            }
+            for k in range(1, 9 + 1, 1) {
+                for l in ns2.Levels().Items() {
+                    if l.Level() == k {
+                        l.SetEntryStyle(publish.TocEntryStyleFor(pubValue2, k))
+                    }
+                }
+            }
+            ns2.SetStory(frame.Story())
+            pubValue2.SetToc(ns2.Clone())
+            n2.Set(publish.TocUpdate(pubValue2, ns2))
+        }), "")
+        w3.ContentEdited()
+        w3.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Table of contents with %d entry", "Table of contents with %d entries", n.Get()), format.I32(n.Get())))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsSelectedTable(w PublishWindow) publish.TableItem {
+    if !w.Canvas().Edit().IsNull() && !w.Canvas().Edit().Table().IsNull() return w.Canvas().Edit().Table()
+    const sel = w.Sel()
+    if sel.Size() == 1 && sel.At(0).IsTableItem() return sel.At(0).AsTableItem()
+    return publish.NoTableItem()
+}
+
+fn TypographyDialogsAnchorFor(pubValue publish.Publication, p publish.Paragraph) String {
+    if p.Anchor() != "" return p.Anchor()
+    var n = 1
+    const used = cells.TextSet()
+    for st in pubValue.Stories().Values().Items() {
+        for q in st.Paras().Items() {
+            if q.Anchor() != "" {
+                discard used.Add(q.Anchor())
+            }
+        }
+    }
+    while used.Has("ref-" + format.I32(n)) {
+        n += 1
+    }
+    p.SetAnchor("ref-" + format.I32(n))
+    return p.Anchor()
+}
+
+fn TypographyDialogsCrossReference(w PublishWindow) void {
+    if w.Canvas().Edit().IsNull() {
+        w.Toast(i18n.TrIn("singularity-publish", "Click in the text where the cross-reference goes"))
+        return
+    }
+    const pubValue = w.Doc().Pub()
+    const targets = cells.Handles<publish.Paragraph>()
+    const labels = values.NewVar<cells.List<String>>(cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    for st in publish.FootnotesStoriesInOrder(pubValue).Items() {
+        for p in st.Paras().Items() {
+            var t = cells.Strip(values.Replaced(p.Text(), publish.ObjStr(), ""))
+            if t == "" && p.Anchor() == "" || targets.Size() >= 500 continue
+            if cells.CharCount(t) > 60 {
+                t = cells.Substring(t, 0, cells.CharOffset(t, 60)) + "…"
+            }
+            targets.Add(p.Clone())
+            labels.Get().Add(t + "  (" + p.Anchor() + ")" if p.Anchor() != "" else t + "  (" + p.Style() + ")")
+        }
+    }
+    if targets.Size() == 0 {
+        w.Toast(i18n.TrIn("singularity-publish", "There is no paragraph to refer to yet"))
+        return
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Insert Cross-Reference"), 520, 420)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Destination"), i18n.TrIn("singularity-publish", "The text and page number stay up to date when the destination moves"))
+    const dest = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Paragraph"), values.PlainTexts(labels.Get()), labels.Get().At(0))
+    g.AddRow(dest.AsWidget())
+    const formats = publish.FieldsXrefFormats()
+    const fmt = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Format"), values.PlainTexts(formats), formats.At(0))
+    g.AddRow(fmt.AsWidget())
+    box.Append(g.AsWidget())
+    const labels2 = labels.Clone()
+    const formats2 = formats.Clone()
+    const targets2 = targets.Clone()
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Insert"), NewApply(fn() void capture($labels2, dest, $formats2, fmt, $targets2, $w2, $pubValue3) {
+        var di = 0
+        var fi = 0
+        for i in range(0, labels2.Get().Size(), 1) {
+            if strings.Equal(labels2.Get().At(i), dest.CurrentValue()) {
+                di = i
+            }
+        }
+        for i in range(0, formats2.Size(), 1) {
+            if strings.Equal(formats2.At(i), fmt.CurrentValue()) {
+                fi = i
+            }
+        }
+        const target = targets2.At(di)
+        const name = values.NewTextVar("")
+        const name2 = name.Clone()
+        const pubValue2 = pubValue3.Clone()
+        const target2 = target.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Text Anchor"), publish.NewEditFunc(fn() void capture($name2, $pubValue2, $target2) {
+            name2.Set(TypographyDialogsAnchorFor(pubValue2, target2))
+        }), "")
+        w2.Canvas().InsertField(publish.FieldsXref(fi, name.Get()))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsStyleRules(w PublishWindow, styleName Option<String>) void {
+    const pubValue = w.Doc().Pub()
+    var target = cells.Or(styleName, "")
+    if target == "" {
+        const para = w.CurrentParagraph()
+        target = para.Style() if !para.IsNull() else publish.StyleSheetBasic()
+    }
+    const found = pubValue.Styles().FindParagraph(target)
+    const ps = found.Clone() if !found.IsNull() else pubValue.Styles().FindParagraph(publish.StyleSheetBasic())
+    const nested = cells.Handles<publish.NestedStyle>()
+    for n in ps.Nested().Items() {
+        nested.Add(n.Duplicate())
+    }
+    const greps = cells.Handles<publish.GrepStyle>()
+    for g in ps.Grep().Items() {
+        greps.Add(g.Duplicate())
+    }
+    const cnames = values.NewVar<cells.List<String>>(cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    for cs in pubValue.Styles().Character().Items() {
+        cnames.Get().Add(cs.Name())
+    }
+    if cnames.Get().Size() == 0 {
+        w.Toast(i18n.TrIn("singularity-publish", "Create a character style first; nested and GREP styles apply character styles"))
+        return
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Nested and GREP Styles"), 560, 680)
+    const box = DialogsBody(dlg)
+    const ng = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Nested Styles"), i18n.Fill1(i18n.TrIn("singularity-publish", "Applied in order from the start of every paragraph in “%s”"), ps.Name()))
+    const gg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "GREP Styles"), i18n.TrIn("singularity-publish", "A character style for every match of a regular expression"))
+    box.Append(ng.AsWidget())
+    box.Append(gg.AsWidget())
+    const units = publish.NestedUnitLabels()
+    const modes = cells.TextsOf([i18n.TrIn("singularity-publish", "Through"), i18n.TrIn("singularity-publish", "Up To")])
+    const refill = values.NewVar<SourceFunc>(NoSourceFunc(), fn(value SourceFunc) SourceFunc { value.Clone() })
+    const nested3 = nested.Clone()
+    const cnames4 = cnames.Clone()
+    const modes3 = modes.Clone()
+    const units3 = units.Clone()
+    const refill4 = refill.Clone()
+    const greps3 = greps.Clone()
+    refill.Set(NewSourceFunc(fn() bool capture(ng, gg, $nested3, $cnames4, $modes3, $units3, $refill4, $greps3) {
+        ng.Clear()
+        gg.Clear()
+        for n2 in nested3.Items() {
+            const cur = n2.Clone()
+            const cs2 = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Character Style"), values.PlainTexts(cnames4.Get()), cur.Cstyle() if cur.Cstyle() != "" else cnames4.Get().At(0))
+            if cur.Cstyle() == "" {
+                cur.SetCstyle(cnames4.Get().At(0))
+            }
+            const cur2 = cur.Clone()
+            discard cs2.OnSelected(fn(v String) void capture($cur2) {
+                cur2.SetCstyle(strings.Copy(v))
+            })
+            ng.AddRow(cs2.AsWidget())
+            const mode = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Applies"), values.PlainTexts(modes3), modes3.At(0 if cur.Through() else 1))
+            const cur3 = cur.Clone()
+            const modes2 = modes3.Clone()
+            discard mode.OnSelected(fn(v String) void capture($cur3, $modes2) {
+                cur3.SetThrough(strings.Equal(v, modes2.At(0)))
+            })
+            ng.AddRow(mode.AsWidget())
+            const count = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Count"), "", 1.0, 99.0, 1.0, f64.From(cur.Count()))
+            const cur4 = cur.Clone()
+            discard count.Spin.OnValueChanged(fn() void capture($cur4, count) {
+                cur4.SetCount(values.IntOfF64(count.Spin.GetValue()))
+            })
+            ng.AddRow(count.AsWidget())
+            const unit = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Unit"), values.PlainTexts(units3), units3.At(cur.Unit().Value()))
+            const units2 = units3.Clone()
+            const cur5 = cur.Clone()
+            discard unit.OnSelected(fn(v String) void capture($units2, $cur5) {
+                for i in range(0, units2.Size(), 1) {
+                    if strings.Equal(units2.At(i), v) {
+                        cur5.SetUnit(publish.NestedUnitOf(i))
+                    }
+                }
+            })
+            ng.AddRow(unit.AsWidget())
+            if cur.Unit() == publish.NestedUnit.Character {
+                const ch = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Character"), "")
+                ch.Entry.SetText(cur.Character())
+                const cur6 = cur.Clone()
+                discard ch.OnChanged(fn() void capture($cur6, ch) {
+                    cur6.SetCharacter(ch.Entry.GetText())
+                })
+                ng.AddRow(ch.AsWidget())
+            }
+            const rm = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Remove This Nested Style"), "")
+            const rb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Remove"))
+            rb.SetValign(sit.Align.Center)
+            const nested2 = nested3.Clone()
+            const cur6 = cur.Clone()
+            const refill2 = refill4.Clone()
+            discard rb.OnClicked(fn() void capture($nested2, $cur6, $refill2) {
+                discard nested2.Remove(cur6)
+                discard refill2.Get().Call()
+            })
+            rm.AddSuffix(rb)
+            ng.AddRow(rm.AsWidget())
+        }
+        const addN = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Add a Nested Style"), "")
+        const anb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add"))
+        anb.SetValign(sit.Align.Center)
+        const nested2 = nested3.Clone()
+        const cnames2 = cnames4.Clone()
+        const refill2 = refill4.Clone()
+        discard anb.OnClicked(fn() void capture($nested2, $cnames2, $refill2) {
+            nested2.Add(publish.NewNestedStyle(cnames2.Get().At(0)))
+            discard refill2.Get().Call()
+        })
+        addN.AddSuffix(anb)
+        ng.AddRow(addN.AsWidget())
+        for g2 in greps3.Items() {
+            const cur = g2.Clone()
+            const cs2 = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Character Style"), values.PlainTexts(cnames4.Get()), cur.Cstyle() if cur.Cstyle() != "" else cnames4.Get().At(0))
+            if cur.Cstyle() == "" {
+                cur.SetCstyle(cnames4.Get().At(0))
+            }
+            const cur2 = cur.Clone()
+            discard cs2.OnSelected(fn(v String) void capture($cur2) {
+                cur2.SetCstyle(strings.Copy(v))
+            })
+            gg.AddRow(cs2.AsWidget())
+            const pat = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Expression"), "")
+            pat.Entry.SetText(cur.Pattern())
+            const cur3 = cur.Clone()
+            discard pat.OnChanged(fn() void capture($cur3, pat) {
+                cur3.SetPattern(pat.Entry.GetText())
+            })
+            gg.AddRow(pat.AsWidget())
+            const rm = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Remove This GREP Style"), "")
+            const rb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Remove"))
+            rb.SetValign(sit.Align.Center)
+            const greps2 = greps3.Clone()
+            const cur4 = cur.Clone()
+            const refill3 = refill4.Clone()
+            discard rb.OnClicked(fn() void capture($greps2, $cur4, $refill3) {
+                discard greps2.Remove(cur4)
+                discard refill3.Get().Call()
+            })
+            rm.AddSuffix(rb)
+            gg.AddRow(rm.AsWidget())
+        }
+        const addG = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Add a GREP Style"), i18n.TrIn("singularity-publish", "For example \\d+ for numbers or \\b[A-Z]{2,}\\b for acronyms"))
+        const agb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add"))
+        agb.SetValign(sit.Align.Center)
+        const greps2 = greps3.Clone()
+        const cnames3 = cnames4.Clone()
+        const refill3 = refill4.Clone()
+        discard agb.OnClicked(fn() void capture($greps2, $cnames3, $refill3) {
+            greps2.Add(publish.NewGrepStyle(cnames3.Get().At(0), ""))
+            discard refill3.Get().Call()
+        })
+        addG.AddSuffix(agb)
+        gg.AddRow(addG.AsWidget())
+        return false
+    }))
+    discard refill.Get().Call()
+    const greps5 = greps.Clone()
+    const w2 = w.Clone()
+    const ps3 = ps.Clone()
+    const nested5 = nested.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture($greps5, $w2, $ps3, $nested5) {
+        for g2 in greps5.Items() {
+            if g2.Pattern() != "" && publish.StyleRulesCompile(g2.Pattern()).IsNull() {
+                w2.ShowError(i18n.TrIn("singularity-publish", "Check the Expression"), i18n.Fill1(i18n.TrIn("singularity-publish", "“%s” is not a valid regular expression."), g2.Pattern()))
+                return
+            }
+        }
+        const ps2 = ps3.Clone()
+        const nested4 = nested5.Clone()
+        const greps4 = greps5.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Nested and GREP Styles"), publish.NewEditFunc(fn() void capture($ps2, $nested4, $greps4) {
+            ps2.Nested().Clear()
+            ps2.Nested().AddAll(nested4)
+            ps2.Grep().Clear()
+            for g3 in greps4.Items() {
+                if g3.Pattern() != "" {
+                    ps2.Grep().Add(g3.Clone())
+                }
+            }
+        }), "")
+        w2.Canvas().Relayout()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsConditions(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Conditional Text"), 520, 640)
+    const box = DialogsBody(dlg)
+    const cg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Conditions"), i18n.TrIn("singularity-publish", "Text marked with a condition is shown or hidden everywhere, in print and export"))
+    for c in pubValue.Conditions().Items() {
+        const cond = c.Clone()
+        const row = sinty.NewSwitchRow(cond.Name(), "", cond.Visible())
+        const cond3 = cond.Clone()
+        const w2 = w.Clone()
+        discard row.Switch.OnNotify("active", fn() void capture(row, $cond3, $w2) {
+            const v = row.Switch.GetActive()
+            if v == cond3.Visible() return
+            const cond2 = cond3.Clone()
+            w2.Edit(i18n.TrIn("singularity-publish", "Show Condition"), publish.NewEditFunc(fn() void capture($cond2, v) {
+                cond2.SetVisible(v)
+            }), "")
+            w2.Canvas().Relayout()
+        })
+        const apply = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Apply"))
+        apply.SetValign(sit.Align.Center)
+        apply.SetTooltipText(i18n.TrIn("singularity-publish", "Mark the selected text with this condition"))
+        const w3 = w.Clone()
+        const cond5 = cond.Clone()
+        discard apply.OnClicked(fn() void capture($w3, $cond5) {
+            if w3.Canvas().Edit().IsNull() || !w3.Canvas().Edit().HasSelection() {
+                w3.Toast(i18n.TrIn("singularity-publish", "Select some text first"))
+                return
+            }
+            const cond4 = cond5.Clone()
+            w3.FormatRuns(i18n.TrIn("singularity-publish", "Apply Condition"), NewRunEdit(fn(r publish.Run) void capture($cond4) {
+                r.SetCondition(cond4.Name())
+            }), "")
+        })
+        unported("ui_typography_dialogs:525", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        cg.AddRow(row.AsWidget())
+    }
+    const nr = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "New Condition"), "")
+    const pubValue3 = pubValue.Clone()
+    const w2 = w.Clone()
+    discard nr.Entry.OnActivate(fn() void capture(nr, $pubValue3, $w2, dlg) {
+        const n = values.Replaced(cells.Strip(nr.Entry.GetText()), ",", " ")
+        if n == "" || !publish.ConditionsFind(pubValue3, n).IsNull() return
+        const pubValue2 = pubValue3.Clone()
+        const n2 = strings.Copy(n)
+        w2.Edit(i18n.TrIn("singularity-publish", "New Condition"), publish.NewEditFunc(fn() void capture($pubValue2, $n2) {
+            pubValue2.Conditions().Add(publish.NewTextCondition(n2))
+        }), "")
+        dlg.CloseDialog()
+        TypographyDialogsConditions(w2)
+    })
+    cg.AddRow(nr.AsWidget())
+    const clear = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Remove Condition from Selection"), "")
+    const cb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Remove"))
+    cb.SetValign(sit.Align.Center)
+    const w3 = w.Clone()
+    discard cb.OnClicked(fn() void capture($w3) {
+        w3.FormatRuns(i18n.TrIn("singularity-publish", "Remove Condition"), NewRunEdit(fn(r publish.Run) void {
+            r.SetCondition("")
+        }), "")
+    })
+    clear.AddSuffix(cb)
+    cg.AddRow(clear.AsWidget())
+    box.Append(cg.AsWidget())
+    const sg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Condition Sets"), i18n.TrIn("singularity-publish", "Saved combinations of visible conditions, one per version of the document"))
+    for s in pubValue.ConditionSets().Items() {
+        const set = s.Clone()
+        const row = sinty.NewActionRow(set.Name(), cells.OrEmpty(.Some(i18n.TrIn("singularity-publish", "Active")) if set.Name() == pubValue.ActiveConditionSet() else .None))
+        const useValue = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Use"))
+        useValue.SetValign(sit.Align.Center)
+        const w4 = w.Clone()
+        const pubValue5 = pubValue.Clone()
+        const set3 = set.Clone()
+        discard useValue.OnClicked(fn() void capture($w4, $pubValue5, $set3, dlg) {
+            const pubValue4 = pubValue5.Clone()
+            const set2 = set3.Clone()
+            w4.Edit(i18n.TrIn("singularity-publish", "Condition Set"), publish.NewEditFunc(fn() void capture($pubValue4, $set2) {
+                publish.ConditionsApplySet(pubValue4, set2)
+            }), "")
+            w4.Canvas().Relayout()
+            dlg.CloseDialog()
+            TypographyDialogsConditions(w4)
+        })
+        row.AddSuffix(useValue)
+        sg.AddRow(row.AsWidget())
+    }
+    const ns = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Save Current Visibility as Set"), "")
+    const w4 = w.Clone()
+    const pubValue5 = pubValue.Clone()
+    discard ns.Entry.OnActivate(fn() void capture(ns, $w4, $pubValue5, dlg) {
+        const n = cells.Strip(ns.Entry.GetText())
+        if n == "" return
+        const pubValue4 = pubValue5.Clone()
+        const n2 = strings.Copy(n)
+        w4.Edit(i18n.TrIn("singularity-publish", "New Condition Set"), publish.NewEditFunc(fn() void capture($pubValue4, $n2) {
+            for o in pubValue4.ConditionSets().Items() {
+                if strings.Equal(o.Name(), n2) {
+                    discard pubValue4.ConditionSets().Remove(o)
+                    break
+                }
+            }
+            pubValue4.ConditionSets().Add(publish.ConditionsCapture(pubValue4, n2))
+            pubValue4.SetActiveConditionSet(strings.Copy(n2))
+        }), "")
+        dlg.CloseDialog()
+        TypographyDialogsConditions(w4)
+    })
+    sg.AddRow(ns.AsWidget())
+    box.Append(sg.AsWidget())
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsIndexEntry(w PublishWindow) void {
+    const e = w.Canvas().Edit()
+    if e.IsNull() {
+        w.Toast(i18n.TrIn("singularity-publish", "Click in the text where the topic is discussed"))
+        return
+    }
+    var guess = ""
+    if e.HasSelection() {
+        var a = publish.ZeroTextPos()
+        var b = publish.ZeroTextPos()
+        e.Ordered(&a, &b)
+        guess = cells.Strip(values.Replaced(e.Story().PlainRange(a, b), publish.ObjStr(), ""))
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "New Index Entry"), 480, 520)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Topic"), i18n.TrIn("singularity-publish", "Up to three levels, for example Printing, then Paper"))
+    const t1 = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Topic"), "")
+    t1.Entry.SetText(strings.Copy(guess))
+    g.AddRow(t1.AsWidget())
+    const t2 = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Subtopic"), "")
+    g.AddRow(t2.AsWidget())
+    const t3 = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Third Level"), "")
+    g.AddRow(t3.AsWidget())
+    const sort = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Sort As"), "")
+    sort.Row.SetTooltipText(i18n.TrIn("singularity-publish", "Optional: how the topic is alphabetised, for example Saint for St."))
+    g.AddRow(sort.AsWidget())
+    box.Append(g.AsWidget())
+    const rg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Reference"))
+    const kinds = cells.TextsOf([i18n.TrIn("singularity-publish", "Current Page"), i18n.TrIn("singularity-publish", "See"), i18n.TrIn("singularity-publish", "See Also")])
+    const kind = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Type"), values.PlainTexts(kinds), kinds.At(0))
+    rg.AddRow(kind.AsWidget())
+    const target = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Refer To Topic"), "")
+    rg.AddRow(target.AsWidget())
+    box.Append(rg.AsWidget())
+    const w2 = w.Clone()
+    const kinds2 = kinds.Clone()
+    const e2 = e.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Add"), NewApply(fn() void capture(t1, t2, t3, $w2, $kinds2, kind, target, sort, $e2) {
+        var topics = cells.Texts()
+        const items = cells.NewList<sinty.EntryRow>(fn(value sinty.EntryRow) sinty.EntryRow { value }, fn(left sinty.EntryRow, right sinty.EntryRow) bool { false })
+        items.Add(t1)
+        items.Add(t2)
+        items.Add(t3)
+        for en in items.Items() {
+            if cells.Strip(en.Entry.GetText()) != "" {
+                topics.Add(cells.Strip(en.Entry.GetText()))
+            }
+        }
+        if topics.Size() == 0 {
+            w2.ShowError(i18n.TrIn("singularity-publish", "Name the Topic"), i18n.TrIn("singularity-publish", "An index entry needs at least a topic."))
+            return
+        }
+        const m = publish.NewIndexMarker()
+        m.SetTopics(topics.Copy())
+        for i in range(0, kinds2.Size(), 1) {
+            if strings.Equal(kinds2.At(i), kind.CurrentValue()) {
+                m.SetKind(i)
+            }
+        }
+        m.SetTarget(cells.Strip(target.Entry.GetText()))
+        m.SetSortAs(cells.Strip(sort.Entry.GetText()))
+        if m.Kind() != publish.IndexMarkerPage() && m.Target() == "" {
+            w2.ShowError(i18n.TrIn("singularity-publish", "Choose the Topic to Refer To"), i18n.TrIn("singularity-publish", "See and See Also entries point to another topic."))
+            return
+        }
+        if e2.HasSelection() {
+            var a = publish.ZeroTextPos()
+            var b = publish.ZeroTextPos()
+            e2.Ordered(&a, &b)
+            e2.Collapse(a)
+        }
+        w2.Canvas().InsertField(m.ToField())
+        w2.Toast(i18n.TrIn("singularity-publish", "Index entry added; choose Generate Index to update the index"))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsGenerateIndex(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const cur = pubValue.Index().Duplicate() if !pubValue.Index().IsNull() else publish.NewIndexSettings()
+    if pubValue.Index().IsNull() {
+        cur.SetTitle(i18n.TrIn("singularity-publish", "Index"))
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Generate Index"), 480, 420)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Index"), i18n.TrIn("singularity-publish", "The existing index is replaced") if cur.Story() != 0 else i18n.TrIn("singularity-publish", "A new page with a two-column frame is added at the end"))
+    const title = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Title"), "")
+    title.Entry.SetText(cur.Title())
+    g.AddRow(title.AsWidget())
+    const codes = publish.IndexBuilderLanguages()
+    const names = cells.TextsOf([i18n.TrIn("singularity-publish", "System Language"), i18n.TrIn("singularity-publish", "English"), i18n.TrIn("singularity-publish", "Italian"), i18n.TrIn("singularity-publish", "German"), i18n.TrIn("singularity-publish", "French"), i18n.TrIn("singularity-publish", "Spanish"), i18n.TrIn("singularity-publish", "Portuguese"), i18n.TrIn("singularity-publish", "Dutch"), i18n.TrIn("singularity-publish", "Swedish"), i18n.TrIn("singularity-publish", "Danish"), i18n.TrIn("singularity-publish", "Norwegian"), i18n.TrIn("singularity-publish", "Finnish"), i18n.TrIn("singularity-publish", "Polish"), i18n.TrIn("singularity-publish", "Czech")])
+    var li = 0
+    for i in range(0, codes.Size(), 1) {
+        if codes.At(i) == cur.Language() {
+            li = i
+        }
+    }
+    const lang = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Sort For"), values.PlainTexts(names), names.At(li))
+    g.AddRow(lang.AsWidget())
+    const heads = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Section Headings"), i18n.TrIn("singularity-publish", "A, B, C before each group of topics"), cur.Headings())
+    g.AddRow(heads.AsWidget())
+    box.Append(g.AsWidget())
+    const cur3 = cur.Clone()
+    const names2 = names.Clone()
+    const codes2 = codes.Clone()
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Generate"), NewApply(fn() void capture($cur3, title, $names2, lang, $codes2, heads, $w2, $pubValue3) {
+        cur3.SetTitle(cells.Strip(title.Entry.GetText()))
+        for i in range(0, names2.Size(), 1) {
+            if strings.Equal(names2.At(i), lang.CurrentValue()) {
+                cur3.SetLanguage(codes2.At(i))
+            }
+        }
+        cur3.SetHeadings(heads.Switch.GetActive())
+        const n = values.NewIntVar(0)
+        const n2 = n.Clone()
+        const pubValue2 = pubValue3.Clone()
+        const cur2 = cur3.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Generate Index"), publish.NewEditFunc(fn() void capture($n2, $pubValue2, $cur2) {
+            n2.Set(publish.IndexBuilderGenerate(pubValue2, cur2))
+        }), "")
+        w2.Canvas().Relayout()
+        w2.PagesPanel().Load()
+        w2.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Index generated with %d topic", "Index generated with %d topics", n.Get()), format.I32(n.Get())))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsTextAnchor(w PublishWindow) void {
+    const e = w.Canvas().Edit()
+    if e.IsNull() {
+        w.Toast(i18n.TrIn("singularity-publish", "Click in the paragraph that should become a destination"))
+        return
+    }
+    const para = e.Story().Paras().At(numeric.ClampInt(e.Caret().Para, 0, e.Story().Paras().Size() - 1))
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Text Anchor"), 440, 300)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Name"), i18n.TrIn("singularity-publish", "Cross-references and links can point to this paragraph by name"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Anchor Name"), "")
+    name.Entry.SetText(para.Anchor())
+    g.AddRow(name.AsWidget())
+    box.Append(g.AsWidget())
+    const w2 = w.Clone()
+    const para3 = para.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(name, $w2, $para3) {
+        const n = values.Replaced(cells.Strip(name.Entry.GetText()), ":", "-")
+        const para2 = para3.Clone()
+        const n2 = strings.Copy(n)
+        w2.Edit(i18n.TrIn("singularity-publish", "Text Anchor"), publish.NewEditFunc(fn() void capture($para2, $n2) {
+            para2.SetAnchor(strings.Copy(n2))
+        }), "")
+        w2.Canvas().Relayout()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsEditNote(w PublishWindow, run publish.Run, fresh bool) void {
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "New Footnote") if fresh else i18n.TrIn("singularity-publish", "Edit Footnote"), 480, 420)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Note Text"), i18n.TrIn("singularity-publish", "Shown at the foot of the column where the reference falls, numbered automatically"))
+    box.Append(g.AsWidget())
+    const tv = sit.NewTextView()
+    tv.SetWrapMode(sit.WrapMode.WordChar)
+    tv.GetBuffer().SetText(run.Note().PlainText() if !run.Note().IsNull() else "", -1)
+    tv.SetRightMargin(8)
+    tv.SetLeftMargin(tv.GetRightMargin())
+    tv.SetBottomMargin(tv.GetLeftMargin())
+    tv.SetTopMargin(tv.GetBottomMargin())
+    const frame = sit.NewScrolledWindow()
+    frame.SetMinContentHeight(140)
+    frame.SetChild(tv)
+    frame.AddCssClass("card")
+    box.Append(frame)
+    const w3 = w.Clone()
+    const run3 = run.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(tv, $w3, $run3) {
+        const text = cells.Strip(sit.TextBufferText(tv.GetBuffer()))
+        const text2 = strings.Copy(text)
+        const run2 = run3.Clone()
+        const w2 = w3.Clone()
+        w3.Edit(i18n.TrIn("singularity-publish", "Footnote"), publish.NewEditFunc(fn() void capture($text2, $run2, $w2) {
+            const freshNote = publish.NewStoryFromText(0, text2, publish.FootnoteOptionsEndStyle() if publish.FootnotesIsEndnote(run2) else w2.Doc().Pub().Footnotes().ParaStyle())
+            if !run2.Note().IsNull() && run2.Note().Paras().Size() > 0 && run2.Note().PlainText() != "" {
+                const style = run2.Note().Paras().At(0).Style()
+                for p in freshNote.Paras().Items() {
+                    p.SetStyle(strings.Copy(style))
+                }
+            }
+            run2.SetNote(freshNote.Clone())
+            if publish.FootnotesIsEndnote(run2) {
+                discard publish.FootnotesUpdateEndnotes(w2.Doc().Pub(), i18n.TrIn("singularity-publish", "Notes"))
+            }
+        }), "")
+        w3.Canvas().Relayout()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsFootnoteOptions(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const o = pubValue.Footnotes()
+    publish.FootnotesEnsureStyle(pubValue)
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Footnote Options"), 500, 680)
+    const box = DialogsBody(dlg)
+    const ng = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Numbering"))
+    const nums = publish.FootnoteOptionsNumberingLabels()
+    const numbering = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Style"), values.PlainTexts(nums), nums.At(numeric.ClampInt(o.Numbering(), 0, nums.Size() - 1)))
+    ng.AddRow(numbering.AsWidget())
+    const start = TypographyDialogsSpin(ng, i18n.TrIn("singularity-publish", "Start At"), 1.0, 9999.0, 1.0, f64.From(o.Start()), 0)
+    const restarts = publish.FootnoteOptionsRestartLabels()
+    const restart = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Restart Numbering"), values.PlainTexts(restarts), restarts.At(numeric.ClampInt(o.Restart(), 0, restarts.Size() - 1)))
+    ng.AddRow(restart.AsWidget())
+    const prefix = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Prefix"), "")
+    prefix.Entry.SetText(o.Prefix())
+    ng.AddRow(prefix.AsWidget())
+    const suffix = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Suffix"), "")
+    suffix.Entry.SetText(o.Suffix())
+    ng.AddRow(suffix.AsWidget())
+    box.Append(ng.AsWidget())
+    const fg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Formatting"))
+    var pstyles = cells.Texts()
+    for ps in pubValue.Styles().Paragraph().Items() {
+        pstyles.Add(ps.Name())
+    }
+    const pstyle = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Note Paragraph Style"), values.PlainTexts(pstyles), o.ParaStyle())
+    fg.AddRow(pstyle.AsWidget())
+    const cstyles = values.NewVar<cells.List<String>>(cells.TextsOf([i18n.TrIn("singularity-publish", "Superscript")]), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    for cs in pubValue.Styles().Character().Items() {
+        cstyles.Get().Add(cs.Name())
+    }
+    const rstyle = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Reference Character Style"), values.PlainTexts(cstyles.Get()), cstyles.Get().At(0) if o.RefStyle() == "" else o.RefStyle())
+    fg.AddRow(rstyle.AsWidget())
+    box.Append(fg.AsWidget())
+    const lg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Layout"))
+    const before = TypographyDialogsSpin(lg, i18n.TrIn("singularity-publish", "Space Above the Notes (pt)"), 0.0, 72.0, 0.5, o.SpaceBefore(), 1)
+    const between = TypographyDialogsSpin(lg, i18n.TrIn("singularity-publish", "Space Between Notes (pt)"), 0.0, 72.0, 0.5, o.SpaceBetween(), 1)
+    const split = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Allow Split Footnotes"), i18n.TrIn("singularity-publish", "A long note may continue in the next column"), o.Split())
+    lg.AddRow(split.AsWidget())
+    const rule = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Rule Above"), "", o.Rule())
+    lg.AddRow(rule.AsWidget())
+    const weight = TypographyDialogsSpin(lg, i18n.TrIn("singularity-publish", "Rule Weight (pt)"), 0.1, 12.0, 0.1, o.RuleWeight(), 1)
+    const length = TypographyDialogsSpin(lg, i18n.TrIn("singularity-publish", "Rule Length (pt)"), 6.0, 2000.0, 1.0, o.RuleLength(), 0)
+    box.Append(lg.AsWidget())
+    const o2 = o.Clone()
+    const nums2 = nums.Clone()
+    const restarts2 = restarts.Clone()
+    const cstyles2 = cstyles.Clone()
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply"), NewApply(fn() void capture($o2, $nums2, numbering, $restarts2, restart, start, prefix, suffix, pstyle, rstyle, $cstyles2, before, between, split, rule, weight, length, $w2, $pubValue3) {
+        const n = o2.Duplicate()
+        for i in range(0, nums2.Size(), 1) {
+            if strings.Equal(nums2.At(i), numbering.CurrentValue()) {
+                n.SetNumbering(i)
+            }
+        }
+        for i in range(0, restarts2.Size(), 1) {
+            if strings.Equal(restarts2.At(i), restart.CurrentValue()) {
+                n.SetRestart(i)
+            }
+        }
+        n.SetStart(values.IntOfF64(start.Spin.GetValue()))
+        n.SetPrefix(prefix.Entry.GetText())
+        n.SetSuffix(suffix.Entry.GetText())
+        n.SetParaStyle(pstyle.CurrentValue())
+        n.SetRefStyle("" if strings.Equal(rstyle.CurrentValue(), cstyles2.Get().At(0)) else rstyle.CurrentValue())
+        n.SetSpaceBefore(before.Spin.GetValue())
+        n.SetSpaceBetween(between.Spin.GetValue())
+        n.SetSplit(split.Switch.GetActive())
+        n.SetRule(rule.Switch.GetActive())
+        n.SetRuleWeight(weight.Spin.GetValue())
+        n.SetRuleLength(length.Spin.GetValue())
+        const pubValue2 = pubValue3.Clone()
+        const n2 = n.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Footnote Options"), publish.NewEditFunc(fn() void capture($pubValue2, $n2) {
+            pubValue2.SetFootnotes(n2.Clone())
+        }), "")
+        w2.Canvas().Relayout()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsTableContinue(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const t = TypographyDialogsSelectedTable(w)
+    if t.IsNull() {
+        w.Toast(i18n.TrIn("singularity-publish", "Select a table first"))
+        return
+    }
+    const chain = publish.TableFlowChain(pubValue, t)
+    const tail = chain.At(chain.Size() - 1)
+    const head = chain.At(0)
+    const ref = pubValue.FindItem(tail.base.IdValue())
+    if ref.IsNull() || ref.Page().IsNull() {
+        w.Toast(i18n.TrIn("singularity-publish", "Only tables on pages can continue"))
+        return
+    }
+    const pi = pubValue.Pages().IndexOf(ref.Page())
+    w.Canvas().EndEdit()
+    const cont = values.NewVar<publish.TableItem>(publish.NoTableItem(), fn(value publish.TableItem) publish.TableItem { value.Clone() })
+    const pubValue2 = pubValue.Clone()
+    const ref2 = ref.Clone()
+    const head2 = head.Clone()
+    const chain2 = chain.Clone()
+    const cont2 = cont.Clone()
+    const tail2 = tail.Clone()
+    w.Edit(i18n.TrIn("singularity-publish", "Continue Table"), publish.NewEditFunc(fn() void capture(pi, $pubValue2, $ref2, $head2, $chain2, $cont2, $tail2) {
+        if pi + 1 >= pubValue2.Pages().Size() {
+            discard pubValue2.AddPage(-1, ref2.Page().Master())
+        }
+        const mr = pubValue2.MarginRect(pi + 1)
+        var total = 0.0
+        for v in head2.RowH().Items() {
+            total += v
+        }
+        const hr = pubValue2.FindItem(head2.base.IdValue())
+        if !hr.IsNull() && !hr.Page().IsNull() && chain2.Size() == 1 {
+            const hm = pubValue2.MarginRect(pubValue2.Pages().IndexOf(hr.Page()))
+            const room = hm.Y + hm.H - head2.base.Y()
+            if room > 20.0 && total > room {
+                head2.base.SetH(room)
+            }
+        }
+        cont2.Set(publish.NewTableItem(0, 0))
+        cont2.Get().base.SetIdValue(pubValue2.NextId())
+        cont2.Get().base.SetLayer(tail2.base.Layer())
+        cont2.Get().base.SetX(mr.X)
+        cont2.Get().base.SetY(mr.Y)
+        cont2.Get().base.SetW(head2.base.W())
+        cont2.Get().base.SetH(mr.H)
+        cont2.Get().SetBorderWidth(0.0)
+        cont2.Get().SetContinueFrom(tail2.base.IdValue())
+        tail2.SetContinueTo(cont2.Get().base.IdValue())
+        pubValue2.Pages().At(pi + 1).Items().Add(cont2.Get().base.Clone())
+    }), "")
+    if !cont.Get().IsNull() {
+        w.GoToPage(pi + 1)
+        w.Canvas().SelectOnly(cont.Get().base)
+        w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "The table continues on page %s"), pubValue.PageLabel(pi + 1)))
+    }
+}
+
+fn TypographyDialogsTableOptions(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const t = TypographyDialogsSelectedTable(w)
+    if t.IsNull() {
+        w.Toast(i18n.TrIn("singularity-publish", "Select a table first"))
+        return
+    }
+    const head = publish.TableFlowHead(pubValue, t)
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Table Options"), 440, 400)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Header"), i18n.TrIn("singularity-publish", "Header rows repeat at the top of every frame the table continues into"))
+    const hr = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Header Rows"), "", 0.0, f64.From(head.Rows()), 1.0, f64.From(head.HeaderRows()))
+    g.AddRow(hr.AsWidget())
+    const rep = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Repeat Header"), "", head.RepeatHeader())
+    g.AddRow(rep.AsWidget())
+    box.Append(g.AsWidget())
+    const fg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Continuation"))
+    const chain = publish.TableFlowChain(pubValue, t)
+    var overset = false
+    discard publish.TableFlowAssign(pubValue, head, &overset)
+    fg.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "Frames"), i18n.Fill1(i18n.TrNIn("singularity-publish", "%d frame", "%d frames", chain.Size()), format.I32(chain.Size())) + (", " + i18n.TrIn("singularity-publish", "some rows do not fit") if overset else "")).AsWidget())
+    const more = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Continue in Another Frame"), i18n.TrIn("singularity-publish", "Adds a frame on the next page for the rows that do not fit"))
+    const mb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Continue"))
+    mb.SetValign(sit.Align.Center)
+    const w2 = w.Clone()
+    discard mb.OnClicked(fn() void capture(dlg, $w2) {
+        dlg.CloseDialog()
+        TypographyDialogsTableContinue(w2)
+    })
+    more.AddSuffix(mb)
+    fg.AddRow(more.AsWidget())
+    if t.ContinueFrom() != 0 {
+        const cut = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Stop Continuing Here"), i18n.TrIn("singularity-publish", "Removes this frame from the table"))
+        const cb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Remove"))
+        cb.SetValign(sit.Align.Center)
+        const w3 = w.Clone()
+        const pubValue3 = pubValue.Clone()
+        const t3 = t.Clone()
+        discard cb.OnClicked(fn() void capture(dlg, $w3, $pubValue3, $t3) {
+            dlg.CloseDialog()
+            const pubValue2 = pubValue3.Clone()
+            const t2 = t3.Clone()
+            w3.Edit(i18n.TrIn("singularity-publish", "Remove Table Frame"), publish.NewEditFunc(fn() void capture($pubValue2, $t2) {
+                const pr = pubValue2.FindItem(t2.ContinueFrom())
+                const prev = pr.Item().AsTableItem() if !pr.IsNull() else publish.NoTableItem()
+                if !prev.IsNull() {
+                    prev.SetContinueTo(t2.ContinueTo())
+                }
+                if t2.ContinueTo() != 0 {
+                    const nr = pubValue2.FindItem(t2.ContinueTo())
+                    const nx = nr.Item().AsTableItem() if !nr.IsNull() else publish.NoTableItem()
+                    if !nx.IsNull() {
+                        nx.SetContinueFrom(t2.ContinueFrom())
+                    }
+                }
+                const me = pubValue2.FindItem(t2.base.IdValue())
+                if !me.IsNull() {
+                    discard me.List().Remove(t2.base)
+                }
+            }), "")
+        })
+        cut.AddSuffix(cb)
+        fg.AddRow(cut.AsWidget())
+    }
+    box.Append(fg.AsWidget())
+    const w3 = w.Clone()
+    const head3 = head.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply"), NewApply(fn() void capture(hr, rep, $w3, $head3) {
+        const h = values.IntOfF64(hr.Spin.GetValue())
+        const r = rep.Switch.GetActive()
+        const head2 = head3.Clone()
+        w3.Edit(i18n.TrIn("singularity-publish", "Table Options"), publish.NewEditFunc(fn() void capture($head2, h, r) {
+            head2.SetHeaderRows(h)
+            head2.SetRepeatHeader(r)
+        }), "")
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsAnchored(w PublishWindow) void {
+    const e = w.Canvas().Edit()
+    var run = publish.NoRun()
+    if !e.IsNull() {
+        run = e.Story().AnchorNear(e.Caret())
+        if run.IsNull() && e.HasSelection() {
+            run = e.Story().AnchorNear(e.Anchor())
+        }
+    }
+    if run.IsNull() {
+        w.Toast(i18n.TrIn("singularity-publish", "Place the text cursor next to an anchored object; paste a copied object into text to anchor it"))
+        return
+    }
+    const spec = run.AnchorSpec()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Anchored Object Options"), 460, 460)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Position"))
+    const modes = cells.TextsOf([i18n.TrIn("singularity-publish", "Inline, Moves with the Text"), i18n.TrIn("singularity-publish", "Custom, Relative to the Anchor")])
+    const mode = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Position"), values.PlainTexts(modes), modes.At(1 if spec.Mode() == 1 else 0))
+    g.AddRow(mode.AsWidget())
+    const refs = cells.TextsOf([i18n.TrIn("singularity-publish", "Anchor Marker"), i18n.TrIn("singularity-publish", "Text Frame Edge")])
+    const xref = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Horizontal Reference"), values.PlainTexts(refs), refs.At(1 if spec.XRef() == 1 else 0))
+    g.AddRow(xref.AsWidget())
+    const dx = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Horizontal Offset (pt)"), "", -2000.0, 2000.0, 1.0, spec.XOffset())
+    g.AddRow(dx.AsWidget())
+    const dy = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Vertical Offset (pt)"), i18n.TrIn("singularity-publish", "Inline: shift from the baseline; custom: from the baseline to the top of the object"), -2000.0, 2000.0, 1.0, spec.YOffset())
+    g.AddRow(dy.AsWidget())
+    box.Append(g.AsWidget())
+    const modes2 = modes.Clone()
+    const refs2 = refs.Clone()
+    const w2 = w.Clone()
+    const spec3 = spec.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply"), NewApply(fn() void capture(mode, $modes2, xref, $refs2, dx, dy, $w2, $spec3) {
+        const m = 1 if strings.Equal(mode.CurrentValue(), modes2.At(1)) else 0
+        const xr = 1 if strings.Equal(xref.CurrentValue(), refs2.At(1)) else 0
+        const ox = dx.Spin.GetValue()
+        const oy = dy.Spin.GetValue()
+        const spec2 = spec3.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Anchored Object"), publish.NewEditFunc(fn() void capture($spec2, m, xr, ox, oy) {
+            spec2.SetMode(m)
+            spec2.SetXRef(xr)
+            spec2.SetXOffset(ox)
+            spec2.SetYOffset(oy)
+        }), "")
+        w2.ContentEdited()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsVariables(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Text Variables"), 520, 620)
+    const box = DialogsBody(dlg)
+    const cg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Document"))
+    const chap = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Chapter Number"), i18n.TrIn("singularity-publish", "Used by Chapter Number variables and by books"), 1.0, 9999.0, 1.0, f64.From(pubValue.ChapterNumber()))
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard chap.Spin.OnValueChanged(fn() void capture($w2, $pubValue3, chap) {
+        const pubValue2 = pubValue3.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Chapter Number"), publish.NewEditFunc(fn() void capture($pubValue2, chap) {
+            pubValue2.SetChapterNumber(values.IntOfF64(chap.Spin.GetValue()))
+        }), "chapter")
+    })
+    cg.AddRow(chap.AsWidget())
+    box.Append(cg.AsWidget())
+    const lg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Variables"), i18n.TrIn("singularity-publish", "Insert a variable where the text should change on its own"))
+    TypographyDialogsHeaderAdd(lg, w, dlg)
+    for v in pubValue.TextVars().Items() {
+        const tv = v.Clone()
+        const row = sinty.NewActionRow(tv.Name(), publish.TextVariableKindLabel(tv.Kind()) + (": " + tv.Style() if tv.Kind() == "running" else (": " + tv.Text() if tv.Kind() == "custom" else "")))
+        const ins = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Insert"))
+        ins.SetValign(sit.Align.Center)
+        const w3 = w.Clone()
+        const tv2 = tv.Clone()
+        discard ins.OnClicked(fn() void capture(dlg, $w3, $tv2) {
+            dlg.CloseDialog()
+            w3.InsertFieldOrFrame(publish.FieldsVariable(tv2.Name()))
+        })
+        const ed = sit.NewButtonFromIconName("document-edit-symbolic")
+        ed.AddCssClass("flat")
+        ed.SetValign(sit.Align.Center)
+        ed.SetTooltipText(i18n.TrIn("singularity-publish", "Edit"))
+        const w4 = w.Clone()
+        const tv3 = tv.Clone()
+        discard ed.OnClicked(fn() void capture(dlg, $w4, $tv3) {
+            dlg.CloseDialog()
+            TypographyDialogsEditVariable(w4, tv3)
+        })
+        const del = sit.NewButtonFromIconName("user-trash-symbolic")
+        del.AddCssClass("flat")
+        del.SetValign(sit.Align.Center)
+        del.SetTooltipText(i18n.TrIn("singularity-publish", "Delete"))
+        const w5 = w.Clone()
+        const pubValue5 = pubValue.Clone()
+        const tv5 = tv.Clone()
+        discard del.OnClicked(fn() void capture($w5, $pubValue5, $tv5, dlg) {
+            const pubValue4 = pubValue5.Clone()
+            const tv4 = tv5.Clone()
+            w5.Edit(i18n.TrIn("singularity-publish", "Delete Variable"), publish.NewEditFunc(fn() void capture($pubValue4, $tv4) {
+                discard pubValue4.TextVars().Remove(tv4)
+            }), "")
+            dlg.CloseDialog()
+            TypographyDialogsVariables(w5)
+        })
+        row.AddSuffix(ins)
+        row.AddSuffix(ed)
+        row.AddSuffix(del)
+        lg.AddRow(row.AsWidget())
+    }
+    box.Append(lg.AsWidget())
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Done"), NewApply(fn() void {
+
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TypographyDialogsHeaderAdd(g sinty.PreferencesGroup, w PublishWindow, dlg sinty.AppDialog) void {
+    const b = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "New…"))
+    b.SetValign(sit.Align.Center)
+    const w2 = w.Clone()
+    discard b.OnClicked(fn() void capture(dlg, $w2) {
+        dlg.CloseDialog()
+        TypographyDialogsEditVariable(w2, publish.NoTextVariable())
+    })
+    g.AddHeaderSuffix(b)
+}
+
+fn TypographyDialogsEditVariable(w PublishWindow, existing publish.TextVariable) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "New Text Variable") if existing.IsNull() else i18n.TrIn("singularity-publish", "Edit Text Variable"), 480, 560)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Variable"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+    name.Entry.SetText(existing.Name() if !existing.IsNull() else i18n.TrIn("singularity-publish", "Running Header"))
+    g.AddRow(name.AsWidget())
+    const kinds = publish.TextVariableKinds()
+    const labels = values.NewVar<cells.List<String>>(cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    for k in kinds.Items() {
+        labels.Get().Add(publish.TextVariableKindLabel(k))
+    }
+    const kind = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Type"), values.PlainTexts(labels.Get()), publish.TextVariableKindLabel(existing.Kind() if !existing.IsNull() else "running"))
+    g.AddRow(kind.AsWidget())
+    const text = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Text"), "")
+    text.Entry.SetText(existing.Text() if !existing.IsNull() else "")
+    g.AddRow(text.AsWidget())
+    var styles = cells.Texts()
+    for st in pubValue.Styles().Paragraph().Items() {
+        styles.Add(st.Name())
+    }
+    const curStyle = existing.Style() if !existing.IsNull() && existing.Style() != "" else ("Heading 1" if !pubValue.Styles().FindParagraph("Heading 1").IsNull() else styles.At(0))
+    const style = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Paragraph Style"), values.PlainTexts(styles), curStyle)
+    g.AddRow(style.AsWidget())
+    const uses = cells.TextsOf([i18n.TrIn("singularity-publish", "First on Page"), i18n.TrIn("singularity-publish", "Last on Page")])
+    const useValue = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Use"), values.PlainTexts(uses), uses.At(1 if !existing.IsNull() && existing.UseLast() else 0))
+    g.AddRow(useValue.AsWidget())
+    const before = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Text Before"), "")
+    before.Entry.SetText(existing.Before() if !existing.IsNull() else "")
+    g.AddRow(before.AsWidget())
+    const after = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Text After"), "")
+    after.Entry.SetText(existing.After() if !existing.IsNull() else "")
+    g.AddRow(after.AsWidget())
+    box.Append(g.AsWidget())
+    const kinds2 = kinds.Clone()
+    const labels2 = labels.Clone()
+    const uses2 = uses.Clone()
+    const w2 = w.Clone()
+    const existing3 = existing.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(name, $kinds2, $labels2, kind, text, style, useValue, $uses2, before, after, $w2, $existing3, $pubValue3) {
+        const n = cells.Strip(name.Entry.GetText())
+        if n == "" return
+        var k2 = kinds2.At(0)
+        for i in range(0, kinds2.Size(), 1) {
+            if strings.Equal(labels2.Get().At(i), kind.CurrentValue()) {
+                k2 = kinds2.At(i)
+            }
+        }
+        const v = publish.NewTextVariable(n, k2)
+        v.SetText(text.Entry.GetText())
+        v.SetStyle(style.CurrentValue())
+        v.SetUseLast(strings.Equal(useValue.CurrentValue(), uses2.At(1)))
+        v.SetBefore(before.Entry.GetText())
+        v.SetAfter(after.Entry.GetText())
+        const existing2 = existing3.Clone()
+        const pubValue2 = pubValue3.Clone()
+        const n2 = strings.Copy(n)
+        const v2 = v.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Text Variable"), publish.NewEditFunc(fn() void capture($existing2, $pubValue2, $n2, $v2) {
+            if !existing2.IsNull() {
+                discard pubValue2.TextVars().Remove(existing2)
+            }
+            const clash = pubValue2.TextVar(n2)
+            if !clash.IsNull() {
+                discard pubValue2.TextVars().Remove(clash)
+            }
+            pubValue2.TextVars().Add(v2.Clone())
+        }), "")
+        TypographyDialogsVariables(w2)
+    }), true)
+    dlg.OpenDialog()
+}
+
+struct objectStyleDialogData {
+    made bool
+}
+
+struct ObjectStyleDialog implements cells.Handle<ObjectStyleDialog> {
+    cell cells.Cell<objectStyleDialogData>
+
+    fn Clone(self) ObjectStyleDialog { ObjectStyleDialog { cell = self.cell.Clone() } }
+
+    fn Same(self, other ObjectStyleDialog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoObjectStyleDialog() ObjectStyleDialog { ObjectStyleDialog { cell = cells.NullCell<objectStyleDialogData>() } }
+
+fn objectStyleDialogFields() objectStyleDialogData {
+
+    objectStyleDialogData {
+        made = true
+    }
+}
+
+fn freshObjectStyleDialog() ObjectStyleDialog {
+
+    ObjectStyleDialog { cell = cells.NewCell(objectStyleDialogFields()) }
+}
+
+fn NewObjectStyleDialog() ObjectStyleDialog {
+    const made = freshObjectStyleDialog()
+    made
+}
+
+fn ObjectStyleDialogOpen(w PublishWindow, os publish.ObjectStyle) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Object Style"), 480, 640)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "General"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+    name.Entry.SetText(os.Name())
+    g.AddRow(name.AsWidget())
+    const parents = values.NewVar<cells.List<String>>(cells.TextsOf([i18n.TrIn("singularity-publish", "None")]), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    for o in pubValue.ObjectStyles().Items() {
+        if !o.Same(os) {
+            parents.Get().Add(o.Name())
+        }
+    }
+    const based = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Based On"), values.PlainTexts(parents.Get()), os.BasedOn() if os.BasedOn() != "" else parents.Get().At(0))
+    g.AddRow(based.AsWidget())
+    box.Append(g.AsWidget())
+    const cg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Applies"), i18n.TrIn("singularity-publish", "Only the parts switched on are changed on the objects"))
+    const f1 = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Fill"), "", os.UseFill())
+    cg.AddRow(f1.AsWidget())
+    const f2 = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Stroke"), "", os.UseStroke())
+    cg.AddRow(f2.AsWidget())
+    const f3 = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Opacity, Shadow and Effects"), "", os.UseEffects())
+    cg.AddRow(f3.AsWidget())
+    const f4 = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Corners"), "", os.UseCorner())
+    cg.AddRow(f4.AsWidget())
+    const f5 = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Text Wrap"), "", os.UseWrap())
+    cg.AddRow(f5.AsWidget())
+    const f6 = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Text Frame Options"), i18n.TrIn("singularity-publish", "Insets, columns and vertical alignment"), os.UseFrame())
+    cg.AddRow(f6.AsWidget())
+    const f7 = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Paragraph Style"), "", os.UsePara())
+    cg.AddRow(f7.AsWidget())
+    var styles = cells.Texts()
+    for st in pubValue.Styles().Paragraph().Items() {
+        styles.Add(st.Name())
+    }
+    const ps = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Paragraph Style"), values.PlainTexts(styles), os.ParaStyle() if os.ParaStyle() != "" else publish.StyleSheetBasic())
+    cg.AddRow(ps.AsWidget())
+    box.Append(cg.AsWidget())
+    const rg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Values"))
+    const redefine = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Redefine from Selection"), i18n.TrIn("singularity-publish", "Take the fill, stroke, effects and frame options of the selected object"))
+    const rb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Redefine"))
+    rb.SetValign(sit.Align.Center)
+    const w2 = w.Clone()
+    const os3 = os.Clone()
+    const pubValue2 = pubValue.Clone()
+    discard rb.OnClicked(fn() void capture($w2, $os3, $pubValue2) {
+        const items = w2.Sel()
+        if items.Size() == 0 {
+            w2.Toast(i18n.TrIn("singularity-publish", "Select an object first"))
+            return
+        }
+        const fresh = publish.ObjectStyleFromItem(os3.Name(), items.At(0), pubValue2)
+        const os2 = os3.Clone()
+        const fresh2 = fresh.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Redefine Object Style"), publish.NewEditFunc(fn() void capture($os2, $fresh2) {
+            os2.SetProto(fresh2.Proto())
+        }), "")
+        w2.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Redefined \"%s\""), os3.Name()))
+    })
+    redefine.AddSuffix(rb)
+    rg.AddRow(redefine.AsWidget())
+    box.Append(rg.AsWidget())
+    const parents2 = parents.Clone()
+    const os6 = os.Clone()
+    const w3 = w.Clone()
+    const pubValue5 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(name, based, $parents2, $os6, $w3, $pubValue5, f1, f2, f3, f4, f5, f6, f7, ps) {
+        const nm = cells.Strip(name.Entry.GetText())
+        if nm == "" return
+        const parent = "" if strings.Equal(based.CurrentValue(), parents2.Get().At(0)) else based.CurrentValue()
+        const old = os6.Name()
+        const nm3 = strings.Copy(nm)
+        const old3 = strings.Copy(old)
+        const pubValue4 = pubValue5.Clone()
+        const os5 = os6.Clone()
+        const parent2 = strings.Copy(parent)
+        w3.Edit(i18n.TrIn("singularity-publish", "Object Style"), publish.NewEditFunc(fn() void capture($nm3, $old3, $pubValue4, $os5, $parent2, f1, f2, f3, f4, f5, f6, f7, ps) {
+            if !strings.Equal(nm3, old3) && pubValue4.ObjectStyle(nm3).IsNull() {
+                os5.SetName(strings.Copy(nm3))
+                for o2 in pubValue4.ObjectStyles().Items() {
+                    if strings.Equal(o2.BasedOn(), old3) {
+                        o2.SetBasedOn(strings.Copy(nm3))
+                    }
+                }
+                const old2 = strings.Copy(old3)
+                const nm2 = strings.Copy(nm3)
+                pubValue4.Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($old2, $nm2) {
+                    if strings.Equal(r.Item().ObjectStyle(), old2) {
+                        r.Item().SetObjectStyle(strings.Copy(nm2))
+                    }
+                    return true
+                }))
+            }
+            os5.SetBasedOn(strings.Copy(parent2))
+            os5.SetUseFill(f1.Switch.GetActive())
+            os5.SetUseStroke(f2.Switch.GetActive())
+            os5.SetUseEffects(f3.Switch.GetActive())
+            os5.SetUseCorner(f4.Switch.GetActive())
+            os5.SetUseWrap(f5.Switch.GetActive())
+            os5.SetUseFrame(f6.Switch.GetActive())
+            os5.SetUsePara(f7.Switch.GetActive())
+            os5.SetParaStyle(ps.CurrentValue())
+            const os4 = os5.Clone()
+            const pubValue3 = pubValue4.Clone()
+            pubValue4.Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($os4, $pubValue3) {
+                if strings.Equal(r.Item().ObjectStyle(), os4.Name()) {
+                    os4.ApplyTo(pubValue3, r.Item())
+                }
+                return true
+            }))
+        }), "")
+        w3.StylesPanel().Rebuild()
+        w3.Canvas().base.QueueDraw()
+    }), true)
+    dlg.OpenDialog()
+}
+
+struct tableStyleDialogData {
+    made bool
+}
+
+struct TableStyleDialog implements cells.Handle<TableStyleDialog> {
+    cell cells.Cell<tableStyleDialogData>
+
+    fn Clone(self) TableStyleDialog { TableStyleDialog { cell = self.cell.Clone() } }
+
+    fn Same(self, other TableStyleDialog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTableStyleDialog() TableStyleDialog { TableStyleDialog { cell = cells.NullCell<tableStyleDialogData>() } }
+
+fn tableStyleDialogFields() tableStyleDialogData {
+
+    tableStyleDialogData {
+        made = true
+    }
+}
+
+fn freshTableStyleDialog() TableStyleDialog {
+
+    TableStyleDialog { cell = cells.NewCell(tableStyleDialogFields()) }
+}
+
+fn NewTableStyleDialog() TableStyleDialog {
+    const made = freshTableStyleDialog()
+    made
+}
+
+fn TableStyleDialogWithNone(names cells.List<String>) cells.List<String> {
+    var l = cells.TextsOf([i18n.TrIn("singularity-publish", "None")])
+    for n in names.Items() {
+        l.Add(strings.Copy(n))
+    }
+    return l.Copy()
+}
+
+fn TableStyleDialogPick(row sinty.SelectionRow) String {
+    return "" if row.CurrentValue() == i18n.TrIn("singularity-publish", "None") else row.CurrentValue()
+}
+
+fn TableStyleDialogTable(w PublishWindow, ts publish.TableStyle) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Table Style"), 500, 680)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "General"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+    name.Entry.SetText(ts.Name())
+    g.AddRow(name.AsWidget())
+    const tnames = cells.Texts()
+    for o in pubValue.TableStyles().Items() {
+        if !o.Same(ts) {
+            tnames.Add(o.Name())
+        }
+    }
+    const based = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Based On"), values.PlainTexts(TableStyleDialogWithNone(tnames)), ts.BasedOn() if ts.BasedOn() != "" else i18n.TrIn("singularity-publish", "None"))
+    g.AddRow(based.AsWidget())
+    box.Append(g.AsWidget())
+    const cnames = cells.Texts()
+    for c in pubValue.CellStyles().Items() {
+        cnames.Add(c.Name())
+    }
+    const rg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Cell Styles"), i18n.TrIn("singularity-publish", "Used by cells that have no cell style of their own"))
+    const hc = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Header Rows"), values.PlainTexts(TableStyleDialogWithNone(cnames)), ts.HeaderCell() if ts.HeaderCell() != "" else i18n.TrIn("singularity-publish", "None"))
+    rg.AddRow(hc.AsWidget())
+    const bc = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Body Rows"), values.PlainTexts(TableStyleDialogWithNone(cnames)), ts.BodyCell() if ts.BodyCell() != "" else i18n.TrIn("singularity-publish", "None"))
+    rg.AddRow(bc.AsWidget())
+    const fc = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "First Column"), values.PlainTexts(TableStyleDialogWithNone(cnames)), ts.FirstColCell() if ts.FirstColCell() != "" else i18n.TrIn("singularity-publish", "None"))
+    rg.AddRow(fc.AsWidget())
+    box.Append(rg.AsWidget())
+    const lg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Borders and Fills"))
+    const border = ts.BorderColor()
+    const header = ts.HeaderFill()
+    const alt = ts.AltFill()
+    const bw = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Border Weight (pt)"), "", 0.0, 20.0, 0.25, ts.BorderWidth() if ts.BorderWidth() >= 0.0 else 0.5)
+    bw.Spin.SetDigits(2)
+    lg.AddRow(bw.AsWidget())
+    const hf = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Header Fill (colour or swatch)"), "")
+    hf.Entry.SetText(strings.Copy(header))
+    lg.AddRow(hf.AsWidget())
+    const af = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Alternating Fill (colour or swatch)"), "")
+    af.Entry.SetText(strings.Copy(alt))
+    lg.AddRow(af.AsWidget())
+    const be = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Border Colour (colour or swatch)"), "")
+    be.Entry.SetText(strings.Copy(border))
+    lg.AddRow(be.AsWidget())
+    const inset = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Cell Inset (pt)"), "", 0.0, 72.0, 0.5, ts.CellInset() if ts.CellInset() >= 0.0 else 4.0)
+    inset.Spin.SetDigits(1)
+    lg.AddRow(inset.AsWidget())
+    const rep = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Repeat Header Rows"), i18n.TrIn("singularity-publish", "In every frame the table continues into"), ts.RepeatHeader() != 0)
+    lg.AddRow(rep.AsWidget())
+    box.Append(lg.AsWidget())
+    const ts3 = ts.Clone()
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(name, $ts3, $w2, based, hc, bc, fc, bw, hf, af, be, inset, rep, $pubValue3) {
+        const n = cells.Strip(name.Entry.GetText())
+        if n == "" return
+        const old = ts3.Name()
+        const ts2 = ts3.Clone()
+        const n3 = strings.Copy(n)
+        const old3 = strings.Copy(old)
+        const pubValue2 = pubValue3.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Table Style"), publish.NewEditFunc(fn() void capture($ts2, $n3, based, hc, bc, fc, bw, hf, af, be, inset, rep, $old3, $pubValue2) {
+            ts2.SetName(strings.Copy(n3))
+            const b = TableStyleDialogPick(based)
+            ts2.SetBasedOn("" if strings.Equal(b, n3) else strings.Copy(b))
+            ts2.SetHeaderCell(TableStyleDialogPick(hc))
+            ts2.SetBodyCell(TableStyleDialogPick(bc))
+            ts2.SetFirstColCell(TableStyleDialogPick(fc))
+            ts2.SetBorderWidth(bw.Spin.GetValue())
+            ts2.SetHeaderFill(cells.Strip(hf.Entry.GetText()))
+            ts2.SetAltFill(cells.Strip(af.Entry.GetText()))
+            ts2.SetBorderColor(cells.Strip(be.Entry.GetText()))
+            ts2.SetCellInset(inset.Spin.GetValue())
+            ts2.SetRepeatHeader(1 if rep.Switch.GetActive() else 0)
+            if !strings.Equal(old3, n3) {
+                for o2 in pubValue2.TableStyles().Items() {
+                    if strings.Equal(o2.BasedOn(), old3) {
+                        o2.SetBasedOn(strings.Copy(n3))
+                    }
+                }
+                const old2 = strings.Copy(old3)
+                const n2 = strings.Copy(n3)
+                pubValue2.Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($old2, $n2) {
+                    const t = r.Item().AsTableItem()
+                    if !t.IsNull() && strings.Equal(t.TableStyle(), old2) {
+                        t.SetTableStyle(strings.Copy(n2))
+                    }
+                    return true
+                }))
+            }
+            discard publish.TableStylesUpdateAll(pubValue2)
+        }), "")
+        w2.Canvas().Relayout()
+        w2.Inspector().Rebuild()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn TableStyleDialogCell(w PublishWindow, cs publish.CellStyle) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Cell Style"), 480, 560)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "General"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+    name.Entry.SetText(cs.Name())
+    g.AddRow(name.AsWidget())
+    const cnames = cells.Texts()
+    for o in pubValue.CellStyles().Items() {
+        if !o.Same(cs) {
+            cnames.Add(o.Name())
+        }
+    }
+    const based = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Based On"), values.PlainTexts(TableStyleDialogWithNone(cnames)), cs.BasedOn() if cs.BasedOn() != "" else i18n.TrIn("singularity-publish", "None"))
+    g.AddRow(based.AsWidget())
+    box.Append(g.AsWidget())
+    const fg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Cell"))
+    const fill = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Fill (colour or swatch)"), "")
+    fill.Entry.SetText(cs.Fill())
+    fg.AddRow(fill.AsWidget())
+    const va = cells.TextsOf([i18n.TrIn("singularity-publish", "Not Set"), i18n.TrIn("singularity-publish", "Top"), i18n.TrIn("singularity-publish", "Center"), i18n.TrIn("singularity-publish", "Bottom")])
+    const valign = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Vertical Alignment"), values.PlainTexts(va), va.At(numeric.ClampInt(cs.Valign() + 1, 0, 3)))
+    fg.AddRow(valign.AsWidget())
+    const dg = cells.TextsOf([i18n.TrIn("singularity-publish", "Not Set"), i18n.TrIn("singularity-publish", "None"), i18n.TrIn("singularity-publish", "Top Left to Bottom Right"), i18n.TrIn("singularity-publish", "Bottom Left to Top Right")])
+    const diag = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Diagonal Line"), values.PlainTexts(dg), dg.At(numeric.ClampInt(cs.Diagonal() + 1, 0, 3)))
+    fg.AddRow(diag.AsWidget())
+    const pnames = cells.Texts()
+    for ps in pubValue.Styles().Paragraph().Items() {
+        pnames.Add(ps.Name())
+    }
+    const para = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Paragraph Style"), values.PlainTexts(TableStyleDialogWithNone(pnames)), cs.ParaStyle() if cs.ParaStyle() != "" else i18n.TrIn("singularity-publish", "None"))
+    fg.AddRow(para.AsWidget())
+    box.Append(fg.AsWidget())
+    const cs3 = cs.Clone()
+    const w2 = w.Clone()
+    const va3 = va.Clone()
+    const dg3 = dg.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(name, $cs3, $w2, based, fill, $va3, valign, $dg3, diag, para, $pubValue3) {
+        const n = cells.Strip(name.Entry.GetText())
+        if n == "" return
+        const old = cs3.Name()
+        const cs2 = cs3.Clone()
+        const n3 = strings.Copy(n)
+        const va2 = va3.Clone()
+        const dg2 = dg3.Clone()
+        const old3 = strings.Copy(old)
+        const pubValue2 = pubValue3.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Cell Style"), publish.NewEditFunc(fn() void capture($cs2, $n3, based, fill, $va2, valign, $dg2, diag, para, $old3, $pubValue2) {
+            cs2.SetName(strings.Copy(n3))
+            const b = TableStyleDialogPick(based)
+            cs2.SetBasedOn("" if strings.Equal(b, n3) else strings.Copy(b))
+            cs2.SetFill(cells.Strip(fill.Entry.GetText()))
+            for i in range(0, va2.Size(), 1) {
+                if strings.Equal(va2.At(i), valign.CurrentValue()) {
+                    cs2.SetValign(i - 1)
+                }
+            }
+            for i in range(0, dg2.Size(), 1) {
+                if strings.Equal(dg2.At(i), diag.CurrentValue()) {
+                    cs2.SetDiagonal(i - 1)
+                }
+            }
+            cs2.SetParaStyle(TableStyleDialogPick(para))
+            if !strings.Equal(old3, n3) {
+                for o2 in pubValue2.CellStyles().Items() {
+                    if strings.Equal(o2.BasedOn(), old3) {
+                        o2.SetBasedOn(strings.Copy(n3))
+                    }
+                }
+                for t in pubValue2.TableStyles().Items() {
+                    if strings.Equal(t.HeaderCell(), old3) {
+                        t.SetHeaderCell(strings.Copy(n3))
+                    }
+                    if strings.Equal(t.BodyCell(), old3) {
+                        t.SetBodyCell(strings.Copy(n3))
+                    }
+                    if strings.Equal(t.FirstColCell(), old3) {
+                        t.SetFirstColCell(strings.Copy(n3))
+                    }
+                }
+                const old2 = strings.Copy(old3)
+                const n2 = strings.Copy(n3)
+                pubValue2.Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($old2, $n2) {
+                    const t2 = r.Item().AsTableItem()
+                    if !t2.IsNull() {
+                        for rw in t2.Cells().Items() {
+                            for c in rw.Items() {
+                                if strings.Equal(c.CellStyle(), old2) {
+                                    c.SetCellStyle(strings.Copy(n2))
+                                }
+                            }
+                        }
+                    }
+                    return true
+                }))
+            }
+            discard publish.TableStylesUpdateAll(pubValue2)
+        }), "")
+        w2.Canvas().Relayout()
+    }), true)
+    dlg.OpenDialog()
+}

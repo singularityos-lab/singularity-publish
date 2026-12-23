@@ -1,0 +1,528 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct findDialogData {
+    w PublishWindow
+    dlg Option<sinty.AppDialog>
+    stack Option<sit.Stack>
+    find Option<sinty.EntryRow>
+    change Option<sinty.EntryRow>
+    caseRow Option<sinty.SwitchRow>
+    wordRow Option<sinty.SwitchRow>
+    textRow Option<sinty.SwitchRow>
+    fPara Option<sinty.SelectionRow>
+    fChar Option<sinty.SelectionRow>
+    fBold Option<sinty.SelectionRow>
+    fItalic Option<sinty.SelectionRow>
+    cPara Option<sinty.SelectionRow>
+    cChar Option<sinty.SelectionRow>
+    cBold Option<sinty.SelectionRow>
+    cItalic Option<sinty.SelectionRow>
+    oKind Option<sinty.SelectionRow>
+    oFill Option<sinty.EntryRow>
+    oStyle Option<sinty.SelectionRow>
+    oChangeStyle Option<sinty.SelectionRow>
+    oChangeFill Option<sinty.EntryRow>
+    status Option<sit.Label>
+    mode String
+    index i32
+    anyPara cells.List<String>
+    anyChar cells.List<String>
+    tri cells.List<String>
+    kinds cells.List<String>
+    ostyles cells.List<String>
+}
+
+struct FindDialog implements cells.Handle<FindDialog> {
+    cell cells.Cell<findDialogData>
+
+    fn Clone(self) FindDialog { FindDialog { cell = self.cell.Clone() } }
+
+    fn Same(self, other FindDialog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn W(self) PublishWindow { cells.Read(self.cell, fn(data findDialogData) PublishWindow { data.w.Clone() }) }
+
+    fn SetW(self, value PublishWindow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.w = value.Clone() }) }
+
+    fn Dlg(self) sinty.AppDialog { cells.Read(self.cell, fn(data findDialogData) sinty.AppDialog { values.Must(data.dlg) }) }
+
+    fn SetDlg(self, value sinty.AppDialog) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.dlg = .Some(value) }) }
+
+    fn Stack(self) sit.Stack { cells.Read(self.cell, fn(data findDialogData) sit.Stack { values.Must(data.stack) }) }
+
+    fn SetStack(self, value sit.Stack) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.stack = .Some(value) }) }
+
+    fn Find(self) sinty.EntryRow { cells.Read(self.cell, fn(data findDialogData) sinty.EntryRow { values.Must(data.find) }) }
+
+    fn SetFind(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.find = .Some(value) }) }
+
+    fn Change(self) sinty.EntryRow { cells.Read(self.cell, fn(data findDialogData) sinty.EntryRow { values.Must(data.change) }) }
+
+    fn SetChange(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.change = .Some(value) }) }
+
+    fn CaseRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data findDialogData) sinty.SwitchRow { values.Must(data.caseRow) }) }
+
+    fn SetCaseRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.caseRow = .Some(value) }) }
+
+    fn WordRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data findDialogData) sinty.SwitchRow { values.Must(data.wordRow) }) }
+
+    fn SetWordRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.wordRow = .Some(value) }) }
+
+    fn TextRow(self) sinty.SwitchRow { cells.Read(self.cell, fn(data findDialogData) sinty.SwitchRow { values.Must(data.textRow) }) }
+
+    fn SetTextRow(self, value sinty.SwitchRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.textRow = .Some(value) }) }
+
+    fn FPara(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.fPara) }) }
+
+    fn SetFPara(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.fPara = .Some(value) }) }
+
+    fn FChar(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.fChar) }) }
+
+    fn SetFChar(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.fChar = .Some(value) }) }
+
+    fn FBold(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.fBold) }) }
+
+    fn SetFBold(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.fBold = .Some(value) }) }
+
+    fn FItalic(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.fItalic) }) }
+
+    fn SetFItalic(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.fItalic = .Some(value) }) }
+
+    fn CPara(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.cPara) }) }
+
+    fn SetCPara(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.cPara = .Some(value) }) }
+
+    fn CChar(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.cChar) }) }
+
+    fn SetCChar(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.cChar = .Some(value) }) }
+
+    fn CBold(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.cBold) }) }
+
+    fn SetCBold(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.cBold = .Some(value) }) }
+
+    fn CItalic(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.cItalic) }) }
+
+    fn SetCItalic(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.cItalic = .Some(value) }) }
+
+    fn OKind(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.oKind) }) }
+
+    fn SetOKind(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.oKind = .Some(value) }) }
+
+    fn OFill(self) sinty.EntryRow { cells.Read(self.cell, fn(data findDialogData) sinty.EntryRow { values.Must(data.oFill) }) }
+
+    fn SetOFill(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.oFill = .Some(value) }) }
+
+    fn OStyle(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.oStyle) }) }
+
+    fn SetOStyle(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.oStyle = .Some(value) }) }
+
+    fn OChangeStyle(self) sinty.SelectionRow { cells.Read(self.cell, fn(data findDialogData) sinty.SelectionRow { values.Must(data.oChangeStyle) }) }
+
+    fn SetOChangeStyle(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.oChangeStyle = .Some(value) }) }
+
+    fn OChangeFill(self) sinty.EntryRow { cells.Read(self.cell, fn(data findDialogData) sinty.EntryRow { values.Must(data.oChangeFill) }) }
+
+    fn SetOChangeFill(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.oChangeFill = .Some(value) }) }
+
+    fn Status(self) sit.Label { cells.Read(self.cell, fn(data findDialogData) sit.Label { values.Must(data.status) }) }
+
+    fn SetStatus(self, value sit.Label) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.status = .Some(value) }) }
+
+    fn Mode(self) String { cells.Read(self.cell, fn(data findDialogData) String { strings.Copy(data.mode) }) }
+
+    fn SetMode(self, value String) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.mode = strings.Copy(value) }) }
+
+    fn Index(self) i32 { cells.Read(self.cell, fn(data findDialogData) i32 { data.index }) }
+
+    fn SetIndex(self, value i32) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.index = value }) }
+
+    fn AnyPara(self) cells.List<String> { cells.Read(self.cell, fn(data findDialogData) cells.List<String> { data.anyPara.Clone() }) }
+
+    fn SetAnyPara(self, value cells.List<String>) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.anyPara = value.Clone() }) }
+
+    fn AnyChar(self) cells.List<String> { cells.Read(self.cell, fn(data findDialogData) cells.List<String> { data.anyChar.Clone() }) }
+
+    fn SetAnyChar(self, value cells.List<String>) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.anyChar = value.Clone() }) }
+
+    fn Tri(self) cells.List<String> { cells.Read(self.cell, fn(data findDialogData) cells.List<String> { data.tri.Clone() }) }
+
+    fn SetTri(self, value cells.List<String>) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.tri = value.Clone() }) }
+
+    fn Kinds(self) cells.List<String> { cells.Read(self.cell, fn(data findDialogData) cells.List<String> { data.kinds.Clone() }) }
+
+    fn SetKinds(self, value cells.List<String>) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.kinds = value.Clone() }) }
+
+    fn Ostyles(self) cells.List<String> { cells.Read(self.cell, fn(data findDialogData) cells.List<String> { data.ostyles.Clone() }) }
+
+    fn SetOstyles(self, value cells.List<String>) void { self.cell.Edit(fn(&data findDialogData) void capture(value) { data.ostyles = value.Clone() }) }
+
+    fn TriValue(self, r sinty.SelectionRow) i32 {
+        if r.CurrentValue() == self.Tri().At(1) return 1
+        if r.CurrentValue() == self.Tri().At(2) return 0
+        return -1
+    }
+
+    fn Query(self) publish.FindQuery {
+        const q = publish.NewFindQuery()
+        q.SetPattern(self.Find().Entry.GetText())
+        q.SetGrep(self.Mode() == "grep")
+        q.SetMatchCase(self.CaseRow().Switch.GetActive())
+        q.SetWholeWord(self.Mode() == "text" && self.WordRow().Switch.GetActive())
+        q.SetChangeText(self.TextRow().Switch.GetActive())
+        q.SetReplacement(self.Change().Entry.GetText())
+        q.FindFmt().SetParaStyle("" if self.FPara().CurrentValue() == self.AnyPara().At(0) else self.FPara().CurrentValue())
+        q.FindFmt().SetCharStyle("" if self.FChar().CurrentValue() == self.AnyChar().At(0) else self.FChar().CurrentValue())
+        q.FindFmt().SetBold(self.TriValue(self.FBold()))
+        q.FindFmt().SetItalic(self.TriValue(self.FItalic()))
+        q.ChangeFmt().SetParaStyle("" if self.CPara().CurrentValue() == self.AnyPara().At(0) else self.CPara().CurrentValue())
+        q.ChangeFmt().SetCharStyle("" if self.CChar().CurrentValue() == self.AnyChar().At(0) else self.CChar().CurrentValue())
+        q.ChangeFmt().SetBold(self.TriValue(self.CBold()))
+        q.ChangeFmt().SetItalic(self.TriValue(self.CItalic()))
+        self.W().SetFindCase(q.MatchCase())
+        self.W().SetFindWord(q.WholeWord())
+        return q
+    }
+
+    fn ObjectQuery(self) publish.ObjectQuery {
+        const q = publish.NewObjectQuery()
+        for i in range(1, self.Kinds().Size(), 1) {
+            if self.OKind().CurrentValue() == self.Kinds().At(i) {
+                q.SetKind(i - 1)
+            }
+        }
+        q.SetFill(cells.Or(FindDialogNullable(self.OFill().Entry.GetText()), ""))
+        q.SetObjectStyle("" if self.OStyle().CurrentValue() == self.Ostyles().At(0) else self.OStyle().CurrentValue())
+        q.SetChangeObjectStyle("" if self.OChangeStyle().CurrentValue() == i18n.TrIn("singularity-publish", "Keep") else self.OChangeStyle().CurrentValue())
+        q.SetChangeFill(cells.Or(FindDialogNullable(self.OChangeFill().Entry.GetText()), ""))
+        return q
+    }
+
+    fn Matches(self, q publish.FindQuery) cells.List<publish.FindMatch> {
+        const list = cells.Handles<publish.FindMatch>()
+        if q.Pattern() == "" && q.FindFmt().IsEmpty() return list
+        var failure Option<values.Fault> = .None
+        while true {
+            for s in self.W().StoriesForFind().Items() {
+                const got = publish.FinderSearch(self.W().Doc().Pub(), s, q) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                list.AddAll(got)
+            }
+            if !failure.IsNone() break
+            break
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.RegexError") {
+                    const e = raised.Clone()
+                    self.Status().SetLabel(i18n.Fill1(i18n.TrIn("singularity-publish", "The expression is not valid: %s"), e.Message))
+                    return cells.NullList<publish.FindMatch>()
+                } else {
+                }
+            }
+            None: {}
+        }
+        return list
+    }
+
+    fn FindNext(self) void {
+        if self.Mode() == "object" {
+            const found = publish.FinderFindObjects(self.W().Doc().Pub(), self.ObjectQuery())
+            self.Status().SetLabel(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d object found", "%d objects found", found.Size()), format.I32(found.Size())))
+            if found.Size() > 0 {
+                self.SetIndex((self.Index() + 1) % found.Size())
+                self.W().SelectItemPublic(found.At(self.Index()))
+            }
+            return
+        }
+        const list = self.Matches(self.Query())
+        if list.IsNull() return
+        if list.Size() == 0 {
+            self.Status().SetLabel(i18n.TrIn("singularity-publish", "Not found"))
+            return
+        }
+        self.SetIndex((self.Index() + 1) % list.Size())
+        const m = list.At(self.Index())
+        self.W().FocusMatch(m.Story(), m.A(), m.B().Offset - m.A().Offset)
+        self.Status().SetLabel(i18n.Fill2(i18n.TrIn("singularity-publish", "%d of %d"), format.I32(self.Index() + 1), format.I32(list.Size())))
+    }
+
+    fn ChangeOne(self) void {
+        if self.Mode() == "object" {
+            self.ChangeAll()
+            return
+        }
+        const q = self.Query()
+        const list = self.Matches(q)
+        if list.IsNull() || list.Size() == 0 {
+            self.Status().SetLabel(i18n.TrIn("singularity-publish", "Not found"))
+            return
+        }
+        const i = 0 if self.Index() < 0 else numeric.ClampInt(self.Index(), 0, list.Size() - 1)
+        const m = list.At(i)
+        self.W().Canvas().EndEdit()
+        const owner = self.Clone()
+        const m2 = m.Clone()
+        const q2 = q.Clone()
+        self.W().Edit(i18n.TrIn("singularity-publish", "Change"), publish.NewEditFunc(fn() void capture($owner, $m2, $q2) {
+            publish.FinderReplaceMatch(owner.W().Doc().Pub(), m2, q2)
+        }), "")
+        self.SetIndex(i - 1)
+        self.FindNext()
+    }
+
+    fn ChangeAll(self) void {
+        self.W().Canvas().EndEdit()
+        if self.Mode() == "object" {
+            const n = values.NewIntVar(0)
+            const oq = self.ObjectQuery()
+            const n2 = n.Clone()
+            const owner = self.Clone()
+            const oq2 = oq.Clone()
+            self.W().Edit(i18n.TrIn("singularity-publish", "Change All"), publish.NewEditFunc(fn() void capture($n2, $owner, $oq2) {
+                n2.Set(publish.FinderChangeObjects(owner.W().Doc().Pub(), oq2))
+            }), "")
+            self.Status().SetLabel(i18n.Fill1(i18n.TrNIn("singularity-publish", "Changed %d object", "Changed %d objects", n.Get()), format.I32(n.Get())))
+            return
+        }
+        const q = self.Query()
+        const total = values.NewIntVar(0)
+        const err = values.NewTextVar("")
+        const total2 = total.Clone()
+        const owner = self.Clone()
+        const q2 = q.Clone()
+        const err2 = err.Clone()
+        self.W().Edit(i18n.TrIn("singularity-publish", "Change All"), publish.NewEditFunc(fn() void capture($total2, $owner, $q2, $err2) {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = publish.FinderReplaceAll(owner.W().Doc().Pub(), owner.W().StoriesForFind(), q2) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                total2.Set(got)
+                break
+            }
+            match failure {
+                Some(raised): {
+                    if raised.Matches("GLib.RegexError") {
+                        const e = raised.Clone()
+                        err2.Set(strings.Copy(e.Message))
+                    } else {
+                    }
+                }
+                None: {}
+            }
+        }), "")
+        self.Status().SetLabel(i18n.Fill1(i18n.TrIn("singularity-publish", "The expression is not valid: %s"), err.Get()) if err.Get() != "" else i18n.Fill1(i18n.TrNIn("singularity-publish", "Changed %d occurrence", "Changed %d occurrences", total.Get()), format.I32(total.Get())))
+        self.SetIndex(-1)
+    }
+}
+
+fn NoFindDialog() FindDialog { FindDialog { cell = cells.NullCell<findDialogData>() } }
+
+fn findDialogFields() findDialogData {
+
+    findDialogData {
+        w = NoPublishWindow()
+        dlg = .None
+        stack = .None
+        find = .None
+        change = .None
+        caseRow = .None
+        wordRow = .None
+        textRow = .None
+        fPara = .None
+        fChar = .None
+        fBold = .None
+        fItalic = .None
+        cPara = .None
+        cChar = .None
+        cBold = .None
+        cItalic = .None
+        oKind = .None
+        oFill = .None
+        oStyle = .None
+        oChangeStyle = .None
+        oChangeFill = .None
+        status = .None
+        mode = "text"
+        index = -1
+        anyPara = cells.NullList<String>()
+        anyChar = cells.NullList<String>()
+        tri = cells.NullList<String>()
+        kinds = cells.NullList<String>()
+        ostyles = cells.NullList<String>()
+    }
+}
+
+fn freshFindDialog() FindDialog {
+
+    FindDialog { cell = cells.NewCell(findDialogFields()) }
+}
+
+fn NewFindDialog(w PublishWindow) FindDialog {
+    const made = freshFindDialog()
+    made.SetW(w.Clone())
+    const pubValue = w.Doc().Pub()
+    made.SetDlg(DialogsMake(w, i18n.TrIn("singularity-publish", "Find and Change"), 520, 700))
+    const sw = sinty.NewBubbleSwitcher()
+    sw.Root.SetHalign(sit.Align.Center)
+    sw.Root.SetMarginTop(6)
+    sw.AddOption("text", i18n.TrIn("singularity-publish", "Text"))
+    sw.AddOption("grep", i18n.TrIn("singularity-publish", "GREP"))
+    sw.AddOption("object", i18n.TrIn("singularity-publish", "Object"))
+    sw.SetActive("text")
+    made.Dlg().Content.Append(sw.Root)
+    made.SetStack(sit.NewStack())
+    made.Stack().SetVexpand(true)
+    made.Dlg().Content.Append(made.Stack())
+    made.SetAnyPara(cells.TextsOf([i18n.TrIn("singularity-publish", "Any")]))
+    for s in pubValue.Styles().Paragraph().Items() {
+        made.AnyPara().Add(s.Name())
+    }
+    made.SetAnyChar(cells.TextsOf([i18n.TrIn("singularity-publish", "Any")]))
+    for s2 in pubValue.Styles().Character().Items() {
+        made.AnyChar().Add(s2.Name())
+    }
+    made.SetTri(cells.TextsOf([i18n.TrIn("singularity-publish", "Any"), i18n.TrIn("singularity-publish", "On"), i18n.TrIn("singularity-publish", "Off")]))
+    const tbox = sit.NewBox(sit.Orientation.Vertical, 14)
+    tbox.SetMarginEnd(18)
+    tbox.SetMarginStart(tbox.GetMarginEnd())
+    tbox.SetMarginTop(6)
+    const tg = FindDialogGroup(tbox, i18n.TrIn("singularity-publish", "Search"), .None)
+    made.SetFind(sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Find What"), ""))
+    made.Find().Entry.SetText("" if strings.Contains(w.Canvas().SelectedText(), "\n") else w.Canvas().SelectedText())
+    tg.AddRow(made.Find().AsWidget())
+    made.SetChange(sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Change To"), ""))
+    made.Change().Row.SetTooltipText(i18n.TrIn("singularity-publish", "With GREP, $1 to $9 insert the matched groups"))
+    tg.AddRow(made.Change().AsWidget())
+    made.SetTextRow(sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Change the Text"), i18n.TrIn("singularity-publish", "Switch off to change only the formatting"), true))
+    tg.AddRow(made.TextRow().AsWidget())
+    made.SetCaseRow(sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Match Case"), "", w.FindCase()))
+    tg.AddRow(made.CaseRow().AsWidget())
+    made.SetWordRow(sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Whole Words Only"), "", w.FindWord()))
+    tg.AddRow(made.WordRow().AsWidget())
+    const fg = FindDialogGroup(tbox, i18n.TrIn("singularity-publish", "Find Format"), .Some(i18n.TrIn("singularity-publish", "Only text with this formatting is found; leave the text empty to find by formatting alone")))
+    made.SetFPara(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Paragraph Style"), values.PlainTexts(made.AnyPara()), made.AnyPara().At(0)))
+    fg.AddRow(made.FPara().AsWidget())
+    made.SetFChar(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Character Style"), values.PlainTexts(made.AnyChar()), made.AnyChar().At(0)))
+    fg.AddRow(made.FChar().AsWidget())
+    made.SetFBold(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Bold"), values.PlainTexts(made.Tri()), made.Tri().At(0)))
+    fg.AddRow(made.FBold().AsWidget())
+    made.SetFItalic(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Italic"), values.PlainTexts(made.Tri()), made.Tri().At(0)))
+    fg.AddRow(made.FItalic().AsWidget())
+    const cg = FindDialogGroup(tbox, i18n.TrIn("singularity-publish", "Change Format"), .None)
+    made.SetCPara(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Paragraph Style"), values.PlainTexts(made.AnyPara()), made.AnyPara().At(0)))
+    cg.AddRow(made.CPara().AsWidget())
+    made.SetCChar(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Character Style"), values.PlainTexts(made.AnyChar()), made.AnyChar().At(0)))
+    cg.AddRow(made.CChar().AsWidget())
+    made.SetCBold(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Bold"), values.PlainTexts(made.Tri()), made.Tri().At(0)))
+    cg.AddRow(made.CBold().AsWidget())
+    made.SetCItalic(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Italic"), values.PlainTexts(made.Tri()), made.Tri().At(0)))
+    cg.AddRow(made.CItalic().AsWidget())
+    const tscroll = sit.NewScrolledWindow()
+    const policy = tscroll.GetPolicy()
+    tscroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    tscroll.SetChild(tbox)
+    discard made.Stack().AddNamed(tscroll, "text")
+    made.SetKinds(cells.TextsOf([i18n.TrIn("singularity-publish", "Any"), i18n.TrIn("singularity-publish", "Text Frame"), i18n.TrIn("singularity-publish", "Image Frame"), i18n.TrIn("singularity-publish", "Shape"), i18n.TrIn("singularity-publish", "Table"), i18n.TrIn("singularity-publish", "Group")]))
+    made.SetOstyles(cells.TextsOf([i18n.TrIn("singularity-publish", "Any")]))
+    for o in pubValue.ObjectStyles().Items() {
+        made.Ostyles().Add(o.Name())
+    }
+    const obox = sit.NewBox(sit.Orientation.Vertical, 14)
+    obox.SetMarginEnd(18)
+    obox.SetMarginStart(obox.GetMarginEnd())
+    obox.SetMarginTop(6)
+    const og = FindDialogGroup(obox, i18n.TrIn("singularity-publish", "Find Objects"), .None)
+    made.SetOKind(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Kind"), values.PlainTexts(made.Kinds()), made.Kinds().At(0)))
+    og.AddRow(made.OKind().AsWidget())
+    made.SetOFill(sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Fill Colour"), ""))
+    made.OFill().Row.SetTooltipText(i18n.TrIn("singularity-publish", "A colour such as #ff0000 or a swatch name"))
+    og.AddRow(made.OFill().AsWidget())
+    made.SetOStyle(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Object Style"), values.PlainTexts(made.Ostyles()), made.Ostyles().At(0)))
+    og.AddRow(made.OStyle().AsWidget())
+    const ocg = FindDialogGroup(obox, i18n.TrIn("singularity-publish", "Change Objects"), .None)
+    var keep = cells.TextsOf([i18n.TrIn("singularity-publish", "Keep")])
+    for o2 in pubValue.ObjectStyles().Items() {
+        keep.Add(o2.Name())
+    }
+    made.SetOChangeStyle(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Object Style"), values.PlainTexts(keep), keep.At(0)))
+    ocg.AddRow(made.OChangeStyle().AsWidget())
+    made.SetOChangeFill(sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Fill Colour"), ""))
+    ocg.AddRow(made.OChangeFill().AsWidget())
+    discard made.Stack().AddNamed(obox, "object")
+    const owner = made.Clone()
+    discard sw.OnSelected(fn(name String) void capture($owner) {
+        owner.SetMode(strings.Copy(name))
+        owner.SetIndex(-1)
+        owner.Stack().SetVisibleChildName("object" if name == "object" else "text")
+        owner.WordRow().Action.Row.SetVisible(name == "text")
+        owner.Status().SetLabel("")
+    })
+    made.SetStatus(sit.NewLabel(""))
+    made.Status().AddCssClass("dim-label")
+    made.Status().SetMarginStart(18)
+    made.Status().SetXalign(0)
+    made.Dlg().Content.Append(made.Status())
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar.SetMarginEnd(18)
+    bar.SetMarginStart(bar.GetMarginEnd())
+    bar.SetMarginBottom(16)
+    bar.SetMarginTop(8)
+    const next = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Find Next"))
+    const owner2 = made.Clone()
+    discard next.OnClicked(fn() void capture($owner2) {
+        owner2.FindNext()
+    })
+    bar.Append(next)
+    const sp = sit.NewBox(sit.Orientation.Horizontal, 0)
+    sp.SetHexpand(true)
+    bar.Append(sp)
+    const one = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Change"))
+    const owner3 = made.Clone()
+    discard one.OnClicked(fn() void capture($owner3) {
+        owner3.ChangeOne()
+    })
+    bar.Append(one)
+    const all = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Change All"))
+    all.AddCssClass("suggested-action")
+    const owner4 = made.Clone()
+    discard all.OnClicked(fn() void capture($owner4) {
+        owner4.ChangeAll()
+    })
+    bar.Append(all)
+    made.Dlg().Content.Append(bar)
+    made
+}
+
+fn FindDialogOpen(w PublishWindow) void {
+    NewFindDialog(w).Dlg().OpenDialog()
+}
+
+fn FindDialogGroup(box sit.Box, title String, desc Option<String>) sinty.PreferencesGroup {
+    const g = sinty.NewDescribedPreferencesGroup(title, cells.OrEmpty(desc))
+    box.Append(g.AsWidget())
+    return g
+}
+
+fn FindDialogNullable(v String) Option<String> {
+    const s = cells.Strip(v)
+    if s == "" return .None
+    if strings.StartsWith(s, "#") || strings.StartsWith(s, "swatch:") || strings.StartsWith(s, "cmyk:") return .Some(strings.Copy(s))
+    return .Some(publish.ColorRefSwatch(s, 100.0))
+}

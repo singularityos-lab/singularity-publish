@@ -1,0 +1,297 @@
+package publish
+
+import sinty
+import sinty.cells
+import sinty.collections
+import sinty.numeric
+import sinty.pdf
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+struct reviewCommentData {
+    page i32
+    x f64
+    y f64
+    w f64
+    h f64
+    author String
+    text String
+    kind String
+    date String
+    quoted String
+    resolved bool
+    replies cells.List<ReviewComment>
+}
+
+struct ReviewComment implements cells.Handle<ReviewComment> {
+    cell cells.Cell<reviewCommentData>
+
+    fn Clone(self) ReviewComment { ReviewComment { cell = self.cell.Clone() } }
+
+    fn Same(self, other ReviewComment) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data reviewCommentData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.page = value }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data reviewCommentData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data reviewCommentData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.y = value }) }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data reviewCommentData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.w = value }) }
+
+    fn H(self) f64 { cells.Read(self.cell, fn(data reviewCommentData) f64 { data.h }) }
+
+    fn SetH(self, value f64) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.h = value }) }
+
+    fn Author(self) String { cells.Read(self.cell, fn(data reviewCommentData) String { strings.Copy(data.author) }) }
+
+    fn SetAuthor(self, value String) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.author = strings.Copy(value) }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data reviewCommentData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Kind(self) String { cells.Read(self.cell, fn(data reviewCommentData) String { strings.Copy(data.kind) }) }
+
+    fn SetKind(self, value String) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.kind = strings.Copy(value) }) }
+
+    fn Date(self) String { cells.Read(self.cell, fn(data reviewCommentData) String { strings.Copy(data.date) }) }
+
+    fn SetDate(self, value String) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.date = strings.Copy(value) }) }
+
+    fn Quoted(self) String { cells.Read(self.cell, fn(data reviewCommentData) String { strings.Copy(data.quoted) }) }
+
+    fn SetQuoted(self, value String) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.quoted = strings.Copy(value) }) }
+
+    fn Resolved(self) bool { cells.Read(self.cell, fn(data reviewCommentData) bool { data.resolved }) }
+
+    fn SetResolved(self, value bool) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.resolved = value }) }
+
+    fn Replies(self) cells.List<ReviewComment> { cells.Read(self.cell, fn(data reviewCommentData) cells.List<ReviewComment> { data.replies.Clone() }) }
+
+    fn SetReplies(self, value cells.List<ReviewComment>) void { self.cell.Edit(fn(&data reviewCommentData) void capture(value) { data.replies = value.Clone() }) }
+
+    fn Duplicate(self) ReviewComment {
+        const c = NewReviewComment()
+        c.SetPage(self.Page())
+        c.SetX(self.X())
+        c.SetY(self.Y())
+        c.SetW(self.W())
+        c.SetH(self.H())
+        c.SetAuthor(self.Author())
+        c.SetText(self.Text())
+        c.SetKind(self.Kind())
+        c.SetDate(self.Date())
+        c.SetQuoted(self.Quoted())
+        c.SetResolved(self.Resolved())
+        for r in self.Replies().Items() {
+            c.Replies().Add(r.Duplicate())
+        }
+        return c
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("comment").Ai("page", i64.From(self.Page())).Ad("x", self.X()).Ad("y", self.Y()).Ad("w", self.W()).Ad("h", self.H()).A("author", self.Author()).A("kind", self.Kind()).A("date", self.Date()).A("quoted", self.Quoted()).Ai("resolved", 1 if self.Resolved() else 0)
+        discard x.Element("text", self.Text())
+        for r in self.Replies().Items() {
+            r.Write(x)
+        }
+        discard x.End()
+    }
+}
+
+fn NoReviewComment() ReviewComment { ReviewComment { cell = cells.NullCell<reviewCommentData>() } }
+
+fn reviewCommentFields() reviewCommentData {
+
+    reviewCommentData {
+        page = 0
+        x = 0.0
+        y = 0.0
+        w = 0.0
+        h = 0.0
+        author = ""
+        text = ""
+        kind = "Text"
+        date = ""
+        quoted = ""
+        resolved = false
+        replies = cells.Handles<ReviewComment>()
+    }
+}
+
+fn freshReviewComment() ReviewComment {
+
+    ReviewComment { cell = cells.NewCell(reviewCommentFields()) }
+}
+
+fn NewReviewComment() ReviewComment {
+    const made = freshReviewComment()
+    made
+}
+
+fn ReviewCommentRead(n xmldoc.Node) ReviewComment {
+    const c = NewReviewComment()
+    c.SetPage(XmlInIntAttr(n, "page", 0))
+    c.SetX(XmlInDoubleAttr(n, "x", 0.0))
+    c.SetY(XmlInDoubleAttr(n, "y", 0.0))
+    c.SetW(XmlInDoubleAttr(n, "w", 0.0))
+    c.SetH(XmlInDoubleAttr(n, "h", 0.0))
+    c.SetAuthor(cells.Or(XmlInAttr(n, "author"), ""))
+    c.SetKind(cells.Or(XmlInAttr(n, "kind"), "Text"))
+    c.SetDate(cells.Or(XmlInAttr(n, "date"), ""))
+    c.SetQuoted(cells.Or(XmlInAttr(n, "quoted"), ""))
+    c.SetResolved(XmlInIntAttr(n, "resolved", 0) == 1)
+    const tn = XmlInChild(n, "text")
+    c.SetText(XmlInText(tn) if !tn.IsNull() else "")
+    for rn in XmlInElements(n, .Some("comment")).Items() {
+        c.Replies().Add(ReviewCommentRead(rn))
+    }
+    return c
+}
+
+struct reviewData {
+    made bool
+}
+
+struct Review implements cells.Handle<Review> {
+    cell cells.Cell<reviewData>
+
+    fn Clone(self) Review { Review { cell = self.cell.Clone() } }
+
+    fn Same(self, other Review) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoReview() Review { Review { cell = cells.NullCell<reviewData>() } }
+
+fn reviewFields() reviewData {
+
+    reviewData {
+        made = true
+    }
+}
+
+fn freshReview() Review {
+
+    Review { cell = cells.NewCell(reviewFields()) }
+}
+
+fn NewReview() Review {
+    const made = freshReview()
+    made
+}
+
+fn ReviewWrite(pubValue Publication, x XmlOut) void {
+    if pubValue.Comments().Size() == 0 return
+    discard x.Start("review")
+    for c in pubValue.Comments().Items() {
+        c.Write(x)
+    }
+    discard x.End()
+}
+
+fn ReviewRead(pubValue Publication, n xmldoc.Node) void {
+    if n.IsNull() return
+    for cn in XmlInElements(n, .Some("comment")).Items() {
+        pubValue.Comments().Add(ReviewCommentRead(cn))
+    }
+}
+
+fn ReviewImportPdf(pubValue Publication, path String, replaceExisting bool) Result<i32, values.Fault> {
+    const opened = pdf.OpenFile(path, "") else fault { return .Err(pdfFault(fault)) }
+    var doc = opened
+    doc.LoadAll()
+    const ex = NewExporter(pubValue, NewExportOptions())
+    const sheets = ex.Sheets()
+    const place = PdfFinishPlacements(sheets)
+    const byPdfPage = cells.IntMap<i32>(fn(value i32) i32 { value })
+    for key in place.Keys().Items() {
+        const entry = place.At(key)
+        byPdfPage.Set(entry.PdfPage(), key)
+    }
+    const list = pdf.ListAnnotations(&doc, -1)
+    const made = cells.TextMap<ReviewComment>(fn(value ReviewComment) ReviewComment { value.Clone() })
+    const seen = cells.TextSet()
+    for c in pubValue.Comments().Items() {
+        discard seen.Add(format.I32(c.Page()) + ":" + c.Author() + ":" + c.Text())
+    }
+    var added = 0
+    for step in range(0, list.Len() * 2, 1) {
+        const a = collections.At<pdf.AnnotationInfo>(list, step % list.Len())
+        if a.IsReply() != (step >= list.Len()) continue
+        if !pdf.IsMarkupType(a.Subtype) || a.Subtype == "Redact" continue
+        if !byPdfPage.Has(a.Page) continue
+        const pg = values.ValueOr<i32>(byPdfPage.Get(a.Page), 0)
+        const pl = values.ValueOr<Placement>(place.Get(pg), NoPlacement())
+        const c = NewReviewComment()
+        c.SetPage(pg)
+        c.SetX((a.Box.Left - pl.X()) / pl.Scale())
+        c.SetY((pl.SheetH() - a.Box.Top - pl.Y()) / pl.Scale())
+        c.SetW((a.Box.Right - a.Box.Left) / pl.Scale())
+        c.SetH((a.Box.Top - a.Box.Bottom) / pl.Scale())
+        c.SetAuthor(strings.Copy(a.Author))
+        c.SetText(strings.Copy(a.Contents))
+        c.SetKind(strings.Copy(a.Subtype))
+        c.SetDate(strings.Copy(a.Modified))
+        if a.Subtype == "Highlight" || a.Subtype == "Underline" || a.Subtype == "StrikeOut" || a.Subtype == "Squiggly" {
+            c.SetQuoted(ReviewTextUnder(pubValue, pg, c.X(), c.Y(), c.W(), c.H()))
+        }
+        const key = format.I32(c.Page()) + ":" + c.Author() + ":" + c.Text()
+        if a.IsReply() {
+            const parentKey = format.I32(a.ReplyTo)
+            if made.Has(parentKey) {
+                values.ValueOr<ReviewComment>(made.Get(parentKey), NoReviewComment()).Replies().Add(c.Clone())
+                added += 1
+            }
+            continue
+        }
+        if !replaceExisting && seen.Has(key) continue
+        pubValue.Comments().Add(c.Clone())
+        made.Set(format.I32(doc.Objects.ReferenceNumber(a.Reference)), c.Clone())
+        added += 1
+    }
+    return .Ok(added)
+}
+
+fn ReviewTextUnder(pubValue Publication, page i32, x f64, y f64, w f64, h f64) String {
+    const cache = NewLayoutCache(pubValue, -1)
+    const sb = cells.NewWriter()
+    for it in pubValue.Pages().At(page).Items().Items() {
+        const t = it.AsTextFrame()
+        if t.IsNull() continue
+        const fr = cache.Story(t.Story()).FrameResult(t.base.IdValue())
+        if fr.IsNull() continue
+        for l in fr.Lines().Items() {
+            const ly = t.base.Y() + l.Baseline()
+            if ly < y || ly - l.Ascent() > y + h + 2.0 continue
+            const i0 = l.Hit(x - t.base.X())
+            const i1 = l.Hit(x + w - t.base.X())
+            const st = pubValue.Story(t.Story())
+            if l.Para() < 0 || l.Para() >= st.Paras().Size() continue
+            const pt = st.Paras().At(l.Para()).Text()
+            const a = cells.CharOffset(pt, numeric.ClampInt(i0, 0, cells.CharCount(pt)))
+            const b = cells.CharOffset(pt, numeric.ClampInt(i1, 0, cells.CharCount(pt)))
+            if b > a {
+                sb.Append(cells.Substring(pt, a, b - a))
+            }
+        }
+    }
+    return cells.Strip(sb.Text())
+}

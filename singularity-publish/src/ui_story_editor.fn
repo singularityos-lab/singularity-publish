@@ -1,0 +1,263 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+import std.format
+
+struct storyEditorData {
+    win PublishWindow
+    story publish.Story
+    viewValue Option<sit.TextView>
+    gutter Option<sit.DrawingArea>
+    status Option<sit.Label>
+    oversetTag Option<sit.TextTag>
+    loading bool
+    refreshId u32
+}
+
+struct StoryEditor implements cells.Handle<StoryEditor> {
+    native Option<sinty.AppDialog>
+    cell cells.Cell<storyEditorData>
+
+    fn Clone(self) StoryEditor { StoryEditor { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other StoryEditor) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppDialog { values.Must(self.native) }
+
+    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data storyEditorData) PublishWindow { data.win.Clone() }) }
+
+    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data storyEditorData) void capture(value) { data.win = value.Clone() }) }
+
+    fn Story(self) publish.Story { cells.Read(self.cell, fn(data storyEditorData) publish.Story { data.story.Clone() }) }
+
+    fn SetStory(self, value publish.Story) void { self.cell.Edit(fn(&data storyEditorData) void capture(value) { data.story = value.Clone() }) }
+
+    fn View(self) sit.TextView { cells.Read(self.cell, fn(data storyEditorData) sit.TextView { values.Must(data.viewValue) }) }
+
+    fn SetView(self, value sit.TextView) void { self.cell.Edit(fn(&data storyEditorData) void capture(value) { data.viewValue = .Some(value) }) }
+
+    fn Gutter(self) sit.DrawingArea { cells.Read(self.cell, fn(data storyEditorData) sit.DrawingArea { values.Must(data.gutter) }) }
+
+    fn SetGutter(self, value sit.DrawingArea) void { self.cell.Edit(fn(&data storyEditorData) void capture(value) { data.gutter = .Some(value) }) }
+
+    fn Status(self) sit.Label { cells.Read(self.cell, fn(data storyEditorData) sit.Label { values.Must(data.status) }) }
+
+    fn SetStatus(self, value sit.Label) void { self.cell.Edit(fn(&data storyEditorData) void capture(value) { data.status = .Some(value) }) }
+
+    fn OversetTag(self) sit.TextTag { cells.Read(self.cell, fn(data storyEditorData) sit.TextTag { values.Must(data.oversetTag) }) }
+
+    fn SetOversetTag(self, value sit.TextTag) void { self.cell.Edit(fn(&data storyEditorData) void capture(value) { data.oversetTag = .Some(value) }) }
+
+    fn Loading(self) bool { cells.Read(self.cell, fn(data storyEditorData) bool { data.loading }) }
+
+    fn SetLoading(self, value bool) void { self.cell.Edit(fn(&data storyEditorData) void capture(value) { data.loading = value }) }
+
+    fn RefreshId(self) u32 { cells.Read(self.cell, fn(data storyEditorData) u32 { data.refreshId }) }
+
+    fn SetRefreshId(self, value u32) void { self.cell.Edit(fn(&data storyEditorData) void capture(value) { data.refreshId = value }) }
+
+    fn OnReplaced(self) void {
+        const s = values.ValueOr<publish.Story>(self.Win().Doc().Pub().Stories().Get(self.Story().IdValue()), publish.NoStory()) if self.Win().Doc().Pub().Stories().Has(self.Story().IdValue()) else publish.NoStory()
+        if s.IsNull() {
+            self.base().CloseDialog()
+            return
+        }
+        self.SetStory(s.Clone())
+        self.Load()
+    }
+
+    fn Load(self) void {
+        self.SetLoading(true)
+        self.View().GetBuffer().SetText(values.Replaced(self.Story().PlainText(), publish.ObjStr(), "•"), -1)
+        self.SetLoading(false)
+        self.UpdateStatus()
+    }
+
+    fn OnInsert(self, &pos sit.TextIter, text String, len i32) void {
+        if self.Loading() return
+        const off = sit.TextIterOffset(pos)
+        self.Win().Doc().Checkpoint(i18n.TrIn("singularity-publish", "Edit Story"), "story:" + format.I32(self.Story().IdValue()))
+        const tp = self.Story().FromLinear(off)
+        discard self.Story().InsertText(tp, text, publish.NoRun())
+        self.ChangedStory()
+    }
+
+    fn OnDelete(self, a sit.TextIter, b sit.TextIter) void {
+        if self.Loading() return
+        const oa = sit.TextIterOffset(a)
+        const ob = sit.TextIterOffset(b)
+        if oa == ob return
+        self.Win().Doc().Checkpoint(i18n.TrIn("singularity-publish", "Edit Story"), "story:" + format.I32(self.Story().IdValue()))
+        self.Story().DeleteRange(self.Story().FromLinear(oa), self.Story().FromLinear(ob))
+        self.ChangedStory()
+    }
+
+    fn ChangedStory(self) void {
+        self.Win().Doc().Touch()
+        self.Win().Canvas().Cache().InvalidateStory(self.Story().IdValue())
+        self.Win().Canvas().base.QueueDraw()
+        if self.RefreshId() != 0 {
+            discard sit.RemoveSource(self.RefreshId())
+        }
+        const owner = self.Clone()
+        self.SetRefreshId(sit.AddTimeout(0, 250, fn() bool capture($owner) {
+            owner.SetRefreshId(0)
+            owner.UpdateStatus()
+            owner.Win().ContentEdited()
+            return false
+        }))
+    }
+
+    fn UpdateStatus(self) void {
+        const res = self.Win().Canvas().Cache().Story(self.Story().IdValue())
+        var words = 0
+        for w in values.SplitSet(self.Story().PlainText(), " \n\t").Items() {
+            if cells.Strip(w) != "" {
+                words += 1
+            }
+        }
+        var s = i18n.Fill1(i18n.TrNIn("singularity-publish", "%d word", "%d words", words), format.I32(words)) + ", " + i18n.Fill1(i18n.TrNIn("singularity-publish", "%d paragraph", "%d paragraphs", self.Story().Paras().Size()), format.I32(self.Story().Paras().Size())) + ", " + i18n.Fill1(i18n.TrNIn("singularity-publish", "%d frame", "%d frames", self.Story().Frames().Size()), format.I32(self.Story().Frames().Size()))
+        var start = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        var end = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        start = sit.TextBufferIterAtOffset(self.View().GetBuffer(), 0)
+        end = sit.TextBufferIterAtOffset(self.View().GetBuffer(), -1)
+        sit.TextBufferRemoveTag(self.View().GetBuffer(), self.OversetTag(), start, end)
+        if res.Overset() {
+            s += ", " + i18n.Fill1(i18n.TrNIn("singularity-publish", "%d character overset", "%d characters overset", res.OversetChars()), format.I32(res.OversetChars()))
+            var from = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            from = sit.TextBufferIterAtOffset(self.View().GetBuffer(), self.Story().Linear(res.OversetAt()))
+            sit.TextBufferApplyTag(self.View().GetBuffer(), self.OversetTag(), from, end)
+        }
+        self.Status().SetLabel(s)
+        self.Gutter().QueueDraw()
+    }
+
+    fn DrawGutter(self, da sit.DrawingArea, cr sit.Canvas, w i32, h i32) void {
+        const fg = da.GetColor()
+        const layout = da.CreatePangoLayout("")
+        layout.SetWidth((w - 12) * 1024)
+        layout.SetEllipsize(sit.EllipsizeMode.End)
+        const buf = self.View().GetBuffer()
+        var i = 0
+        while i < self.Story().Paras().Size() && i < buf.GetLineCount() {
+            var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+            const step = sinty.TextBufferIterAtLine(buf, i)
+            it = step.At
+            var y = 0
+            var lh = 0
+            unported("ui_story_editor:141", "call Sit.TextView.get_line_yrange on Sit.TextView")
+            var wx = 0
+            var wy = 0
+            const found = self.View().BufferToWindowCoords(sit.TextWindowType.Left, 0, y)
+            wx = found.WindowX
+            wy = found.WindowY
+            if wy + lh < 0 || wy > h {
+                i += 1
+                continue
+            }
+            layout.SetText(self.Story().Paras().At(i).Style())
+            cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.6)
+            cr.MoveTo(6.0, f64.From(wy + self.View().GetTopMargin() * 0))
+            layout.Show(cr)
+            i += 1
+        }
+        cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.15)
+        cr.Rectangle(f64.From(w - 1), 0.0, 1.0, f64.From(h))
+        cr.Fill()
+    }
+}
+
+fn NoStoryEditor() StoryEditor { StoryEditor { native = .None cell = cells.NullCell<storyEditorData>() } }
+
+fn storyEditorFields() storyEditorData {
+
+    storyEditorData {
+        win = NoPublishWindow()
+        story = publish.NoStory()
+        viewValue = .None
+        gutter = .None
+        status = .None
+        oversetTag = .None
+        loading = false
+        refreshId = 0
+    }
+}
+
+fn freshStoryEditor() StoryEditor {
+    const base = unported("src_ui_story_editor.vala", "base widget Singularity.Widgets.AppDialog")
+    StoryEditor { native = .Some(base) cell = cells.NewCell(storyEditorFields()) }
+}
+
+fn NewStoryEditor(win PublishWindow, story publish.Story) StoryEditor {
+    const made = freshStoryEditor()
+    unported("ui_story_editor:17", "base constructor")
+    made.SetWin(win.Clone())
+    made.SetStory(story.Clone())
+    made.base().Window.SetTitle(i18n.TrIn("singularity-publish", "Story Editor"))
+    made.base().Window.SetTransientFor(win.Clone())
+    made.base().Window.SetDefaultSize(720, 640)
+    made.base().Window.AddCssClass("publish-story-editor")
+    const box = sit.NewBox(sit.Orientation.Vertical, 8)
+    box.SetMarginEnd(16)
+    box.SetMarginStart(box.GetMarginEnd())
+    box.SetMarginBottom(16)
+    made.SetStatus(sit.NewLabel(""))
+    made.Status().SetXalign(0)
+    made.Status().AddCssClass("caption")
+    made.Status().AddCssClass("dim-label")
+    box.Append(made.Status())
+    made.SetView(sit.NewTextView())
+    made.View().SetWrapMode(sit.WrapMode.WordChar)
+    made.View().SetTopMargin(8)
+    made.View().SetBottomMargin(8)
+    made.View().SetLeftMargin(8)
+    made.View().SetRightMargin(8)
+    made.View().SetPixelsBelowLines(6)
+    made.SetGutter(sit.NewDrawingArea())
+    made.Gutter().SetSizeRequest(132, -1)
+    const owner = made.Clone()
+    made.Gutter().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.DrawGutter(value1, value2, value3, value4) })
+    made.Gutter().AddCssClass("publish-style-gutter")
+    made.View().SetGutter(sit.TextWindowType.Left, made.Gutter())
+    const tag = made.View().GetBuffer().CreateTag("overset")
+    tag.SetStringProperty("background", "rgba(220,40,40,0.18)")
+    made.SetOversetTag(tag)
+    const scroll = sit.NewScrolledWindow()
+    scroll.SetChild(made.View())
+    scroll.SetVexpand(true)
+    const owner2 = made.Clone()
+    discard scroll.GetVadjustment().OnValueChanged(fn() void capture($owner2) {
+        owner2.Gutter().QueueDraw()
+    })
+    const frame = sit.NewFrame("")
+    frame.SetChild(scroll)
+    box.Append(frame)
+    made.base().Content.Append(box)
+    made.Load()
+    unported("ui_story_editor:54", "signal Sit.TextBuffer.insert_text")
+    unported("ui_story_editor:55", "signal Sit.TextBuffer.delete_range")
+    const owner3 = made.Clone()
+    discard made.View().GetBuffer().OnChanged(fn() void capture($owner3) {
+        owner3.Gutter().QueueDraw()
+    })
+    unported("ui_story_editor:57", "function Singularity.Text.SpellIntegration.attach")
+    const owner4 = made.Clone()
+    discard win.Doc().OnReplaced(fn() void capture($owner4) { discard owner4.OnReplaced() })
+    const win2 = win.Clone()
+    discard made.base().Window.OnCloseRequest(fn() bool capture($win2) {
+        if !win2.Doc().IsNull() {
+            unported("ui_story_editor:60", "signal disconnect")
+        }
+        return false
+    })
+    made
+}

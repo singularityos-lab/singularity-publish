@@ -1,0 +1,131 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct separationsPanelData {
+    readout Option<sit.Label>
+}
+
+struct SeparationsPanel implements cells.Handle<SeparationsPanel> {
+    base Panel
+    cell cells.Cell<separationsPanelData>
+
+    fn Clone(self) SeparationsPanel { SeparationsPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other SeparationsPanel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Readout(self) sit.Label { cells.Read(self.cell, fn(data separationsPanelData) sit.Label { values.Must(data.readout) }) }
+
+    fn SetReadout(self, value sit.Label) void { self.cell.Edit(fn(&data separationsPanelData) void capture(value) { data.readout = .Some(value) }) }
+
+    fn Rebuild(self) void {
+        self.base.Clear()
+        if self.base.Win().Doc().IsNull() return
+        const c = self.base.Win().Canvas()
+        const g = self.base.Group(i18n.TrIn("singularity-publish", "Separations Preview"), .Some(i18n.TrIn("singularity-publish", "Shows each ink plate on screen, with overprint simulated as on press")))
+        const on = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Preview Separations"), "", c.Separations())
+        const c2 = c.Clone()
+        const owner = self.Clone()
+        discard on.Switch.OnNotify("active", fn() void capture($c2, on, $owner) {
+            c2.SetSeparations(on.Switch.GetActive())
+            if c2.Separations() && c2.SepEnabled().Size() == 0 {
+                values.AddKeys(c2.SepEnabled(), publish.PrepressExportPlates(owner.base.Pub()))
+            }
+            c2.DropSeparations()
+            c2.base.QueueDraw()
+        })
+        g.AddRow(on.AsWidget())
+        const plates = publish.PrepressExportPlates(self.base.Pub())
+        const pg = self.base.Group(i18n.TrIn("singularity-publish", "Inks"), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d plate", "%d plates", plates.Size()), format.I32(plates.Size()))))
+        for pl in plates.Items() {
+            const name = strings.Copy(pl)
+            const row = sinty.NewSwitchRow(name, "", c.SepEnabled().Size() == 0 || c.SepEnabled().Has(name))
+            const c3 = c.Clone()
+            const plates2 = plates.Clone()
+            const name2 = strings.Copy(name)
+            discard row.Switch.OnNotify("active", fn() void capture($c3, $plates2, row, $name2) {
+                if c3.SepEnabled().Size() == 0 {
+                    values.AddKeys(c3.SepEnabled(), plates2)
+                }
+                if row.Switch.GetActive() {
+                    discard c3.SepEnabled().Add(strings.Copy(name2))
+                } else {
+                    discard c3.SepEnabled().Remove(name2)
+                }
+                c3.base.QueueDraw()
+            })
+            pg.AddRow(row.AsWidget())
+        }
+        const ig = self.base.Group(i18n.TrIn("singularity-publish", "Ink Coverage"), .Some(i18n.TrIn("singularity-publish", "Move the pointer over the page while the preview is on")))
+        self.SetReadout(sit.NewLabel(i18n.TrIn("singularity-publish", "No reading yet")))
+        self.Readout().SetXalign(0)
+        self.Readout().SetWrap(true)
+        self.Readout().SetMarginEnd(12)
+        self.Readout().SetMarginStart(self.Readout().GetMarginEnd())
+        self.Readout().SetMarginBottom(8)
+        self.Readout().SetMarginTop(self.Readout().GetMarginBottom())
+        ig.AddRow(self.Readout())
+    }
+
+    fn ShowInk(self, page i32, x f64, y f64) void {
+        if self.Readout().IsNull() || !self.base.Win().Canvas().Separations() return
+        const sp = self.base.Win().Canvas().SeparationFor(page)
+        if sp.IsNull() return
+        const sb = cells.NewWriter()
+        var total = 0.0
+        const table = sp.InkAt(x, y)
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if entry < 0.5 continue
+            sb.Append(key + " " + format.I32(values.IntOfF64(numeric.Round(entry))) + "%\n")
+            total += entry
+        }
+        sb.Append(i18n.Fill1(i18n.TrIn("singularity-publish", "Total %d%%"), format.I32(values.IntOfF64(numeric.Round(total)))))
+        self.Readout().SetLabel(sb.Text())
+    }
+}
+
+fn NoSeparationsPanel() SeparationsPanel { SeparationsPanel { base = NoPanel() cell = cells.NullCell<separationsPanelData>() } }
+
+fn separationsPanelFields() separationsPanelData {
+
+    separationsPanelData {
+        readout = .None
+    }
+}
+
+fn freshSeparationsPanel() SeparationsPanel {
+    const cell0 = cells.NewCell(separationsPanelFields())
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    SeparationsPanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .SeparationsPanel(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewSeparationsPanel(win PublishWindow) SeparationsPanel {
+    const made = freshSeparationsPanel()
+    const win2 = win.Clone()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(0)
+    made.base.SetWin(win2.Clone())
+    const scroll = sit.NewScrolledWindow()
+    const policy = scroll.GetPolicy()
+    scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    scroll.SetVexpand(true)
+    scroll.AddCssClass("publish-panel-scroll")
+    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.base.Content())
+    made.base.base().Append(scroll)
+    made
+}

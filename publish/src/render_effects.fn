@@ -1,0 +1,1373 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct maskPainterData {
+    run fn(sit.Canvas) void
+}
+
+struct MaskPainter implements cells.Handle<MaskPainter> {
+    cell cells.Cell<maskPainterData>
+
+    fn Clone(self) MaskPainter { MaskPainter { cell = self.cell.Clone() } }
+
+    fn Same(self, other MaskPainter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, c sit.Canvas) void { self.cell.With(fn(data maskPainterData) void capture(c) { runMaskPainter(data.run, c) }) }
+}
+
+fn NoMaskPainter() MaskPainter { MaskPainter { cell = cells.NullCell<maskPainterData>() } }
+
+fn NewMaskPainter($run fn(sit.Canvas) void) MaskPainter { MaskPainter { cell = cells.NewCell<maskPainterData>(maskPainterData { run = run }) } }
+
+fn runMaskPainter(call fn(sit.Canvas) void, c sit.Canvas) void { call(c) }
+
+struct contentPainterData {
+    run fn(sit.Canvas) void
+}
+
+struct ContentPainter implements cells.Handle<ContentPainter> {
+    cell cells.Cell<contentPainterData>
+
+    fn Clone(self) ContentPainter { ContentPainter { cell = self.cell.Clone() } }
+
+    fn Same(self, other ContentPainter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, c sit.Canvas) void { self.cell.With(fn(data contentPainterData) void capture(c) { runContentPainter(data.run, c) }) }
+}
+
+fn NoContentPainter() ContentPainter { ContentPainter { cell = cells.NullCell<contentPainterData>() } }
+
+fn NewContentPainter($run fn(sit.Canvas) void) ContentPainter { ContentPainter { cell = cells.NewCell<contentPainterData>(contentPainterData { run = run }) } }
+
+fn runContentPainter(call fn(sit.Canvas) void, c sit.Canvas) void { call(c) }
+
+struct fxRenderData {
+    made bool
+}
+
+struct FxRender implements cells.Handle<FxRender> {
+    cell cells.Cell<fxRenderData>
+
+    fn Clone(self) FxRender { FxRender { cell = self.cell.Clone() } }
+
+    fn Same(self, other FxRender) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFxRender() FxRender { FxRender { cell = cells.NullCell<fxRenderData>() } }
+
+fn fxRenderFields() fxRenderData {
+
+    fxRenderData {
+        made = true
+    }
+}
+
+fn freshFxRender() FxRender {
+
+    FxRender { cell = cells.NewCell(fxRenderFields()) }
+}
+
+fn NewFxRender() FxRender {
+    const made = freshFxRender()
+    made
+}
+
+@threadlocal
+var fxRenderTexturesKept cells.Map<String, drawing.Picture> = cells.NullMap<String, drawing.Picture>()
+
+fn FxRenderTextures() cells.Map<String, drawing.Picture> { fxRenderTexturesKept.With(fn(value cells.Map<String, drawing.Picture>) cells.Map<String, drawing.Picture> { value.Clone() }) }
+
+fn SetFxRenderTextures(fresh cells.Map<String, drawing.Picture>) void {
+    fxRenderTexturesKept.Edit(fn(&value cells.Map<String, drawing.Picture>) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var fxRenderAdjustedKept cells.Map<String, drawing.Picture> = cells.NullMap<String, drawing.Picture>()
+
+fn FxRenderAdjusted() cells.Map<String, drawing.Picture> { fxRenderAdjustedKept.With(fn(value cells.Map<String, drawing.Picture>) cells.Map<String, drawing.Picture> { value.Clone() }) }
+
+fn SetFxRenderAdjusted(fresh cells.Map<String, drawing.Picture>) void {
+    fxRenderAdjustedKept.Edit(fn(&value cells.Map<String, drawing.Picture>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn FxRenderPatternIds() cells.List<String> {
+    return cells.TextsOf(["horizontal", "vertical", "diag-up", "diag-down", "grid", "diag-grid", "dots-10", "dots-25", "dots-50", "dots-75", "small-grid", "large-grid", "checker-small", "checker-large", "brick", "brick-diag", "weave", "zigzag", "wave", "plaid", "shingle", "trellis", "divot", "dash-h", "dash-v", "dotted-grid", "diamond-outline", "diamond-solid", "confetti", "sphere", "wide-horizontal", "wide-vertical"])
+}
+
+fn FxRenderPatternLabel(id String) String {
+    if id == "horizontal" return i18n.TrIn("singularity-publish", "Horizontal Lines")
+    if id == "vertical" return i18n.TrIn("singularity-publish", "Vertical Lines")
+    if id == "diag-up" return i18n.TrIn("singularity-publish", "Upward Diagonal")
+    if id == "diag-down" return i18n.TrIn("singularity-publish", "Downward Diagonal")
+    if id == "grid" return i18n.TrIn("singularity-publish", "Cross")
+    if id == "diag-grid" return i18n.TrIn("singularity-publish", "Diagonal Cross")
+    if id == "dots-10" return i18n.TrIn("singularity-publish", "10% Dots")
+    if id == "dots-25" return i18n.TrIn("singularity-publish", "25% Dots")
+    if id == "dots-50" return i18n.TrIn("singularity-publish", "50% Dots")
+    if id == "dots-75" return i18n.TrIn("singularity-publish", "75% Dots")
+    if id == "small-grid" return i18n.TrIn("singularity-publish", "Small Grid")
+    if id == "large-grid" return i18n.TrIn("singularity-publish", "Large Grid")
+    if id == "checker-small" return i18n.TrIn("singularity-publish", "Small Checkerboard")
+    if id == "checker-large" return i18n.TrIn("singularity-publish", "Large Checkerboard")
+    if id == "brick" return i18n.TrIn("singularity-publish", "Horizontal Brick")
+    if id == "brick-diag" return i18n.TrIn("singularity-publish", "Diagonal Brick")
+    if id == "weave" return i18n.TrIn("singularity-publish", "Weave")
+    if id == "zigzag" return i18n.TrIn("singularity-publish", "Zig Zag")
+    if id == "wave" return i18n.TrIn("singularity-publish", "Wave")
+    if id == "plaid" return i18n.TrIn("singularity-publish", "Plaid")
+    if id == "shingle" return i18n.TrIn("singularity-publish", "Shingle")
+    if id == "trellis" return i18n.TrIn("singularity-publish", "Trellis")
+    if id == "divot" return i18n.TrIn("singularity-publish", "Divot")
+    if id == "dash-h" return i18n.TrIn("singularity-publish", "Dashed Horizontal")
+    if id == "dash-v" return i18n.TrIn("singularity-publish", "Dashed Vertical")
+    if id == "dotted-grid" return i18n.TrIn("singularity-publish", "Dotted Grid")
+    if id == "diamond-outline" return i18n.TrIn("singularity-publish", "Outlined Diamond")
+    if id == "diamond-solid" return i18n.TrIn("singularity-publish", "Solid Diamond")
+    if id == "confetti" return i18n.TrIn("singularity-publish", "Confetti")
+    if id == "sphere" return i18n.TrIn("singularity-publish", "Sphere")
+    if id == "wide-horizontal" return i18n.TrIn("singularity-publish", "Wide Horizontal")
+    if id == "wide-vertical" return i18n.TrIn("singularity-publish", "Wide Vertical")
+    return strings.Copy(id)
+}
+
+fn FxRenderDrawPatternCell(c sit.Canvas, id String, s f64) void {
+    const lw = s / 8.0
+    c.SetLineWidth(lw)
+    if id == "horizontal" {
+        c.Rectangle(0.0, s / 2.0 - lw / 2.0, s, lw)
+        c.Fill()
+    }
+    if id == "wide-horizontal" {
+        c.Rectangle(0.0, s / 4.0, s, s / 2.0)
+        c.Fill()
+    }
+    if id == "vertical" {
+        c.Rectangle(s / 2.0 - lw / 2.0, 0.0, lw, s)
+        c.Fill()
+    }
+    if id == "wide-vertical" {
+        c.Rectangle(s / 4.0, 0.0, s / 2.0, s)
+        c.Fill()
+    }
+    if id == "diag-up" || id == "diag-down" || id == "diag-grid" {
+        for k in range(-1, 1 + 1, 1) {
+            if id != "diag-down" {
+                c.MoveTo(f64.From(k) * s, s)
+                c.LineTo(f64.From(k) * s + s, 0.0)
+            }
+            if id != "diag-up" {
+                c.MoveTo(f64.From(k) * s, 0.0)
+                c.LineTo(f64.From(k) * s + s, s)
+            }
+        }
+        c.Stroke()
+    }
+    if id == "grid" || id == "small-grid" || id == "large-grid" {
+        const step = s / 2.0 if id == "small-grid" else (s * 2.0 if id == "large-grid" else s)
+        var v = 0.0
+        while v < s * f64.From(2 if id == "large-grid" else 1) + 0.01 {
+            c.Rectangle(v - lw / 4.0, 0.0, lw / 2.0, s * f64.From(2 if id == "large-grid" else 1))
+            c.Rectangle(0.0, v - lw / 4.0, s * f64.From(2 if id == "large-grid" else 1), lw / 2.0)
+            v += step
+        }
+        c.Fill()
+    }
+    if id == "dots-10" || id == "dots-25" || id == "dots-50" || id == "dots-75" {
+        const pct = 0.1 if id == "dots-10" else (0.25 if id == "dots-25" else (0.5 if id == "dots-50" else 0.75))
+        const r = numeric.Sqrt(pct * s * s / 2.0 / numeric.Pi())
+        c.Arc(s / 4.0, s / 4.0, r, 0.0, 2.0 * numeric.Pi())
+        c.NewSubPath()
+        c.Arc(3.0 * s / 4.0, 3.0 * s / 4.0, r, 0.0, 2.0 * numeric.Pi())
+        c.Fill()
+    }
+    if id == "checker-small" || id == "checker-large" {
+        const q = s / 4.0 if id == "checker-small" else s / 2.0
+        var y = 0
+        while f64.From(y) * q < s - 0.01 {
+            var x = 0
+            while f64.From(x) * q < s - 0.01 {
+                if (x + y) % 2 == 0 {
+                    c.Rectangle(f64.From(x) * q, f64.From(y) * q, q, q)
+                }
+                x += 1
+            }
+            y += 1
+        }
+        c.Fill()
+    }
+    if id == "brick" {
+        c.Rectangle(0.0, 0.0, s, lw / 2.0)
+        c.Rectangle(0.0, s / 2.0, s, lw / 2.0)
+        c.Rectangle(0.0, 0.0, lw / 2.0, s / 2.0)
+        c.Rectangle(s / 2.0, s / 2.0, lw / 2.0, s / 2.0)
+        c.Fill()
+    }
+    if id == "brick-diag" {
+        c.MoveTo(0.0, s)
+        c.LineTo(s, 0.0)
+        c.MoveTo(s / 4.0, s / 4.0 * 3.0)
+        c.LineTo(s / 2.0, s)
+        c.Stroke()
+    }
+    if id == "weave" {
+        c.MoveTo(0.0, 0.0)
+        c.LineTo(s / 2.0, s / 2.0)
+        c.MoveTo(s / 2.0, 0.0)
+        c.LineTo(s, s / 2.0)
+        c.MoveTo(s / 2.0, s / 2.0)
+        c.LineTo(0.0, s)
+        c.MoveTo(s, s / 2.0)
+        c.LineTo(s / 2.0, s)
+        c.Stroke()
+    }
+    if id == "zigzag" {
+        c.MoveTo(0.0, s * 0.7)
+        c.LineTo(s / 2.0, s * 0.3)
+        c.LineTo(s, s * 0.7)
+        c.Stroke()
+    }
+    if id == "wave" {
+        c.MoveTo(0.0, s / 2.0)
+        c.CurveTo(s / 4.0, 0.0, s / 4.0, 0.0, s / 2.0, s / 2.0)
+        c.CurveTo(3.0 * s / 4.0, s, 3.0 * s / 4.0, s, s, s / 2.0)
+        c.Stroke()
+    }
+    if id == "plaid" {
+        c.Save()
+        c.PushGroup()
+        c.Rectangle(0.0, 0.0, s, s / 3.0)
+        c.Rectangle(0.0, 0.0, s / 3.0, s)
+        c.Fill()
+        c.PopGroupToSource()
+        c.PaintWithAlpha(0.6)
+        c.Restore()
+        c.Rectangle(s / 2.0, 0.0, lw / 2.0, s)
+        c.Rectangle(0.0, s / 2.0, s, lw / 2.0)
+        c.Fill()
+    }
+    if id == "shingle" {
+        c.MoveTo(0.0, s)
+        c.LineTo(s, 0.0)
+        c.MoveTo(0.0, 0.0)
+        c.LineTo(s / 2.0, s / 2.0)
+        c.Stroke()
+    }
+    if id == "trellis" {
+        c.SetLineWidth(lw * 2.0)
+        c.MoveTo(0.0, s)
+        c.LineTo(s, 0.0)
+        c.MoveTo(0.0, 0.0)
+        c.LineTo(s, s)
+        c.Stroke()
+    }
+    if id == "divot" {
+        c.MoveTo(s * 0.3, s * 0.2)
+        c.LineTo(s * 0.5, s * 0.3)
+        c.LineTo(s * 0.3, s * 0.4)
+        c.MoveTo(s * 0.7, s * 0.6)
+        c.LineTo(s * 0.9, s * 0.7)
+        c.LineTo(s * 0.7, s * 0.8)
+        c.Stroke()
+    }
+    if id == "dash-h" {
+        c.Rectangle(0.0, s / 4.0, s / 2.0, lw)
+        c.Rectangle(s / 2.0, 3.0 * s / 4.0, s / 2.0, lw)
+        c.Fill()
+    }
+    if id == "dash-v" {
+        c.Rectangle(s / 4.0, 0.0, lw, s / 2.0)
+        c.Rectangle(3.0 * s / 4.0, s / 2.0, lw, s / 2.0)
+        c.Fill()
+    }
+    if id == "dotted-grid" {
+        for k in range(0, 4, 1) {
+            c.Rectangle(f64.From(k) * s / 4.0, 0.0, lw, lw)
+            c.Rectangle(0.0, f64.From(k) * s / 4.0, lw, lw)
+        }
+        c.Fill()
+    }
+    if id == "diamond-outline" {
+        c.MoveTo(s / 2.0, 0.0)
+        c.LineTo(s, s / 2.0)
+        c.LineTo(s / 2.0, s)
+        c.LineTo(0.0, s / 2.0)
+        c.ClosePath()
+        c.Stroke()
+    }
+    if id == "diamond-solid" {
+        c.MoveTo(s / 2.0, s * 0.1)
+        c.LineTo(s * 0.9, s / 2.0)
+        c.LineTo(s / 2.0, s * 0.9)
+        c.LineTo(s * 0.1, s / 2.0)
+        c.ClosePath()
+        c.Fill()
+    }
+    if id == "confetti" {
+        const cx = cells.RealsOf([0.1, 0.55, 0.3, 0.8, 0.65, 0.15])
+        const cy = cells.RealsOf([0.2, 0.1, 0.55, 0.45, 0.85, 0.8])
+        for k in range(0, cx.Size(), 1) {
+            c.Rectangle(cx.At(k) * s, cy.At(k) * s, lw * 1.5, lw * 1.5)
+        }
+        c.Fill()
+    }
+    if id == "sphere" {
+        c.Arc(s / 2.0, s / 2.0, s * 0.42, 0.0, 2.0 * numeric.Pi())
+        c.Stroke()
+        c.Arc(s * 0.4, s * 0.4, s * 0.1, 0.0, 2.0 * numeric.Pi())
+        c.Fill()
+    }
+}
+
+fn FxRenderSetPatternSource(r Renderer, cr sit.Canvas, f Fill) void {
+    const s = 8.0 * numeric.Max(0.1, f.TileScale())
+    const span = s * 2.0 if f.Pattern() == "large-grid" else s
+    const rec = drawing.NewRecording()
+    const c = rec.Canvas()
+    if f.BgColor() != ColorRefNone() {
+        r.SetColor(c, f.BgColor(), 1.0)
+        c.Paint()
+    }
+    r.SetColor(c, f.Color() if f.Color() != ColorRefNone() else ColorRefBlack(), 1.0)
+    FxRenderDrawPatternCell(c, f.Pattern(), s)
+    const pat = drawing.PictureInk(rec)
+    pat.SetExtend(sit.CanvasExtend.Repeat)
+    pat.Apply(cr)
+}
+
+fn FxRenderTextureIds() cells.List<String> {
+    return cells.TextsOf(["paper", "parchment", "recycled", "canvas", "burlap", "denim", "wood", "oak", "marble", "green-marble", "granite", "sand", "cork", "stone", "water", "newsprint"])
+}
+
+fn FxRenderTextureLabel(id String) String {
+    if id == "paper" return i18n.TrIn("singularity-publish", "Paper")
+    if id == "parchment" return i18n.TrIn("singularity-publish", "Parchment")
+    if id == "recycled" return i18n.TrIn("singularity-publish", "Recycled Paper")
+    if id == "canvas" return i18n.TrIn("singularity-publish", "Canvas")
+    if id == "burlap" return i18n.TrIn("singularity-publish", "Burlap")
+    if id == "denim" return i18n.TrIn("singularity-publish", "Denim")
+    if id == "wood" return i18n.TrIn("singularity-publish", "Walnut")
+    if id == "oak" return i18n.TrIn("singularity-publish", "Oak")
+    if id == "marble" return i18n.TrIn("singularity-publish", "White Marble")
+    if id == "green-marble" return i18n.TrIn("singularity-publish", "Green Marble")
+    if id == "granite" return i18n.TrIn("singularity-publish", "Granite")
+    if id == "sand" return i18n.TrIn("singularity-publish", "Sand")
+    if id == "cork" return i18n.TrIn("singularity-publish", "Cork")
+    if id == "stone" return i18n.TrIn("singularity-publish", "Stone")
+    if id == "water" return i18n.TrIn("singularity-publish", "Water Droplets")
+    if id == "newsprint" return i18n.TrIn("singularity-publish", "Newsprint")
+    return strings.Copy(id)
+}
+
+fn FxRenderHash2(x i32, y i32, seed u32) u32 {
+    var h = values.AddU32(values.AddU32(values.MulU32(values.UintOfI32(x), 374761393), values.MulU32(values.UintOfI32(y), 668265263)), values.MulU32(seed, 2246822519))
+    h = values.MulU32(h ^ (h >> 13), 1274126177)
+    return h ^ (h >> 16)
+}
+
+fn FxRenderLattice(x i32, y i32, seed u32, period i32) f64 {
+    return f64.From(FxRenderHash2((x % period + period) % period, (y % period + period) % period, seed) & 0xffff) / 65535.0
+}
+
+fn FxRenderSmooth(t f64) f64 {
+    return t * t * (3.0 - 2.0 * t)
+}
+
+fn FxRenderNoise(x f64, y f64, seed u32, period i32) f64 {
+    const xi = values.IntOfF64(numeric.Floor(x))
+    const yi = values.IntOfF64(numeric.Floor(y))
+    const fx = FxRenderSmooth(x - f64.From(xi))
+    const fy = FxRenderSmooth(y - f64.From(yi))
+    const a = FxRenderLattice(xi, yi, seed, period)
+    const b = FxRenderLattice(xi + 1, yi, seed, period)
+    const c = FxRenderLattice(xi, yi + 1, seed, period)
+    const d = FxRenderLattice(xi + 1, yi + 1, seed, period)
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy
+}
+
+fn FxRenderFbm(x f64, y f64, seed u32, period i32, octaves i32) f64 {
+    var x2 = x
+    var y2 = y
+    var v = 0.0
+    var amp = 0.5
+    var total = 0.0
+    var p = period
+    for o in range(0, octaves, 1) {
+        v += amp * FxRenderNoise(x2, y2, values.AddU32(seed, values.UintOfI32(o)), p)
+        total += amp
+        x2 = x2 * 2.0
+        y2 = y2 * 2.0
+        p = values.MulI32(p, 2)
+        amp *= 0.5
+    }
+    return v / total
+}
+
+fn FxRenderTexture(id String) drawing.Picture {
+    if FxRenderTextures().IsNull() {
+        SetFxRenderTextures(cells.TextMap<drawing.Picture>(fn(value drawing.Picture) drawing.Picture { value.Clone() }))
+    }
+    if FxRenderTextures().Has(id) return values.ValueOr<drawing.Picture>(FxRenderTextures().Get(id), drawing.NoPicture())
+    const n = 256
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, n, n)
+    const d = PixelBytes(surf)
+    const stride = surf.Width() * 4
+    const seed = values.Hash(id)
+    for y in range(0, n, 1) {
+        for x in range(0, n, 1) {
+            const u = f64.From(x) / 32.0
+            const v = f64.From(y) / 32.0
+            var r = 1.0
+            var g = 1.0
+            var b = 1.0
+            const f = FxRenderFbm(u, v, seed, 8, 4)
+            const fine = FxRenderNoise(f64.From(x) / 2.0, f64.From(y) / 2.0, values.AddU32(seed, 11), 128)
+            if id == "paper" {
+                const t = 0.93 + 0.06 * f + 0.02 * fine
+                r = t
+                g = t
+                b = t * 0.98
+            }
+            if id == "parchment" {
+                const pt = 0.82 + 0.14 * f
+                r = pt
+                g = pt * 0.9
+                b = pt * 0.68
+            }
+            if id == "recycled" {
+                const rt = 0.8 + 0.1 * f + 0.1 * f64.From(-1 if fine > 0.92 else 0)
+                r = rt
+                g = rt * 0.98
+                b = rt * 0.94
+            }
+            if id == "canvas" || id == "burlap" {
+                const weave = 0.5 + 0.25 * numeric.Sin(f64.From(x) * 0.9) + 0.25 * numeric.Sin(f64.From(y) * 0.9)
+                const ct = 0.72 + 0.16 * weave + 0.08 * f
+                if id == "burlap" {
+                    r = ct * 0.78
+                    g = ct * 0.64
+                    b = ct * 0.42
+                } else {
+                    r = ct * 0.98
+                    g = ct * 0.95
+                    b = ct * 0.86
+                }
+            }
+            if id == "denim" {
+                const twill = 0.5 + 0.5 * numeric.Sin(f64.From(x + y) * 0.8)
+                const dt = 0.35 + 0.2 * twill + 0.15 * f
+                r = dt * 0.45
+                g = dt * 0.6
+                b = dt * 1.2
+            }
+            if id == "wood" || id == "oak" {
+                const ring = numeric.Sin((v * 6.0 + f * 6.0) * numeric.Pi())
+                const wt = 0.5 + 0.25 * ring + 0.15 * fine
+                if id == "wood" {
+                    r = 0.32 + 0.22 * wt
+                    g = 0.2 + 0.14 * wt
+                    b = 0.1 + 0.08 * wt
+                } else {
+                    r = 0.62 + 0.2 * wt
+                    g = 0.46 + 0.16 * wt
+                    b = 0.26 + 0.1 * wt
+                }
+            }
+            if id == "marble" || id == "green-marble" {
+                const vein = numeric.Abs(numeric.Sin((u + v + FxRenderFbm(u, v, values.AddU32(seed, 3), 8, 5) * 4.0) * 1.6))
+                const mt = numeric.Pow(vein, 0.35)
+                if id == "marble" {
+                    r = 0.62 + 0.36 * mt
+                    g = 0.62 + 0.36 * mt
+                    b = 0.64 + 0.35 * mt
+                } else {
+                    r = 0.08 + 0.3 * (1.0 - mt)
+                    g = 0.3 + 0.35 * mt
+                    b = 0.2 + 0.25 * mt
+                }
+            }
+            if id == "granite" {
+                const gs = fine
+                const gt = 0.2 if gs > 0.8 else (0.85 if gs < 0.2 else 0.55 + 0.1 * f)
+                r = gt
+                g = gt * 0.96
+                b = gt * 0.94
+            }
+            if id == "sand" {
+                const st = 0.78 + 0.1 * f + 0.08 * (fine - 0.5)
+                r = st
+                g = st * 0.88
+                b = st * 0.64
+            }
+            if id == "cork" {
+                const kt = 0.5 + 0.25 * f + (-0.2 if fine > 0.75 else 0.05)
+                r = kt * 0.85
+                g = kt * 0.6
+                b = kt * 0.38
+            }
+            if id == "stone" {
+                const sn = 0.5 + 0.3 * FxRenderFbm(u * 2.0, v * 2.0, values.AddU32(seed, 7), 16, 5)
+                r = sn
+                g = sn * 0.97
+                b = sn * 0.92
+            }
+            if id == "water" {
+                const drop = FxRenderNoise(u * 1.5, v * 1.5, seed, 12)
+                const wv = 0.95 if drop > 0.72 else 0.55 + 0.2 * f
+                r = wv * 0.55
+                g = wv * 0.78
+                b = wv
+            }
+            if id == "newsprint" {
+                const nt = 0.86 + 0.06 * f + 0.03 * fine
+                r = nt
+                g = nt * 0.98
+                b = nt * 0.93
+            }
+            const i = y * stride + x * 4
+            d.Set(i + 2, values.ByteOfF64(numeric.Clamp(r, 0.0, 1.0) * 255.0))
+            d.Set(i + 1, values.ByteOfF64(numeric.Clamp(g, 0.0, 1.0) * 255.0))
+            d.Set(i, values.ByteOfF64(numeric.Clamp(b, 0.0, 1.0) * 255.0))
+            d.Set(i + 3, 255)
+        }
+    }
+    PixelsPut(surf, d)
+    FxRenderTextures().Set(strings.Copy(id), surf.Clone())
+    return surf
+}
+
+fn FxRenderSetRasterFill(r Renderer, cr sit.Canvas, f Fill, w f64, h f64) bool {
+    var img = drawing.NoPicture()
+    if f.Kind() == FillKind.Texture {
+        img = FxRenderTexture(f.Texture() if f.Texture() != "" else "paper")
+    } else {
+        if f.Kind() == FillKind.Picture {
+            const probe = NewImageFrame()
+            probe.SetMedia(f.Media())
+            probe.SetLink(f.Link())
+            const inf = ImageStoreGetDefault().Info(r.Pub(), probe)
+            if !inf.IsNull() && !inf.Surface().IsNull() {
+                img = inf.Surface()
+            }
+        }
+    }
+    if img.IsNull() return false
+    var src = img.Clone()
+    if !r.Pub().Output().IsNull() {
+        const mapped = r.Pub().Output().MapImage(img)
+        if !mapped.IsNull() {
+            src = mapped.Clone()
+        }
+    }
+    const pat = drawing.PictureInk(src)
+    var m = sit.IdentityMatrix()
+    const iw = f64.From(img.Width())
+    const ih = f64.From(img.Height())
+    if f.Tile() || f.Kind() == FillKind.Texture {
+        const sc = (0.5 if f.Kind() == FillKind.Texture else 0.75) * numeric.Max(0.05, f.TileScale())
+        m.Scale(1.0 / sc, 1.0 / sc)
+        pat.SetExtend(sit.CanvasExtend.Repeat)
+    } else {
+        m.Scale(iw / numeric.Max(1.0, w), ih / numeric.Max(1.0, h))
+        pat.SetExtend(sit.CanvasExtend.Pad)
+    }
+    pat.SetMatrix(m)
+    pat.SetFilter(sit.CanvasFilter.Good)
+    pat.Apply(cr)
+    return true
+}
+
+fn FxRenderAdjust(pubValue Publication, src drawing.Picture, f ImageFrame) drawing.Picture {
+    if !f.Adjusted() return src.Clone()
+    if FxRenderAdjusted().IsNull() {
+        SetFxRenderAdjusted(cells.TextMap<drawing.Picture>(fn(value drawing.Picture) drawing.Picture { value.Clone() }))
+    }
+    const tint = pubValue.ResolveScreen(f.RecolorColor())
+    const key = format.U64(src.Surface().Identity()) + ":" + XmlOutNum(f.Brightness()) + ":" + XmlOutNum(f.Contrast()) + ":" + format.I32(f.Recolor()) + ":" + tint.ToHex() + ":" + f.TransparentColor()
+    if FxRenderAdjusted().Has(key) return values.ValueOr<drawing.Picture>(FxRenderAdjusted().Get(key), drawing.NoPicture())
+    if FxRenderAdjusted().Size() > 48 {
+        FxRenderAdjusted().Clear()
+    }
+    const w = src.Width()
+    const h = src.Height()
+    const outS = drawing.NewPicture(w, h)
+    const c = outS.Canvas()
+    c.SetSourceSurface(src.Surface(), 0.0, 0.0)
+    c.SetOperator(sit.CanvasOperator.Source)
+    c.Paint()
+    const d = PixelBytes(outS)
+    const stride = outS.Width() * 4
+    var br = numeric.Clamp(f.Brightness(), -1.0, 1.0)
+    var ct = numeric.Clamp(f.Contrast(), -1.0, 1.0)
+    if f.Recolor() == 3 {
+        br = 0.55
+        ct = -0.6
+    }
+    const factor = 1.0 + ct * 3.0 if ct >= 0.0 else 1.0 + ct
+    var tr = NewRgba(0.0, 0.0, 0.0, 0.0)
+    const hasTr = f.TransparentColor() != "" && RgbaParseHex(f.TransparentColor(), &tr)
+    for y in range(0, h, 1) {
+        for x in range(0, w, 1) {
+            const i = y * stride + x * 4
+            const a = f64.From(d.At(i + 3)) / 255.0
+            if a <= 0.0 continue
+            var r = f64.From(d.At(i + 2)) / 255.0 / a
+            var g = f64.From(d.At(i + 1)) / 255.0 / a
+            var b = f64.From(d.At(i)) / 255.0 / a
+            if hasTr && numeric.Abs(r - tr.R) < 0.06 && numeric.Abs(g - tr.G) < 0.06 && numeric.Abs(b - tr.B) < 0.06 {
+                d.Set(i + 3, 0)
+                d.Set(i + 2, d.At(i + 3))
+                d.Set(i + 1, d.At(i + 2))
+                d.Set(i, d.At(i + 1))
+                continue
+            }
+            r = (r - 0.5) * factor + 0.5 + br
+            g = (g - 0.5) * factor + 0.5 + br
+            b = (b - 0.5) * factor + 0.5 + br
+            const l = numeric.Clamp(0.299 * r + 0.587 * g + 0.114 * b, 0.0, 1.0)
+            const subject = f.Recolor()
+            if subject == 1 {
+                b = l
+                g = b
+                r = g
+            }
+            if subject == 2 {
+                r = l * 1.07 + 0.08
+                g = l * 0.92 + 0.04
+                b = l * 0.72
+            }
+            if subject == 4 {
+                b = 1.0 if l >= 0.5 else 0.0
+                g = b
+                r = g
+            }
+            if subject == 5 {
+                r = tint.R + (1.0 - tint.R) * l
+                g = tint.G + (1.0 - tint.G) * l
+                b = tint.B + (1.0 - tint.B) * l
+            }
+            d.Set(i + 2, values.ByteOfF64(numeric.Clamp(r, 0.0, 1.0) * a * 255.0))
+            d.Set(i + 1, values.ByteOfF64(numeric.Clamp(g, 0.0, 1.0) * a * 255.0))
+            d.Set(i, values.ByteOfF64(numeric.Clamp(b, 0.0, 1.0) * a * 255.0))
+        }
+    }
+    PixelsPut(outS, d)
+    FxRenderAdjusted().Set(strings.Copy(key), outS.Clone())
+    return outS
+}
+
+fn FxRenderRecolorLabels() cells.List<String> {
+    return cells.TextsOf([i18n.TrIn("singularity-publish", "No Recolor"), i18n.TrIn("singularity-publish", "Grayscale"), i18n.TrIn("singularity-publish", "Sepia"), i18n.TrIn("singularity-publish", "Washout"), i18n.TrIn("singularity-publish", "Black and White"), i18n.TrIn("singularity-publish", "Tint with Colour")])
+}
+
+fn FxRenderAlphaMask(w f64, h f64, pad f64, scale f64, &pw i32, &ph i32) drawing.Picture {
+    pw = values.IntOfF64(numeric.Ceil((w + pad * 2.0) * scale))
+    ph = values.IntOfF64(numeric.Ceil((h + pad * 2.0) * scale))
+    if pw <= 0 || ph <= 0 || pw > 6000 || ph > 6000 return drawing.NoPicture()
+    return drawing.NewPictureOf(sit.SurfaceFormat.A8, pw, ph)
+}
+
+fn FxRenderDeviceScale(cr sit.Canvas, printValue bool) f64 {
+    var sx = 1.0
+    var sy = 1.0
+    const moved = cr.UserToDeviceDistance(sx, sy)
+    sx = moved[0]
+    sy = moved[1]
+    var scale = numeric.Min(4.0, numeric.Max(0.5, numeric.Sqrt(numeric.Abs(sx * sy))))
+    if printValue {
+        scale = numeric.Max(scale, 2.0)
+    }
+    return scale
+}
+
+fn FxRenderPaintBlurred(r Renderer, cr sit.Canvas, it Item, pad f64, blur f64, color String, opacity f64, dx f64, dy f64, painter MaskPainter) void {
+    const scale = FxRenderDeviceScale(cr, r.Opts().Print())
+    var pw = 0
+    var ph = 0
+    const surf = FxRenderAlphaMask(it.W(), it.H(), pad, scale, &pw, &ph)
+    if surf.IsNull() return
+    const c = surf.Canvas()
+    c.Scale(scale, scale)
+    c.Translate(pad, pad)
+    c.SetSourceRgba(0.0, 0.0, 0.0, 1.0)
+    painter.Call(c)
+    RendererBoxBlur(surf, values.IntOfF64(numeric.Round(blur * scale / 2.0)))
+    cr.Save()
+    cr.Translate(dx - pad, dy - pad)
+    cr.Scale(1.0 / scale, 1.0 / scale)
+    r.SetColor(cr, color, opacity)
+    cr.MaskSurface(surf.Surface(), 0.0, 0.0)
+    cr.Restore()
+}
+
+fn FxRenderDrawGlow(r Renderer, cr sit.Canvas, it Item) void {
+    const e = it.Effects()
+    const size = numeric.Max(1.0, e.GlowSize())
+    const r2 = r.Clone()
+    const it2 = it.Clone()
+    FxRenderPaintBlurred(r, cr, it, size * 2.0 + 4.0, size, e.GlowColor(), e.GlowOpacity(), 0.0, 0.0, NewMaskPainter(fn(c sit.Canvas) void capture($r2, $it2, size) {
+        r2.ShapePath(c, it2)
+        c.FillPreserve()
+        c.SetLineWidth(size * 1.4)
+        c.Stroke()
+    }))
+}
+
+fn FxRenderDrawReflection(r Renderer, cr sit.Canvas, it Item, painter ContentPainter) void {
+    const e = it.Effects()
+    const h = it.H()
+    cr.Save()
+    cr.PushGroup()
+    cr.Translate(0.0, 2.0 * h + e.ReflectionDistance())
+    cr.Scale(1.0, -1.0)
+    painter.Call(cr)
+    const content = drawing.InkOf(cr.PopGroup())
+    const grad = drawing.LinearInk(0.0, h + e.ReflectionDistance(), 0.0, h + e.ReflectionDistance() + h * numeric.Clamp(e.ReflectionSize(), 0.05, 1.0))
+    grad.AddStop(0.0, 0.0, 0.0, 0.0, numeric.Clamp(e.ReflectionOpacity(), 0.0, 1.0))
+    grad.AddStop(1.0, 0.0, 0.0, 0.0, 0.0)
+    content.Apply(cr)
+    grad.Mask(cr)
+    cr.Restore()
+}
+
+fn FxRenderDrawSoftContent(r Renderer, cr sit.Canvas, it Item, painter ContentPainter) void {
+    const rad = it.Effects().SoftEdges()
+    const scale = FxRenderDeviceScale(cr, r.Opts().Print())
+    var pw = 0
+    var ph = 0
+    const pad = 2.0
+    const mask = FxRenderAlphaMask(it.W(), it.H(), pad, scale, &pw, &ph)
+    if mask.IsNull() {
+        painter.Call(cr)
+        return
+    }
+    const c = mask.Canvas()
+    c.Scale(scale, scale)
+    c.Translate(pad, pad)
+    c.SetSourceRgba(0.0, 0.0, 0.0, 1.0)
+    r.ShapePath(c, it)
+    c.FillPreserve()
+    c.SetOperator(sit.CanvasOperator.DestOut)
+    c.SetLineWidth(rad * 2.0)
+    c.Stroke()
+    RendererBoxBlur(mask, values.IntOfF64(numeric.Round(rad * scale / 2.0)))
+    cr.PushGroup()
+    painter.Call(cr)
+    const content = drawing.InkOf(cr.PopGroup())
+    cr.Save()
+    content.Apply(cr)
+    const mp = drawing.PictureInk(mask)
+    var m = sit.IdentityMatrix()
+    m.Scale(scale, scale)
+    m.Translate(pad, pad)
+    mp.SetMatrix(m)
+    mp.Mask(cr)
+    cr.Restore()
+}
+
+fn FxRenderDrawBevel(r Renderer, cr sit.Canvas, it Item) void {
+    const d = numeric.Max(1.0, it.Effects().BevelDepth())
+    const pad = d + 2.0
+    const r2 = r.Clone()
+    const it2 = it.Clone()
+    FxRenderPaintBlurred(r, cr, it, pad, d, "#ffffff", 0.55, 0.0, 0.0, NewMaskPainter(fn(c sit.Canvas) void capture($r2, $it2, d) {
+        r2.ShapePath(c, it2)
+        c.Fill()
+        c.SetOperator(sit.CanvasOperator.DestOut)
+        c.Translate(d * 0.7, d * 0.7)
+        r2.ShapePath(c, it2)
+        c.Fill()
+    }))
+    const r3 = r.Clone()
+    const it3 = it.Clone()
+    FxRenderPaintBlurred(r, cr, it, pad, d, "#000000", 0.35, 0.0, 0.0, NewMaskPainter(fn(c sit.Canvas) void capture($r3, $it3, d) {
+        r3.ShapePath(c, it3)
+        c.Fill()
+        c.SetOperator(sit.CanvasOperator.DestOut)
+        c.Translate(-d * 0.7, -d * 0.7)
+        r3.ShapePath(c, it3)
+        c.Fill()
+    }))
+}
+
+fn FxRenderTextEffectsUnder(r Renderer, cr sit.Canvas, l LaidLine, x f64, f CharFormat, x0 f64, x1 f64) void {
+    const top = l.Baseline() - l.Ascent() - 2.0
+    const bottom = l.Baseline() + l.Descent() + 2.0
+    if f.Reflection() == 1 {
+        cr.Save()
+        const mirror = l.Baseline() + l.Descent() * 0.6
+        cr.Rectangle(x0, mirror, x1 - x0, (l.Ascent() + l.Descent()) * 0.9)
+        cr.Clip()
+        cr.PushGroup()
+        cr.Translate(0.0, 2.0 * mirror)
+        cr.Scale(1.0, -1.0)
+        cr.MoveTo(x, l.Baseline())
+        r.SetColor(cr, cells.Or(f.Color(), ColorRefBlack()), 1.0)
+        l.Line().Show(cr)
+        const content = drawing.InkOf(cr.PopGroup())
+        const grad = drawing.LinearInk(0.0, mirror, 0.0, mirror + (l.Ascent() + l.Descent()) * 0.8)
+        grad.AddStop(0.0, 0.0, 0.0, 0.0, 0.45)
+        grad.AddStop(1.0, 0.0, 0.0, 0.0, 0.0)
+        content.Apply(cr)
+        grad.Mask(cr)
+        cr.Restore()
+    }
+    if f.TextShadow() == 1 || !f.GlowColor().IsNone() && !cells.IsText(f.GlowColor(), "") && f.GlowSize() > 0.0 {
+        const gs = 0.0 if numeric.IsNaN(f.GlowSize()) else f.GlowSize()
+        const pad = numeric.Max(8.0, gs * 2.0 + 4.0)
+        const scale = FxRenderDeviceScale(cr, r.Opts().Print())
+        const pw = values.IntOfF64(numeric.Ceil((x1 - x0 + pad * 2.0) * scale))
+        const ph = values.IntOfF64(numeric.Ceil((bottom - top + pad * 2.0) * scale))
+        if pw > 0 && ph > 0 && pw < 8000 && ph < 4000 {
+            if !f.GlowColor().IsNone() && !cells.IsText(f.GlowColor(), "") && gs > 0.0 {
+                const surf = drawing.NewPictureOf(sit.SurfaceFormat.A8, pw, ph)
+                const c = surf.Canvas()
+                c.Scale(scale, scale)
+                c.Translate(pad - x0, pad - top)
+                c.Rectangle(x0 - 1.0, top - pad, x1 - x0 + 2.0, bottom - top + pad * 2.0)
+                c.Clip()
+                c.MoveTo(x, l.Baseline())
+                l.Line().Path(c)
+                c.SetLineWidth(gs * 1.4)
+                c.SetLineJoin(sit.LineJoin.Round)
+                c.FillPreserve()
+                c.Stroke()
+                RendererBoxBlur(surf, values.IntOfF64(numeric.Round(gs * scale / 2.0)))
+                cr.Save()
+                cr.Translate(x0 - pad, top - pad)
+                cr.Scale(1.0 / scale, 1.0 / scale)
+                r.SetColor(cr, cells.OrEmpty(f.GlowColor()), 0.75)
+                cr.MaskSurface(surf.Surface(), 0.0, 0.0)
+                cr.Restore()
+            }
+            if f.TextShadow() == 1 {
+                const off = numeric.Max(1.0, f.Size() * 0.06)
+                const surf = drawing.NewPictureOf(sit.SurfaceFormat.A8, pw, ph)
+                const c = surf.Canvas()
+                c.Scale(scale, scale)
+                c.Translate(pad - x0, pad - top)
+                c.Rectangle(x0, top - pad, x1 - x0, bottom - top + pad * 2.0)
+                c.Clip()
+                c.MoveTo(x, l.Baseline())
+                l.Line().Path(c)
+                c.Fill()
+                RendererBoxBlur(surf, values.IntOfF64(numeric.Round(off * scale / 2.0)))
+                cr.Save()
+                cr.Translate(x0 - pad + off, top - pad + off)
+                cr.Scale(1.0 / scale, 1.0 / scale)
+                r.SetColor(cr, ColorRefBlack(), 0.4)
+                cr.MaskSurface(surf.Surface(), 0.0, 0.0)
+                cr.Restore()
+            }
+        }
+    }
+    if f.Emboss() > 0 {
+        const off = numeric.Max(0.4, f.Size() * 0.03)
+        cr.Save()
+        cr.Rectangle(x0, top, x1 - x0, bottom - top)
+        cr.Clip()
+        cr.MoveTo(x + (-off if f.Emboss() == 1 else off), l.Baseline() + (-off if f.Emboss() == 1 else off))
+        l.Line().Path(cr)
+        r.SetColor(cr, "#ffffff", 0.9)
+        cr.Fill()
+        cr.MoveTo(x + (off if f.Emboss() == 1 else -off), l.Baseline() + (off if f.Emboss() == 1 else -off))
+        l.Line().Path(cr)
+        r.SetColor(cr, "#000000", 0.45)
+        cr.Fill()
+        cr.Restore()
+    }
+}
+
+fn FxRenderTextEffectsOver(r Renderer, cr sit.Canvas, l LaidLine, x f64, f CharFormat, x0 f64, x1 f64) void {
+    if f.OutlineColor().IsNone() || cells.IsText(f.OutlineColor(), "") || numeric.IsNaN(f.OutlineWidth()) || f.OutlineWidth() <= 0.0 return
+    cr.Save()
+    cr.Rectangle(x0, l.Baseline() - l.Ascent() - 4.0, x1 - x0, l.Ascent() + l.Descent() + 8.0)
+    cr.Clip()
+    cr.MoveTo(x, l.Baseline())
+    l.Line().Path(cr)
+    r.SetColor(cr, cells.OrEmpty(f.OutlineColor()), 1.0)
+    cr.SetLineWidth(f.OutlineWidth())
+    cr.SetLineJoin(sit.LineJoin.Round)
+    cr.Stroke()
+    cr.Restore()
+}
+
+fn FxRenderWordartLayout(wa WordArtItem) typeset.Paragraph {
+    const layout = typeset.NewParagraph(TextEngineContext())
+    const fd = drawing.NewFontSpec()
+    fd.SetFamily(wa.Font())
+    fd.SetAbsoluteSize(f64.From(100 * 1024))
+    fd.SetWeight(sit.FontWeight.Bold if wa.Bold() else sit.FontWeight.Normal)
+    fd.SetStyle(sit.FontStyle.Italic if wa.Italic() else sit.FontStyle.Normal)
+    layout.SetFont(fd)
+    layout.SetAlignment(sit.LayoutAlignment.Center)
+    layout.SetText(wa.Text() if wa.Text() != "" else " ")
+    return layout
+}
+
+fn FxRenderWarp(k WarpKind, amount f64, u f64, v f64, w f64, h f64) Point {
+    const a = numeric.Clamp(amount, 0.0, 1.0)
+    if k == WarpKind.ArchUp || k == WarpKind.ArchDown {
+        const span = numeric.Pi() * (0.35 + 0.65 * a)
+        var ang = -numeric.Pi() / 2.0 + (u - 0.5) * span
+        if k == WarpKind.ArchDown {
+            ang = numeric.Pi() / 2.0 - (u - 0.5) * span
+        }
+        const radOut = w / 2.0 / numeric.Sin(span / 2.0) * 0.98
+        const thick = h * 0.5
+        const rr = radOut - v * thick if k == WarpKind.ArchUp else radOut - thick + v * thick
+        const cy = radOut if k == WarpKind.ArchUp else h - radOut
+        return NewPoint(w / 2.0 + rr * numeric.Cos(ang), cy + rr * numeric.Sin(ang))
+    }
+    if k == WarpKind.Circle {
+        const ca = -numeric.Pi() / 2.0 + (u - 0.5) * 2.0 * numeric.Pi() * 0.95
+        const cr0 = numeric.Min(w, h) / 2.0
+        const crr = cr0 - v * cr0 * 0.35
+        return NewPoint(w / 2.0 + crr * numeric.Cos(ca), h / 2.0 + crr * numeric.Sin(ca))
+    }
+    if k == WarpKind.Wave {
+        const amp = h * 0.18 * (0.3 + a)
+        return NewPoint(u * w, amp + v * (h - 2.0 * amp) + amp * numeric.Sin(u * 2.0 * numeric.Pi()))
+    }
+    if k == WarpKind.Inflate {
+        const ipad = h * 0.3 * a * (1.0 - numeric.Sin(u * numeric.Pi()))
+        return NewPoint(u * w, ipad + v * (h - 2.0 * ipad))
+    }
+    if k == WarpKind.Deflate {
+        const pinch = numeric.Sin(u * numeric.Pi()) * h * 0.3 * a
+        const top = pinch
+        const bottom = h - pinch
+        return NewPoint(u * w, top + v * (bottom - top))
+    }
+    if k == WarpKind.SlantUp {
+        const sl = h * 0.35 * a
+        return NewPoint(u * w, (1.0 - u) * sl + v * (h - sl))
+    }
+    if k == WarpKind.SlantDown {
+        const sd = h * 0.35 * a
+        return NewPoint(u * w, u * sd + v * (h - sd))
+    }
+    if k == WarpKind.TriangleUp {
+        const tri = (1.0 - numeric.Abs(u - 0.5) * 2.0) * h * 0.4 * a
+        return NewPoint(u * w, h * 0.4 * a - tri + v * (h - h * 0.4 * a))
+    }
+    if k == WarpKind.FadeRight {
+        const shrink = u * 0.45 * a
+        return NewPoint(u * w, h * shrink / 2.0 + v * h * (1.0 - shrink))
+    }
+    if k == WarpKind.Cascade {
+        const rise = u * h * 0.4 * a
+        return NewPoint(u * w, h * 0.4 * a - rise + v * (h - h * 0.4 * a))
+    }
+    return NewPoint(u * w, v * h)
+}
+
+fn FxRenderWordartPath(cr sit.Canvas, wa WordArtItem) void {
+    const layout = FxRenderWordartLayout(wa)
+    const ink = layout.Extents().Ink
+    const ix = f64.From(ink.X) / 1024.0
+    const iy = f64.From(ink.Y) / 1024.0
+    const iw = numeric.Max(1.0, f64.From(ink.Width) / 1024.0)
+    const ih = numeric.Max(1.0, f64.From(ink.Height) / 1024.0)
+    const tc = drawing.NewPictureOf(sit.SurfaceFormat.A8, 1, 1).Canvas()
+    layout.Path(tc)
+    var path = tc.CopyPathFlatWithin(0.3)
+    const w = numeric.Max(1.0, wa.base.base.W())
+    const h = numeric.Max(1.0, wa.base.base.H())
+    var bent = sit.NewCanvasPath()
+    var x0 = numeric.MaxReal()
+    var y0 = numeric.MaxReal()
+    var x1 = -numeric.MaxReal()
+    var y1 = -numeric.MaxReal()
+    for i in range(0, path.Count(), 1) {
+        var piece = path.At(i)
+        match piece.Kind {
+            ClosePath: {}
+            _: {
+                const q = FxRenderWarp(wa.Warp(), wa.WarpAmount(), (piece.Points[0] - ix) / iw, (piece.Points[1] - iy) / ih, w, h)
+                piece.Points[0] = q.X
+                piece.Points[1] = q.Y
+                x0 = numeric.Min(x0, q.X)
+                y0 = numeric.Min(y0, q.Y)
+                x1 = numeric.Max(x1, q.X)
+                y1 = numeric.Max(y1, q.Y)
+            }
+        }
+        bent.Add(piece)
+    }
+    const sx = w / (x1 - x0) if x1 > x0 else 1.0
+    const sy = h / (y1 - y0) if y1 > y0 else 1.0
+    for i in range(0, bent.Count(), 1) {
+        const piece = bent.At(i)
+        const x = (piece.Points[0] - x0) * sx
+        const y = (piece.Points[1] - y0) * sy
+        match piece.Kind {
+            ClosePath: cr.ClosePath()
+            MoveTo: cr.MoveTo(x, y)
+            _: cr.LineTo(x, y)
+        }
+    }
+}
+
+fn FxRenderBorderIds() cells.List<String> {
+    return cells.TextsOf(["stars", "hearts", "circles", "diamonds", "triangles", "squares", "dots", "zigzag", "waves", "scallops", "rope", "checker", "flowers", "leaves", "suns", "snowflakes", "crosses", "arrows", "sawtooth", "candy", "film", "double-line", "thick-thin", "balloons", "trees", "apples", "confetti", "ribbons"])
+}
+
+fn FxRenderBorderLabel(id String) String {
+    if id == "stars" return i18n.TrIn("singularity-publish", "Stars")
+    if id == "hearts" return i18n.TrIn("singularity-publish", "Hearts")
+    if id == "circles" return i18n.TrIn("singularity-publish", "Circles")
+    if id == "diamonds" return i18n.TrIn("singularity-publish", "Diamonds")
+    if id == "triangles" return i18n.TrIn("singularity-publish", "Triangles")
+    if id == "squares" return i18n.TrIn("singularity-publish", "Squares")
+    if id == "dots" return i18n.TrIn("singularity-publish", "Dots")
+    if id == "zigzag" return i18n.TrIn("singularity-publish", "Zig Zag")
+    if id == "waves" return i18n.TrIn("singularity-publish", "Waves")
+    if id == "scallops" return i18n.TrIn("singularity-publish", "Scallops")
+    if id == "rope" return i18n.TrIn("singularity-publish", "Rope")
+    if id == "checker" return i18n.TrIn("singularity-publish", "Checkerboard")
+    if id == "flowers" return i18n.TrIn("singularity-publish", "Flowers")
+    if id == "leaves" return i18n.TrIn("singularity-publish", "Leaves")
+    if id == "suns" return i18n.TrIn("singularity-publish", "Suns")
+    if id == "snowflakes" return i18n.TrIn("singularity-publish", "Snowflakes")
+    if id == "crosses" return i18n.TrIn("singularity-publish", "Crosses")
+    if id == "arrows" return i18n.TrIn("singularity-publish", "Arrows")
+    if id == "sawtooth" return i18n.TrIn("singularity-publish", "Sawtooth")
+    if id == "candy" return i18n.TrIn("singularity-publish", "Candy Stripes")
+    if id == "film" return i18n.TrIn("singularity-publish", "Film Strip")
+    if id == "double-line" return i18n.TrIn("singularity-publish", "Double Line")
+    if id == "thick-thin" return i18n.TrIn("singularity-publish", "Thick and Thin")
+    if id == "balloons" return i18n.TrIn("singularity-publish", "Balloons")
+    if id == "trees" return i18n.TrIn("singularity-publish", "Trees")
+    if id == "apples" return i18n.TrIn("singularity-publish", "Apples")
+    if id == "confetti" return i18n.TrIn("singularity-publish", "Confetti")
+    if id == "ribbons" return i18n.TrIn("singularity-publish", "Ribbons")
+    return strings.Copy(id)
+}
+
+fn FxRenderDefaultColor(id String) String {
+    if id == "hearts" return "#d9263a"
+    if id == "apples" return "#c8202b"
+    if id == "trees" return "#2e7d32"
+    if id == "leaves" return "#4f8a2b"
+    if id == "suns" return "#f2a900"
+    if id == "flowers" return "#d14f9b"
+    if id == "snowflakes" return "#3b8ed8"
+    if id == "balloons" return "#e6452f"
+    if id == "candy" return "#d9263a"
+    return ColorRefBlack()
+}
+
+fn FxRenderUnitStar(c sit.Canvas, cx f64, cy f64, r f64, n i32, inner f64) void {
+    for i in range(0, n * 2, 1) {
+        const t = -numeric.Pi() / 2.0 + numeric.Pi() * f64.From(i) / f64.From(n)
+        const f = r if i % 2 == 0 else r * inner
+        if i == 0 {
+            c.MoveTo(cx + f * numeric.Cos(t), cy + f * numeric.Sin(t))
+        } else {
+            c.LineTo(cx + f * numeric.Cos(t), cy + f * numeric.Sin(t))
+        }
+    }
+    c.ClosePath()
+}
+
+fn FxRenderMotif(r Renderer, c sit.Canvas, id String, w f64, h f64, color String) void {
+    const s = numeric.Min(w, h)
+    const cx = w / 2.0
+    const cy = h / 2.0
+    r.SetColor(c, color, 1.0)
+    if id == "stars" {
+        FxRenderUnitStar(c, cx, cy, s * 0.45, 5, 0.42)
+        c.Fill()
+    }
+    if id == "hearts" {
+        for i in range(0, 32, 1) {
+            const t = 2.0 * numeric.Pi() * f64.From(i) / 32.0
+            const x = 16.0 * numeric.Pow(numeric.Sin(t), 3.0)
+            const y = 13.0 * numeric.Cos(t) - 5.0 * numeric.Cos(2.0 * t) - 2.0 * numeric.Cos(3.0 * t) - numeric.Cos(4.0 * t)
+            const px = cx + x / 34.0 * s * 0.9
+            const py = cy - y / 34.0 * s * 0.9
+            if i == 0 {
+                c.MoveTo(px, py)
+            } else {
+                c.LineTo(px, py)
+            }
+        }
+        c.ClosePath()
+        c.Fill()
+    }
+    if id == "circles" {
+        c.SetLineWidth(s * 0.1)
+        c.Arc(cx, cy, s * 0.35, 0.0, 2.0 * numeric.Pi())
+        c.Stroke()
+    }
+    if id == "dots" {
+        c.Arc(cx, cy, s * 0.2, 0.0, 2.0 * numeric.Pi())
+        c.Fill()
+    }
+    if id == "diamonds" {
+        c.MoveTo(cx, cy - s * 0.45)
+        c.LineTo(cx + s * 0.3, cy)
+        c.LineTo(cx, cy + s * 0.45)
+        c.LineTo(cx - s * 0.3, cy)
+        c.ClosePath()
+        c.Fill()
+    }
+    if id == "triangles" {
+        c.MoveTo(0.0, h)
+        c.LineTo(w / 2.0, 0.0)
+        c.LineTo(w, h)
+        c.ClosePath()
+        c.Fill()
+    }
+    if id == "squares" {
+        c.Rectangle(cx - s * 0.32, cy - s * 0.32, s * 0.64, s * 0.64)
+        c.Fill()
+    }
+    if id == "zigzag" {
+        c.SetLineWidth(s * 0.14)
+        c.MoveTo(0.0, h * 0.75)
+        c.LineTo(w / 2.0, h * 0.25)
+        c.LineTo(w, h * 0.75)
+        c.Stroke()
+    }
+    if id == "waves" {
+        c.SetLineWidth(s * 0.14)
+        c.MoveTo(0.0, cy)
+        c.CurveTo(w * 0.25, h * 0.1, w * 0.25, h * 0.1, w * 0.5, cy)
+        c.CurveTo(w * 0.75, h * 0.9, w * 0.75, h * 0.9, w, cy)
+        c.Stroke()
+    }
+    if id == "scallops" {
+        c.MoveTo(0.0, h)
+        c.ArcNegative(w / 2.0, h, w / 2.0, numeric.Pi(), 0.0)
+        c.ClosePath()
+        c.Fill()
+    }
+    if id == "rope" {
+        c.SetLineWidth(s * 0.12)
+        c.MoveTo(0.0, h * 0.2)
+        c.CurveTo(w * 0.5, h * 0.2, w * 0.5, h * 0.8, w, h * 0.8)
+        c.MoveTo(0.0, h * 0.8)
+        c.CurveTo(w * 0.3, h * 0.8, w * 0.3, h * 0.55, w * 0.42, h * 0.55)
+        c.Stroke()
+    }
+    if id == "checker" {
+        c.Rectangle(0.0, 0.0, w / 2.0, h / 2.0)
+        c.Rectangle(w / 2.0, h / 2.0, w / 2.0, h / 2.0)
+        c.Fill()
+    }
+    if id == "flowers" {
+        for i in range(0, 5, 1) {
+            const t = 2.0 * numeric.Pi() * f64.From(i) / 5.0
+            c.Arc(cx + s * 0.2 * numeric.Cos(t), cy + s * 0.2 * numeric.Sin(t), s * 0.16, 0.0, 2.0 * numeric.Pi())
+            c.Fill()
+        }
+        r.SetColor(c, "#f2c200", 1.0)
+        c.Arc(cx, cy, s * 0.12, 0.0, 2.0 * numeric.Pi())
+        c.Fill()
+    }
+    if id == "leaves" {
+        c.MoveTo(w * 0.1, cy)
+        c.CurveTo(w * 0.35, h * 0.05, w * 0.7, h * 0.05, w * 0.9, cy)
+        c.CurveTo(w * 0.7, h * 0.95, w * 0.35, h * 0.95, w * 0.1, cy)
+        c.Fill()
+    }
+    if id == "suns" {
+        FxRenderUnitStar(c, cx, cy, s * 0.46, 12, 0.7)
+        c.Fill()
+    }
+    if id == "snowflakes" {
+        c.SetLineWidth(s * 0.07)
+        for i in range(0, 3, 1) {
+            const t = numeric.Pi() * f64.From(i) / 3.0
+            c.MoveTo(cx - s * 0.42 * numeric.Cos(t), cy - s * 0.42 * numeric.Sin(t))
+            c.LineTo(cx + s * 0.42 * numeric.Cos(t), cy + s * 0.42 * numeric.Sin(t))
+        }
+        c.Stroke()
+    }
+    if id == "crosses" {
+        c.Rectangle(cx - s * 0.08, cy - s * 0.35, s * 0.16, s * 0.7)
+        c.Rectangle(cx - s * 0.35, cy - s * 0.08, s * 0.7, s * 0.16)
+        c.Fill()
+    }
+    if id == "arrows" {
+        c.MoveTo(w * 0.1, h * 0.35)
+        c.LineTo(w * 0.55, h * 0.35)
+        c.LineTo(w * 0.55, h * 0.15)
+        c.LineTo(w * 0.9, cy)
+        c.LineTo(w * 0.55, h * 0.85)
+        c.LineTo(w * 0.55, h * 0.65)
+        c.LineTo(w * 0.1, h * 0.65)
+        c.ClosePath()
+        c.Fill()
+    }
+    if id == "sawtooth" {
+        c.MoveTo(0.0, h)
+        c.LineTo(w, 0.0)
+        c.LineTo(w, h)
+        c.ClosePath()
+        c.Fill()
+    }
+    if id == "candy" {
+        c.MoveTo(0.0, h)
+        c.LineTo(w * 0.5, 0.0)
+        c.LineTo(w, 0.0)
+        c.LineTo(w * 0.5, h)
+        c.ClosePath()
+        c.Fill()
+    }
+    if id == "film" {
+        c.Rectangle(0.0, 0.0, w, h)
+        c.Fill()
+        r.SetColor(c, ColorRefPaper(), 1.0)
+        c.Rectangle(w * 0.3, h * 0.15, w * 0.4, h * 0.22)
+        c.Rectangle(w * 0.3, h * 0.63, w * 0.4, h * 0.22)
+        c.Fill()
+    }
+    if id == "double-line" {
+        c.Rectangle(0.0, h * 0.2, w, h * 0.14)
+        c.Rectangle(0.0, h * 0.66, w, h * 0.14)
+        c.Fill()
+    }
+    if id == "thick-thin" {
+        c.Rectangle(0.0, h * 0.1, w, h * 0.4)
+        c.Rectangle(0.0, h * 0.72, w, h * 0.1)
+        c.Fill()
+    }
+    if id == "balloons" {
+        c.Save()
+        c.Translate(cx, cy - s * 0.1)
+        c.Scale(s * 0.28, s * 0.34)
+        c.Arc(0.0, 0.0, 1.0, 0.0, 2.0 * numeric.Pi())
+        c.Restore()
+        c.Fill()
+        c.SetLineWidth(s * 0.04)
+        c.MoveTo(cx, cy + s * 0.24)
+        c.LineTo(cx, h)
+        c.Stroke()
+    }
+    if id == "trees" {
+        c.MoveTo(cx, h * 0.05)
+        c.LineTo(cx + s * 0.35, h * 0.72)
+        c.LineTo(cx - s * 0.35, h * 0.72)
+        c.ClosePath()
+        c.Fill()
+        r.SetColor(c, "#6d4c2f", 1.0)
+        c.Rectangle(cx - s * 0.06, h * 0.72, s * 0.12, h * 0.22)
+        c.Fill()
+    }
+    if id == "apples" {
+        c.Arc(cx - s * 0.12, cy + s * 0.05, s * 0.26, 0.0, 2.0 * numeric.Pi())
+        c.Arc(cx + s * 0.12, cy + s * 0.05, s * 0.26, 0.0, 2.0 * numeric.Pi())
+        c.Fill()
+        r.SetColor(c, "#3f7f2a", 1.0)
+        c.MoveTo(cx, cy - s * 0.2)
+        c.CurveTo(cx + s * 0.1, cy - s * 0.4, cx + s * 0.25, cy - s * 0.4, cx + s * 0.3, cy - s * 0.35)
+        c.CurveTo(cx + s * 0.2, cy - s * 0.25, cx + s * 0.1, cy - s * 0.2, cx, cy - s * 0.2)
+        c.Fill()
+    }
+    if id == "confetti" {
+        const cols = cells.TextsOf(["#e53935", "#1e88e5", "#43a047", "#fdd835"])
+        for i in range(0, 4, 1) {
+            r.SetColor(c, cols.At(i), 1.0)
+            c.Rectangle(w * (0.1 + 0.22 * f64.From(i)), h * (0.2 if i % 2 == 0 else 0.6), s * 0.16, s * 0.16)
+            c.Fill()
+        }
+    }
+    if id == "ribbons" {
+        c.MoveTo(0.0, h * 0.3)
+        c.LineTo(w * 0.5, h * 0.7)
+        c.LineTo(w, h * 0.3)
+        c.LineTo(w, h * 0.5)
+        c.LineTo(w * 0.5, h * 0.9)
+        c.LineTo(0.0, h * 0.5)
+        c.ClosePath()
+        c.Fill()
+    }
+    if id != "stars" && id != "hearts" && id != "circles" && id != "dots" && id != "diamonds" && id != "triangles" && id != "squares" && id != "zigzag" && id != "waves" && id != "scallops" && id != "rope" && id != "checker" && id != "flowers" && id != "leaves" && id != "suns" && id != "snowflakes" && id != "crosses" && id != "arrows" && id != "sawtooth" && id != "candy" && id != "film" && id != "double-line" && id != "thick-thin" && id != "balloons" && id != "trees" && id != "apples" && id != "confetti" && id != "ribbons" {
+        c.Rectangle(0.0, h * 0.35, w, h * 0.3)
+        c.Fill()
+    }
+}
+
+fn FxRenderDrawBorderArt(r Renderer, cr sit.Canvas, it Item) void {
+    const ba = it.BorderArt()
+    const s = numeric.Clamp(ba.Size(), 2.0, numeric.Min(it.W(), it.H()) / 2.0)
+    if s <= 0.0 return
+    const color = ba.Color() if ba.Color() != "" else FxRenderDefaultColor(ba.Design())
+    const w = it.W()
+    const h = it.H()
+    cr.Save()
+    cr.SetSolid()
+    const nx = numeric.MaxInt(1, values.IntOfF64(numeric.Round((w - 2.0 * s) / s)))
+    const ny = numeric.MaxInt(1, values.IntOfF64(numeric.Round((h - 2.0 * s) / s)))
+    const cw = (w - 2.0 * s) / f64.From(nx)
+    const ch = (h - 2.0 * s) / f64.From(ny)
+    const cxs = cells.RealsOf([0.0, w - s, w - s, 0.0])
+    const cys = cells.RealsOf([0.0, 0.0, h - s, h - s])
+    for i in range(0, 4, 1) {
+        cr.Save()
+        cr.Translate(cxs.At(i), cys.At(i))
+        FxRenderMotif(r, cr, ba.Design(), s, s, color)
+        cr.Restore()
+    }
+    var i = 0
+    while i < nx && cw > 0.5 {
+        cr.Save()
+        cr.Translate(s + f64.From(i) * cw, 0.0)
+        FxRenderMotif(r, cr, ba.Design(), cw, s, color)
+        cr.Restore()
+        cr.Save()
+        cr.Translate(s + f64.From(i + 1) * cw, h)
+        cr.Rotate(numeric.Pi())
+        FxRenderMotif(r, cr, ba.Design(), cw, s, color)
+        cr.Restore()
+        i += 1
+    }
+    var i2 = 0
+    while i2 < ny && ch > 0.5 {
+        cr.Save()
+        cr.Translate(w, s + f64.From(i2) * ch)
+        cr.Rotate(numeric.Pi() / 2.0)
+        FxRenderMotif(r, cr, ba.Design(), ch, s, color)
+        cr.Restore()
+        cr.Save()
+        cr.Translate(0.0, s + f64.From(i2 + 1) * ch)
+        cr.Rotate(-numeric.Pi() / 2.0)
+        FxRenderMotif(r, cr, ba.Design(), ch, s, color)
+        cr.Restore()
+        i2 += 1
+    }
+    cr.Restore()
+}
+
+fn FxRenderDrawBorderPreview(cr sit.Canvas, pubValue Publication, design String, w f64, h f64, size f64) void {
+    const r = NewRenderer(pubValue, NoLayoutCache())
+    const probe = NewShapeItem(ShapeKind.Rect)
+    probe.base.SetW(w)
+    probe.base.SetH(h)
+    probe.base.BorderArt().SetDesign(strings.Copy(design))
+    probe.base.BorderArt().SetSize(size)
+    FxRenderDrawBorderArt(r, cr, probe.base)
+}

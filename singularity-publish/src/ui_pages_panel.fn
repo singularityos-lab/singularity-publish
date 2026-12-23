@@ -1,0 +1,508 @@
+package main
+
+import publish
+import sinty
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.values
+import sit
+import std.text as strings
+
+struct pagesPanelData {
+    win PublishWindow
+    switcher sinty.Switcher
+    pagesBox Option<sit.Box>
+    mastersBox Option<sit.Box>
+    stack Option<sit.Stack>
+    pagePics cells.List<sit.Picture>
+    pageCells cells.List<sit.WidgetRef>
+    masters bool
+}
+
+struct PagesPanel implements cells.Handle<PagesPanel> {
+    native Option<sinty.AppSidebar>
+    cell cells.Cell<pagesPanelData>
+
+    fn Clone(self) PagesPanel { PagesPanel { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other PagesPanel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppSidebar { values.Must(self.native) }
+
+    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data pagesPanelData) PublishWindow { data.win.Clone() }) }
+
+    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.win = value.Clone() }) }
+
+    fn Switcher(self) sinty.Switcher { cells.Read(self.cell, fn(data pagesPanelData) sinty.Switcher { data.switcher.Clone() }) }
+
+    fn SetSwitcher(self, value sinty.Switcher) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.switcher = value.Clone() }) }
+
+    fn PagesBox(self) sit.Box { cells.Read(self.cell, fn(data pagesPanelData) sit.Box { values.Must(data.pagesBox) }) }
+
+    fn SetPagesBox(self, value sit.Box) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.pagesBox = .Some(value) }) }
+
+    fn MastersBox(self) sit.Box { cells.Read(self.cell, fn(data pagesPanelData) sit.Box { values.Must(data.mastersBox) }) }
+
+    fn SetMastersBox(self, value sit.Box) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.mastersBox = .Some(value) }) }
+
+    fn Stack(self) sit.Stack { cells.Read(self.cell, fn(data pagesPanelData) sit.Stack { values.Must(data.stack) }) }
+
+    fn SetStack(self, value sit.Stack) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.stack = .Some(value) }) }
+
+    fn PagePics(self) cells.List<sit.Picture> { cells.Read(self.cell, fn(data pagesPanelData) cells.List<sit.Picture> { data.pagePics.Clone() }) }
+
+    fn SetPagePics(self, value cells.List<sit.Picture>) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.pagePics = value.Clone() }) }
+
+    fn PageCells(self) cells.List<sit.WidgetRef> { cells.Read(self.cell, fn(data pagesPanelData) cells.List<sit.WidgetRef> { data.pageCells.Clone() }) }
+
+    fn SetPageCells(self, value cells.List<sit.WidgetRef>) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.pageCells = value.Clone() }) }
+
+    fn Masters(self) bool { cells.Read(self.cell, fn(data pagesPanelData) bool { data.masters }) }
+
+    fn SetMasters(self, value bool) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.masters = value }) }
+
+    fn Pub(self) publish.Publication {
+        return self.Win().Doc().Pub()
+    }
+
+    fn ShowMasters(self, on bool) void {
+        self.SetMasters(on)
+        self.Switcher().SetActive("masters" if on else "pages")
+        self.Stack().SetVisibleChildName("masters" if on else "pages")
+        self.Load()
+    }
+
+    fn Thumb(self, page i32, size i32) sit.Picture {
+        const pic = sit.NewPicture()
+        pic.SetCanShrink(true)
+        pic.SetContentFit(sit.ContentFit.Contain)
+        const w = self.Pub().PageW(page)
+        const h = self.Pub().PageH(page)
+        const sc = numeric.Min(f64.From(size) / w, f64.From(size) / h)
+        pic.SetSizeRequest(values.IntOfF64(w * sc), values.IntOfF64(h * sc))
+        pic.AddCssClass("publish-page-thumb")
+        pic.SetPaintable(self.RenderThumb(page, publish.NoMasterPage(), false, size))
+        return pic
+    }
+
+    fn RenderThumb(self, page i32, m publish.MasterPage, left bool, size i32) sit.Paintable {
+        const w = self.Pub().PageW(page) if m.IsNull() else self.Pub().Settings().Width()
+        const h = self.Pub().PageH(page) if m.IsNull() else self.Pub().Settings().Height()
+        const scale = 2
+        const sc = numeric.Min(f64.From(size) / w, f64.From(size) / h) * f64.From(scale)
+        const pw = numeric.MaxInt(1, values.IntOfF64(w * sc))
+        const ph = numeric.MaxInt(1, values.IntOfF64(h * sc))
+        const surf = drawing.NewPicture(pw, ph)
+        const cr = surf.Canvas()
+        cr.Scale(sc, sc)
+        const r = publish.NewRenderer(self.Pub(), self.Win().Canvas().Cache())
+        r.Opts().SetOversetMarks(false)
+        r.Opts().SetPlaceholders(false)
+        if !m.IsNull() {
+            r.DrawMaster(cr, m, left)
+        } else {
+            r.DrawPage(cr, page, true)
+        }
+        const pb = publish.ExporterSurfaceToPixbuf(surf, false)
+        return unported("ui_pages_panel:82", "function Singularity.Imaging.texture_from_pixbuf")
+    }
+
+    fn Load(self) void {
+        PagesPanelClear(self.PagesBox())
+        PagesPanelClear(self.MastersBox())
+        self.PagePics().Clear()
+        self.PageCells().Clear()
+        if self.Win().Doc().IsNull() return
+        if self.Masters() {
+            self.LoadMasters()
+        } else {
+            self.LoadPages()
+        }
+    }
+
+    fn LoadPages(self) void {
+        const spreads = self.Pub().Spreads()
+        for sp in spreads.Items() {
+            const row = sit.NewBox(sit.Orientation.Horizontal, 2)
+            row.SetHalign(sit.Align.Center)
+            if self.Pub().Settings().Facing() && !sp.FirstIsLeft() {
+                const spacer = sit.NewBox(sit.Orientation.Vertical, 0)
+                spacer.SetSizeRequest(84, -1)
+                row.Append(spacer)
+            }
+            for p in sp.Pages().Items() {
+                row.Append(self.PageCell(p))
+            }
+            if self.Pub().Settings().Facing() && sp.Pages().Size() == 1 && sp.FirstIsLeft() {
+                const spacer = sit.NewBox(sit.Orientation.Vertical, 0)
+                spacer.SetSizeRequest(84, -1)
+                row.Append(spacer)
+            }
+            self.PagesBox().Append(row)
+        }
+        self.SelectPage(self.Win().Doc().CurrentPage())
+    }
+
+    fn PageCell(self, p i32) sit.WidgetRef {
+        const size = 78 if self.Pub().Settings().Facing() else 120
+        const b = sit.NewButton()
+        b.AddCssClass("flat")
+        b.AddCssClass("publish-page-cell")
+        const v = sit.NewBox(sit.Orientation.Vertical, 4)
+        const pic = self.Thumb(p, size)
+        v.Append(pic)
+        const pg = self.Pub().Pages().At(p)
+        const sec = self.Pub().SectionStarting(p)
+        var label = self.Pub().PageLabel(p)
+        if pg.Master() != "" {
+            label = label + "  " + pg.Master()
+        }
+        const l = sit.NewLabel(label)
+        l.AddCssClass("publish-page-label")
+        if !sec.IsNull() && p > 0 {
+            l.AddCssClass("accent")
+        }
+        v.Append(l)
+        b.SetChild(v)
+        b.SetTooltipText(i18n.Fill2(i18n.TrIn("singularity-publish", "Page %s, section %s"), self.Pub().PageLabel(p), sec.Name()) if !sec.IsNull() && sec.Name() != "" else i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.Pub().PageLabel(p)))
+        const owner = self.Clone()
+        discard b.OnClicked(fn() void capture($owner, p) {
+            owner.Win().GoToPage(p)
+        })
+        const click = sit.NewGestureClick()
+        click.SetButton(3)
+        const owner2 = self.Clone()
+        discard click.OnPressed(fn(n i32, x f64, y f64) void capture($owner2, b, p) {
+            owner2.PageMenu(b.AsWidget(), p, x, y)
+        })
+        b.AddController(click)
+        const drag = sit.NewDragSource()
+        drag.SetActions(sit.DragActionMove())
+        discard drag.OnPrepare(fn(x f64, y f64) Option<sit.ContentProvider> capture(p) {
+            .Some(sit.NewContentProviderForValue(p))
+        })
+        b.AddController(drag)
+        const drop = sit.NewDropTarget(jsondoc.ValueKind.Int, sit.DragActionMove())
+        const owner3 = self.Clone()
+        discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture(p, $owner3) {
+            const from = unported("ui_pages_panel:150", "call GLib.Value.get_int on #sit.ContentValue")
+            if from != p {
+                owner3.Win().MovePage(from, p)
+            }
+            return true
+        })
+        b.AddController(drop)
+        self.PagePics().Add(pic)
+        self.PageCells().Add(b.AsWidget())
+        return b.AsWidget()
+    }
+
+    fn PageMenu(self, anchor sit.WidgetRef, p i32, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(anchor)
+        const owner = self.Clone()
+        menu.AddItem(i18n.TrIn("singularity-publish", "Insert Page Before"), "document-new-symbolic", fn() void capture($owner, p) {
+            owner.Win().AddPages(p, 1, .None)
+        })
+        const owner2 = self.Clone()
+        menu.AddItem(i18n.TrIn("singularity-publish", "Insert Page After"), "document-new-symbolic", fn() void capture($owner2, p) {
+            owner2.Win().AddPages(p + 1, 1, .None)
+        })
+        const owner3 = self.Clone()
+        menu.AddItem(i18n.TrIn("singularity-publish", "Duplicate Page"), "edit-copy-symbolic", fn() void capture($owner3, p) {
+            owner3.Win().DuplicatePage(p)
+        })
+        const apply = menu.AddSubmenu(i18n.TrIn("singularity-publish", "Apply Master"), "")
+        const owner4 = self.Clone()
+        apply.AddItem(i18n.TrIn("singularity-publish", "None"), "", fn() void capture($owner4, p) {
+            owner4.Win().ApplyMaster(p, "")
+        })
+        for m in self.Pub().Masters().Items() {
+            const id = m.IdValue()
+            const owner5 = self.Clone()
+            const id2 = strings.Copy(id)
+            apply.AddItem(m.DisplayName(), "", fn() void capture($owner5, p, $id2) {
+                owner5.Win().ApplyMaster(p, id2)
+            })
+        }
+        const owner5 = self.Clone()
+        menu.AddItem(i18n.TrIn("singularity-publish", "Numbering and Section Options…"), "", fn() void capture($owner5, p) {
+            DialogsSections(owner5.Win(), p)
+        })
+        const owner7 = self.Clone()
+        menu.AddItem(i18n.TrIn("singularity-publish", "Show Master Items") if self.Pub().Pages().At(p).HideMaster() else i18n.TrIn("singularity-publish", "Hide Master Items"), "", fn() void capture($owner7, p) {
+            const v = !owner7.Pub().Pages().At(p).HideMaster()
+            const owner6 = owner7.Clone()
+            owner7.Win().Edit(i18n.TrIn("singularity-publish", "Master Items"), publish.NewEditFunc(fn() void capture($owner6, p, v) {
+                owner6.Pub().Pages().At(p).SetHideMaster(v)
+            }), "")
+            owner7.Load()
+        })
+        menu.AddSeparator()
+        const owner8 = self.Clone()
+        menu.AddStyledItem(i18n.TrIn("singularity-publish", "Delete Page"), "user-trash-symbolic", "destructive-action", fn() void capture($owner8, p) {
+            owner8.Win().DeletePage(p)
+        })
+        const r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+        r.X = values.IntOfF64(x)
+        r.Y = values.IntOfF64(y)
+        r.Width = 1
+        r.Height = 1
+        menu.Popover.SetPointingTo(.Some(r))
+        PublishWindowPopupMenu(menu)
+    }
+
+    fn SelectPage(self, p i32) void {
+        for i in range(0, self.PageCells().Size(), 1) {
+            if i == p {
+                self.PageCells().At(i).AddCssClass("current")
+            } else {
+                self.PageCells().At(i).RemoveCssClass("current")
+            }
+        }
+    }
+
+    fn RefreshCurrent(self) void {
+        if self.Win().Doc().IsNull() return
+        if self.Masters() {
+            self.Load()
+            return
+        }
+        const p = self.Win().Doc().CurrentPage()
+        if p >= 0 && p < self.PagePics().Size() {
+            self.PagePics().At(p).SetPaintable(self.RenderThumb(p, publish.NoMasterPage(), false, 78 if self.Pub().Settings().Facing() else 120))
+        }
+    }
+
+    fn LoadMasters(self) void {
+        for m in self.Pub().Masters().Items() {
+            const mm = m.Clone()
+            const b = sit.NewButton()
+            b.AddCssClass("flat")
+            b.AddCssClass("publish-page-cell")
+            if self.Win().Canvas().MasterMode() && self.Win().Canvas().MasterId() == m.IdValue() {
+                b.AddCssClass("current")
+            }
+            const v = sit.NewBox(sit.Orientation.Vertical, 4)
+            const row = sit.NewBox(sit.Orientation.Horizontal, 2)
+            row.SetHalign(sit.Align.Center)
+            const size = 78 if self.Pub().Settings().Facing() else 120
+            if self.Pub().Settings().Facing() {
+                const lp = sit.NewPicture()
+                lp.SetPaintable(self.RenderThumb(-1, m, true, size))
+                lp.AddCssClass("publish-page-thumb")
+                row.Append(lp)
+            }
+            const rp = sit.NewPicture()
+            rp.SetPaintable(self.RenderThumb(-1, m, false, size))
+            rp.AddCssClass("publish-page-thumb")
+            row.Append(rp)
+            v.Append(row)
+            const l = sit.NewLabel(m.DisplayName() + (" (" + i18n.Fill1(i18n.TrIn("singularity-publish", "based on %s"), m.BasedOn()) + ")" if m.BasedOn() != "" else ""))
+            l.AddCssClass("publish-page-label")
+            l.SetEllipsize(sit.EllipsizeMode.End)
+            v.Append(l)
+            b.SetChild(v)
+            const owner = self.Clone()
+            const mm2 = mm.Clone()
+            discard b.OnClicked(fn() void capture($owner, $mm2) {
+                owner.Win().SetMasterMode(true, .Some(mm2.IdValue()))
+            })
+            const click = sit.NewGestureClick()
+            click.SetButton(3)
+            const owner2 = self.Clone()
+            const mm3 = mm.Clone()
+            discard click.OnPressed(fn(n i32, x f64, y f64) void capture($owner2, b, $mm3) {
+                owner2.MasterMenu(b.AsWidget(), mm3, x, y)
+            })
+            b.AddController(click)
+            self.MastersBox().Append(b)
+        }
+    }
+
+    fn MasterMenu(self, anchor sit.WidgetRef, m publish.MasterPage, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(anchor)
+        const owner = self.Clone()
+        const m2 = m.Clone()
+        menu.AddItem(i18n.TrIn("singularity-publish", "Rename…"), "document-edit-symbolic", fn() void capture($owner, $m2) {
+            DialogsRenameMaster(owner.Win(), m2)
+        })
+        const owner3 = self.Clone()
+        const m4 = m.Clone()
+        menu.AddItem(i18n.TrIn("singularity-publish", "Duplicate Master"), "edit-copy-symbolic", fn() void capture($owner3, $m4) {
+            const id = owner3.Pub().NextMasterId()
+            const m3 = m4.Clone()
+            const id2 = strings.Copy(id)
+            const owner2 = owner3.Clone()
+            owner3.Win().Edit(i18n.TrIn("singularity-publish", "Duplicate Master"), publish.NewEditFunc(fn() void capture($m3, $id2, $owner2) {
+                const c = m3.Duplicate()
+                c.SetIdValue(strings.Copy(id2))
+                c.SetName(m3.Name())
+                for it in c.Items().Items() {
+                    owner2.Pub().Reassign(it)
+                }
+                for it2 in c.LeftItems().Items() {
+                    owner2.Pub().Reassign(it2)
+                }
+                owner2.Pub().Masters().Add(c.Clone())
+            }), "")
+            owner3.Load()
+        })
+        const based = menu.AddSubmenu(i18n.TrIn("singularity-publish", "Based On"), "")
+        const owner4 = self.Clone()
+        const m6 = m.Clone()
+        based.AddItem(i18n.TrIn("singularity-publish", "None"), "", fn() void capture($owner4, $m6) {
+            const m5 = m6.Clone()
+            owner4.Win().Edit(i18n.TrIn("singularity-publish", "Based On"), publish.NewEditFunc(fn() void capture($m5) {
+                m5.SetBasedOn("")
+            }), "")
+            owner4.Load()
+        })
+        for o in self.Pub().Masters().Items() {
+            if o.Same(m) continue
+            const oid = o.IdValue()
+            const oid3 = strings.Copy(oid)
+            const owner5 = self.Clone()
+            const m8 = m.Clone()
+            based.AddItem(o.DisplayName(), "", fn() void capture($oid3, $owner5, $m8) {
+                const chainCheck = strings.Copy(oid3)
+                var cycle = false
+                for c in owner5.Pub().MasterChain(chainCheck).Items() {
+                    if c.Same(m8) {
+                        cycle = true
+                    }
+                }
+                if cycle {
+                    owner5.Win().Toast(i18n.TrIn("singularity-publish", "A master cannot be based on itself"))
+                    return
+                }
+                const m7 = m8.Clone()
+                const oid2 = strings.Copy(oid3)
+                owner5.Win().Edit(i18n.TrIn("singularity-publish", "Based On"), publish.NewEditFunc(fn() void capture($m7, $oid2) {
+                    m7.SetBasedOn(strings.Copy(oid2))
+                }), "")
+                owner5.Load()
+            })
+        }
+        const owner6 = self.Clone()
+        const m8 = m.Clone()
+        menu.AddItem(i18n.TrIn("singularity-publish", "Apply to All Pages"), "", fn() void capture($owner6, $m8) {
+            const owner5 = owner6.Clone()
+            const m7 = m8.Clone()
+            owner6.Win().Edit(i18n.TrIn("singularity-publish", "Apply Master"), publish.NewEditFunc(fn() void capture($owner5, $m7) {
+                for p in owner5.Pub().Pages().Items() {
+                    p.SetMaster(m7.IdValue())
+                }
+            }), "")
+            owner6.Load()
+        })
+        menu.AddSeparator()
+        const owner8 = self.Clone()
+        const m10 = m.Clone()
+        menu.AddStyledItem(i18n.TrIn("singularity-publish", "Delete Master"), "user-trash-symbolic", "destructive-action", fn() void capture($owner8, $m10) {
+            if owner8.Pub().Masters().Size() <= 1 {
+                owner8.Win().Toast(i18n.TrIn("singularity-publish", "A publication keeps at least one master page"))
+                return
+            }
+            const owner7 = owner8.Clone()
+            const m9 = m10.Clone()
+            owner8.Win().Edit(i18n.TrIn("singularity-publish", "Delete Master"), publish.NewEditFunc(fn() void capture($owner7, $m9) {
+                discard owner7.Pub().Masters().Remove(m9)
+                for p in owner7.Pub().Pages().Items() {
+                    if strings.Equal(p.Master(), m9.IdValue()) {
+                        p.SetMaster(owner7.Pub().Masters().At(0).IdValue())
+                    }
+                }
+                for o2 in owner7.Pub().Masters().Items() {
+                    if strings.Equal(o2.BasedOn(), m9.IdValue()) {
+                        o2.SetBasedOn("")
+                    }
+                }
+                owner7.Pub().PruneStories()
+            }), "")
+            owner8.Win().SetMasterMode(true, .Some(owner8.Pub().Masters().At(0).IdValue()))
+        })
+        const r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+        r.X = values.IntOfF64(x)
+        r.Y = values.IntOfF64(y)
+        r.Width = 1
+        r.Height = 1
+        menu.Popover.SetPointingTo(.Some(r))
+        PublishWindowPopupMenu(menu)
+    }
+}
+
+fn NoPagesPanel() PagesPanel { PagesPanel { native = .None cell = cells.NullCell<pagesPanelData>() } }
+
+fn pagesPanelFields() pagesPanelData {
+
+    pagesPanelData {
+        win = NoPublishWindow()
+        switcher = sinty.Switcher { Root = sit.NoWidget() }
+        pagesBox = .None
+        mastersBox = .None
+        stack = .None
+        pagePics = cells.NewList<sit.Picture>(fn(value sit.Picture) sit.Picture { value }, fn(left sit.Picture, right sit.Picture) bool { false })
+        pageCells = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+        masters = false
+    }
+}
+
+fn freshPagesPanel() PagesPanel {
+    const base = unported("src_ui_pages_panel.vala", "base widget Singularity.Widgets.AppSidebar")
+    PagesPanel { native = .Some(base) cell = cells.NewCell(pagesPanelFields()) }
+}
+
+fn NewPagesPanel(win PublishWindow) PagesPanel {
+    const made = freshPagesPanel()
+    made.base().Root.SetOrientation(sit.Orientation.Vertical)
+    made.base().Root.SetSpacing(0)
+    unported("ui_pages_panel:18", "assignment to Singularity.Widgets.AppSidebar.sidebar_width")
+    made.SetWin(win.Clone())
+    made.SetSwitcher(sinty.NewBubbleSwitcher())
+    made.Switcher().AddOption("pages", i18n.TrIn("singularity-publish", "Pages"))
+    made.Switcher().AddOption("masters", i18n.TrIn("singularity-publish", "Masters"))
+    made.Switcher().SetActive("pages")
+    const win2 = win.Clone()
+    discard made.Switcher().OnSelected(fn(name String) void capture($win2) {
+        if win2.Doc().IsNull() return
+        const m = name == "masters"
+        if m != win2.Canvas().MasterMode() {
+            win2.SetMasterMode(m, .None)
+        }
+    })
+    made.base().AddBubbleWidget(made.Switcher().Root)
+    const owner = made.Clone()
+    const win3 = win.Clone()
+    const add = made.base().AddBubbleIcon("list-add-symbolic", i18n.TrIn("singularity-publish", "Add Page (Ctrl+Shift+P)"), fn() void capture($owner, $win3) {
+        if owner.Masters() {
+            win3.NewMaster()
+        } else {
+            win3.Run("add-page")
+        }
+    })
+    add.SetTooltipText(i18n.TrIn("singularity-publish", "Add"))
+    made.SetStack(sit.NewStack())
+    made.Stack().SetTransitionType(sit.StackTransitionType.Crossfade)
+    made.SetPagesBox(sit.NewBox(sit.Orientation.Vertical, 6))
+    made.SetMastersBox(sit.NewBox(sit.Orientation.Vertical, 6))
+    discard made.Stack().AddNamed(made.PagesBox(), "pages")
+    discard made.Stack().AddNamed(made.MastersBox(), "masters")
+    made.base().Content.Append(made.Stack())
+    made
+}
+
+fn PagesPanelClear(b sit.Box) void {
+    var c Option<sit.WidgetRef> = .None
+    while true {
+        c = b.GetFirstChild()
+        if !(!c.IsNone()) break
+        b.Remove(values.Must(c))
+    }
+}

@@ -1,0 +1,1796 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+enum FilterOp {
+    Equals
+    NotEquals
+    Contains
+    NotContains
+    StartsWith
+    Less
+    Greater
+    Empty
+    NotEmpty
+}
+
+methods FilterOp {
+    fn Value(self) i32 {
+        match self {
+            Equals: 0
+            NotEquals: 1
+            Contains: 2
+            NotContains: 3
+            StartsWith: 4
+            Less: 5
+            Greater: 6
+            Empty: 7
+            NotEmpty: 8
+        }
+    }
+
+    fn ToString(self) String {
+        match self {
+            NotEquals: {
+                return "ne"
+            }
+            Contains: {
+                return "contains"
+            }
+            NotContains: {
+                return "not-contains"
+            }
+            StartsWith: {
+                return "starts"
+            }
+            Less: {
+                return "lt"
+            }
+            Greater: {
+                return "gt"
+            }
+            Empty: {
+                return "empty"
+            }
+            NotEmpty: {
+                return "not-empty"
+            }
+            _: {
+                return "eq"
+            }
+        }
+    }
+
+    fn Label(self) String {
+        match self {
+            NotEquals: {
+                return i18n.TrIn("singularity-publish", "Is Not")
+            }
+            Contains: {
+                return i18n.TrIn("singularity-publish", "Contains")
+            }
+            NotContains: {
+                return i18n.TrIn("singularity-publish", "Does Not Contain")
+            }
+            StartsWith: {
+                return i18n.TrIn("singularity-publish", "Starts With")
+            }
+            Less: {
+                return i18n.TrIn("singularity-publish", "Less Than")
+            }
+            Greater: {
+                return i18n.TrIn("singularity-publish", "Greater Than")
+            }
+            Empty: {
+                return i18n.TrIn("singularity-publish", "Is Blank")
+            }
+            NotEmpty: {
+                return i18n.TrIn("singularity-publish", "Is Not Blank")
+            }
+            _: {
+                return i18n.TrIn("singularity-publish", "Is")
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn FilterOpOf(value i32) FilterOp {
+    if value == 1 return FilterOp.NotEquals
+    if value == 2 return FilterOp.Contains
+    if value == 3 return FilterOp.NotContains
+    if value == 4 return FilterOp.StartsWith
+    if value == 5 return FilterOp.Less
+    if value == 6 return FilterOp.Greater
+    if value == 7 return FilterOp.Empty
+    if value == 8 return FilterOp.NotEmpty
+    FilterOp.Equals
+}
+
+fn FilterOpParse(s String) FilterOp {
+    if s == "ne" return FilterOp.NotEquals
+    if s == "contains" return FilterOp.Contains
+    if s == "not-contains" return FilterOp.NotContains
+    if s == "starts" return FilterOp.StartsWith
+    if s == "lt" return FilterOp.Less
+    if s == "gt" return FilterOp.Greater
+    if s == "empty" return FilterOp.Empty
+    if s == "not-empty" return FilterOp.NotEmpty
+    return FilterOp.Equals
+}
+
+fn FilterOpAll() cells.List<FilterOp> {
+    const items = cells.NewList<FilterOp>(fn(value FilterOp) FilterOp { value }, fn(left FilterOp, right FilterOp) bool { left == right })
+    items.Add(FilterOp.Equals)
+    items.Add(FilterOp.NotEquals)
+    items.Add(FilterOp.Contains)
+    items.Add(FilterOp.NotContains)
+    items.Add(FilterOp.StartsWith)
+    items.Add(FilterOp.Less)
+    items.Add(FilterOp.Greater)
+    items.Add(FilterOp.Empty)
+    items.Add(FilterOp.NotEmpty)
+    return items.Clone()
+}
+
+struct effectsData {
+    glow bool
+    glowColor String
+    glowSize f64
+    glowOpacity f64
+    softEdges f64
+    reflection bool
+    reflectionSize f64
+    reflectionOpacity f64
+    reflectionDistance f64
+    bevel bool
+    bevelDepth f64
+}
+
+struct Effects implements cells.Handle<Effects> {
+    cell cells.Cell<effectsData>
+
+    fn Clone(self) Effects { Effects { cell = self.cell.Clone() } }
+
+    fn Same(self, other Effects) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Glow(self) bool { cells.Read(self.cell, fn(data effectsData) bool { data.glow }) }
+
+    fn SetGlow(self, value bool) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.glow = value }) }
+
+    fn GlowColor(self) String { cells.Read(self.cell, fn(data effectsData) String { strings.Copy(data.glowColor) }) }
+
+    fn SetGlowColor(self, value String) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.glowColor = strings.Copy(value) }) }
+
+    fn GlowSize(self) f64 { cells.Read(self.cell, fn(data effectsData) f64 { data.glowSize }) }
+
+    fn SetGlowSize(self, value f64) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.glowSize = value }) }
+
+    fn GlowOpacity(self) f64 { cells.Read(self.cell, fn(data effectsData) f64 { data.glowOpacity }) }
+
+    fn SetGlowOpacity(self, value f64) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.glowOpacity = value }) }
+
+    fn SoftEdges(self) f64 { cells.Read(self.cell, fn(data effectsData) f64 { data.softEdges }) }
+
+    fn SetSoftEdges(self, value f64) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.softEdges = value }) }
+
+    fn Reflection(self) bool { cells.Read(self.cell, fn(data effectsData) bool { data.reflection }) }
+
+    fn SetReflection(self, value bool) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.reflection = value }) }
+
+    fn ReflectionSize(self) f64 { cells.Read(self.cell, fn(data effectsData) f64 { data.reflectionSize }) }
+
+    fn SetReflectionSize(self, value f64) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.reflectionSize = value }) }
+
+    fn ReflectionOpacity(self) f64 { cells.Read(self.cell, fn(data effectsData) f64 { data.reflectionOpacity }) }
+
+    fn SetReflectionOpacity(self, value f64) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.reflectionOpacity = value }) }
+
+    fn ReflectionDistance(self) f64 { cells.Read(self.cell, fn(data effectsData) f64 { data.reflectionDistance }) }
+
+    fn SetReflectionDistance(self, value f64) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.reflectionDistance = value }) }
+
+    fn Bevel(self) bool { cells.Read(self.cell, fn(data effectsData) bool { data.bevel }) }
+
+    fn SetBevel(self, value bool) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.bevel = value }) }
+
+    fn BevelDepth(self) f64 { cells.Read(self.cell, fn(data effectsData) f64 { data.bevelDepth }) }
+
+    fn SetBevelDepth(self, value f64) void { self.cell.Edit(fn(&data effectsData) void capture(value) { data.bevelDepth = value }) }
+
+    fn Duplicate(self) Effects {
+        const e = NewEffects()
+        e.SetGlow(self.Glow())
+        e.SetGlowColor(self.GlowColor())
+        e.SetGlowSize(self.GlowSize())
+        e.SetGlowOpacity(self.GlowOpacity())
+        e.SetSoftEdges(self.SoftEdges())
+        e.SetReflection(self.Reflection())
+        e.SetReflectionSize(self.ReflectionSize())
+        e.SetReflectionOpacity(self.ReflectionOpacity())
+        e.SetReflectionDistance(self.ReflectionDistance())
+        e.SetBevel(self.Bevel())
+        e.SetBevelDepth(self.BevelDepth())
+        return e
+    }
+
+    fn Any(self) bool {
+        return self.Glow() || self.SoftEdges() > 0.0 || self.Reflection() || self.Bevel()
+    }
+
+    fn Write(self, x XmlOut) void {
+        if !self.Any() return
+        discard x.Start("effects")
+        if self.Glow() {
+            discard x.Ai("glow", 1).A("glow-color", self.GlowColor()).Ad("glow-size", self.GlowSize()).Ad("glow-opacity", self.GlowOpacity())
+        }
+        if self.SoftEdges() > 0.0 {
+            discard x.Ad("soft-edges", self.SoftEdges())
+        }
+        if self.Reflection() {
+            discard x.Ai("reflection", 1).Ad("reflection-size", self.ReflectionSize()).Ad("reflection-opacity", self.ReflectionOpacity()).Ad("reflection-distance", self.ReflectionDistance())
+        }
+        if self.Bevel() {
+            discard x.Ai("bevel", 1).Ad("bevel-depth", self.BevelDepth())
+        }
+        discard x.End()
+    }
+}
+
+fn NoEffects() Effects { Effects { cell = cells.NullCell<effectsData>() } }
+
+fn effectsFields() effectsData {
+
+    effectsData {
+        glow = false
+        glowColor = "swatch:Yellow"
+        glowSize = 8.0
+        glowOpacity = 0.6
+        softEdges = 0.0
+        reflection = false
+        reflectionSize = 0.4
+        reflectionOpacity = 0.45
+        reflectionDistance = 2.0
+        bevel = false
+        bevelDepth = 6.0
+    }
+}
+
+fn freshEffects() Effects {
+
+    Effects { cell = cells.NewCell(effectsFields()) }
+}
+
+fn NewEffects() Effects {
+    const made = freshEffects()
+    made
+}
+
+fn EffectsRead(n xmldoc.Node) Effects {
+    const e = NewEffects()
+    const en = XmlInChild(n, "effects")
+    if en.IsNull() return e
+    e.SetGlow(XmlInIntAttr(en, "glow", 0) == 1)
+    e.SetGlowColor(cells.Or(XmlInAttr(en, "glow-color"), "swatch:Yellow"))
+    e.SetGlowSize(XmlInDoubleAttr(en, "glow-size", 8.0))
+    e.SetGlowOpacity(XmlInDoubleAttr(en, "glow-opacity", 0.6))
+    e.SetSoftEdges(XmlInDoubleAttr(en, "soft-edges", 0.0))
+    e.SetReflection(XmlInIntAttr(en, "reflection", 0) == 1)
+    e.SetReflectionSize(XmlInDoubleAttr(en, "reflection-size", 0.4))
+    e.SetReflectionOpacity(XmlInDoubleAttr(en, "reflection-opacity", 0.45))
+    e.SetReflectionDistance(XmlInDoubleAttr(en, "reflection-distance", 2.0))
+    e.SetBevel(XmlInIntAttr(en, "bevel", 0) == 1)
+    e.SetBevelDepth(XmlInDoubleAttr(en, "bevel-depth", 6.0))
+    return e
+}
+
+struct borderArtData {
+    design String
+    size f64
+    color String
+}
+
+struct BorderArt implements cells.Handle<BorderArt> {
+    cell cells.Cell<borderArtData>
+
+    fn Clone(self) BorderArt { BorderArt { cell = self.cell.Clone() } }
+
+    fn Same(self, other BorderArt) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Design(self) String { cells.Read(self.cell, fn(data borderArtData) String { strings.Copy(data.design) }) }
+
+    fn SetDesign(self, value String) void { self.cell.Edit(fn(&data borderArtData) void capture(value) { data.design = strings.Copy(value) }) }
+
+    fn Size(self) f64 { cells.Read(self.cell, fn(data borderArtData) f64 { data.size }) }
+
+    fn SetSize(self, value f64) void { self.cell.Edit(fn(&data borderArtData) void capture(value) { data.size = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data borderArtData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data borderArtData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Duplicate(self) BorderArt {
+        const b = NewBorderArt()
+        b.SetDesign(self.Design())
+        b.SetSize(self.Size())
+        b.SetColor(self.Color())
+        return b
+    }
+
+    fn Visible(self) bool {
+        return self.Design() != "" && self.Size() > 0.0
+    }
+}
+
+fn NoBorderArt() BorderArt { BorderArt { cell = cells.NullCell<borderArtData>() } }
+
+fn borderArtFields() borderArtData {
+
+    borderArtData {
+        design = ""
+        size = 18.0
+        color = ""
+    }
+}
+
+fn freshBorderArt() BorderArt {
+
+    BorderArt { cell = cells.NewCell(borderArtFields()) }
+}
+
+fn NewBorderArt() BorderArt {
+    const made = freshBorderArt()
+    made
+}
+
+struct bookmarkData {
+    name String
+    page i32
+    x f64
+    y f64
+}
+
+struct Bookmark implements cells.Handle<Bookmark> {
+    cell cells.Cell<bookmarkData>
+
+    fn Clone(self) Bookmark { Bookmark { cell = self.cell.Clone() } }
+
+    fn Same(self, other Bookmark) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data bookmarkData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data bookmarkData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data bookmarkData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data bookmarkData) void capture(value) { data.page = value }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data bookmarkData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data bookmarkData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data bookmarkData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data bookmarkData) void capture(value) { data.y = value }) }
+
+    fn Duplicate(self) Bookmark {
+        return NewBookmark(self.Name(), self.Page(), self.X(), self.Y())
+    }
+}
+
+fn NoBookmark() Bookmark { Bookmark { cell = cells.NullCell<bookmarkData>() } }
+
+fn bookmarkFields() bookmarkData {
+
+    bookmarkData {
+        name = ""
+        page = 0
+        x = 0.0
+        y = 0.0
+    }
+}
+
+fn freshBookmark() Bookmark {
+
+    Bookmark { cell = cells.NewCell(bookmarkFields()) }
+}
+
+fn NewBookmark(name String, page i32, x f64, y f64) Bookmark {
+    const made = freshBookmark()
+    made.SetName(strings.Copy(name))
+    made.SetPage(page)
+    made.SetX(x)
+    made.SetY(y)
+    made
+}
+
+struct businessInfoData {
+    setName String
+    values cells.Map<String, String>
+}
+
+struct BusinessInfo implements cells.Handle<BusinessInfo> {
+    cell cells.Cell<businessInfoData>
+
+    fn Clone(self) BusinessInfo { BusinessInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other BusinessInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn SetName(self) String { cells.Read(self.cell, fn(data businessInfoData) String { strings.Copy(data.setName) }) }
+
+    fn SetSetName(self, value String) void { self.cell.Edit(fn(&data businessInfoData) void capture(value) { data.setName = strings.Copy(value) }) }
+
+    fn Values(self) cells.Map<String, String> { cells.Read(self.cell, fn(data businessInfoData) cells.Map<String, String> { data.values.Clone() }) }
+
+    fn SetValues(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data businessInfoData) void capture(value) { data.values = value.Clone() }) }
+
+    fn Get(self, key String) String {
+        return cells.OrEmpty(self.Values().Get(key) if self.Values().Has(key) else .Some(""))
+    }
+
+    fn Set(self, key String, v String) void {
+        self.Values().Set(strings.Copy(key), strings.Copy(v))
+    }
+
+    fn IsEmpty(self) bool {
+        for v in self.Values().Values().Items() {
+            if v != "" return false
+        }
+        return true
+    }
+
+    fn Duplicate(self) BusinessInfo {
+        const b = NewBusinessInfo()
+        b.SetSetName(self.SetName())
+        const table = self.Values()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            b.Values().Set(strings.Copy(key), strings.Copy(entry))
+        }
+        return b
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("business").A("set", self.SetName())
+        for k in BusinessInfoKeys().Items() {
+            if self.Get(k) != "" {
+                discard x.Start("value").A("key", k).A("text", self.Get(k)).End()
+            }
+        }
+        discard x.End()
+    }
+}
+
+fn NoBusinessInfo() BusinessInfo { BusinessInfo { cell = cells.NullCell<businessInfoData>() } }
+
+fn businessInfoFields() businessInfoData {
+
+    businessInfoData {
+        setName = ""
+        values = cells.TextTable()
+    }
+}
+
+fn freshBusinessInfo() BusinessInfo {
+
+    BusinessInfo { cell = cells.NewCell(businessInfoFields()) }
+}
+
+fn NewBusinessInfo() BusinessInfo {
+    const made = freshBusinessInfo()
+    made
+}
+
+@threadlocal
+var businessInfoKeysKept cells.List<String> = cells.TextsOf(["name", "job-title", "organization", "address", "phone", "fax", "email", "website", "tagline", "logo"])
+
+fn BusinessInfoKeys() cells.List<String> { businessInfoKeysKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+fn BusinessInfoLabel(key String) String {
+    if key == "name" return i18n.TrIn("singularity-publish", "Individual Name")
+    if key == "job-title" return i18n.TrIn("singularity-publish", "Job or Position Title")
+    if key == "organization" return i18n.TrIn("singularity-publish", "Organization Name")
+    if key == "address" return i18n.TrIn("singularity-publish", "Address")
+    if key == "phone" return i18n.TrIn("singularity-publish", "Phone")
+    if key == "fax" return i18n.TrIn("singularity-publish", "Fax")
+    if key == "email" return i18n.TrIn("singularity-publish", "Email")
+    if key == "website" return i18n.TrIn("singularity-publish", "Website")
+    if key == "tagline" return i18n.TrIn("singularity-publish", "Tagline or Motto")
+    if key == "logo" return i18n.TrIn("singularity-publish", "Logo")
+    return strings.Copy(key)
+}
+
+fn BusinessInfoRead(n xmldoc.Node) BusinessInfo {
+    const b = NewBusinessInfo()
+    if n.IsNull() return b
+    b.SetSetName(cells.Or(XmlInAttr(n, "set"), ""))
+    for vn in XmlInElements(n, .Some("value")).Items() {
+        b.Values().Set(cells.Or(XmlInAttr(vn, "key"), ""), cells.Or(XmlInAttr(vn, "text"), ""))
+    }
+    return b
+}
+
+struct macroDefData {
+    name String
+    script String
+    event String
+}
+
+struct MacroDef implements cells.Handle<MacroDef> {
+    cell cells.Cell<macroDefData>
+
+    fn Clone(self) MacroDef { MacroDef { cell = self.cell.Clone() } }
+
+    fn Same(self, other MacroDef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data macroDefData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data macroDefData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Script(self) String { cells.Read(self.cell, fn(data macroDefData) String { strings.Copy(data.script) }) }
+
+    fn SetScript(self, value String) void { self.cell.Edit(fn(&data macroDefData) void capture(value) { data.script = strings.Copy(value) }) }
+
+    fn Event(self) String { cells.Read(self.cell, fn(data macroDefData) String { strings.Copy(data.event) }) }
+
+    fn SetEvent(self, value String) void { self.cell.Edit(fn(&data macroDefData) void capture(value) { data.event = strings.Copy(value) }) }
+
+    fn Duplicate(self) MacroDef {
+        const m = NewMacroDef(self.Name(), self.Script())
+        m.SetEvent(self.Event())
+        return m
+    }
+}
+
+fn NoMacroDef() MacroDef { MacroDef { cell = cells.NullCell<macroDefData>() } }
+
+fn macroDefFields() macroDefData {
+
+    macroDefData {
+        name = ""
+        script = ""
+        event = ""
+    }
+}
+
+fn freshMacroDef() MacroDef {
+
+    MacroDef { cell = cells.NewCell(macroDefFields()) }
+}
+
+fn NewMacroDef(name String, script String) MacroDef {
+    const made = freshMacroDef()
+    made.SetName(strings.Copy(name))
+    made.SetScript(strings.Copy(script))
+    made
+}
+
+struct mergeFilterData {
+    field String
+    op FilterOp
+    value String
+    orPrevious bool
+}
+
+struct MergeFilter implements cells.Handle<MergeFilter> {
+    cell cells.Cell<mergeFilterData>
+
+    fn Clone(self) MergeFilter { MergeFilter { cell = self.cell.Clone() } }
+
+    fn Same(self, other MergeFilter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Field(self) String { cells.Read(self.cell, fn(data mergeFilterData) String { strings.Copy(data.field) }) }
+
+    fn SetField(self, value String) void { self.cell.Edit(fn(&data mergeFilterData) void capture(value) { data.field = strings.Copy(value) }) }
+
+    fn Op(self) FilterOp { cells.Read(self.cell, fn(data mergeFilterData) FilterOp { data.op }) }
+
+    fn SetOp(self, value FilterOp) void { self.cell.Edit(fn(&data mergeFilterData) void capture(value) { data.op = value }) }
+
+    fn Value(self) String { cells.Read(self.cell, fn(data mergeFilterData) String { strings.Copy(data.value) }) }
+
+    fn SetValue(self, value String) void { self.cell.Edit(fn(&data mergeFilterData) void capture(value) { data.value = strings.Copy(value) }) }
+
+    fn OrPrevious(self) bool { cells.Read(self.cell, fn(data mergeFilterData) bool { data.orPrevious }) }
+
+    fn SetOrPrevious(self, value bool) void { self.cell.Edit(fn(&data mergeFilterData) void capture(value) { data.orPrevious = value }) }
+
+    fn Duplicate(self) MergeFilter {
+        return NewMergeFilter(self.Field(), self.Op(), self.Value(), self.OrPrevious())
+    }
+
+    fn Matches(self, actual String) bool {
+        const a = platform.CaseFold(cells.Strip(actual))
+        const b = platform.CaseFold(cells.Strip(self.Value()))
+        const subject = self.Op()
+        if subject == FilterOp.NotEquals return a != b
+        if subject == FilterOp.Contains return strings.Contains(a, b)
+        if subject == FilterOp.NotContains return !strings.Contains(a, b)
+        if subject == FilterOp.StartsWith return strings.StartsWith(a, b)
+        if subject == FilterOp.Empty return a == ""
+        if subject == FilterOp.NotEmpty return a != ""
+        if subject == FilterOp.Less || subject == FilterOp.Greater {
+            var x = 0.0
+            var y = 0.0
+            var cmp = 0
+            if MergeFilterAsNumber(actual, &x) && MergeFilterAsNumber(self.Value(), &y) {
+                cmp = -1 if x < y else (1 if x > y else 0)
+            } else {
+                cmp = values.Collate(a, b)
+            }
+            return cmp < 0 if self.Op() == FilterOp.Less else cmp > 0
+        }
+        return a == b
+    }
+}
+
+fn NoMergeFilter() MergeFilter { MergeFilter { cell = cells.NullCell<mergeFilterData>() } }
+
+fn mergeFilterFields() mergeFilterData {
+
+    mergeFilterData {
+        field = ""
+        op = FilterOp.Equals
+        value = ""
+        orPrevious = false
+    }
+}
+
+fn freshMergeFilter() MergeFilter {
+
+    MergeFilter { cell = cells.NewCell(mergeFilterFields()) }
+}
+
+fn NewMergeFilter(field String, op FilterOp, valueValue String, orPrevious bool) MergeFilter {
+    const made = freshMergeFilter()
+    made.SetField(strings.Copy(field))
+    made.SetOp(op)
+    made.SetValue(strings.Copy(valueValue))
+    made.SetOrPrevious(orPrevious)
+    made
+}
+
+fn MergeFilterAsNumber(s String, &v f64) bool {
+    const t = values.Replaced(cells.Strip(s), ",", ".")
+    return values.TryReal(t, &v) && t != ""
+}
+
+struct mergeSortData {
+    field String
+    descending bool
+}
+
+struct MergeSort implements cells.Handle<MergeSort> {
+    cell cells.Cell<mergeSortData>
+
+    fn Clone(self) MergeSort { MergeSort { cell = self.cell.Clone() } }
+
+    fn Same(self, other MergeSort) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Field(self) String { cells.Read(self.cell, fn(data mergeSortData) String { strings.Copy(data.field) }) }
+
+    fn SetField(self, value String) void { self.cell.Edit(fn(&data mergeSortData) void capture(value) { data.field = strings.Copy(value) }) }
+
+    fn Descending(self) bool { cells.Read(self.cell, fn(data mergeSortData) bool { data.descending }) }
+
+    fn SetDescending(self, value bool) void { self.cell.Edit(fn(&data mergeSortData) void capture(value) { data.descending = value }) }
+
+    fn Duplicate(self) MergeSort {
+        return NewMergeSort(self.Field(), self.Descending())
+    }
+}
+
+fn NoMergeSort() MergeSort { MergeSort { cell = cells.NullCell<mergeSortData>() } }
+
+fn mergeSortFields() mergeSortData {
+
+    mergeSortData {
+        field = ""
+        descending = false
+    }
+}
+
+fn freshMergeSort() MergeSort {
+
+    MergeSort { cell = cells.NewCell(mergeSortFields()) }
+}
+
+fn NewMergeSort(field String, descending bool) MergeSort {
+    const made = freshMergeSort()
+    made.SetField(strings.Copy(field))
+    made.SetDescending(descending)
+    made
+}
+
+struct colorOutputData {
+    overprint bool
+}
+
+enum colorOutputSort {
+    Plain
+    SentinelOutput(cells.Cell<sentinelOutputData>)
+    PlateOutput(cells.Cell<plateOutputData>)
+    SolidOutput(cells.Cell<solidOutputData>)
+}
+
+methods colorOutputSort {
+    fn Clone(self) colorOutputSort {
+        match self {
+            Plain: .Plain
+            SentinelOutput(held): .SentinelOutput(held.Clone())
+            PlateOutput(held): .PlateOutput(held.Clone())
+            SolidOutput(held): .SolidOutput(held.Clone())
+        }
+    }
+
+    fn asSentinelOutput(self, node ColorOutput) SentinelOutput {
+        match self {
+            SentinelOutput(held): SentinelOutput { base = node.Clone() cell = held.Clone() }
+            _: NoSentinelOutput()
+        }
+    }
+
+    fn isSentinelOutput(self) bool {
+        match self {
+            SentinelOutput(_held): true
+            _: false
+        }
+    }
+
+    fn asPlateOutput(self, node ColorOutput) PlateOutput {
+        match self {
+            PlateOutput(held): PlateOutput { base = node.Clone() cell = held.Clone() }
+            _: NoPlateOutput()
+        }
+    }
+
+    fn isPlateOutput(self) bool {
+        match self {
+            PlateOutput(_held): true
+            _: false
+        }
+    }
+
+    fn asSolidOutput(self, node ColorOutput) SolidOutput {
+        match self {
+            SolidOutput(held): SolidOutput { base = node.Clone() cell = held.Clone() }
+            _: NoSolidOutput()
+        }
+    }
+
+    fn isSolidOutput(self) bool {
+        match self {
+            SolidOutput(_held): true
+            _: false
+        }
+    }
+}
+
+struct ColorOutput implements cells.Handle<ColorOutput> {
+    cell cells.Cell<colorOutputData>
+    sort colorOutputSort
+
+    fn Clone(self) ColorOutput { ColorOutput { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other ColorOutput) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Overprint(self) bool { cells.Read(self.cell, fn(data colorOutputData) bool { data.overprint }) }
+
+    fn SetOverprint(self, value bool) void { self.cell.Edit(fn(&data colorOutputData) void capture(value) { data.overprint = value }) }
+
+    fn Map(self, pubValue Publication, spec String, screen Rgba) Rgba {
+        if self.IsSolidOutput() return self.AsSolidOutput().Map(pubValue, spec, screen)
+        if self.IsPlateOutput() return self.AsPlateOutput().Map(pubValue, spec, screen)
+        if self.IsSentinelOutput() return self.AsSentinelOutput().Map(pubValue, spec, screen)
+        panic("abstract")
+    }
+
+    fn MapRaw(self, c Rgba) Rgba {
+        if self.IsSolidOutput() return self.AsSolidOutput().MapRaw(c)
+        if self.IsPlateOutput() return self.AsPlateOutput().MapRaw(c)
+        if self.IsSentinelOutput() return self.AsSentinelOutput().MapRaw(c)
+        self.ownMapRaw(c)
+    }
+
+    fn ownMapRaw(self, c Rgba) Rgba {
+        return c
+    }
+
+    fn MapImage(self, src drawing.Picture) drawing.Picture {
+        if self.IsPlateOutput() return self.AsPlateOutput().MapImage(src)
+        self.ownMapImage(src)
+    }
+
+    fn ownMapImage(self, src drawing.Picture) drawing.Picture {
+        return drawing.NoPicture()
+    }
+
+    fn AsSentinelOutput(self) SentinelOutput { self.sort.asSentinelOutput(self) }
+
+    fn IsSentinelOutput(self) bool { self.sort.isSentinelOutput() }
+
+    fn AsPlateOutput(self) PlateOutput { self.sort.asPlateOutput(self) }
+
+    fn IsPlateOutput(self) bool { self.sort.isPlateOutput() }
+
+    fn AsSolidOutput(self) SolidOutput { self.sort.asSolidOutput(self) }
+
+    fn IsSolidOutput(self) bool { self.sort.isSolidOutput() }
+}
+
+fn NoColorOutput() ColorOutput { ColorOutput { cell = cells.NullCell<colorOutputData>() sort = .Plain } }
+
+fn colorOutputFields() colorOutputData {
+
+    colorOutputData {
+        overprint = false
+    }
+}
+
+struct thesaurusEntryData {
+    part String
+    words cells.List<String>
+}
+
+struct ThesaurusEntry implements cells.Handle<ThesaurusEntry> {
+    cell cells.Cell<thesaurusEntryData>
+
+    fn Clone(self) ThesaurusEntry { ThesaurusEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other ThesaurusEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Part(self) String { cells.Read(self.cell, fn(data thesaurusEntryData) String { strings.Copy(data.part) }) }
+
+    fn SetPart(self, value String) void { self.cell.Edit(fn(&data thesaurusEntryData) void capture(value) { data.part = strings.Copy(value) }) }
+
+    fn Words(self) cells.List<String> { cells.Read(self.cell, fn(data thesaurusEntryData) cells.List<String> { data.words.Clone() }) }
+
+    fn SetWords(self, value cells.List<String>) void { self.cell.Edit(fn(&data thesaurusEntryData) void capture(value) { data.words = value.Clone() }) }
+}
+
+fn NoThesaurusEntry() ThesaurusEntry { ThesaurusEntry { cell = cells.NullCell<thesaurusEntryData>() } }
+
+fn thesaurusEntryFields() thesaurusEntryData {
+
+    thesaurusEntryData {
+        part = ""
+        words = cells.Texts()
+    }
+}
+
+fn freshThesaurusEntry() ThesaurusEntry {
+
+    ThesaurusEntry { cell = cells.NewCell(thesaurusEntryFields()) }
+}
+
+fn NewThesaurusEntry(part String) ThesaurusEntry {
+    const made = freshThesaurusEntry()
+    made.SetPart(strings.Copy(part))
+    made
+}
+
+struct thesaurusData {
+    idxPath String
+    datPath String
+    lang String
+    index cells.Map<String, i64>
+    encoding String
+}
+
+struct Thesaurus implements cells.Handle<Thesaurus> {
+    cell cells.Cell<thesaurusData>
+
+    fn Clone(self) Thesaurus { Thesaurus { cell = self.cell.Clone() } }
+
+    fn Same(self, other Thesaurus) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdxPath(self) String { cells.Read(self.cell, fn(data thesaurusData) String { strings.Copy(data.idxPath) }) }
+
+    fn SetIdxPath(self, value String) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.idxPath = strings.Copy(value) }) }
+
+    fn DatPath(self) String { cells.Read(self.cell, fn(data thesaurusData) String { strings.Copy(data.datPath) }) }
+
+    fn SetDatPath(self, value String) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.datPath = strings.Copy(value) }) }
+
+    fn Lang(self) String { cells.Read(self.cell, fn(data thesaurusData) String { strings.Copy(data.lang) }) }
+
+    fn SetLang(self, value String) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.lang = strings.Copy(value) }) }
+
+    fn Index(self) cells.Map<String, i64> { cells.Read(self.cell, fn(data thesaurusData) cells.Map<String, i64> { data.index.Clone() }) }
+
+    fn SetIndex(self, value cells.Map<String, i64>) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.index = value.Clone() }) }
+
+    fn Encoding(self) String { cells.Read(self.cell, fn(data thesaurusData) String { strings.Copy(data.encoding) }) }
+
+    fn SetEncoding(self, value String) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.encoding = strings.Copy(value) }) }
+
+    fn Decode(self, s String) String {
+        if values.Up(self.Encoding()) == "UTF-8" || values.Up(self.Encoding()) == "UTF8" return values.ValidText(s)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.Convert(values.OctetsOfText(s), "UTF-8", self.Encoding()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return got.Text()
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.ConvertError") {
+                    const e = raised.Clone()
+                    return values.ValidText(s)
+                } else {
+                }
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Load(self) bool {
+        var failure Option<values.Fault> = .None
+        while true {
+            var text Option<String> = .None
+            const got = values.ReadFile(self.IdxPath()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            text = .Some(got.Text())
+            const lines = cells.Split(cells.OrEmpty(text), "\n", 0)
+            if lines.Size() < 2 return false
+            self.SetEncoding(cells.Strip(lines.At(0)))
+            for i in range(2, lines.Size(), 1) {
+                const bar = values.LastIndexOf(lines.At(i), "|", 0)
+                if bar <= 0 continue
+                self.Index().Set(values.Down(self.Decode(cells.Substring(lines.At(i), 0, bar))), numeric.ParseInt64(cells.Strip(cells.Substring(lines.At(i), bar + 1, -1))))
+            }
+            return self.Index().Size() > 0
+        }
+        match failure {
+            Some(e): {
+                return false
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn Lookup(self, word String) cells.List<ThesaurusEntry> {
+        const result = cells.Handles<ThesaurusEntry>()
+        const key = values.Down(cells.Strip(word))
+        if !self.Index().Has(key) return result
+        var failure Option<values.Fault> = .None
+        while true {
+            const f = platform.FileForPath(self.DatPath())
+            const got = streams.OpenFile(cells.OrEmpty(f.GetPath())) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const stream = got.Clone()
+            const got2 = stream.Seek(values.ValueOr<i64>(self.Index().Get(key), 0), streams.SeekType.Set) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const ds = stream.Clone()
+            const got3 = ds.ReadLine(streams.NoCancellable()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const head = cells.CopyOption(got3)
+            if head.IsNone() return result
+            const bar = values.LastIndexOf(cells.OrEmpty(head), "|", 0)
+            const count = numeric.ParseInt(cells.Substring(cells.OrEmpty(head), bar + 1, -1)) if bar >= 0 else 0
+            var i = 0
+            while i < count && i < 200 {
+                const got4 = ds.ReadLine(streams.NoCancellable()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const line = cells.CopyOption(got4)
+                if line.IsNone() break
+                const parts = cells.Split(self.Decode(cells.OrEmpty(line)), "|", 0)
+                if parts.Size() == 0 {
+                    i += 1
+                    continue
+                }
+                const e = NewThesaurusEntry(cells.Strip(values.Replaced(values.Replaced(parts.At(0), "(", ""), ")", "")))
+                for k in range(1, parts.Size(), 1) {
+                    var w = cells.Strip(parts.At(k))
+                    const paren = cells.IndexOf(w, " (", 0)
+                    if paren > 0 {
+                        w = cells.Substring(w, 0, paren)
+                    }
+                    if w != "" && !e.Words().Contains(w) {
+                        e.Words().Add(strings.Copy(w))
+                    }
+                }
+                if e.Words().Size() > 0 {
+                    result.Add(e.Clone())
+                }
+                i += 1
+            }
+            if !failure.IsNone() break
+            break
+        }
+        return result
+    }
+}
+
+fn NoThesaurus() Thesaurus { Thesaurus { cell = cells.NullCell<thesaurusData>() } }
+
+fn thesaurusFields() thesaurusData {
+
+    thesaurusData {
+        idxPath = ""
+        datPath = ""
+        lang = ""
+        index = cells.TextMap<i64>(fn(value i64) i64 { value })
+        encoding = "UTF-8"
+    }
+}
+
+fn freshThesaurus() Thesaurus {
+
+    Thesaurus { cell = cells.NewCell(thesaurusFields()) }
+}
+
+fn NewThesaurus(idx String, dat String, lang String) Thesaurus {
+    const made = freshThesaurus()
+    made.SetIdxPath(strings.Copy(idx))
+    made.SetDatPath(strings.Copy(dat))
+    made.SetLang(strings.Copy(lang))
+    made
+}
+
+@threadlocal
+var thesaurusLoadedKept cells.Map<String, Thesaurus> = cells.NullMap<String, Thesaurus>()
+
+fn ThesaurusLoaded() cells.Map<String, Thesaurus> { thesaurusLoadedKept.With(fn(value cells.Map<String, Thesaurus>) cells.Map<String, Thesaurus> { value.Clone() }) }
+
+fn SetThesaurusLoaded(fresh cells.Map<String, Thesaurus>) void {
+    thesaurusLoadedKept.Edit(fn(&value cells.Map<String, Thesaurus>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ThesaurusSearchDirs() cells.List<String> {
+    const l = cells.Texts()
+    l.Add(values.JoinPath([values.UserDataDirectory(), "mythes"]))
+    for d in values.SystemDataDirectories().Items() {
+        l.Add(values.JoinPath([strings.Copy(d), "mythes"]))
+        l.Add(values.JoinPath([strings.Copy(d), "thesaurus"]))
+    }
+    const extra = values.EnvironmentText("PUBLISH_THESAURUS_PATH")
+    if !extra.IsNone() {
+        for d2 in cells.Split(cells.OrEmpty(extra), ":", 0).Items() {
+            if d2 != "" {
+                l.Add(strings.Copy(d2))
+            }
+        }
+    }
+    return l
+}
+
+fn ThesaurusLanguages() cells.List<String> {
+    const l = cells.Texts()
+    for d in ThesaurusSearchDirs().Items() {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = values.OpenFolder(d) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const dir = got.Clone()
+            var n Option<String> = .None
+            while true {
+                n = dir.ReadName()
+                if !(!n.IsNone()) break
+                if !strings.StartsWith(cells.OrEmpty(n), "th_") || !strings.EndsWith(cells.OrEmpty(n), ".idx") continue
+                var code = cells.Substring(cells.OrEmpty(n), 3, cells.Length(cells.OrEmpty(n)) - 7)
+                if strings.EndsWith(code, "_v2") {
+                    code = cells.Substring(code, 0, cells.Length(code) - 3)
+                }
+                if !l.Contains(code) {
+                    l.Add(strings.Copy(code))
+                }
+            }
+            break
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.FileError") {
+                } else {
+                }
+            }
+            None: {}
+        }
+    }
+    l.Sort(strings.Compare)
+    return l
+}
+
+fn ThesaurusForLanguage(lang String) Thesaurus {
+    if ThesaurusLoaded().IsNull() {
+        SetThesaurusLoaded(cells.TextMap<Thesaurus>(fn(value Thesaurus) Thesaurus { value.Clone() }))
+    }
+    const want = values.Replaced(lang, "-", "_")
+    if ThesaurusLoaded().Has(want) return values.ValueOr<Thesaurus>(ThesaurusLoaded().Get(want), NoThesaurus())
+    for d in ThesaurusSearchDirs().Items() {
+        var failure Option<values.Fault> = .None
+        var failureContinue = false
+        while true {
+            const got = values.OpenFolder(d) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const dir = got.Clone()
+            var n Option<String> = .None
+            var best Option<String> = .None
+            while true {
+                n = dir.ReadName()
+                if !(!n.IsNone()) break
+                if !strings.StartsWith(cells.OrEmpty(n), "th_") || !strings.EndsWith(cells.OrEmpty(n), ".idx") continue
+                const code = values.Replaced(cells.Substring(cells.OrEmpty(n), 3, cells.Length(cells.OrEmpty(n)) - 7), "_v2", "")
+                if code == want {
+                    best = cells.CopyOption(n)
+                    break
+                }
+                if strings.StartsWith(code, cells.Split(want, "_", 0).At(0)) && best.IsNone() {
+                    best = cells.CopyOption(n)
+                }
+            }
+            if best.IsNone() {
+                failureContinue = true
+                break
+            }
+            const idx = values.JoinPath([strings.Copy(d), cells.OrEmpty(best)])
+            const dat = cells.Substring(idx, 0, cells.Length(idx) - 4) + ".dat"
+            if !values.FileExists(dat) {
+                failureContinue = true
+                break
+            }
+            const t = NewThesaurus(idx, dat, want)
+            if t.Load() {
+                ThesaurusLoaded().Set(strings.Copy(want), t.Clone())
+                return t.Clone()
+            }
+            break
+        }
+        if failureContinue {
+            continue
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.FileError") {
+                } else {
+                }
+            }
+            None: {}
+        }
+    }
+    return NoThesaurus()
+}
+
+struct textVariableData {
+    name String
+    kind String
+    text String
+    style String
+    useLast bool
+    before String
+    after String
+}
+
+struct TextVariable implements cells.Handle<TextVariable> {
+    cell cells.Cell<textVariableData>
+
+    fn Clone(self) TextVariable { TextVariable { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextVariable) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data textVariableData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data textVariableData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Kind(self) String { cells.Read(self.cell, fn(data textVariableData) String { strings.Copy(data.kind) }) }
+
+    fn SetKind(self, value String) void { self.cell.Edit(fn(&data textVariableData) void capture(value) { data.kind = strings.Copy(value) }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data textVariableData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data textVariableData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Style(self) String { cells.Read(self.cell, fn(data textVariableData) String { strings.Copy(data.style) }) }
+
+    fn SetStyle(self, value String) void { self.cell.Edit(fn(&data textVariableData) void capture(value) { data.style = strings.Copy(value) }) }
+
+    fn UseLast(self) bool { cells.Read(self.cell, fn(data textVariableData) bool { data.useLast }) }
+
+    fn SetUseLast(self, value bool) void { self.cell.Edit(fn(&data textVariableData) void capture(value) { data.useLast = value }) }
+
+    fn Before(self) String { cells.Read(self.cell, fn(data textVariableData) String { strings.Copy(data.before) }) }
+
+    fn SetBefore(self, value String) void { self.cell.Edit(fn(&data textVariableData) void capture(value) { data.before = strings.Copy(value) }) }
+
+    fn After(self) String { cells.Read(self.cell, fn(data textVariableData) String { strings.Copy(data.after) }) }
+
+    fn SetAfter(self, value String) void { self.cell.Edit(fn(&data textVariableData) void capture(value) { data.after = strings.Copy(value) }) }
+
+    fn Duplicate(self) TextVariable {
+        const v = NewTextVariable(self.Name(), self.Kind())
+        v.SetText(self.Text())
+        v.SetStyle(self.Style())
+        v.SetUseLast(self.UseLast())
+        v.SetBefore(self.Before())
+        v.SetAfter(self.After())
+        return v
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("variable").A("name", self.Name()).A("kind", self.Kind()).A("text", self.Text()).A("style", self.Style()).Ai("last", 1 if self.UseLast() else 0).A("before", self.Before()).A("after", self.After()).End()
+    }
+}
+
+fn NoTextVariable() TextVariable { TextVariable { cell = cells.NullCell<textVariableData>() } }
+
+fn textVariableFields() textVariableData {
+
+    textVariableData {
+        name = ""
+        kind = "custom"
+        text = ""
+        style = ""
+        useLast = false
+        before = ""
+        after = ""
+    }
+}
+
+fn freshTextVariable() TextVariable {
+
+    TextVariable { cell = cells.NewCell(textVariableFields()) }
+}
+
+fn NewTextVariable(name String, kind String) TextVariable {
+    const made = freshTextVariable()
+    made.SetName(strings.Copy(name))
+    made.SetKind(strings.Copy(kind))
+    made
+}
+
+fn TextVariableKinds() cells.List<String> {
+    return cells.TextsOf(["custom", "running", "file", "modified", "created", "output", "chapter"])
+}
+
+fn TextVariableKindLabel(k String) String {
+    if k == "running" return i18n.TrIn("singularity-publish", "Running Header (Paragraph Style)")
+    if k == "file" return i18n.TrIn("singularity-publish", "File Name")
+    if k == "modified" return i18n.TrIn("singularity-publish", "Modification Date")
+    if k == "created" return i18n.TrIn("singularity-publish", "Creation Date")
+    if k == "output" return i18n.TrIn("singularity-publish", "Output Date")
+    if k == "chapter" return i18n.TrIn("singularity-publish", "Chapter Number")
+    return i18n.TrIn("singularity-publish", "Custom Text")
+}
+
+fn TextVariableRead(n xmldoc.Node) TextVariable {
+    const v = NewTextVariable(cells.Or(XmlInAttr(n, "name"), ""), cells.Or(XmlInAttr(n, "kind"), "custom"))
+    v.SetText(cells.Or(XmlInAttr(n, "text"), ""))
+    v.SetStyle(cells.Or(XmlInAttr(n, "style"), ""))
+    v.SetUseLast(XmlInIntAttr(n, "last", 0) == 1)
+    v.SetBefore(cells.Or(XmlInAttr(n, "before"), ""))
+    v.SetAfter(cells.Or(XmlInAttr(n, "after"), ""))
+    return v
+}
+
+struct objectStyleData {
+    name String
+    basedOn String
+    useFill bool
+    useStroke bool
+    useEffects bool
+    useCorner bool
+    useWrap bool
+    useFrame bool
+    usePara bool
+    paraStyle String
+    proto TextFrame
+}
+
+struct ObjectStyle implements cells.Handle<ObjectStyle> {
+    cell cells.Cell<objectStyleData>
+
+    fn Clone(self) ObjectStyle { ObjectStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other ObjectStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data objectStyleData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn BasedOn(self) String { cells.Read(self.cell, fn(data objectStyleData) String { strings.Copy(data.basedOn) }) }
+
+    fn SetBasedOn(self, value String) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.basedOn = strings.Copy(value) }) }
+
+    fn UseFill(self) bool { cells.Read(self.cell, fn(data objectStyleData) bool { data.useFill }) }
+
+    fn SetUseFill(self, value bool) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.useFill = value }) }
+
+    fn UseStroke(self) bool { cells.Read(self.cell, fn(data objectStyleData) bool { data.useStroke }) }
+
+    fn SetUseStroke(self, value bool) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.useStroke = value }) }
+
+    fn UseEffects(self) bool { cells.Read(self.cell, fn(data objectStyleData) bool { data.useEffects }) }
+
+    fn SetUseEffects(self, value bool) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.useEffects = value }) }
+
+    fn UseCorner(self) bool { cells.Read(self.cell, fn(data objectStyleData) bool { data.useCorner }) }
+
+    fn SetUseCorner(self, value bool) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.useCorner = value }) }
+
+    fn UseWrap(self) bool { cells.Read(self.cell, fn(data objectStyleData) bool { data.useWrap }) }
+
+    fn SetUseWrap(self, value bool) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.useWrap = value }) }
+
+    fn UseFrame(self) bool { cells.Read(self.cell, fn(data objectStyleData) bool { data.useFrame }) }
+
+    fn SetUseFrame(self, value bool) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.useFrame = value }) }
+
+    fn UsePara(self) bool { cells.Read(self.cell, fn(data objectStyleData) bool { data.usePara }) }
+
+    fn SetUsePara(self, value bool) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.usePara = value }) }
+
+    fn ParaStyle(self) String { cells.Read(self.cell, fn(data objectStyleData) String { strings.Copy(data.paraStyle) }) }
+
+    fn SetParaStyle(self, value String) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.paraStyle = strings.Copy(value) }) }
+
+    fn Proto(self) TextFrame { cells.Read(self.cell, fn(data objectStyleData) TextFrame { data.proto.Clone() }) }
+
+    fn SetProto(self, value TextFrame) void { self.cell.Edit(fn(&data objectStyleData) void capture(value) { data.proto = value.Clone() }) }
+
+    fn Duplicate(self) ObjectStyle {
+        const o = NewObjectStyle(self.Name())
+        o.SetBasedOn(self.BasedOn())
+        o.SetUseFill(self.UseFill())
+        o.SetUseStroke(self.UseStroke())
+        o.SetUseEffects(self.UseEffects())
+        o.SetUseCorner(self.UseCorner())
+        o.SetUseWrap(self.UseWrap())
+        o.SetUseFrame(self.UseFrame())
+        o.SetUsePara(self.UsePara())
+        o.SetParaStyle(self.ParaStyle())
+        o.SetProto(self.Proto().Duplicate().AsTextFrame())
+        return o
+    }
+
+    fn ApplySelf(self, pubValue Publication, it Item) void {
+        const p = self.Proto()
+        if self.UseFill() {
+            it.SetFill(p.base.Fill().Duplicate())
+        }
+        if self.UseStroke() {
+            it.SetStroke(p.base.Stroke().Duplicate())
+        }
+        if self.UseEffects() {
+            it.SetOpacity(p.base.Opacity())
+            it.SetShadow(p.base.Shadow().Duplicate())
+            it.SetEffects(p.base.Effects().Duplicate())
+            it.SetBorderArt(p.base.BorderArt().Duplicate())
+        }
+        if self.UseCorner() {
+            it.SetCorner(p.base.Corner())
+            it.SetCornerRadius(p.base.CornerRadius())
+        }
+        if self.UseWrap() {
+            it.SetWrap(p.base.Wrap())
+            it.SetWrapOffset(p.base.WrapOffset())
+            it.SetWrapSide(p.base.WrapSide())
+        }
+        const t = it.AsTextFrame()
+        if t.IsNull() return
+        if self.UseFrame() {
+            t.SetInsetLeft(p.InsetLeft())
+            t.SetInsetTop(p.InsetTop())
+            t.SetInsetRight(p.InsetRight())
+            t.SetInsetBottom(p.InsetBottom())
+            t.SetColumns(p.Columns())
+            t.SetGutter(p.Gutter())
+            t.SetValign(p.Valign())
+        }
+        if self.UsePara() && self.ParaStyle() != "" && !pubValue.Styles().FindParagraph(self.ParaStyle()).IsNull() && pubValue.Stories().Has(t.Story()) {
+            for para in pubValue.Story(t.Story()).Paras().Items() {
+                para.SetStyle(self.ParaStyle())
+            }
+        }
+    }
+
+    fn ApplyTo(self, pubValue Publication, it Item) void {
+        const chain = cells.Handles<ObjectStyle>()
+        var cur = self.Clone()
+        var guard = 0
+        while true {
+            var holds = !cur.IsNull()
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 16
+            }
+            if !(holds && !chain.Contains(cur)) break
+            chain.Insert(0, cur.Clone())
+            cur = pubValue.ObjectStyle(cur.BasedOn()) if cur.BasedOn() != "" else NoObjectStyle()
+        }
+        for s in chain.Items() {
+            s.ApplySelf(pubValue, it)
+        }
+        it.SetObjectStyle(self.Name())
+    }
+
+    fn Flags(self) String {
+        const sb = cells.NewWriter()
+        if self.UseFill() {
+            sb.Append("fill ")
+        }
+        if self.UseStroke() {
+            sb.Append("stroke ")
+        }
+        if self.UseEffects() {
+            sb.Append("effects ")
+        }
+        if self.UseCorner() {
+            sb.Append("corner ")
+        }
+        if self.UseWrap() {
+            sb.Append("wrap ")
+        }
+        if self.UseFrame() {
+            sb.Append("frame ")
+        }
+        if self.UsePara() {
+            sb.Append("para ")
+        }
+        return cells.Strip(sb.Text())
+    }
+
+    fn SetFlags(self, f String) void {
+        const set = cells.TextSet()
+        for w in cells.Split(f, " ", 0).Items() {
+            if w != "" {
+                discard set.Add(strings.Copy(w))
+            }
+        }
+        self.SetUseFill(set.Has("fill"))
+        self.SetUseStroke(set.Has("stroke"))
+        self.SetUseEffects(set.Has("effects"))
+        self.SetUseCorner(set.Has("corner"))
+        self.SetUseWrap(set.Has("wrap"))
+        self.SetUseFrame(set.Has("frame"))
+        self.SetUsePara(set.Has("para"))
+    }
+}
+
+fn NoObjectStyle() ObjectStyle { ObjectStyle { cell = cells.NullCell<objectStyleData>() } }
+
+fn objectStyleFields() objectStyleData {
+
+    objectStyleData {
+        name = ""
+        basedOn = ""
+        useFill = true
+        useStroke = true
+        useEffects = true
+        useCorner = true
+        useWrap = true
+        useFrame = true
+        usePara = false
+        paraStyle = ""
+        proto = NewTextFrame()
+    }
+}
+
+fn freshObjectStyle() ObjectStyle {
+
+    ObjectStyle { cell = cells.NewCell(objectStyleFields()) }
+}
+
+fn NewObjectStyle(name String) ObjectStyle {
+    const made = freshObjectStyle()
+    made.SetName(strings.Copy(name))
+    made
+}
+
+fn ObjectStyleFromItem(name String, it Item, pubValue Publication) ObjectStyle {
+    const o = NewObjectStyle(name)
+    const p = o.Proto()
+    p.base.SetFill(it.Fill().Duplicate())
+    p.base.SetStroke(it.Stroke().Duplicate())
+    p.base.SetOpacity(it.Opacity())
+    p.base.SetShadow(it.Shadow().Duplicate())
+    p.base.SetEffects(it.Effects().Duplicate())
+    p.base.SetBorderArt(it.BorderArt().Duplicate())
+    p.base.SetCorner(it.Corner())
+    p.base.SetCornerRadius(it.CornerRadius())
+    p.base.SetWrap(it.Wrap())
+    p.base.SetWrapOffset(it.WrapOffset())
+    p.base.SetWrapSide(it.WrapSide())
+    const t = it.AsTextFrame()
+    o.SetUseFrame(!t.IsNull())
+    if !t.IsNull() {
+        p.SetInsetLeft(t.InsetLeft())
+        p.SetInsetTop(t.InsetTop())
+        p.SetInsetRight(t.InsetRight())
+        p.SetInsetBottom(t.InsetBottom())
+        p.SetColumns(t.Columns())
+        p.SetGutter(t.Gutter())
+        p.SetValign(t.Valign())
+        const st = pubValue.Story(t.Story())
+        if st.Paras().Size() > 0 {
+            o.SetParaStyle(st.Paras().At(0).Style())
+        }
+    }
+    return o
+}
+
+struct anchorSpecData {
+    mode i32
+    xRef i32
+    xOffset f64
+    yOffset f64
+}
+
+struct AnchorSpec implements cells.Handle<AnchorSpec> {
+    cell cells.Cell<anchorSpecData>
+
+    fn Clone(self) AnchorSpec { AnchorSpec { cell = self.cell.Clone() } }
+
+    fn Same(self, other AnchorSpec) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Mode(self) i32 { cells.Read(self.cell, fn(data anchorSpecData) i32 { data.mode }) }
+
+    fn SetMode(self, value i32) void { self.cell.Edit(fn(&data anchorSpecData) void capture(value) { data.mode = value }) }
+
+    fn XRef(self) i32 { cells.Read(self.cell, fn(data anchorSpecData) i32 { data.xRef }) }
+
+    fn SetXRef(self, value i32) void { self.cell.Edit(fn(&data anchorSpecData) void capture(value) { data.xRef = value }) }
+
+    fn XOffset(self) f64 { cells.Read(self.cell, fn(data anchorSpecData) f64 { data.xOffset }) }
+
+    fn SetXOffset(self, value f64) void { self.cell.Edit(fn(&data anchorSpecData) void capture(value) { data.xOffset = value }) }
+
+    fn YOffset(self) f64 { cells.Read(self.cell, fn(data anchorSpecData) f64 { data.yOffset }) }
+
+    fn SetYOffset(self, value f64) void { self.cell.Edit(fn(&data anchorSpecData) void capture(value) { data.yOffset = value }) }
+
+    fn Duplicate(self) AnchorSpec {
+        const a = NewAnchorSpec()
+        a.SetMode(self.Mode())
+        a.SetXRef(self.XRef())
+        a.SetXOffset(self.XOffset())
+        a.SetYOffset(self.YOffset())
+        return a
+    }
+
+    fn Inline(self) bool {
+        return self.Mode() == 0
+    }
+}
+
+fn NoAnchorSpec() AnchorSpec { AnchorSpec { cell = cells.NullCell<anchorSpecData>() } }
+
+fn anchorSpecFields() anchorSpecData {
+
+    anchorSpecData {
+        mode = 0
+        xRef = 0
+        xOffset = 0.0
+        yOffset = 0.0
+    }
+}
+
+fn freshAnchorSpec() AnchorSpec {
+
+    AnchorSpec { cell = cells.NewCell(anchorSpecFields()) }
+}
+
+fn NewAnchorSpec() AnchorSpec {
+    const made = freshAnchorSpec()
+    made
+}
+
+fn AnchorSpecField() String { "anchor" }
+
+struct tableFlowData {
+    made bool
+}
+
+struct TableFlow implements cells.Handle<TableFlow> {
+    cell cells.Cell<tableFlowData>
+
+    fn Clone(self) TableFlow { TableFlow { cell = self.cell.Clone() } }
+
+    fn Same(self, other TableFlow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTableFlow() TableFlow { TableFlow { cell = cells.NullCell<tableFlowData>() } }
+
+fn tableFlowFields() tableFlowData {
+
+    tableFlowData {
+        made = true
+    }
+}
+
+fn freshTableFlow() TableFlow {
+
+    TableFlow { cell = cells.NewCell(tableFlowFields()) }
+}
+
+fn NewTableFlow() TableFlow {
+    const made = freshTableFlow()
+    made
+}
+
+fn TableFlowHead(pubValue Publication, t TableItem) TableItem {
+    var cur = t.Clone()
+    var guard = 0
+    while true {
+        var holds = cur.ContinueFrom() != 0
+        if holds {
+            const before = guard
+            guard += 1
+            holds = before < 1000
+        }
+        if !holds break
+        const r = pubValue.FindItem(cur.ContinueFrom())
+        const prev = r.Item().AsTableItem() if !r.IsNull() else NoTableItem()
+        if prev.IsNull() break
+        cur = prev.Clone()
+    }
+    return cur
+}
+
+fn TableFlowChain(pubValue Publication, t TableItem) cells.List<TableItem> {
+    const list = cells.Handles<TableItem>()
+    var cur = TableFlowHead(pubValue, t)
+    while !cur.IsNull() && !list.Contains(cur) && list.Size() < 1000 {
+        list.Add(cur.Clone())
+        if cur.ContinueTo() == 0 break
+        const r = pubValue.FindItem(cur.ContinueTo())
+        cur = r.Item().AsTableItem() if !r.IsNull() else NoTableItem()
+    }
+    return list
+}
+
+fn TableFlowAssign(pubValue Publication, t TableItem, &overset bool) cells.List<cells.List<i32>> {
+    const tables = TableFlowChain(pubValue, t)
+    const master = tables.At(0)
+    const result = cells.Handles<cells.List<i32>>()
+    const hdr = numeric.ClampInt(master.HeaderRows(), 0, master.Rows())
+    var hdrH = 0.0
+    for r in range(0, hdr, 1) {
+        hdrH = hdrH + master.RowH().At(r)
+    }
+    var next = hdr
+    for i in range(0, tables.Size(), 1) {
+        const rows = cells.Ints()
+        var used = 0.0
+        if i == 0 || master.RepeatHeader() {
+            for r in range(0, hdr, 1) {
+                rows.Add(r)
+            }
+            used = hdrH
+        }
+        var placedBody = false
+        while next < master.Rows() {
+            var span = 1
+            var c = 0
+            while c < master.Cols() {
+                const cell = master.Cells().At(next).At(c)
+                if !cell.Covered() {
+                    span = numeric.MaxInt(span, cell.RowSpan())
+                }
+                c += 1
+            }
+            var hh = 0.0
+            var r = next
+            while r < next + span && r < master.Rows() {
+                hh = hh + master.RowH().At(r)
+                r += 1
+            }
+            if used + hh > tables.At(i).base.H() + 0.01 && placedBody break
+            var r2 = next
+            while r2 < next + span && r2 < master.Rows() {
+                rows.Add(r2)
+                r2 += 1
+            }
+            used += hh
+            next += span
+            placedBody = true
+        }
+        result.Add(rows.Clone())
+    }
+    overset = next < master.Rows()
+    return result
+}
+
+fn TableFlowRowsFor(pubValue Publication, t TableItem, &master TableItem, &overset bool) cells.List<i32> {
+    master = TableFlowHead(pubValue, t)
+    if !t.Flows() {
+        overset = false
+        const all = cells.Ints()
+        var r = 0
+        while r < t.Rows() {
+            all.Add(r)
+            r += 1
+        }
+        return all
+    }
+    const tables = TableFlowChain(pubValue, t)
+    const parts = TableFlowAssign(pubValue, t, &overset)
+    const idx = tables.IndexOf(t)
+    if idx < 0 return cells.Ints()
+    if idx < tables.Size() - 1 {
+        overset = false
+    }
+    return parts.At(idx)
+}

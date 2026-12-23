@@ -1,0 +1,878 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct docxWriterData {
+    pubValue Publication
+    cache LayoutCache
+    renderer Renderer
+    rels cells.List<String>
+    mediaRel cells.Map<String, String>
+    linkRel cells.Map<String, String>
+    mediaNames cells.List<String>
+    mediaData cells.List<values.Octets>
+    styleIds cells.Map<String, String>
+    relCounter i32
+    shapeId i32
+}
+
+struct DocxWriter implements cells.Handle<DocxWriter> {
+    cell cells.Cell<docxWriterData>
+
+    fn Clone(self) DocxWriter { DocxWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocxWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data docxWriterData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Cache(self) LayoutCache { cells.Read(self.cell, fn(data docxWriterData) LayoutCache { data.cache.Clone() }) }
+
+    fn SetCache(self, value LayoutCache) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn Renderer(self) Renderer { cells.Read(self.cell, fn(data docxWriterData) Renderer { data.renderer.Clone() }) }
+
+    fn SetRenderer(self, value Renderer) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.renderer = value.Clone() }) }
+
+    fn Rels(self) cells.List<String> { cells.Read(self.cell, fn(data docxWriterData) cells.List<String> { data.rels.Clone() }) }
+
+    fn SetRels(self, value cells.List<String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.rels = value.Clone() }) }
+
+    fn MediaRel(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, String> { data.mediaRel.Clone() }) }
+
+    fn SetMediaRel(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.mediaRel = value.Clone() }) }
+
+    fn LinkRel(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, String> { data.linkRel.Clone() }) }
+
+    fn SetLinkRel(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.linkRel = value.Clone() }) }
+
+    fn MediaNames(self) cells.List<String> { cells.Read(self.cell, fn(data docxWriterData) cells.List<String> { data.mediaNames.Clone() }) }
+
+    fn SetMediaNames(self, value cells.List<String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.mediaNames = value.Clone() }) }
+
+    fn MediaData(self) cells.List<values.Octets> { cells.Read(self.cell, fn(data docxWriterData) cells.List<values.Octets> { data.mediaData.Clone() }) }
+
+    fn SetMediaData(self, value cells.List<values.Octets>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.mediaData = value.Clone() }) }
+
+    fn StyleIds(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, String> { data.styleIds.Clone() }) }
+
+    fn SetStyleIds(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.styleIds = value.Clone() }) }
+
+    fn RelCounter(self) i32 { cells.Read(self.cell, fn(data docxWriterData) i32 { data.relCounter }) }
+
+    fn SetRelCounter(self, value i32) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.relCounter = value }) }
+
+    fn ShapeId(self) i32 { cells.Read(self.cell, fn(data docxWriterData) i32 { data.shapeId }) }
+
+    fn SetShapeId(self, value i32) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.shapeId = value }) }
+
+    fn Hex(self, spec String) String {
+        return values.Up(cells.Substring(self.Pub().ResolveScreen(spec).ToHex(), 1, -1))
+    }
+
+    fn StyleId(self, name String) String {
+        if self.StyleIds().Has(name) return cells.OrEmpty(self.StyleIds().Get(name))
+        const sb = cells.NewWriter()
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(name, &i, &c) {
+            if cells.IsAlphanumeric(c) {
+                sb.AppendChar(c)
+            }
+        }
+        var id = sb.Text() if sb.Text() != "" else "Style"
+        const baseId = strings.Copy(id)
+        var k = 2
+        while self.StyleIds().Values().Contains(id) {
+            const before = k
+            k += 1
+            id = baseId + format.I32(before)
+        }
+        self.StyleIds().Set(strings.Copy(name), strings.Copy(id))
+        return id
+    }
+
+    fn AddMedia(self, data values.Octets, ext String) String {
+        const key = platform.ComputeForOctets(platform.ChecksumType.Sha1, data)
+        if self.MediaRel().Has(key) return cells.OrEmpty(self.MediaRel().Get(key))
+        const name = "image" + format.I32(self.MediaNames().Size() + 1) + "." + ext
+        self.MediaNames().Add(strings.Copy(name))
+        self.MediaData().Add(data.Copy())
+        const before = self.RelCounter()
+        self.SetRelCounter(self.RelCounter() + 1)
+        const id = "rId" + format.I32(before)
+        self.Rels().Add("<Relationship Id=\"" + id + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/" + name + "\"/>")
+        self.MediaRel().Set(strings.Copy(key), strings.Copy(id))
+        return id
+    }
+
+    fn AddLink(self, url String) String {
+        if self.LinkRel().Has(url) return cells.OrEmpty(self.LinkRel().Get(url))
+        const before = self.RelCounter()
+        self.SetRelCounter(self.RelCounter() + 1)
+        const id = "rId" + format.I32(before)
+        self.Rels().Add("<Relationship Id=\"" + id + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"" + XmlOutEsc(url) + "\" TargetMode=\"External\"/>")
+        self.LinkRel().Set(strings.Copy(url), strings.Copy(id))
+        return id
+    }
+
+    fn Rpr(self, x XmlOut, f CharFormat, full bool) void {
+        discard x.Start("w:rPr")
+        self.RprInner(x, f, full)
+        discard x.End()
+    }
+
+    fn RprInner(self, x XmlOut, f CharFormat, full bool) void {
+        if !f.Font().IsNone() {
+            discard x.Start("w:rFonts").A("w:ascii", cells.OrEmpty(f.Font())).A("w:hAnsi", cells.OrEmpty(f.Font())).A("w:cs", cells.OrEmpty(f.Font())).End()
+        }
+        if f.Bold() >= 0 && (full || f.Bold() == 1) {
+            discard x.Start("w:b").A("w:val", "1" if f.Bold() == 1 else "0").End()
+        }
+        if f.Italic() >= 0 && (full || f.Italic() == 1) {
+            discard x.Start("w:i").A("w:val", "1" if f.Italic() == 1 else "0").End()
+        }
+        if f.Caps() == 1 {
+            discard x.Empty("w:caps")
+        }
+        if f.Caps() == 2 {
+            discard x.Empty("w:smallCaps")
+        }
+        if f.Strike() == 1 {
+            discard x.Empty("w:strike")
+        }
+        if !f.OutlineColor().IsNone() && !cells.IsText(f.OutlineColor(), "") && f.OutlineWidth() > 0.0 {
+            discard x.Empty("w:outline")
+        }
+        if f.TextShadow() == 1 {
+            discard x.Empty("w:shadow")
+        }
+        if f.Emboss() == 1 {
+            discard x.Empty("w:emboss")
+        }
+        if f.Emboss() == 2 {
+            discard x.Empty("w:imprint")
+        }
+        if !f.Color().IsNone() {
+            discard x.Start("w:color").A("w:val", self.Hex(cells.OrEmpty(f.Color()))).End()
+        }
+        if !numeric.IsNaN(f.Tracking()) && numeric.Abs(f.Tracking()) > 0.01 && !numeric.IsNaN(f.Size()) {
+            discard x.Start("w:spacing").Ai("w:val", i64.From(DocxWriterTwips(f.Size() * f.Tracking() / 1000.0))).End()
+        }
+        if !numeric.IsNaN(f.Size()) {
+            discard x.Start("w:sz").Ai("w:val", i64.From(values.IntOfF64(numeric.Round(f.Size() * 2.0)))).End()
+            discard x.Start("w:szCs").Ai("w:val", i64.From(values.IntOfF64(numeric.Round(f.Size() * 2.0)))).End()
+        }
+        if f.Underline() == 1 {
+            discard x.Start("w:u").A("w:val", "single").End()
+        }
+        if f.Position() == 1 {
+            discard x.Start("w:vertAlign").A("w:val", "superscript").End()
+        }
+        if f.Position() == 2 {
+            discard x.Start("w:vertAlign").A("w:val", "subscript").End()
+        }
+        if !f.Lang().IsNone() && !cells.IsText(f.Lang(), "") {
+            discard x.Start("w:lang").A("w:val", cells.OrEmpty(f.Lang())).End()
+        }
+    }
+
+    fn PprBody(self, x XmlOut, pf ParaFormat) void {
+        if pf.KeepNext() == 1 {
+            discard x.Empty("w:keepNext")
+        }
+        if pf.KeepLines() == 1 {
+            discard x.Empty("w:keepLines")
+        }
+        const tabs = TabStopParse(pf.Tabs())
+        if tabs.Size() > 0 {
+            discard x.Start("w:tabs")
+            for t in tabs.Items() {
+                const v = "right" if t.Kind() == TabKind.Right else ("center" if t.Kind() == TabKind.Center else ("decimal" if t.Kind() == TabKind.Decimal else "left"))
+                discard x.Start("w:tab").A("w:val", v).Ai("w:pos", i64.From(DocxWriterTwips(t.Pos())))
+                if t.Leader() == "." {
+                    discard x.A("w:leader", "dot")
+                } else {
+                    if t.Leader() == "-" {
+                        discard x.A("w:leader", "hyphen")
+                    } else {
+                        if t.Leader() == "_" {
+                            discard x.A("w:leader", "underscore")
+                        }
+                    }
+                }
+                discard x.End()
+            }
+            discard x.End()
+        }
+        if !numeric.IsNaN(pf.SpaceBefore()) || !numeric.IsNaN(pf.SpaceAfter()) || !numeric.IsNaN(pf.Leading()) && pf.Leading() > 0.01 {
+            discard x.Start("w:spacing")
+            if !numeric.IsNaN(pf.SpaceBefore()) {
+                discard x.Ai("w:before", i64.From(DocxWriterTwips(pf.SpaceBefore())))
+            }
+            if !numeric.IsNaN(pf.SpaceAfter()) {
+                discard x.Ai("w:after", i64.From(DocxWriterTwips(pf.SpaceAfter())))
+            }
+            if !numeric.IsNaN(pf.Leading()) && pf.Leading() > 0.01 {
+                discard x.Ai("w:line", i64.From(DocxWriterTwips(pf.Leading()))).A("w:lineRule", "exact")
+            }
+            discard x.End()
+        }
+        if !numeric.IsNaN(pf.LeftIndent()) || !numeric.IsNaN(pf.RightIndent()) || !numeric.IsNaN(pf.FirstIndent()) {
+            discard x.Start("w:ind")
+            if !numeric.IsNaN(pf.LeftIndent()) {
+                discard x.Ai("w:left", i64.From(DocxWriterTwips(pf.LeftIndent())))
+            }
+            if !numeric.IsNaN(pf.RightIndent()) {
+                discard x.Ai("w:right", i64.From(DocxWriterTwips(pf.RightIndent())))
+            }
+            if !numeric.IsNaN(pf.FirstIndent()) {
+                if pf.FirstIndent() < 0.0 {
+                    discard x.Ai("w:hanging", i64.From(DocxWriterTwips(-pf.FirstIndent())))
+                } else {
+                    discard x.Ai("w:firstLine", i64.From(DocxWriterTwips(pf.FirstIndent())))
+                }
+            }
+            discard x.End()
+        }
+        if pf.Align() >= 0 {
+            const jc = cells.TextsOf(["left", "center", "right", "both", "distribute"])
+            discard x.Start("w:jc").A("w:val", jc.At(numeric.ClampInt(pf.Align(), 0, 4))).End()
+        }
+    }
+
+    fn StylesXml(self) String {
+        const x = NewXmlOut(true)
+        discard x.Start("w:styles").A("xmlns:w", DocxWriterW())
+        discard x.Start("w:docDefaults").Start("w:rPrDefault")
+        self.Rpr(x, CharFormatDefaults(), false)
+        discard x.End().End()
+        for ps in self.Pub().Styles().Paragraph().Items() {
+            discard x.Start("w:style").A("w:type", "paragraph").A("w:styleId", self.StyleId(ps.Name()))
+            if ps.Name() == StyleSheetBasic() {
+                discard x.A("w:default", "1")
+            }
+            discard x.Start("w:name").A("w:val", ps.Name()).End()
+            if ps.BasedOn() != "" {
+                discard x.Start("w:basedOn").A("w:val", self.StyleId(ps.BasedOn())).End()
+            }
+            if ps.Next() != "" {
+                discard x.Start("w:next").A("w:val", self.StyleId(ps.Next())).End()
+            }
+            discard x.Empty("w:qFormat")
+            discard x.Start("w:pPr")
+            self.PprBody(x, ps.Para())
+            discard x.End()
+            self.Rpr(x, ps.Chars(), true)
+            discard x.End()
+        }
+        for cs in self.Pub().Styles().Character().Items() {
+            discard x.Start("w:style").A("w:type", "character").A("w:styleId", self.StyleId("char " + cs.Name()))
+            discard x.Start("w:name").A("w:val", cs.Name()).End()
+            if cs.BasedOn() != "" {
+                discard x.Start("w:basedOn").A("w:val", self.StyleId("char " + cs.BasedOn())).End()
+            }
+            self.Rpr(x, cs.Chars(), true)
+            discard x.End()
+        }
+        discard x.End()
+        return x.Finish()
+    }
+
+    fn RunsOf(self, x XmlOut, p Paragraph, pageIndex i32) void {
+        const fc = NewFieldContext(self.Pub())
+        fc.SetPageIndex(pageIndex)
+        for r in p.Runs().Items() {
+            const text = fc.Resolve(r.Field()) if r.Field() != "" else r.Text()
+            if text == "" continue
+            const link = r.Fmt().Link()
+            const openLink = !link.IsNone() && !cells.IsText(link, "")
+            if openLink {
+                discard x.Start("w:hyperlink")
+                if strings.StartsWith(cells.OrEmpty(link), "bookmark:") {
+                    discard x.A("w:anchor", RendererDestName(cells.Substring(cells.OrEmpty(link), 9, -1)))
+                } else {
+                    if strings.StartsWith(cells.OrEmpty(link), "page:") {
+                        discard x.A("w:anchor", "page-" + format.I32(numeric.ParseInt(cells.Substring(cells.OrEmpty(link), 5, -1)) + 1))
+                    } else {
+                        discard x.A("r:id", self.AddLink(HtmlExportLinkHref(cells.OrEmpty(link))))
+                    }
+                }
+            }
+            discard x.Start("w:r")
+            const ownValue = r.Fmt().Duplicate()
+            ownValue.SetLink(.None)
+            if r.Cstyle() != "" || !ownValue.IsEmpty() {
+                discard x.Start("w:rPr")
+                if r.Cstyle() != "" {
+                    discard x.Start("w:rStyle").A("w:val", self.StyleId("char " + r.Cstyle())).End()
+                }
+                self.RprInner(x, ownValue, false)
+                discard x.End()
+            }
+            const parts = cells.Split(values.Replaced(text, "­", ""), " ", 0)
+            for i in range(0, parts.Size(), 1) {
+                if i > 0 {
+                    discard x.Empty("w:br")
+                }
+                const tabs = cells.Split(parts.At(i), "\t", 0)
+                for k in range(0, tabs.Size(), 1) {
+                    if k > 0 {
+                        discard x.Empty("w:tab")
+                    }
+                    if tabs.At(k) != "" {
+                        discard x.Start("w:t").A("xml:space", "preserve").Text(values.Replaced(tabs.At(k), "​", "")).End()
+                    }
+                }
+            }
+            discard x.End()
+            if openLink {
+                discard x.End()
+            }
+        }
+    }
+
+    fn Paragraph(self, x XmlOut, p Paragraph, pageIndex i32) void {
+        discard x.Start("w:p")
+        discard x.Start("w:pPr")
+        discard x.Start("w:pStyle").A("w:val", self.StyleId(p.Style())).End()
+        self.PprBody(x, p.Fmt())
+        discard x.End()
+        self.RunsOf(x, p, pageIndex)
+        discard x.End()
+    }
+
+    fn StoryBody(self, x XmlOut, st Story, pageIndex i32) void {
+        if st.Paras().Size() == 0 {
+            discard x.Empty("w:p")
+            return
+        }
+        for p in st.Paras().Items() {
+            self.Paragraph(x, p, pageIndex)
+        }
+    }
+
+    fn AnchorOpen(self, x XmlOut, it Item, r Rect, name String, descr String) void {
+        discard x.Start("w:r").Start("w:drawing")
+        discard x.Start("wp:anchor").Ai("distT", 0).Ai("distB", 0).Ai("distL", 0).Ai("distR", 0).Ai("simplePos", 0).Ai("relativeHeight", i64.From(251658240 + self.ShapeId())).Ai("behindDoc", 1 if it.Wrap() == WrapMode.Behind else 0).Ai("locked", 1 if it.Locked() else 0).Ai("layoutInCell", 1).Ai("allowOverlap", 1)
+        discard x.Start("wp:simplePos").Ai("x", 0).Ai("y", 0).End()
+        discard x.Start("wp:positionH").A("relativeFrom", "page").Start("wp:posOffset").Text(format.I64(DocxWriterEmu(r.X))).End().End()
+        discard x.Start("wp:positionV").A("relativeFrom", "page").Start("wp:posOffset").Text(format.I64(DocxWriterEmu(r.Y))).End().End()
+        discard x.Start("wp:extent").A("cx", format.I64(DocxWriterEmu(numeric.Max(1.0, r.W)))).A("cy", format.I64(DocxWriterEmu(numeric.Max(1.0, r.H)))).End()
+        discard x.Start("wp:effectExtent").Ai("l", 0).Ai("t", 0).Ai("r", 0).Ai("b", 0).End()
+        if it.Wrap().Wraps() {
+            discard x.Start("wp:wrapSquare").A("wrapText", "bothSides").End()
+        } else {
+            discard x.Empty("wp:wrapNone")
+        }
+        discard x.Start("wp:docPr").Ai("id", i64.From(self.ShapeId())).A("name", strings.Copy(name) if name != "" else "Shape " + format.I32(self.ShapeId())).A("descr", descr)
+        if it.AltDecorative() {
+            discard x.Ai("hidden", 0)
+        }
+        discard x.End()
+        self.SetShapeId(self.ShapeId() + 1)
+        discard x.Start("wp:cNvGraphicFramePr").End()
+    }
+
+    fn AnchorClose(self, x XmlOut) void {
+        discard x.End().End().End()
+    }
+
+    fn SpPr(self, x XmlOut, it Item, w f64, h f64, geom String) void {
+        discard x.Start("wps:spPr")
+        discard x.Start("a:xfrm")
+        if it.Rotation() != 0.0 {
+            discard x.A("rot", format.I64(values.LongOfF64(numeric.Round(it.Rotation() * 60000.0))))
+        }
+        if it.FlipH() {
+            discard x.Ai("flipH", 1)
+        }
+        if it.FlipV() {
+            discard x.Ai("flipV", 1)
+        }
+        discard x.Start("a:off").Ai("x", 0).Ai("y", 0).End()
+        discard x.Start("a:ext").A("cx", format.I64(DocxWriterEmu(w))).A("cy", format.I64(DocxWriterEmu(h))).End()
+        discard x.End()
+        const s = it.AsShapeItem()
+        if !s.IsNull() && (s.Shape() == ShapeKind.Path || s.Shape() == ShapeKind.Polygon || s.Shape() == ShapeKind.Star) && geom == "cust" {
+            const pts = s.LocalPoints()
+            discard x.Start("a:custGeom").Empty("a:avLst").Empty("a:gdLst").Empty("a:ahLst").Empty("a:cxnLst")
+            discard x.Start("a:rect").A("l", "0").A("t", "0").A("r", "r").A("b", "b").End()
+            discard x.Start("a:pathLst").Start("a:path").A("w", format.I64(DocxWriterEmu(w))).A("h", format.I64(DocxWriterEmu(h)))
+            for i in range(0, pts.Size(), 1) {
+                discard x.Start("a:moveTo" if i == 0 else "a:lnTo").Start("a:pt").A("x", format.I64(DocxWriterEmu(pts.At(i).X))).A("y", format.I64(DocxWriterEmu(pts.At(i).Y))).End().End()
+            }
+            if s.Closed() || s.Shape() != ShapeKind.Path {
+                discard x.Empty("a:close")
+            }
+            discard x.End().End().End()
+        } else {
+            discard x.Start("a:prstGeom").A("prst", geom).Empty("a:avLst").End()
+        }
+        if it.Fill().Kind() == FillKind.Solid && it.Fill().Color() != ColorRefNone() {
+            discard x.Start("a:solidFill").Start("a:srgbClr").A("val", self.Hex(it.Fill().Color()))
+            const c = self.Pub().ResolveScreen(it.Fill().Color())
+            if c.A < 0.999 {
+                discard x.Start("a:alpha").Ai("val", i64.From(values.IntOfF64(numeric.Round(c.A * 100000.0)))).End()
+            }
+            discard x.End().End()
+        } else {
+            if (it.Fill().Kind() == FillKind.Linear || it.Fill().Kind() == FillKind.Radial) && it.Fill().Stops().Size() >= 2 {
+                discard x.Start("a:gradFill").Start("a:gsLst")
+                for st in it.Fill().Stops().Items() {
+                    discard x.Start("a:gs").Ai("pos", i64.From(values.IntOfF64(numeric.Round(st.Offset() * 100000.0)))).Start("a:srgbClr").A("val", self.Hex(st.Color())).End().End()
+                }
+                discard x.End()
+                if it.Fill().Kind() == FillKind.Linear {
+                    discard x.Start("a:lin").Ai("ang", i64.From(values.IntOfF64(numeric.Round(numeric.Mod(it.Fill().Angle() + 360.0, 360.0) * 60000.0)))).Ai("scaled", 0).End()
+                } else {
+                    discard x.Start("a:path").A("path", "circle").End()
+                }
+                discard x.End()
+            } else {
+                discard x.Empty("a:noFill")
+            }
+        }
+        if it.Stroke().Visible() {
+            discard x.Start("a:ln").A("w", format.I64(DocxWriterEmu(it.Stroke().Width())))
+            discard x.Start("a:solidFill").Start("a:srgbClr").A("val", self.Hex(it.Stroke().Color())).End().End()
+            if it.Stroke().Dash() != DashKind.Solid {
+                discard x.Start("a:prstDash").A("val", "sysDot" if it.Stroke().Dash() == DashKind.Dot else ("dash" if it.Stroke().Dash() == DashKind.Dash else "dashDot")).End()
+            }
+            discard x.End()
+        } else {
+            discard x.Start("a:ln").Empty("a:noFill").End()
+        }
+        discard x.End()
+    }
+
+    fn TextBox(self, x XmlOut, t TextFrame, pageIndex i32, master bool) void {
+        const res = self.Cache().MasterStory(t.Story(), pageIndex) if master else self.Cache().Story(t.Story())
+        const fr = res.FrameResult(t.base.IdValue())
+        const box = t.base.Box()
+        self.AnchorOpen(x, t.base, box, t.base.Name(), t.base.AltText())
+        discard x.Start("a:graphic").A("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main")
+        discard x.Start("a:graphicData").A("uri", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape")
+        discard x.Start("wps:wsp")
+        discard x.Start("wps:cNvSpPr").Ai("txBox", 1).End()
+        self.SpPr(x, t.base, t.base.W(), t.base.H(), "rect")
+        discard x.Start("wps:txbx").Start("w:txbxContent")
+        if !fr.IsNull() && !fr.Empty() {
+            self.StoryBody(x, self.Pub().Story(t.Story()).CopyRange(fr.First(), fr.Last()), pageIndex)
+        } else {
+            discard x.Empty("w:p")
+        }
+        discard x.End().End()
+        discard x.Start("wps:bodyPr").A("rot", "0").A("vert", "vert" if t.Vertical() else "horz").A("wrap", "square").A("lIns", format.I64(DocxWriterEmu(t.InsetLeft()))).A("tIns", format.I64(DocxWriterEmu(t.InsetTop()))).A("rIns", format.I64(DocxWriterEmu(t.InsetRight()))).A("bIns", format.I64(DocxWriterEmu(t.InsetBottom()))).A("anchor", "ctr" if t.Valign() == 1 else ("b" if t.Valign() == 2 else "t"))
+        if t.Columns() > 1 {
+            discard x.Ai("numCol", i64.From(t.Columns())).A("spcCol", format.I64(DocxWriterEmu(t.Gutter())))
+        }
+        discard x.Start("a:noAutofit").End()
+        discard x.End()
+        discard x.End().End().End()
+        self.AnchorClose(x)
+    }
+
+    fn ShapeBox(self, x XmlOut, s ShapeItem) void {
+        var geom Option<String> = .None
+        const subject = s.Shape()
+        match subject {
+            Ellipse: {
+                geom = .Some("ellipse")
+            }
+            Line: {
+                geom = .Some("line")
+            }
+            Rect: {
+                geom = .Some("roundRect") if s.base.Corner() == CornerKind.Rounded else .Some("rect")
+            }
+            _: {
+                geom = .Some("cust")
+            }
+        }
+        self.AnchorOpen(x, s.base, s.base.Box(), s.base.Name(), s.base.AltText())
+        discard x.Start("a:graphic").A("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main")
+        discard x.Start("a:graphicData").A("uri", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape")
+        discard x.Start("wps:wsp")
+        discard x.Start("wps:cNvSpPr").End()
+        self.SpPr(x, s.base, s.base.W(), s.base.H(), cells.OrEmpty(geom))
+        discard x.Start("wps:bodyPr").End()
+        discard x.End().End().End()
+        self.AnchorClose(x)
+    }
+
+    fn Picture(self, x XmlOut, it Item, r Rect, data values.Octets, ext String, descr String, cropL f64, cropT f64, cropR f64, cropB f64) void {
+        const rid = self.AddMedia(data, ext)
+        self.AnchorOpen(x, it, r, it.Name(), descr)
+        discard x.Start("a:graphic").A("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main")
+        discard x.Start("a:graphicData").A("uri", "http://schemas.openxmlformats.org/drawingml/2006/picture")
+        discard x.Start("pic:pic").A("xmlns:pic", "http://schemas.openxmlformats.org/drawingml/2006/picture")
+        discard x.Start("pic:nvPicPr").Start("pic:cNvPr").Ai("id", i64.From(self.ShapeId())).A("name", "Picture " + format.I32(self.ShapeId())).A("descr", descr).End().Start("pic:cNvPicPr").End().End()
+        discard x.Start("pic:blipFill").Start("a:blip").A("r:embed", rid).End()
+        if cropL > 0.0005 || cropT > 0.0005 || cropR > 0.0005 || cropB > 0.0005 {
+            discard x.Start("a:srcRect").Ai("l", i64.From(values.IntOfF64(numeric.Round(cropL * 100000.0)))).Ai("t", i64.From(values.IntOfF64(numeric.Round(cropT * 100000.0)))).Ai("r", i64.From(values.IntOfF64(numeric.Round(cropR * 100000.0)))).Ai("b", i64.From(values.IntOfF64(numeric.Round(cropB * 100000.0)))).End()
+        }
+        discard x.Start("a:stretch").Empty("a:fillRect").End()
+        discard x.End()
+        discard x.Start("pic:spPr")
+        discard x.Start("a:xfrm")
+        if it.Rotation() != 0.0 && !it.IsGroupItem() {
+            discard x.A("rot", format.I64(values.LongOfF64(numeric.Round(it.Rotation() * 60000.0))))
+        }
+        discard x.Start("a:off").Ai("x", 0).Ai("y", 0).End()
+        discard x.Start("a:ext").A("cx", format.I64(DocxWriterEmu(r.W))).A("cy", format.I64(DocxWriterEmu(r.H))).End()
+        discard x.End()
+        const im = it.AsImageFrame()
+        discard x.Start("a:prstGeom").A("prst", "ellipse" if !im.IsNull() && (im.base.ShapeEllipse() || im.ClipShape() == "ellipse") else "rect").Empty("a:avLst").End()
+        if !im.IsNull() && im.base.Stroke().Visible() {
+            discard x.Start("a:ln").A("w", format.I64(DocxWriterEmu(im.base.Stroke().Width()))).Start("a:solidFill").Start("a:srgbClr").A("val", self.Hex(im.base.Stroke().Color())).End().End().End()
+        }
+        discard x.End()
+        discard x.End().End().End()
+        self.AnchorClose(x)
+    }
+
+    fn Snapshot(self, it Item, master bool, pageIndex i32, &where Rect) values.Octets {
+        var pad = 2.0
+        if it.Shadow().Enabled() {
+            pad = numeric.Max(pad, it.Shadow().Blur() * 2.0 + 6.0)
+        }
+        if it.Effects().Glow() {
+            pad = numeric.Max(pad, it.Effects().GlowSize() * 2.0 + 4.0)
+        }
+        const bb = it.Bounds()
+        where = NewRect(bb.X - pad, bb.Y - pad, bb.W + 2.0 * pad, bb.H + 2.0 * pad)
+        const sc = 3.0
+        const surf = drawing.NewPicture(numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(where.W * sc))), numeric.MaxInt(1, values.IntOfF64(numeric.Ceil(where.H * sc))))
+        const cr = surf.Canvas()
+        cr.Scale(sc, sc)
+        cr.Translate(-where.X, -where.Y)
+        self.Renderer().DrawItem(cr, it, master, pageIndex)
+        return XpsExportSurfacePng(surf)
+    }
+
+    fn Item(self, x XmlOut, it Item, master bool, pageIndex i32) void {
+        if it.Hidden() || it.Nonprinting() return
+        const layer = self.Pub().Layer(it.Layer())
+        if !layer.IsNull() && (!layer.Visible() || !layer.Printable()) return
+        const g = it.AsGroupItem()
+        if !g.IsNull() && !g.base.Effects().Any() && !g.base.Shadow().Enabled() && g.base.Rotation() == 0.0 {
+            for c in self.Renderer().Ordered(g.Children()).Items() {
+                self.Item(x, c, master, pageIndex)
+            }
+            return
+        }
+        const plain = !it.Effects().Any() && !it.Shadow().Enabled() && !it.BorderArt().Visible() && it.Opacity() > 0.999
+        const t = it.AsTextFrame()
+        if !t.IsNull() && plain && (t.base.Fill().Kind() == FillKind.None || t.base.Fill().Kind() == FillKind.Solid) {
+            self.TextBox(x, t, pageIndex, master)
+            return
+        }
+        const im = it.AsImageFrame()
+        if !im.IsNull() && plain && !im.Adjusted() && (im.ClipShape() == "" || im.ClipShape() == "ellipse") && im.MergeField() == "" {
+            const data = ImageStoreGetDefault().BytesFor(self.Pub(), im)
+            const inf = ImageStoreGetDefault().Info(self.Pub(), im)
+            if !data.IsNull() && !inf.IsNull() && !inf.Vector() {
+                const ext = ImageStoreSniff(data)
+                if ext == "png" || ext == "jpg" || ext == "gif" || ext == "bmp" {
+                    const pl = ImageStorePlace(im, inf)
+                    const iw = f64.From(inf.Width()) * pl.Sx()
+                    const ih = f64.From(inf.Height()) * pl.Sy()
+                    const cl = -pl.Ox() / iw
+                    const ct = -pl.Oy() / ih
+                    const cr = (pl.Ox() + iw - im.base.W()) / iw
+                    const cb = (pl.Oy() + ih - im.base.H()) / ih
+                    self.Picture(x, im.base, im.base.Box(), data, ext, "" if im.base.AltDecorative() else im.base.AltText(), numeric.Max(0.0, cl), numeric.Max(0.0, ct), numeric.Max(0.0, cr), numeric.Max(0.0, cb))
+                    return
+                }
+            }
+        }
+        const s = it.AsShapeItem()
+        if !s.IsNull() && plain && !s.base.IsWordArtItem() && (s.base.Fill().Kind() == FillKind.None || s.base.Fill().Kind() == FillKind.Solid || s.base.Fill().Kind() == FillKind.Linear || s.base.Fill().Kind() == FillKind.Radial) {
+            self.ShapeBox(x, s)
+            return
+        }
+        const tb = it.AsTableItem()
+        if !tb.IsNull() && plain && tb.base.Rotation() == 0.0 {
+            self.TableBox(x, tb, pageIndex)
+            return
+        }
+        var where = ZeroRect()
+        const png = self.Snapshot(it, master, pageIndex, &where)
+        var descr = "" if it.AltDecorative() else it.AltText()
+        const wa = it.AsWordArtItem()
+        if !wa.IsNull() && descr == "" {
+            descr = wa.Text()
+        }
+        self.Picture(x, it, where, png, "png", descr, 0.0, 0.0, 0.0, 0.0)
+    }
+
+    fn TableBox(self, x XmlOut, tb TableItem, pageIndex i32) void {
+        self.AnchorOpen(x, tb.base, tb.base.Box(), tb.base.Name(), tb.base.AltText())
+        discard x.Start("a:graphic").A("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main")
+        discard x.Start("a:graphicData").A("uri", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape")
+        discard x.Start("wps:wsp")
+        discard x.Start("wps:cNvSpPr").Ai("txBox", 1).End()
+        self.SpPr(x, tb.base, tb.base.W(), tb.base.H(), "rect")
+        discard x.Start("wps:txbx").Start("w:txbxContent")
+        discard x.Start("w:tbl")
+        discard x.Start("w:tblPr").Start("w:tblW").Ai("w:w", i64.From(DocxWriterTwips(tb.base.W()))).A("w:type", "dxa").End()
+        if tb.BorderWidth() > 0.0 && tb.BorderColor() != ColorRefNone() {
+            discard x.Start("w:tblBorders")
+            for side in cells.TextsOf(["top", "left", "bottom", "right", "insideH", "insideV"]).Items() {
+                discard x.Start("w:" + side).A("w:val", "single").Ai("w:sz", i64.From(values.IntOfF64(numeric.Round(tb.BorderWidth() * 8.0)))).A("w:color", self.Hex(tb.BorderColor())).End()
+            }
+            discard x.End()
+        }
+        discard x.Start("w:tblLayout").A("w:type", "fixed").End()
+        discard x.End()
+        discard x.Start("w:tblGrid")
+        for cw in tb.ColW().Items() {
+            discard x.Start("w:gridCol").Ai("w:w", i64.From(DocxWriterTwips(cw))).End()
+        }
+        discard x.End()
+        var r = 0
+        while r < tb.Rows() {
+            discard x.Start("w:tr")
+            discard x.Start("w:trPr")
+            if r < tb.HeaderRows() {
+                discard x.Empty("w:tblHeader")
+            }
+            discard x.Start("w:trHeight").Ai("w:val", i64.From(DocxWriterTwips(tb.RowH().At(r)))).A("w:hRule", "atLeast").End()
+            discard x.End()
+            var c = 0
+            while c < tb.Cols() {
+                const cell = tb.Cells().At(r).At(c)
+                var vcont = false
+                if cell.Covered() {
+                    var ownerAbove = false
+                    for rr in range(r - 1, 0 - 1, -1) {
+                        const o = tb.Cells().At(rr).At(c)
+                        if !o.Covered() && rr + o.RowSpan() > r && o.ColSpan() == 1 {
+                            ownerAbove = true
+                        }
+                        if !o.Covered() break
+                    }
+                    if !ownerAbove {
+                        c += 1
+                        continue
+                    }
+                    vcont = true
+                }
+                discard x.Start("w:tc").Start("w:tcPr")
+                var w = 0.0
+                var k = c
+                while k < c + cell.ColSpan() && k < tb.Cols() {
+                    w = w + tb.ColW().At(k)
+                    k += 1
+                }
+                discard x.Start("w:tcW").Ai("w:w", i64.From(DocxWriterTwips(w))).A("w:type", "dxa").End()
+                if cell.ColSpan() > 1 {
+                    discard x.Start("w:gridSpan").Ai("w:val", i64.From(cell.ColSpan())).End()
+                }
+                if vcont {
+                    discard x.Empty("w:vMerge")
+                } else {
+                    if cell.RowSpan() > 1 {
+                        discard x.Start("w:vMerge").A("w:val", "restart").End()
+                    }
+                }
+                var fill = cell.Fill()
+                if fill == ColorRefNone() {
+                    if r < tb.HeaderRows() && tb.HeaderFill() != ColorRefNone() {
+                        fill = tb.HeaderFill()
+                    } else {
+                        if r >= tb.HeaderRows() && (r - tb.HeaderRows()) % 2 == 1 && tb.AltFill() != ColorRefNone() {
+                            fill = tb.AltFill()
+                        }
+                    }
+                }
+                if fill != ColorRefNone() {
+                    discard x.Start("w:shd").A("w:val", "clear").A("w:color", "auto").A("w:fill", self.Hex(fill)).End()
+                }
+                if cell.Diagonal() == 1 {
+                    discard x.Start("w:tcBorders").Start("w:tl2br").A("w:val", "single").Ai("w:sz", 4).End().End()
+                }
+                if cell.Diagonal() == 2 {
+                    discard x.Start("w:tcBorders").Start("w:tr2bl").A("w:val", "single").Ai("w:sz", 4).End().End()
+                }
+                discard x.Start("w:vAlign").A("w:val", "center" if cell.Valign() == 1 else ("bottom" if cell.Valign() == 2 else "top")).End()
+                discard x.End()
+                if vcont {
+                    discard x.Empty("w:p")
+                } else {
+                    self.StoryBody(x, cell.Story(), pageIndex)
+                }
+                discard x.End()
+                c += 1
+            }
+            discard x.End()
+            r += 1
+        }
+        discard x.End()
+        discard x.Empty("w:p")
+        discard x.End().End()
+        discard x.Start("wps:bodyPr").A("lIns", "0").A("tIns", "0").A("rIns", "0").A("bIns", "0").End()
+        discard x.End().End().End()
+        self.AnchorClose(x)
+    }
+
+    fn DocumentXml(self) String {
+        const x = NewXmlOut(true)
+        discard x.Start("w:document").A("xmlns:w", DocxWriterW()).A("xmlns:r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships").A("xmlns:wp", "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing").A("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main").A("xmlns:pic", "http://schemas.openxmlformats.org/drawingml/2006/picture").A("xmlns:wps", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape").A("xmlns:mc", "http://schemas.openxmlformats.org/markup-compatibility/2006").A("xmlns:wp14", "http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing")
+        discard x.Start("w:body")
+        var bm = 0
+        var pi = 0
+        while pi < self.Pub().Pages().Size() {
+            discard x.Start("w:p")
+            if pi > 0 {
+                discard x.Start("w:r").Start("w:br").A("w:type", "page").End().End()
+            }
+            discard x.Start("w:bookmarkStart").Ai("w:id", i64.From(bm)).A("w:name", "page-" + format.I32(pi + 1)).End()
+            const before = bm
+            bm += 1
+            discard x.Start("w:bookmarkEnd").Ai("w:id", i64.From(before)).End()
+            for b in self.Pub().Bookmarks().Items() {
+                if b.Page() != pi continue
+                discard x.Start("w:bookmarkStart").Ai("w:id", i64.From(bm)).A("w:name", RendererDestName(b.Name())).End()
+                const before2 = bm
+                bm += 1
+                discard x.Start("w:bookmarkEnd").Ai("w:id", i64.From(before2)).End()
+            }
+            const all = cells.Handles<Item>()
+            const masters = cells.NewSet<Item>(fn(value Item) Item { value.Clone() }, fn(left Item, right Item) bool { left.Same(right) }, fn(value Item) u64 { value.Id() })
+            for it in self.Pub().MasterItemsFor(pi).Items() {
+                all.Add(it.Clone())
+                discard masters.Add(it.Clone())
+            }
+            all.AddAll(self.Pub().Pages().At(pi).Items())
+            for it2 in self.Renderer().Ordered(all).Items() {
+                self.Item(x, it2, masters.Has(it2), pi)
+            }
+            discard x.End()
+            pi += 1
+        }
+        const s = self.Pub().Settings()
+        discard x.Start("w:sectPr")
+        discard x.Start("w:pgSz").Ai("w:w", i64.From(DocxWriterTwips(s.Width()))).Ai("w:h", i64.From(DocxWriterTwips(s.Height())))
+        if s.Landscape() {
+            discard x.A("w:orient", "landscape")
+        }
+        discard x.End()
+        discard x.Start("w:pgMar").Ai("w:top", i64.From(DocxWriterTwips(s.MarginTop()))).Ai("w:right", i64.From(DocxWriterTwips(s.MarginOutside()))).Ai("w:bottom", i64.From(DocxWriterTwips(s.MarginBottom()))).Ai("w:left", i64.From(DocxWriterTwips(s.MarginInside()))).Ai("w:header", 0).Ai("w:footer", 0).Ai("w:gutter", 0).End()
+        discard x.End()
+        discard x.End().End()
+        return x.Finish()
+    }
+
+    fn Write(self) Result<values.Octets, values.Fault> {
+        const doc = self.DocumentXml()
+        const styles = self.StylesXml()
+        const zip = NewZipWriter()
+        const ct = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Default Extension=\"bmp\" ContentType=\"image/bmp\"/>")
+        ct.Append("<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>")
+        const done = zip.AddText("[Content_Types].xml", ct.Text(), true) else fault { return .Err(fault) }
+        discard done
+        const done2 = zip.AddText("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>", true) else fault { return .Err(fault) }
+        discard done2
+        const dr = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>")
+        for r in self.Rels().Items() {
+            dr.Append(r)
+        }
+        dr.Append("</Relationships>")
+        const done3 = zip.AddText("word/_rels/document.xml.rels", dr.Text(), true) else fault { return .Err(fault) }
+        discard done3
+        const done4 = zip.AddText("word/document.xml", doc, true) else fault { return .Err(fault) }
+        discard done4
+        const done5 = zip.AddText("word/styles.xml", styles, true) else fault { return .Err(fault) }
+        discard done5
+        const done6 = zip.AddText("word/settings.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:settings xmlns:w=\"" + DocxWriterW() + "\"><w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>", true) else fault { return .Err(fault) }
+        discard done6
+        const core = NewXmlOut(true)
+        discard core.Start("cp:coreProperties").A("xmlns:cp", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties").A("xmlns:dc", "http://purl.org/dc/elements/1.1/").A("xmlns:dcterms", "http://purl.org/dc/terms/").A("xmlns:xsi", "http://www.w3.org/2001/XMLSchema-instance")
+        if self.Pub().Meta().Title() != "" {
+            discard core.Element("dc:title", self.Pub().Meta().Title())
+        }
+        if self.Pub().Meta().Author() != "" {
+            discard core.Element("dc:creator", self.Pub().Meta().Author())
+        }
+        if self.Pub().Meta().Subject() != "" {
+            discard core.Element("dc:subject", self.Pub().Meta().Subject())
+        }
+        discard core.Start("dcterms:created").A("xsi:type", "dcterms:W3CDTF").Text(platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%SZ")).End()
+        discard core.End()
+        const done7 = zip.AddText("docProps/core.xml", core.Finish(), true) else fault { return .Err(fault) }
+        discard done7
+        var i = 0
+        while i < self.MediaNames().Size() {
+            const done8 = zip.Add("word/media/" + self.MediaNames().At(i), self.MediaData().At(i), false) else fault { return .Err(fault) }
+            discard done8
+            i += 1
+        }
+        return .Ok(zip.Finish())
+    }
+}
+
+fn NoDocxWriter() DocxWriter { DocxWriter { cell = cells.NullCell<docxWriterData>() } }
+
+fn docxWriterFields() docxWriterData {
+
+    docxWriterData {
+        pubValue = NoPublication()
+        cache = NoLayoutCache()
+        renderer = NoRenderer()
+        rels = cells.Texts()
+        mediaRel = cells.TextTable()
+        linkRel = cells.TextTable()
+        mediaNames = cells.Texts()
+        mediaData = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+        styleIds = cells.TextTable()
+        relCounter = 10
+        shapeId = 1
+    }
+}
+
+fn freshDocxWriter() DocxWriter {
+
+    DocxWriter { cell = cells.NewCell(docxWriterFields()) }
+}
+
+fn NewDocxWriter(pubValue Publication) DocxWriter {
+    const made = freshDocxWriter()
+    made.SetPub(pubValue.Clone())
+    made.SetCache(NewLayoutCache(pubValue, -1))
+    made.SetRenderer(NewRenderer(pubValue, made.Cache()))
+    made.Renderer().Opts().SetPrint(true)
+    made.Renderer().Opts().SetOversetMarks(false)
+    made.Renderer().Opts().SetPlaceholders(false)
+    made
+}
+
+fn DocxWriterW() String { "http://schemas.openxmlformats.org/wordprocessingml/2006/main" }
+
+fn DocxWriterEmu(pt f64) i64 {
+    return values.LongOfF64(numeric.Round(pt * 12700.0))
+}
+
+fn DocxWriterTwips(pt f64) i32 {
+    return values.IntOfF64(numeric.Round(pt * 20.0))
+}
+
+fn DocxWriterExport(pubValue Publication, path String) Result<bool, values.Fault> {
+    const w = NewDocxWriter(pubValue)
+    const got = w.Write() else fault { return .Err(fault) }
+    const done = values.WriteFile(path, got) else fault { return .Err(fault) }
+    discard done
+    .Ok(true)
+}

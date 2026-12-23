@@ -1,0 +1,1342 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+struct nativeFormatData {
+    made bool
+}
+
+struct NativeFormat implements cells.Handle<NativeFormat> {
+    cell cells.Cell<nativeFormatData>
+
+    fn Clone(self) NativeFormat { NativeFormat { cell = self.cell.Clone() } }
+
+    fn Same(self, other NativeFormat) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoNativeFormat() NativeFormat { NativeFormat { cell = cells.NullCell<nativeFormatData>() } }
+
+fn nativeFormatFields() nativeFormatData {
+
+    nativeFormatData {
+        made = true
+    }
+}
+
+fn freshNativeFormat() NativeFormat {
+
+    NativeFormat { cell = cells.NewCell(nativeFormatFields()) }
+}
+
+fn NewNativeFormat() NativeFormat {
+    const made = freshNativeFormat()
+    made
+}
+
+fn NativeFormatMime() String { "application/x-sinty-publication" }
+
+fn NativeFormatExt() String { "spub" }
+
+fn NativeFormatVersion() i32 { 1 }
+
+fn NativeFormatParseKeepSpace(text String) Result<xmldoc.Document, values.Fault> {
+    const doc = xmldoc.Parse(text, xmldoc.NoNet() | xmldoc.Huge())
+    if doc.IsNull() || doc.Root().IsNull() {
+        if !doc.IsNull() {
+        }
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The document contains malformed XML.")))
+    }
+    return .Ok(doc)
+}
+
+fn NativeFormatWrite(pubValue Publication, thumbnail bool) Result<values.Octets, values.Fault> {
+    const zip = NewZipWriter()
+    const done = zip.AddText("mimetype", NativeFormatMime(), false) else fault { return .Err(fault) }
+    discard done
+    const done2 = zip.AddText("publication.xml", NativeFormatToXml(pubValue), true) else fault { return .Err(fault) }
+    discard done2
+    const table = pubValue.Media()
+    for key in table.Keys().Items() {
+        const entry = table.At(key)
+        const done3 = zip.Add("media/" + key, entry, false) else fault { return .Err(fault) }
+        discard done3
+    }
+    if thumbnail && pubValue.Pages().Size() > 0 {
+        const hx = NewHtmlExport(pubValue)
+        hx.SetAssetPrefix("preview_files/")
+        const done3 = zip.AddText("preview.html", hx.Document(pubValue.Meta().Title() if pubValue.Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")), true) else fault { return .Err(fault) }
+        discard done3
+        for a in hx.Assets().Items() {
+            const done4 = zip.Add("preview_files/" + a.Name(), a.Data(), false) else fault { return .Err(fault) }
+            discard done4
+        }
+        const txt = cells.NewWriter()
+        for st in FootnotesStoriesInOrder(pubValue).Items() {
+            const t = cells.Strip(values.Replaced(st.PlainText(), ObjStr(), ""))
+            if t != "" {
+                txt.Append(t + "\n\n")
+            }
+        }
+        const done4 = zip.AddText("content.txt", txt.Text(), true) else fault { return .Err(fault) }
+        discard done4
+        var failure Option<values.Fault> = .None
+        while true {
+            const ex = NewExporter(pubValue, NoExportOptions())
+            const surf = ex.Thumbnail(0, 256)
+            const pb = ExporterSurfaceToPixbuf(surf, false)
+            var png = values.NoOctets()
+            png = pb.Png()
+            const done5 = zip.Add("Thumbnails/thumbnail.png", png, false) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done5
+            break
+        }
+    }
+    return .Ok(zip.Finish())
+}
+
+fn NativeFormatRead(data values.Octets) Result<Publication, values.Fault> {
+    const got = NewZipReader(data) else fault { return .Err(fault) }
+    const zip = got.Clone()
+    const got2 = zip.ReadText("publication.xml") else fault { return .Err(fault) }
+    const xml = cells.CopyOption(got2)
+    if xml.IsNone() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not a Publish document.")))
+    }
+    const got3 = NativeFormatFromXml(cells.OrEmpty(xml)) else fault { return .Err(fault) }
+    const pubValue = got3.Clone()
+    for name in zip.Names().Keys().Items() {
+        if !strings.StartsWith(name, "media/") || cells.Length(name) <= 6 continue
+        const got4 = zip.Read(name) else fault { return .Err(fault) }
+        const bytes = got4.Clone()
+        if !bytes.IsNull() {
+            pubValue.Media().Set(cells.Substring(name, 6, -1), bytes.Copy())
+        }
+    }
+    return .Ok(pubValue)
+}
+
+fn NativeFormatToXml(pubValue Publication) String {
+    const x = NewXmlOut(true)
+    discard x.Start("publication").Ai("version", i64.From(NativeFormatVersion())).Ai("next-id", i64.From(pubValue.IdCounter()))
+    const s = pubValue.Settings()
+    discard x.Start("settings").Ad("width", s.Width()).Ad("height", s.Height()).Ai("facing", 1 if s.Facing() else 0).Ai("start-left", 1 if s.StartLeft() else 0)
+    discard x.Ad("margin-top", s.MarginTop()).Ad("margin-bottom", s.MarginBottom()).Ad("margin-inside", s.MarginInside()).Ad("margin-outside", s.MarginOutside())
+    discard x.Ai("columns", i64.From(s.Columns())).Ad("gutter", s.Gutter())
+    discard x.Ad("bleed-top", s.BleedTop()).Ad("bleed-bottom", s.BleedBottom()).Ad("bleed-inside", s.BleedInside()).Ad("bleed-outside", s.BleedOutside()).Ad("slug", s.Slug())
+    discard x.Ad("baseline-start", s.BaselineStart()).Ad("baseline-step", s.BaselineStep()).A("units", s.Units()).Ai("cmyk", 1 if s.Cmyk() else 0).A("page-size", s.PageSize()).A("impose", s.Impose())
+    discard x.A("icc-profile", s.IccProfile()).Ai("intent", i64.From(s.Intent())).Ai("overprint-black", 1 if s.OverprintBlack() else 0).Ai("proof", 1 if s.Proof() else 0).End()
+    const m = pubValue.Meta()
+    discard x.Start("meta").A("title", m.Title()).A("author", m.Author()).A("subject", m.Subject()).A("keywords", m.Keywords()).A("created", m.Created()).A("modified", m.Modified()).End()
+    discard x.Start("layers")
+    for l in pubValue.Layers().Items() {
+        discard x.Start("layer").Ai("id", i64.From(l.IdValue())).A("name", l.Name()).Ai("visible", 1 if l.Visible() else 0).Ai("locked", 1 if l.Locked() else 0).Ai("printable", 1 if l.Printable() else 0).A("color", l.Color()).End()
+    }
+    discard x.End()
+    discard x.Start("swatches")
+    for sw in pubValue.Swatches().Items() {
+        discard x.Start("swatch").A("name", sw.Name()).A("model", sw.Model().ToString()).Ai("spot", 1 if sw.Spot() else 0)
+        discard x.Ad("r", sw.R()).Ad("g", sw.G()).Ad("b", sw.B()).Ad("c", sw.C()).Ad("m", sw.M()).Ad("y", sw.Y()).Ad("k", sw.K())
+        if sw.Group() != "" {
+            discard x.A("group", sw.Group())
+        }
+        if sw.TintOf() != "" {
+            discard x.A("tint-of", sw.TintOf()).Ad("tint", sw.Tint())
+        }
+        discard x.End()
+    }
+    discard x.End()
+    discard x.Start("styles")
+    for ps in pubValue.Styles().Paragraph().Items() {
+        discard x.Start("paragraph-style").A("name", ps.Name()).A("based-on", ps.BasedOn()).A("next", ps.Next())
+        if ps.Group() != "" {
+            discard x.A("group", ps.Group())
+        }
+        if ps.Tag() != "" {
+            discard x.A("tag", ps.Tag())
+        }
+        ps.Para().Write(x)
+        discard x.Start("chars")
+        ps.Chars().Write(x)
+        discard x.End()
+        for n in ps.Nested().Items() {
+            n.Write(x)
+        }
+        for g in ps.Grep().Items() {
+            g.Write(x)
+        }
+        discard x.End()
+    }
+    for cs in pubValue.Styles().Character().Items() {
+        discard x.Start("character-style").A("name", cs.Name()).A("based-on", cs.BasedOn())
+        if cs.Group() != "" {
+            discard x.A("group", cs.Group())
+        }
+        cs.Chars().Write(x)
+        discard x.End()
+    }
+    discard x.End()
+    discard x.Start("sections")
+    for sec in pubValue.Sections().Items() {
+        discard x.Start("section").Ai("start", i64.From(sec.StartPage())).A("prefix", sec.Prefix()).A("name", sec.Name()).A("style", sec.Style().ToString()).Ai("start-number", i64.From(sec.StartNumber())).Ai("continue", 1 if sec.ContinueNumbering() else 0).End()
+    }
+    discard x.End()
+    discard x.Start("masters")
+    for mp in pubValue.Masters().Items() {
+        discard x.Start("master").A("id", mp.IdValue()).A("name", mp.Name()).A("based-on", mp.BasedOn())
+        NativeFormatWriteGuides(x, mp.Guides())
+        discard x.Start("items")
+        for it in mp.Items().Items() {
+            NativeFormatWriteItem(x, it)
+        }
+        discard x.End()
+        discard x.Start("left-items")
+        for it2 in mp.LeftItems().Items() {
+            NativeFormatWriteItem(x, it2)
+        }
+        discard x.End()
+        discard x.End()
+    }
+    discard x.End()
+    discard x.Start("stories")
+    const ids = cells.Ints()
+    ids.AddAll(pubValue.Stories().Keys())
+    ids.Sort(fn(a i32, b i32) i32 {
+        a - b
+    })
+    for id in ids.Items() {
+        const st = values.ValueOr<Story>(pubValue.Stories().Get(id), NoStory())
+        discard x.Start("story").Ai("id", i64.From(st.IdValue())).A("frames", NativeFormatJoinInts(st.Frames()))
+        if st.LinkPath() != "" {
+            discard x.A("link", st.LinkPath()).A("link-stamp", st.LinkStamp())
+        }
+        if st.SourceStory() != 0 {
+            discard x.Ai("source-story", i64.From(st.SourceStory()))
+        }
+        NativeFormatWriteParas(x, st)
+        discard x.End()
+    }
+    discard x.End()
+    discard x.Start("pages")
+    for pg in pubValue.Pages().Items() {
+        discard x.Start("page").Ai("id", i64.From(pg.IdValue())).A("master", pg.Master()).Ai("hide-master", 1 if pg.HideMaster() else 0)
+        if !numeric.IsNaN(pg.Width()) {
+            discard x.Ad("width", pg.Width())
+        }
+        if !numeric.IsNaN(pg.Height()) {
+            discard x.Ad("height", pg.Height())
+        }
+        if pg.JoinPrev() {
+            discard x.Ai("join-prev", 1)
+        }
+        if pg.LayoutName() != "" {
+            discard x.A("layout", pg.LayoutName())
+        }
+        if pg.Transition() != "" {
+            discard x.A("transition", pg.Transition()).Ad("transition-duration", pg.TransitionDuration())
+        }
+        const ov = cells.Ints()
+        ov.AddAll(pg.Overridden().Keys())
+        ov.Sort(fn(a i32, b i32) i32 {
+            a - b
+        })
+        discard x.A("overridden", NativeFormatJoinInts(ov))
+        NativeFormatWriteGuides(x, pg.Guides())
+        discard x.Start("items")
+        for it in pg.Items().Items() {
+            NativeFormatWriteItem(x, it)
+        }
+        discard x.End()
+        discard x.End()
+    }
+    discard x.End()
+    if pubValue.Bookmarks().Size() > 0 {
+        discard x.Start("bookmarks")
+        for b in pubValue.Bookmarks().Items() {
+            discard x.Start("bookmark").A("name", b.Name()).Ai("page", i64.From(b.Page())).Ad("x", b.X()).Ad("y", b.Y()).End()
+        }
+        discard x.End()
+    }
+    if !pubValue.Business().IsEmpty() || pubValue.Business().SetName() != "" {
+        pubValue.Business().Write(x)
+    }
+    if pubValue.ColorScheme() != "" || pubValue.FontScheme() != "" {
+        discard x.Start("schemes").A("color", pubValue.ColorScheme()).A("font", pubValue.FontScheme()).End()
+    }
+    if !pubValue.Toc().IsNull() {
+        pubValue.Toc().Write(x)
+    }
+    if pubValue.ObjectStyles().Size() > 0 {
+        discard x.Start("object-styles")
+        for os in pubValue.ObjectStyles().Items() {
+            discard x.Start("object-style").A("name", os.Name()).A("based-on", os.BasedOn()).A("use", os.Flags()).A("para-style", os.ParaStyle())
+            NativeFormatWriteItem(x, os.Proto().base)
+            discard x.End()
+        }
+        discard x.End()
+    }
+    if !pubValue.Footnotes().IsDefault() {
+        pubValue.Footnotes().Write(x)
+    }
+    ConditionsWrite(pubValue, x)
+    ReviewWrite(pubValue, x)
+    if pubValue.TableStyles().Size() > 0 || pubValue.CellStyles().Size() > 0 {
+        discard x.Start("table-styles")
+        for cs2 in pubValue.CellStyles().Items() {
+            cs2.Write(x)
+        }
+        for ts in pubValue.TableStyles().Items() {
+            ts.Write(x)
+        }
+        discard x.End()
+    }
+    if pubValue.EndnoteStory() != 0 {
+        discard x.Start("endnotes").Ai("story", i64.From(pubValue.EndnoteStory())).End()
+    }
+    if pubValue.XmlMap() != "" {
+        discard x.Start("xml-map").A("tags", pubValue.XmlMap()).End()
+    }
+    if !pubValue.Index().IsNull() {
+        pubValue.Index().Write(x)
+    }
+    if pubValue.PreflightProfiles().Size() > 0 || pubValue.PreflightProfile() != "" {
+        discard x.Start("preflight").A("profile", pubValue.PreflightProfile())
+        for pp in pubValue.PreflightProfiles().Items() {
+            pp.Write(x)
+        }
+        discard x.End()
+    }
+    if pubValue.TextVars().Size() > 0 || pubValue.ChapterNumber() != 1 {
+        discard x.Start("variables").Ai("chapter", i64.From(pubValue.ChapterNumber()))
+        for v in pubValue.TextVars().Items() {
+            v.Write(x)
+        }
+        discard x.End()
+    }
+    if pubValue.HyphExceptions().Size() > 0 {
+        discard x.Start("hyphenation-exceptions")
+        const table = pubValue.HyphExceptions()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            discard x.Start("word").Text(entry).End()
+        }
+        discard x.End()
+    }
+    if pubValue.Macros().Size() > 0 {
+        discard x.Start("macros")
+        for mc in pubValue.Macros().Items() {
+            discard x.Start("macro").A("name", mc.Name())
+            if mc.Event() != "" {
+                discard x.A("event", mc.Event())
+            }
+            discard x.Text(mc.Script()).End()
+        }
+        discard x.End()
+    }
+    const mg = pubValue.Merge()
+    discard x.Start("merge").A("kind", mg.SourceKind()).A("path", mg.SourcePath()).Ai("preview", i64.From(mg.Preview())).Ai("catalogue", 1 if mg.Catalogue() else 0)
+    discard x.Ai("rows", i64.From(mg.CatRows())).Ai("cols", i64.From(mg.CatCols())).Ad("x", mg.CatX()).Ad("y", mg.CatY()).Ad("w", mg.CatW()).Ad("h", mg.CatH()).Ad("gap-x", mg.CatGapX()).Ad("gap-y", mg.CatGapY())
+    if mg.EmailField() != "" {
+        discard x.A("email-field", mg.EmailField())
+    }
+    if mg.EmailSubject() != "" {
+        discard x.A("email-subject", mg.EmailSubject())
+    }
+    if !mg.RemoveBlankLines() {
+        discard x.Ai("keep-blank-lines", 1)
+    }
+    if mg.ImageFit() >= 0 {
+        discard x.Ai("image-fit", i64.From(mg.ImageFit()))
+    }
+    if mg.HideMissingImages() {
+        discard x.Ai("hide-missing-images", 1)
+    }
+    if mg.Excluded().Size() > 0 {
+        const ex = cells.Ints()
+        ex.AddAll(mg.Excluded().Keys())
+        ex.Sort(fn(a i32, b i32) i32 {
+            a - b
+        })
+        discard x.A("excluded", NativeFormatJoinInts(ex))
+    }
+    for f in mg.Fields().Items() {
+        discard x.Start("field").A("name", f).End()
+    }
+    for fl in mg.Filters().Items() {
+        discard x.Start("filter").A("field", fl.Field()).A("op", fl.Op().ToString()).A("value", fl.Value()).Ai("or", 1 if fl.OrPrevious() else 0).End()
+    }
+    for so in mg.Sorts().Items() {
+        discard x.Start("sort").A("field", so.Field()).Ai("descending", 1 if so.Descending() else 0).End()
+    }
+    for rec in mg.Records().Items() {
+        discard x.Start("record")
+        for v in rec.Items() {
+            discard x.Element("v", v)
+        }
+        discard x.End()
+    }
+    discard x.End()
+    discard x.End()
+    return x.Finish()
+}
+
+fn NativeFormatJoinInts(l cells.List<i32>) String {
+    const sb = cells.NewWriter()
+    for v in l.Items() {
+        if sb.Len() > 0 {
+            sb.Append(" ")
+        }
+        sb.Append(format.I32(v))
+    }
+    return sb.Text()
+}
+
+fn NativeFormatSplitInts(s Option<String>) cells.List<i32> {
+    const l = cells.Ints()
+    if s.IsNone() return l
+    for p in cells.Split(cells.OrEmpty(s), " ", 0).Items() {
+        if cells.Strip(p) == "" continue
+        l.Add(numeric.ParseInt(p))
+    }
+    return l
+}
+
+fn NativeFormatJoinDoubles(l cells.List<f64>) String {
+    const sb = cells.NewWriter()
+    for v in l.Items() {
+        if sb.Len() > 0 {
+            sb.Append(" ")
+        }
+        sb.Append(XmlOutNum(v))
+    }
+    return sb.Text()
+}
+
+fn NativeFormatSplitDoubles(s Option<String>) cells.List<f64> {
+    const l = cells.Reals()
+    if s.IsNone() return l
+    for p in cells.Split(cells.OrEmpty(s), " ", 0).Items() {
+        if cells.Strip(p) == "" continue
+        l.Add(UnitsParseNum(.Some(strings.Copy(p)), 0.0))
+    }
+    return l
+}
+
+fn NativeFormatWriteGuides(x XmlOut, guides cells.List<Guide>) void {
+    for g in guides.Items() {
+        discard x.Start("guide").Ai("vertical", 1 if g.Vertical() else 0).Ad("pos", g.Pos()).End()
+    }
+}
+
+fn NativeFormatWriteParas(x XmlOut, st Story) void {
+    for p in st.Paras().Items() {
+        discard x.Start("p").A("style", p.Style())
+        if p.Anchor() != "" {
+            discard x.A("anchor", p.Anchor())
+        }
+        p.Fmt().Write(x)
+        for r in p.Runs().Items() {
+            discard x.Start("r")
+            if r.Cstyle() != "" {
+                discard x.A("cstyle", r.Cstyle())
+            }
+            if r.Condition() != "" {
+                discard x.A("condition", r.Condition())
+            }
+            if r.Field() != "" {
+                discard x.A("field", r.Field())
+            }
+            if !r.AnchorSpec().IsNull() {
+                discard x.Ai("anchor-mode", i64.From(r.AnchorSpec().Mode())).Ai("anchor-xref", i64.From(r.AnchorSpec().XRef())).Ad("anchor-dx", r.AnchorSpec().XOffset()).Ad("anchor-dy", r.AnchorSpec().YOffset())
+            }
+            r.Fmt().Write(x)
+            if !r.Anchor().IsNull() {
+                NativeFormatWriteItem(x, r.Anchor())
+            }
+            if !r.Note().IsNull() {
+                discard x.Start("note")
+                NativeFormatWriteParas(x, r.Note())
+                discard x.End()
+            }
+            if r.Field() == "" {
+                discard x.Text(r.Text())
+            }
+            discard x.End()
+        }
+        discard x.End()
+    }
+}
+
+fn NativeFormatReadParas(n xmldoc.Node, st Story) void {
+    st.Paras().Clear()
+    for pn in XmlInElements(n, .Some("p")).Items() {
+        const p = NewParagraph(cells.Or(XmlInAttr(pn, "style"), StyleSheetBasic()))
+        p.SetAnchor(cells.Or(XmlInAttr(pn, "anchor"), ""))
+        p.SetFmt(ParaFormatRead(pn))
+        for rn in XmlInElements(pn, .Some("r")).Items() {
+            const field = cells.Or(XmlInAttr(rn, "field"), "")
+            const r = NewRunFieldRun(field) if field != "" else NewRun(XmlInText(rn))
+            if field == AnchorSpecField() {
+                const spec = NewAnchorSpec()
+                spec.SetMode(XmlInIntAttr(rn, "anchor-mode", 0))
+                spec.SetXRef(XmlInIntAttr(rn, "anchor-xref", 0))
+                spec.SetXOffset(XmlInDoubleAttr(rn, "anchor-dx", 0.0))
+                spec.SetYOffset(XmlInDoubleAttr(rn, "anchor-dy", 0.0))
+                r.SetAnchorSpec(spec.Clone())
+                var c = rn.Children()
+                while !c.IsNull() {
+                    if c.Kind() != xmldoc.ElementNode() {
+                        c = c.Next()
+                        continue
+                    }
+                    r.SetAnchor(NativeFormatReadItem(c))
+                    if !r.Anchor().IsNull() break
+                    c = c.Next()
+                }
+                if r.Anchor().IsNull() continue
+            }
+            if field == FootnoteOptionsField() || field == FootnoteOptionsEndField() {
+                const nn = XmlInChild(rn, "note")
+                r.SetNote(NewStory(0))
+                if !nn.IsNull() {
+                    NativeFormatReadParas(nn, r.Note())
+                }
+            }
+            r.SetCstyle(cells.Or(XmlInAttr(rn, "cstyle"), ""))
+            r.SetCondition(cells.Or(XmlInAttr(rn, "condition"), ""))
+            r.SetFmt(CharFormatRead(rn))
+            p.Runs().Add(r.Clone())
+        }
+        if p.Runs().Size() == 0 {
+            p.Runs().Add(NewRun(""))
+        }
+        st.Paras().Add(p.Clone())
+    }
+    if st.Paras().Size() == 0 {
+        st.Paras().Add(NewParagraphWithText("", StyleSheetBasic()))
+    }
+}
+
+fn NativeFormatWriteCommon(x XmlOut, it Item) void {
+    discard x.Ai("id", i64.From(it.IdValue()))
+    if it.Name() != "" {
+        discard x.A("name", it.Name())
+    }
+    if it.ObjectStyle() != "" {
+        discard x.A("object-style", it.ObjectStyle())
+    }
+    discard x.Ad("x", it.X()).Ad("y", it.Y()).Ad("w", it.W()).Ad("h", it.H())
+    if it.Rotation() != 0.0 {
+        discard x.Ad("rotation", it.Rotation())
+    }
+    if it.FlipH() {
+        discard x.Ai("flip-h", 1)
+    }
+    if it.FlipV() {
+        discard x.Ai("flip-v", 1)
+    }
+    discard x.Ai("layer", i64.From(it.Layer()))
+    if it.Locked() {
+        discard x.Ai("locked", 1)
+    }
+    if it.Hidden() {
+        discard x.Ai("hidden", 1)
+    }
+    if it.Nonprinting() {
+        discard x.Ai("nonprinting", 1)
+    }
+    if it.Opacity() < 1.0 {
+        discard x.Ad("opacity", it.Opacity())
+    }
+    if it.Corner() != CornerKind.None {
+        discard x.Ai("corner", i64.From(it.Corner().Value())).Ad("corner-radius", it.CornerRadius())
+    }
+    if it.Wrap() != WrapMode.None {
+        discard x.A("wrap", it.Wrap().ToString()).Ad("wrap-offset", it.WrapOffset()).Ai("wrap-side", i64.From(it.WrapSide().Value()))
+    }
+    if it.ShapeEllipse() {
+        discard x.Ai("ellipse", 1)
+    }
+    if it.AltText() != "" {
+        discard x.A("alt", it.AltText())
+    }
+    if it.AltDecorative() {
+        discard x.Ai("decorative", 1)
+    }
+    if it.LiquidMode() != 0 || it.LiquidPins() != 0 {
+        discard x.Ai("liquid", i64.From(it.LiquidMode())).Ai("liquid-pins", i64.From(it.LiquidPins()))
+    }
+    if !it.ShowWhen().IsNull() {
+        discard x.A("when-field", it.ShowWhen().Field()).A("when-op", it.ShowWhen().Op().ToString()).A("when-value", it.ShowWhen().Value())
+    }
+    if it.Link() != "" {
+        discard x.A("href", it.Link())
+    }
+    if it.OverprintFill() {
+        discard x.Ai("overprint-fill", 1)
+    }
+    if it.OverprintStroke() {
+        discard x.Ai("overprint-stroke", 1)
+    }
+    if it.WrapPoints().Size() > 0 {
+        discard x.A("wrap-points", NativeFormatJoinPoints(it.WrapPoints()))
+    }
+    if it.BorderArt().Visible() {
+        discard x.A("border-art", it.BorderArt().Design()).Ad("border-art-size", it.BorderArt().Size()).A("border-art-color", it.BorderArt().Color())
+    }
+}
+
+fn NativeFormatJoinPoints(pts cells.List<Point>) String {
+    const sb = cells.NewWriter()
+    for p in pts.Items() {
+        if sb.Len() > 0 {
+            sb.Append(" ")
+        }
+        sb.Append(XmlOutNum(p.X) + "," + XmlOutNum(p.Y))
+    }
+    return sb.Text()
+}
+
+fn NativeFormatSplitPoints(s Option<String>) cells.List<Point> {
+    const l = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    if s.IsNone() return l
+    for pp in cells.Split(cells.OrEmpty(s), " ", 0).Items() {
+        const xy = cells.Split(pp, ",", 0)
+        if xy.Size() == 2 {
+            l.Add(NewPoint(UnitsParseNum(.Some(xy.At(0)), 0.0), UnitsParseNum(.Some(xy.At(1)), 0.0)))
+        }
+    }
+    return l
+}
+
+fn NativeFormatWriteStyle(x XmlOut, it Item) void {
+    const f = it.Fill()
+    if f.Kind() != FillKind.None {
+        discard x.Start("fill").A("kind", f.Kind().ToString()).A("color", f.Color()).Ad("angle", f.Angle())
+        if f.Kind() == FillKind.Pattern {
+            discard x.A("pattern", f.Pattern()).A("bg", f.BgColor())
+        }
+        if f.Kind() == FillKind.Texture {
+            discard x.A("texture", f.Texture())
+        }
+        if f.Kind() == FillKind.Picture {
+            discard x.A("media", f.Media()).A("link", f.Link())
+        }
+        if f.Kind() == FillKind.Texture || f.Kind() == FillKind.Picture {
+            discard x.Ai("tile", 1 if f.Tile() else 0).Ad("tile-scale", f.TileScale())
+        }
+        for s in f.Stops().Items() {
+            discard x.Start("stop").Ad("offset", s.Offset()).A("color", s.Color()).Ad("opacity", s.Opacity()).End()
+        }
+        discard x.End()
+    }
+    const s = it.Stroke()
+    if s.Color() != ColorRefNone() {
+        discard x.Start("stroke").A("color", s.Color()).Ad("width", s.Width()).Ai("dash", i64.From(s.Dash().Value())).Ai("cap", i64.From(s.Cap())).Ai("join", i64.From(s.Join())).Ai("arrow-start", i64.From(s.ArrowStart())).Ai("arrow-end", i64.From(s.ArrowEnd())).End()
+    }
+    const sh = it.Shadow()
+    if sh.Enabled() {
+        discard x.Start("shadow").Ad("dx", sh.Dx()).Ad("dy", sh.Dy()).Ad("blur", sh.Blur()).A("color", sh.Color()).Ad("opacity", sh.Opacity()).End()
+    }
+    it.Effects().Write(x)
+    if !it.Form().IsNull() && it.Form().Kind() != FormKind.None {
+        it.Form().Write(x)
+    }
+}
+
+fn NativeFormatWriteItem(x XmlOut, it Item) void {
+    const subject = it.Kind()
+    if subject == ItemKind.Text {
+        const t = it.AsTextFrame()
+        discard x.Start("text")
+        NativeFormatWriteCommon(x, it)
+        discard x.Ai("story", i64.From(t.Story())).Ai("columns", i64.From(t.Columns())).Ad("gutter", t.Gutter())
+        discard x.Ad("inset-top", t.InsetTop()).Ad("inset-right", t.InsetRight()).Ad("inset-bottom", t.InsetBottom()).Ad("inset-left", t.InsetLeft())
+        discard x.Ai("valign", i64.From(t.Valign())).Ai("ignore-wrap", 1 if t.IgnoreWrap() else 0).Ai("auto-height", 1 if t.AutoHeight() else 0)
+        if t.Autofit() != 0 {
+            discard x.Ai("autofit", i64.From(t.Autofit()))
+        }
+        if t.Vertical() {
+            discard x.Ai("vertical", 1)
+        }
+        if t.OwnGrid() {
+            discard x.Ai("own-grid", 1).Ad("grid-start", t.GridStart()).Ad("grid-step", t.GridStep()).A("grid-color", t.GridColor())
+        }
+        NativeFormatWriteStyle(x, it)
+        discard x.End()
+    }
+    if subject == ItemKind.Image {
+        const im = it.AsImageFrame()
+        discard x.Start("image")
+        NativeFormatWriteCommon(x, it)
+        discard x.A("link", im.Link()).A("media", im.Media()).A("fit", im.Fit().ToString())
+        discard x.Ad("img-x", im.ImgX()).Ad("img-y", im.ImgY()).Ad("img-scale", im.ImgScale()).Ad("focus-x", im.FocusX()).Ad("focus-y", im.FocusY())
+        if im.MergeField() != "" {
+            discard x.A("merge-field", im.MergeField())
+        }
+        if im.LinkStamp() != "" {
+            discard x.A("link-stamp", im.LinkStamp())
+        }
+        if numeric.Abs(im.Brightness()) > 0.0001 {
+            discard x.Ad("brightness", im.Brightness())
+        }
+        if numeric.Abs(im.Contrast()) > 0.0001 {
+            discard x.Ad("contrast", im.Contrast())
+        }
+        if im.Recolor() != 0 {
+            discard x.Ai("recolor", i64.From(im.Recolor())).A("recolor-color", im.RecolorColor())
+        }
+        if im.TransparentColor() != "" {
+            discard x.A("transparent-color", im.TransparentColor())
+        }
+        if im.ClipShape() != "" {
+            discard x.A("clip-shape", im.ClipShape()).Ai("clip-sides", i64.From(im.ClipSides())).Ad("clip-inset", im.ClipInset())
+        }
+        if im.ContourSource() != 0 {
+            discard x.Ai("contour-source", i64.From(im.ContourSource()))
+        }
+        if im.ClipPath() {
+            discard x.Ai("clip-path", 1)
+        }
+        if im.PdfPage() > 0 {
+            discard x.Ai("pdf-page", i64.From(im.PdfPage()))
+        }
+        NativeFormatWriteStyle(x, it)
+        discard x.End()
+    }
+    if subject == ItemKind.Shape {
+        const s = it.AsShapeItem()
+        discard x.Start("shape")
+        NativeFormatWriteCommon(x, it)
+        discard x.A("shape", s.Shape().ToString()).Ai("sides", i64.From(s.Sides())).Ad("star-inset", s.StarInset()).Ai("line-reverse", 1 if s.LineReverse() else 0).Ai("closed", 1 if s.Closed() else 0)
+        if s.PathD() != "" {
+            discard x.A("path-d", s.PathD()).Ai("even-odd", 1 if s.EvenOdd() else 0)
+        }
+        if s.Points().Size() > 0 {
+            const sb = cells.NewWriter()
+            for p in s.Points().Items() {
+                if sb.Len() > 0 {
+                    sb.Append(" ")
+                }
+                sb.Append(XmlOutNum(p.X) + "," + XmlOutNum(p.Y))
+            }
+            discard x.A("points", sb.Text())
+        }
+        const wa = it.AsWordArtItem()
+        if !wa.IsNull() {
+            discard x.A("text", wa.Text()).A("font", wa.Font()).Ai("bold", 1 if wa.Bold() else 0).Ai("italic", 1 if wa.Italic() else 0).A("warp", wa.Warp().ToString()).Ad("warp-amount", wa.WarpAmount()).Ai("even-height", 1 if wa.EvenHeight() else 0)
+        }
+        NativeFormatWriteStyle(x, it)
+        discard x.End()
+    }
+    if subject == ItemKind.Table {
+        const tb = it.AsTableItem()
+        discard x.Start("table")
+        NativeFormatWriteCommon(x, it)
+        discard x.Ai("rows", i64.From(tb.Rows())).Ai("cols", i64.From(tb.Cols())).A("col-w", NativeFormatJoinDoubles(tb.ColW())).A("row-h", NativeFormatJoinDoubles(tb.RowH()))
+        discard x.Ai("header-rows", i64.From(tb.HeaderRows())).A("border-color", tb.BorderColor()).Ad("border-width", tb.BorderWidth())
+        discard x.A("header-fill", tb.HeaderFill()).A("alt-fill", tb.AltFill()).Ad("cell-inset", tb.CellInset())
+        if tb.TableStyle() != "" {
+            discard x.A("table-style", tb.TableStyle())
+        }
+        if tb.LinkPath() != "" {
+            discard x.A("data-link", tb.LinkPath()).Ai("data-sheet", i64.From(tb.LinkSheet())).A("data-stamp", tb.LinkStamp())
+        }
+        if tb.ContinueTo() != 0 {
+            discard x.Ai("continue-to", i64.From(tb.ContinueTo()))
+        }
+        if tb.ContinueFrom() != 0 {
+            discard x.Ai("continue-from", i64.From(tb.ContinueFrom()))
+        }
+        if !tb.RepeatHeader() {
+            discard x.Ai("repeat-header", 0)
+        }
+        NativeFormatWriteStyle(x, it)
+        for row in tb.Cells().Items() {
+            discard x.Start("row")
+            for c in row.Items() {
+                discard x.Start("cell").Ai("story", i64.From(c.Story().IdValue())).A("fill", c.Fill()).Ai("row-span", i64.From(c.RowSpan())).Ai("col-span", i64.From(c.ColSpan())).Ai("covered", 1 if c.Covered() else 0).Ai("valign", i64.From(c.Valign()))
+                if c.Diagonal() != 0 {
+                    discard x.Ai("diagonal", i64.From(c.Diagonal()))
+                }
+                if c.CellStyle() != "" {
+                    discard x.A("cell-style", c.CellStyle())
+                }
+                NativeFormatWriteParas(x, c.Story())
+                discard x.End()
+            }
+            discard x.End()
+        }
+        discard x.End()
+    }
+    if subject == ItemKind.Group {
+        const g = it.AsGroupItem()
+        discard x.Start("group")
+        NativeFormatWriteCommon(x, it)
+        NativeFormatWriteStyle(x, it)
+        for c in g.Children().Items() {
+            NativeFormatWriteItem(x, c)
+        }
+        discard x.End()
+    }
+}
+
+fn NativeFormatReadCommon(n xmldoc.Node, it Item) void {
+    it.SetIdValue(XmlInIntAttr(n, "id", 0))
+    it.SetName(cells.Or(XmlInAttr(n, "name"), ""))
+    it.SetObjectStyle(cells.Or(XmlInAttr(n, "object-style"), ""))
+    it.SetX(XmlInDoubleAttr(n, "x", 0.0))
+    it.SetY(XmlInDoubleAttr(n, "y", 0.0))
+    it.SetW(XmlInDoubleAttr(n, "w", 10.0))
+    it.SetH(XmlInDoubleAttr(n, "h", 10.0))
+    it.SetRotation(XmlInDoubleAttr(n, "rotation", 0.0))
+    it.SetFlipH(XmlInIntAttr(n, "flip-h", 0) == 1)
+    it.SetFlipV(XmlInIntAttr(n, "flip-v", 0) == 1)
+    it.SetLayer(XmlInIntAttr(n, "layer", 0))
+    it.SetLocked(XmlInIntAttr(n, "locked", 0) == 1)
+    it.SetHidden(XmlInIntAttr(n, "hidden", 0) == 1)
+    it.SetNonprinting(XmlInIntAttr(n, "nonprinting", 0) == 1)
+    it.SetOpacity(XmlInDoubleAttr(n, "opacity", 1.0))
+    it.SetCorner(CornerKindOf(XmlInIntAttr(n, "corner", 0)))
+    it.SetCornerRadius(XmlInDoubleAttr(n, "corner-radius", 0.0))
+    it.SetWrap(WrapModeParse(cells.Or(XmlInAttr(n, "wrap"), "none")))
+    it.SetWrapOffset(XmlInDoubleAttr(n, "wrap-offset", 6.0))
+    it.SetWrapSide(WrapSideOf(XmlInIntAttr(n, "wrap-side", 0)))
+    it.SetShapeEllipse(XmlInIntAttr(n, "ellipse", 0) == 1)
+    it.SetAltText(cells.Or(XmlInAttr(n, "alt"), ""))
+    it.SetAltDecorative(XmlInIntAttr(n, "decorative", 0) == 1)
+    it.SetLiquidMode(XmlInIntAttr(n, "liquid", 0))
+    it.SetLiquidPins(XmlInIntAttr(n, "liquid-pins", 0))
+    const wf = XmlInAttr(n, "when-field")
+    if !wf.IsNone() && !cells.IsText(wf, "") {
+        it.SetShowWhen(NewMergeFilter(cells.OrEmpty(wf), FilterOpParse(cells.Or(XmlInAttr(n, "when-op"), "eq")), cells.Or(XmlInAttr(n, "when-value"), ""), false))
+    }
+    it.SetLink(cells.Or(XmlInAttr(n, "href"), ""))
+    it.SetOverprintFill(XmlInIntAttr(n, "overprint-fill", 0) == 1)
+    it.SetOverprintStroke(XmlInIntAttr(n, "overprint-stroke", 0) == 1)
+    it.SetWrapPoints(NativeFormatSplitPoints(XmlInAttr(n, "wrap-points")))
+    it.BorderArt().SetDesign(cells.Or(XmlInAttr(n, "border-art"), ""))
+    it.BorderArt().SetSize(XmlInDoubleAttr(n, "border-art-size", 18.0))
+    it.BorderArt().SetColor(cells.Or(XmlInAttr(n, "border-art-color"), ""))
+    it.SetEffects(EffectsRead(n))
+    it.SetForm(FormSpecRead(n))
+    const fnValue = XmlInChild(n, "fill")
+    if !fnValue.IsNull() {
+        const f = NewFill()
+        f.SetKind(FillKindParse(cells.Or(XmlInAttr(fnValue, "kind"), "none")))
+        f.SetColor(cells.Or(XmlInAttr(fnValue, "color"), ""))
+        f.SetAngle(XmlInDoubleAttr(fnValue, "angle", 90.0))
+        for sn in XmlInElements(fnValue, .Some("stop")).Items() {
+            f.Stops().Add(NewGradientStop(XmlInDoubleAttr(sn, "offset", 0.0), cells.Or(XmlInAttr(sn, "color"), ""), XmlInDoubleAttr(sn, "opacity", 1.0)))
+        }
+        f.SetPattern(cells.Or(XmlInAttr(fnValue, "pattern"), ""))
+        f.SetBgColor(cells.Or(XmlInAttr(fnValue, "bg"), ColorRefPaper()))
+        f.SetTexture(cells.Or(XmlInAttr(fnValue, "texture"), ""))
+        f.SetMedia(cells.Or(XmlInAttr(fnValue, "media"), ""))
+        f.SetLink(cells.Or(XmlInAttr(fnValue, "link"), ""))
+        f.SetTile(XmlInIntAttr(fnValue, "tile", 0) == 1)
+        f.SetTileScale(XmlInDoubleAttr(fnValue, "tile-scale", 1.0))
+        it.SetFill(f.Clone())
+    }
+    const st = XmlInChild(n, "stroke")
+    if !st.IsNull() {
+        const s = NewStrokeWith(cells.Or(XmlInAttr(st, "color"), ""), XmlInDoubleAttr(st, "width", 1.0))
+        s.SetDash(DashKindOf(XmlInIntAttr(st, "dash", 0)))
+        s.SetCap(XmlInIntAttr(st, "cap", 0))
+        s.SetJoin(XmlInIntAttr(st, "join", 0))
+        s.SetArrowStart(XmlInIntAttr(st, "arrow-start", 0))
+        s.SetArrowEnd(XmlInIntAttr(st, "arrow-end", 0))
+        it.SetStroke(s.Clone())
+    }
+    const sh = XmlInChild(n, "shadow")
+    if !sh.IsNull() {
+        it.Shadow().SetEnabled(true)
+        it.Shadow().SetDx(XmlInDoubleAttr(sh, "dx", 3.0))
+        it.Shadow().SetDy(XmlInDoubleAttr(sh, "dy", 3.0))
+        it.Shadow().SetBlur(XmlInDoubleAttr(sh, "blur", 6.0))
+        it.Shadow().SetColor(cells.Or(XmlInAttr(sh, "color"), ColorRefBlack()))
+        it.Shadow().SetOpacity(XmlInDoubleAttr(sh, "opacity", 0.35))
+    }
+}
+
+fn NativeFormatReadItem(n xmldoc.Node) Item {
+    const subject = n.Name()
+    if subject == "text" {
+        const t = NewTextFrame()
+        NativeFormatReadCommon(n, t.base)
+        t.SetStory(XmlInIntAttr(n, "story", 0))
+        t.SetColumns(XmlInIntAttr(n, "columns", 1))
+        t.SetGutter(XmlInDoubleAttr(n, "gutter", 12.0))
+        t.SetInsetTop(XmlInDoubleAttr(n, "inset-top", 0.0))
+        t.SetInsetRight(XmlInDoubleAttr(n, "inset-right", 0.0))
+        t.SetInsetBottom(XmlInDoubleAttr(n, "inset-bottom", 0.0))
+        t.SetInsetLeft(XmlInDoubleAttr(n, "inset-left", 0.0))
+        t.SetValign(XmlInIntAttr(n, "valign", 0))
+        t.SetIgnoreWrap(XmlInIntAttr(n, "ignore-wrap", 0) == 1)
+        t.SetAutoHeight(XmlInIntAttr(n, "auto-height", 0) == 1)
+        t.SetAutofit(XmlInIntAttr(n, "autofit", 0))
+        t.SetVertical(XmlInIntAttr(n, "vertical", 0) == 1)
+        t.SetOwnGrid(XmlInIntAttr(n, "own-grid", 0) == 1)
+        t.SetGridStart(XmlInDoubleAttr(n, "grid-start", 0.0))
+        t.SetGridStep(XmlInDoubleAttr(n, "grid-step", 12.0))
+        t.SetGridColor(cells.Or(XmlInAttr(n, "grid-color"), "#99c2f2"))
+        return t.base.Clone()
+    }
+    if subject == "image" {
+        const im = NewImageFrame()
+        NativeFormatReadCommon(n, im.base)
+        im.SetLink(cells.Or(XmlInAttr(n, "link"), ""))
+        im.SetMedia(cells.Or(XmlInAttr(n, "media"), ""))
+        im.SetFit(FitModeParse(cells.Or(XmlInAttr(n, "fit"), "fill")))
+        im.SetImgX(XmlInDoubleAttr(n, "img-x", 0.0))
+        im.SetImgY(XmlInDoubleAttr(n, "img-y", 0.0))
+        im.SetImgScale(XmlInDoubleAttr(n, "img-scale", 1.0))
+        im.SetFocusX(XmlInDoubleAttr(n, "focus-x", 0.5))
+        im.SetFocusY(XmlInDoubleAttr(n, "focus-y", 0.5))
+        im.SetMergeField(cells.Or(XmlInAttr(n, "merge-field"), ""))
+        im.SetLinkStamp(cells.Or(XmlInAttr(n, "link-stamp"), ""))
+        im.SetBrightness(XmlInDoubleAttr(n, "brightness", 0.0))
+        im.SetContrast(XmlInDoubleAttr(n, "contrast", 0.0))
+        im.SetRecolor(XmlInIntAttr(n, "recolor", 0))
+        im.SetRecolorColor(cells.Or(XmlInAttr(n, "recolor-color"), "swatch:Blue"))
+        im.SetTransparentColor(cells.Or(XmlInAttr(n, "transparent-color"), ""))
+        im.SetClipShape(cells.Or(XmlInAttr(n, "clip-shape"), ""))
+        im.SetClipSides(XmlInIntAttr(n, "clip-sides", 5))
+        im.SetClipInset(XmlInDoubleAttr(n, "clip-inset", 0.5))
+        im.SetContourSource(XmlInIntAttr(n, "contour-source", 0))
+        im.SetClipPath(XmlInIntAttr(n, "clip-path", 0) == 1)
+        im.SetPdfPage(XmlInIntAttr(n, "pdf-page", 0))
+        return im.base.Clone()
+    }
+    if subject == "shape" {
+        const kind = ShapeKindParse(cells.Or(XmlInAttr(n, "shape"), "rect"))
+        var s = NoShapeItem()
+        if kind == ShapeKind.Wordart {
+            const wa = NewWordArtItem()
+            wa.SetText(cells.Or(XmlInAttr(n, "text"), ""))
+            wa.SetFont(cells.Or(XmlInAttr(n, "font"), "Inter"))
+            wa.SetBold(XmlInIntAttr(n, "bold", 1) == 1)
+            wa.SetItalic(XmlInIntAttr(n, "italic", 0) == 1)
+            wa.SetWarp(WarpKindParse(cells.Or(XmlInAttr(n, "warp"), "none")))
+            wa.SetWarpAmount(XmlInDoubleAttr(n, "warp-amount", 0.5))
+            wa.SetEvenHeight(XmlInIntAttr(n, "even-height", 0) == 1)
+            s = wa.base.Clone()
+        } else {
+            s = NewShapeItem(kind)
+        }
+        NativeFormatReadCommon(n, s.base)
+        s.SetSides(XmlInIntAttr(n, "sides", 6))
+        s.SetStarInset(XmlInDoubleAttr(n, "star-inset", 0.5))
+        s.SetLineReverse(XmlInIntAttr(n, "line-reverse", 0) == 1)
+        s.SetClosed(XmlInIntAttr(n, "closed", 1) == 1)
+        s.SetPathD(cells.Or(XmlInAttr(n, "path-d"), ""))
+        s.SetEvenOdd(XmlInIntAttr(n, "even-odd", 0) == 1)
+        const pts = XmlInAttr(n, "points")
+        if !pts.IsNone() {
+            for pp in cells.Split(cells.OrEmpty(pts), " ", 0).Items() {
+                const xy = cells.Split(pp, ",", 0)
+                if xy.Size() == 2 {
+                    s.Points().Add(NewPoint(UnitsParseNum(.Some(xy.At(0)), 0.0), UnitsParseNum(.Some(xy.At(1)), 0.0)))
+                }
+            }
+        }
+        return s.base.Clone()
+    }
+    if subject == "table" {
+        const tb = NewTableItem(XmlInIntAttr(n, "rows", 1), XmlInIntAttr(n, "cols", 1))
+        NativeFormatReadCommon(n, tb.base)
+        tb.SetColW(NativeFormatSplitDoubles(XmlInAttr(n, "col-w")))
+        tb.SetRowH(NativeFormatSplitDoubles(XmlInAttr(n, "row-h")))
+        tb.SetHeaderRows(XmlInIntAttr(n, "header-rows", 1))
+        tb.SetBorderColor(cells.Or(XmlInAttr(n, "border-color"), ColorRefBlack()))
+        tb.SetBorderWidth(XmlInDoubleAttr(n, "border-width", 0.5))
+        tb.SetHeaderFill(cells.Or(XmlInAttr(n, "header-fill"), ""))
+        tb.SetTableStyle(cells.Or(XmlInAttr(n, "table-style"), ""))
+        tb.SetLinkPath(cells.Or(XmlInAttr(n, "data-link"), ""))
+        tb.SetLinkSheet(XmlInIntAttr(n, "data-sheet", 0))
+        tb.SetLinkStamp(cells.Or(XmlInAttr(n, "data-stamp"), ""))
+        tb.SetAltFill(cells.Or(XmlInAttr(n, "alt-fill"), ""))
+        tb.SetCellInset(XmlInDoubleAttr(n, "cell-inset", 4.0))
+        tb.SetContinueTo(XmlInIntAttr(n, "continue-to", 0))
+        tb.SetContinueFrom(XmlInIntAttr(n, "continue-from", 0))
+        tb.SetRepeatHeader(XmlInIntAttr(n, "repeat-header", 1) == 1)
+        for rn in XmlInElements(n, .Some("row")).Items() {
+            const row = cells.Handles<Cell>()
+            for cn in XmlInElements(rn, .Some("cell")).Items() {
+                const c = NewCell(XmlInIntAttr(cn, "story", 0))
+                c.SetFill(cells.Or(XmlInAttr(cn, "fill"), ""))
+                c.SetRowSpan(XmlInIntAttr(cn, "row-span", 1))
+                c.SetColSpan(XmlInIntAttr(cn, "col-span", 1))
+                c.SetCovered(XmlInIntAttr(cn, "covered", 0) == 1)
+                c.SetValign(XmlInIntAttr(cn, "valign", 0))
+                c.SetDiagonal(XmlInIntAttr(cn, "diagonal", 0))
+                c.SetCellStyle(cells.Or(XmlInAttr(cn, "cell-style"), ""))
+                NativeFormatReadParas(cn, c.Story())
+                row.Add(c.Clone())
+            }
+            tb.Cells().Add(row.Clone())
+        }
+        NativeFormatNormalizeTable(tb)
+        return tb.base.Clone()
+    }
+    if subject == "group" {
+        const g = NewGroupItem()
+        NativeFormatReadCommon(n, g.base)
+        for cn in XmlInElements(n, .None).Items() {
+            const c = NativeFormatReadItem(cn)
+            if !c.IsNull() {
+                g.Children().Add(c.Clone())
+            }
+        }
+        return g.base.Clone()
+    }
+    return NoItem()
+}
+
+fn NativeFormatNormalizeTable(tb TableItem) void {
+    tb.SetRows(numeric.MaxInt(1, tb.Cells().Size()))
+    var cols = 1
+    for row in tb.Cells().Items() {
+        cols = numeric.MaxInt(cols, row.Size())
+    }
+    tb.SetCols(cols)
+    var sid = 900000000
+    while tb.Cells().Size() < tb.Rows() {
+        tb.Cells().Add(cells.Handles<Cell>())
+    }
+    for row2 in tb.Cells().Items() {
+        while row2.Size() < cols {
+            const before = sid
+            sid += 1
+            row2.Add(NewCell(before))
+        }
+    }
+    while tb.ColW().Size() < cols {
+        tb.ColW().Add(tb.base.W() / f64.From(cols))
+    }
+    while tb.ColW().Size() > cols {
+        discard tb.ColW().RemoveAt(tb.ColW().Size() - 1)
+    }
+    while tb.RowH().Size() < tb.Rows() {
+        tb.RowH().Add(tb.base.H() / f64.From(tb.Rows()))
+    }
+    while tb.RowH().Size() > tb.Rows() {
+        discard tb.RowH().RemoveAt(tb.RowH().Size() - 1)
+    }
+}
+
+fn NativeFormatReadItems(n xmldoc.Node, list cells.List<Item>) void {
+    if n.IsNull() return
+    for c in XmlInElements(n, .None).Items() {
+        const it = NativeFormatReadItem(c)
+        if !it.IsNull() {
+            list.Add(it.Clone())
+        }
+    }
+}
+
+fn NativeFormatReadGuides(n xmldoc.Node, guides cells.List<Guide>) void {
+    for g in XmlInElements(n, .Some("guide")).Items() {
+        guides.Add(NewGuide(XmlInIntAttr(g, "vertical", 0) == 1, XmlInDoubleAttr(g, "pos", 0.0)))
+    }
+}
+
+fn NativeFormatFromXml(xml String) Result<Publication, values.Fault> {
+    const got = NativeFormatParseKeepSpace(xml) else fault { return .Err(fault) }
+    const doc = got.Clone()
+    const root = doc.Root()
+    if root.Name() != "publication" {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not a Publish document.")))
+    }
+    if XmlInIntAttr(root, "version", 1) > NativeFormatVersion() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.UNSUPPORTED", i18n.TrIn("singularity-publish", "The document was saved by a newer version of Publish.")))
+    }
+    const pubValue = NewPublication()
+    pubValue.SetStyles(NewStyleSheet())
+    pubValue.SetIdCounter(XmlInIntAttr(root, "next-id", 1))
+    const sn = XmlInChild(root, "settings")
+    if !sn.IsNull() {
+        const s = pubValue.Settings()
+        s.SetWidth(XmlInDoubleAttr(sn, "width", s.Width()))
+        s.SetHeight(XmlInDoubleAttr(sn, "height", s.Height()))
+        s.SetFacing(XmlInIntAttr(sn, "facing", 0) == 1)
+        s.SetStartLeft(XmlInIntAttr(sn, "start-left", 0) == 1)
+        s.SetMarginTop(XmlInDoubleAttr(sn, "margin-top", s.MarginTop()))
+        s.SetMarginBottom(XmlInDoubleAttr(sn, "margin-bottom", s.MarginBottom()))
+        s.SetMarginInside(XmlInDoubleAttr(sn, "margin-inside", s.MarginInside()))
+        s.SetMarginOutside(XmlInDoubleAttr(sn, "margin-outside", s.MarginOutside()))
+        s.SetColumns(XmlInIntAttr(sn, "columns", 1))
+        s.SetGutter(XmlInDoubleAttr(sn, "gutter", 12.0))
+        s.SetBleedTop(XmlInDoubleAttr(sn, "bleed-top", 0.0))
+        s.SetBleedBottom(XmlInDoubleAttr(sn, "bleed-bottom", 0.0))
+        s.SetBleedInside(XmlInDoubleAttr(sn, "bleed-inside", 0.0))
+        s.SetBleedOutside(XmlInDoubleAttr(sn, "bleed-outside", 0.0))
+        s.SetSlug(XmlInDoubleAttr(sn, "slug", 0.0))
+        s.SetBaselineStart(XmlInDoubleAttr(sn, "baseline-start", 36.0))
+        s.SetBaselineStep(XmlInDoubleAttr(sn, "baseline-step", 14.0))
+        s.SetUnits(cells.Or(XmlInAttr(sn, "units"), "mm"))
+        s.SetCmyk(XmlInIntAttr(sn, "cmyk", 1) == 1)
+        s.SetPageSize(cells.Or(XmlInAttr(sn, "page-size"), ""))
+        s.SetImpose(cells.Or(XmlInAttr(sn, "impose"), ""))
+        s.SetIccProfile(cells.Or(XmlInAttr(sn, "icc-profile"), ""))
+        s.SetIntent(XmlInIntAttr(sn, "intent", 1))
+        s.SetOverprintBlack(XmlInIntAttr(sn, "overprint-black", 1) == 1)
+        s.SetProof(XmlInIntAttr(sn, "proof", 0) == 1)
+    }
+    const mn = XmlInChild(root, "meta")
+    if !mn.IsNull() {
+        pubValue.Meta().SetTitle(cells.Or(XmlInAttr(mn, "title"), ""))
+        pubValue.Meta().SetAuthor(cells.Or(XmlInAttr(mn, "author"), ""))
+        pubValue.Meta().SetSubject(cells.Or(XmlInAttr(mn, "subject"), ""))
+        pubValue.Meta().SetKeywords(cells.Or(XmlInAttr(mn, "keywords"), ""))
+        pubValue.Meta().SetCreated(cells.Or(XmlInAttr(mn, "created"), ""))
+        pubValue.Meta().SetModified(cells.Or(XmlInAttr(mn, "modified"), ""))
+    }
+    for ln in XmlInElements(XmlInChild(root, "layers"), .Some("layer")).Items() {
+        const l = NewLayer(XmlInIntAttr(ln, "id", 0), cells.Or(XmlInAttr(ln, "name"), ""))
+        l.SetVisible(XmlInIntAttr(ln, "visible", 1) == 1)
+        l.SetLocked(XmlInIntAttr(ln, "locked", 0) == 1)
+        l.SetPrintable(XmlInIntAttr(ln, "printable", 1) == 1)
+        l.SetColor(cells.Or(XmlInAttr(ln, "color"), "#4a86e8"))
+        pubValue.Layers().Add(l.Clone())
+    }
+    if pubValue.Layers().Size() == 0 {
+        pubValue.Layers().Add(NewLayer(pubValue.NextId(), i18n.TrIn("singularity-publish", "Layer 1")))
+    }
+    for wn in XmlInElements(XmlInChild(root, "swatches"), .Some("swatch")).Items() {
+        const sw = NewSwatchRgb(cells.Or(XmlInAttr(wn, "name"), ""), XmlInDoubleAttr(wn, "r", 0.0), XmlInDoubleAttr(wn, "g", 0.0), XmlInDoubleAttr(wn, "b", 0.0))
+        sw.SetModel(ColorModelParse(cells.Or(XmlInAttr(wn, "model"), "rgb")))
+        sw.SetSpot(XmlInIntAttr(wn, "spot", 0) == 1)
+        sw.SetC(XmlInDoubleAttr(wn, "c", 0.0))
+        sw.SetM(XmlInDoubleAttr(wn, "m", 0.0))
+        sw.SetY(XmlInDoubleAttr(wn, "y", 0.0))
+        sw.SetK(XmlInDoubleAttr(wn, "k", 0.0))
+        sw.SetGroup(cells.Or(XmlInAttr(wn, "group"), ""))
+        sw.SetTintOf(cells.Or(XmlInAttr(wn, "tint-of"), ""))
+        sw.SetTint(XmlInDoubleAttr(wn, "tint", 100.0))
+        pubValue.Swatches().Add(sw.Clone())
+    }
+    const stn = XmlInChild(root, "styles")
+    for pn in XmlInElements(stn, .Some("paragraph-style")).Items() {
+        const ps = NewParagraphStyle(cells.Or(XmlInAttr(pn, "name"), ""), cells.Or(XmlInAttr(pn, "based-on"), ""))
+        ps.SetNext(cells.Or(XmlInAttr(pn, "next"), ""))
+        ps.SetGroup(cells.Or(XmlInAttr(pn, "group"), ""))
+        ps.SetTag(cells.Or(XmlInAttr(pn, "tag"), ""))
+        ps.SetPara(ParaFormatRead(pn))
+        const cn = XmlInChild(pn, "chars")
+        if !cn.IsNull() {
+            ps.SetChars(CharFormatRead(cn))
+        }
+        for nn in XmlInElements(pn, .Some("nested")).Items() {
+            ps.Nested().Add(NestedStyleRead(nn))
+        }
+        for gn in XmlInElements(pn, .Some("grep-style")).Items() {
+            ps.Grep().Add(GrepStyleRead(gn))
+        }
+        pubValue.Styles().Paragraph().Add(ps.Clone())
+    }
+    for cn in XmlInElements(stn, .Some("character-style")).Items() {
+        const cs = NewCharacterStyle(cells.Or(XmlInAttr(cn, "name"), ""), cells.Or(XmlInAttr(cn, "based-on"), ""))
+        cs.SetChars(CharFormatRead(cn))
+        cs.SetGroup(cells.Or(XmlInAttr(cn, "group"), ""))
+        pubValue.Styles().Character().Add(cs.Clone())
+    }
+    if pubValue.Styles().FindParagraph(StyleSheetBasic()).IsNull() {
+        pubValue.Styles().Paragraph().Insert(0, StyleSheetStandard().Paragraph().At(0))
+    }
+    for sec in XmlInElements(XmlInChild(root, "sections"), .Some("section")).Items() {
+        const s = NewSection(XmlInIntAttr(sec, "start", 0))
+        s.SetPrefix(cells.Or(XmlInAttr(sec, "prefix"), ""))
+        s.SetName(cells.Or(XmlInAttr(sec, "name"), ""))
+        s.SetStyle(NumberStyleParse(cells.Or(XmlInAttr(sec, "style"), "arabic")))
+        s.SetStartNumber(XmlInIntAttr(sec, "start-number", 1))
+        s.SetContinueNumbering(XmlInIntAttr(sec, "continue", 0) == 1)
+        pubValue.Sections().Add(s.Clone())
+    }
+    if pubValue.Sections().Size() == 0 {
+        pubValue.Sections().Add(NewSection(0))
+    }
+    for mpn in XmlInElements(XmlInChild(root, "masters"), .Some("master")).Items() {
+        const mp = NewMasterPage(cells.Or(XmlInAttr(mpn, "id"), "A"), cells.Or(XmlInAttr(mpn, "name"), ""))
+        mp.SetBasedOn(cells.Or(XmlInAttr(mpn, "based-on"), ""))
+        NativeFormatReadGuides(mpn, mp.Guides())
+        NativeFormatReadItems(XmlInChild(mpn, "items"), mp.Items())
+        NativeFormatReadItems(XmlInChild(mpn, "left-items"), mp.LeftItems())
+        pubValue.Masters().Add(mp.Clone())
+    }
+    for stn2 in XmlInElements(XmlInChild(root, "stories"), .Some("story")).Items() {
+        const st = NewStory(XmlInIntAttr(stn2, "id", 0))
+        st.SetFrames(NativeFormatSplitInts(XmlInAttr(stn2, "frames")))
+        st.SetLinkPath(cells.Or(XmlInAttr(stn2, "link"), ""))
+        st.SetLinkStamp(cells.Or(XmlInAttr(stn2, "link-stamp"), ""))
+        st.SetSourceStory(XmlInIntAttr(stn2, "source-story", 0))
+        NativeFormatReadParas(stn2, st)
+        pubValue.Stories().Set(st.IdValue(), st.Clone())
+    }
+    for pgn in XmlInElements(XmlInChild(root, "pages"), .Some("page")).Items() {
+        const pg = NewPage(XmlInIntAttr(pgn, "id", 0))
+        pg.SetMaster(cells.Or(XmlInAttr(pgn, "master"), ""))
+        pg.SetHideMaster(XmlInIntAttr(pgn, "hide-master", 0) == 1)
+        pg.SetWidth(XmlInDoubleAttr(pgn, "width", values.Gap()))
+        pg.SetHeight(XmlInDoubleAttr(pgn, "height", values.Gap()))
+        pg.SetJoinPrev(XmlInIntAttr(pgn, "join-prev", 0) == 1)
+        pg.SetTransition(cells.Or(XmlInAttr(pgn, "transition"), ""))
+        pg.SetLayoutName(cells.Or(XmlInAttr(pgn, "layout"), ""))
+        pg.SetTransitionDuration(XmlInDoubleAttr(pgn, "transition-duration", 1.0))
+        for v in NativeFormatSplitInts(XmlInAttr(pgn, "overridden")).Items() {
+            discard pg.Overridden().Add(v)
+        }
+        NativeFormatReadGuides(pgn, pg.Guides())
+        NativeFormatReadItems(XmlInChild(pgn, "items"), pg.Items())
+        pubValue.Pages().Add(pg.Clone())
+    }
+    for bn in XmlInElements(XmlInChild(root, "bookmarks"), .Some("bookmark")).Items() {
+        pubValue.Bookmarks().Add(NewBookmark(cells.Or(XmlInAttr(bn, "name"), ""), XmlInIntAttr(bn, "page", 0), XmlInDoubleAttr(bn, "x", 0.0), XmlInDoubleAttr(bn, "y", 0.0)))
+    }
+    const bizn = XmlInChild(root, "business")
+    if !bizn.IsNull() {
+        pubValue.SetBusiness(BusinessInfoRead(bizn))
+    }
+    const schn = XmlInChild(root, "schemes")
+    if !schn.IsNull() {
+        pubValue.SetColorScheme(cells.Or(XmlInAttr(schn, "color"), ""))
+        pubValue.SetFontScheme(cells.Or(XmlInAttr(schn, "font"), ""))
+    }
+    const tocn = XmlInChild(root, "toc")
+    if !tocn.IsNull() {
+        pubValue.SetToc(TocSettingsRead(tocn))
+    }
+    for osn in XmlInElements(XmlInChild(root, "object-styles"), .Some("object-style")).Items() {
+        const os = NewObjectStyle(cells.Or(XmlInAttr(osn, "name"), ""))
+        os.SetBasedOn(cells.Or(XmlInAttr(osn, "based-on"), ""))
+        os.SetFlags(cells.Or(XmlInAttr(osn, "use"), ""))
+        os.SetParaStyle(cells.Or(XmlInAttr(osn, "para-style"), ""))
+        const tn = XmlInChild(osn, "text")
+        if !tn.IsNull() {
+            const proto = NativeFormatReadItem(tn).AsTextFrame()
+            if !proto.IsNull() {
+                os.SetProto(proto.Clone())
+            }
+        }
+        pubValue.ObjectStyles().Add(os.Clone())
+    }
+    const tsn = XmlInChild(root, "table-styles")
+    if !tsn.IsNull() {
+        for cn2 in XmlInElements(tsn, .Some("cell-style")).Items() {
+            pubValue.CellStyles().Add(CellStyleRead(cn2))
+        }
+        for tn in XmlInElements(tsn, .Some("table-style")).Items() {
+            pubValue.TableStyles().Add(TableStyleRead(tn))
+        }
+    }
+    ConditionsRead(pubValue, XmlInChild(root, "conditions"))
+    ReviewRead(pubValue, XmlInChild(root, "review"))
+    const fnn = XmlInChild(root, "footnotes")
+    if !fnn.IsNull() {
+        pubValue.SetFootnotes(FootnoteOptionsRead(fnn))
+    }
+    const enn = XmlInChild(root, "endnotes")
+    if !enn.IsNull() {
+        pubValue.SetEndnoteStory(XmlInIntAttr(enn, "story", 0))
+    }
+    const xmn = XmlInChild(root, "xml-map")
+    if !xmn.IsNull() {
+        pubValue.SetXmlMap(cells.Or(XmlInAttr(xmn, "tags"), ""))
+    }
+    const ixn = XmlInChild(root, "index")
+    if !ixn.IsNull() {
+        pubValue.SetIndex(IndexSettingsRead(ixn))
+    }
+    const pfn = XmlInChild(root, "preflight")
+    if !pfn.IsNull() {
+        pubValue.SetPreflightProfile(cells.Or(XmlInAttr(pfn, "profile"), ""))
+        for ppn in XmlInElements(pfn, .Some("preflight-profile")).Items() {
+            pubValue.PreflightProfiles().Add(PreflightProfileRead(ppn))
+        }
+    }
+    const varn = XmlInChild(root, "variables")
+    if !varn.IsNull() {
+        pubValue.SetChapterNumber(XmlInIntAttr(varn, "chapter", 1))
+        for vn in XmlInElements(varn, .Some("variable")).Items() {
+            pubValue.TextVars().Add(TextVariableRead(vn))
+        }
+    }
+    for hw in XmlInElements(XmlInChild(root, "hyphenation-exceptions"), .Some("word")).Items() {
+        const w = cells.Strip(XmlInText(hw))
+        if w != "" {
+            pubValue.HyphExceptions().Set(values.Down(values.Replaced(values.Replaced(w, "-", ""), "~", "")), strings.Copy(w))
+        }
+    }
+    for macn in XmlInElements(XmlInChild(root, "macros"), .Some("macro")).Items() {
+        const md = NewMacroDef(cells.Or(XmlInAttr(macn, "name"), ""), XmlInText(macn))
+        md.SetEvent(cells.Or(XmlInAttr(macn, "event"), ""))
+        pubValue.Macros().Add(md.Clone())
+    }
+    const mgn = XmlInChild(root, "merge")
+    if !mgn.IsNull() {
+        const mg = pubValue.Merge()
+        mg.SetSourceKind(cells.Or(XmlInAttr(mgn, "kind"), ""))
+        mg.SetSourcePath(cells.Or(XmlInAttr(mgn, "path"), ""))
+        mg.SetPreview(XmlInIntAttr(mgn, "preview", -1))
+        mg.SetCatalogue(XmlInIntAttr(mgn, "catalogue", 0) == 1)
+        mg.SetCatRows(XmlInIntAttr(mgn, "rows", 2))
+        mg.SetCatCols(XmlInIntAttr(mgn, "cols", 2))
+        mg.SetCatX(XmlInDoubleAttr(mgn, "x", 36.0))
+        mg.SetCatY(XmlInDoubleAttr(mgn, "y", 36.0))
+        mg.SetCatW(XmlInDoubleAttr(mgn, "w", 200.0))
+        mg.SetCatH(XmlInDoubleAttr(mgn, "h", 200.0))
+        mg.SetCatGapX(XmlInDoubleAttr(mgn, "gap-x", 0.0))
+        mg.SetCatGapY(XmlInDoubleAttr(mgn, "gap-y", 0.0))
+        for fnValue in XmlInElements(mgn, .Some("field")).Items() {
+            mg.Fields().Add(cells.Or(XmlInAttr(fnValue, "name"), ""))
+        }
+        mg.SetEmailField(cells.Or(XmlInAttr(mgn, "email-field"), ""))
+        mg.SetEmailSubject(cells.Or(XmlInAttr(mgn, "email-subject"), ""))
+        mg.SetRemoveBlankLines(XmlInIntAttr(mgn, "keep-blank-lines", 0) == 0)
+        mg.SetImageFit(XmlInIntAttr(mgn, "image-fit", -1))
+        mg.SetHideMissingImages(XmlInIntAttr(mgn, "hide-missing-images", 0) == 1)
+        for v in NativeFormatSplitInts(XmlInAttr(mgn, "excluded")).Items() {
+            discard mg.Excluded().Add(v)
+        }
+        for fln in XmlInElements(mgn, .Some("filter")).Items() {
+            mg.Filters().Add(NewMergeFilter(cells.Or(XmlInAttr(fln, "field"), ""), FilterOpParse(cells.Or(XmlInAttr(fln, "op"), "eq")), cells.Or(XmlInAttr(fln, "value"), ""), XmlInIntAttr(fln, "or", 0) == 1))
+        }
+        for son in XmlInElements(mgn, .Some("sort")).Items() {
+            mg.Sorts().Add(NewMergeSort(cells.Or(XmlInAttr(son, "field"), ""), XmlInIntAttr(son, "descending", 0) == 1))
+        }
+        for rn in XmlInElements(mgn, .Some("record")).Items() {
+            const rec = cells.Texts()
+            for vn in XmlInElements(rn, .Some("v")).Items() {
+                rec.Add(XmlInText(vn))
+            }
+            mg.Records().Add(rec.Clone())
+        }
+    }
+    if pubValue.Pages().Size() == 0 {
+        discard pubValue.AddPage(-1, pubValue.Masters().At(0).IdValue() if pubValue.Masters().Size() > 0 else "")
+    }
+    const maxId = values.NewIntVar(pubValue.IdCounter())
+    const maxId2 = maxId.Clone()
+    pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($maxId2) {
+        maxId2.Set(numeric.MaxInt(maxId2.Get(), r.Item().IdValue() + 1))
+        return true
+    }))
+    for k in pubValue.Stories().Keys().Items() {
+        maxId.Set(numeric.MaxInt(maxId.Get(), k + 1))
+    }
+    pubValue.SetIdCounter(maxId.Get())
+    return .Ok(pubValue)
+    panic("not reached")
+}

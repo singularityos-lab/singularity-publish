@@ -1,0 +1,143 @@
+package main
+
+import publish
+import sinty.cells
+import sinty.numeric
+import sinty.shapes
+import sit
+
+struct pathfinderData {
+    made bool
+}
+
+struct Pathfinder implements cells.Handle<Pathfinder> {
+    cell cells.Cell<pathfinderData>
+
+    fn Clone(self) Pathfinder { Pathfinder { cell = self.cell.Clone() } }
+
+    fn Same(self, other Pathfinder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPathfinder() Pathfinder { Pathfinder { cell = cells.NullCell<pathfinderData>() } }
+
+fn pathfinderFields() pathfinderData {
+
+    pathfinderData {
+        made = true
+    }
+}
+
+fn freshPathfinder() Pathfinder {
+
+    Pathfinder { cell = cells.NewCell(pathfinderFields()) }
+}
+
+fn NewPathfinder() Pathfinder {
+    const made = freshPathfinder()
+    made
+}
+
+fn PathfinderMatrixOf(it publish.Item) sit.Matrix {
+    var m = sit.IdentityMatrix()
+    m.Translate(it.X() + it.W() / 2.0, it.Y() + it.H() / 2.0)
+    if it.Rotation() != 0.0 {
+        m.Rotate(it.Rotation() * numeric.Pi() / 180.0)
+    }
+    m.Scale(-1.0 if it.FlipH() else 1.0, -1.0 if it.FlipV() else 1.0)
+    m.Translate(-it.W() / 2.0, -it.H() / 2.0)
+    return m
+}
+
+fn PathfinderLocalPath(it publish.Item) shapes.PathData {
+    const s = it.AsShapeItem()
+    if !s.IsNull() && s.Shape() == publish.ShapeKind.Path && s.PathD() != "" {
+        const p = shapes.PathDataParseSvg(s.PathD())
+        var sc = sit.IdentityMatrix()
+        sc.Scale(it.W(), it.H())
+        return p.Transformed(sc)
+    }
+    if !s.IsNull() && s.Shape() == publish.ShapeKind.Ellipse || it.ShapeEllipse() return shapes.NewPathDataEllipse(it.W() / 2.0, it.H() / 2.0, it.W() / 2.0, it.H() / 2.0)
+    if !s.IsNull() && s.Shape() != publish.ShapeKind.Rect {
+        if s.Shape() == publish.ShapeKind.Line || s.Shape() == publish.ShapeKind.Path && !s.Closed() return shapes.NoPathData()
+        const pts = s.LocalPoints()
+        if pts.Size() < 3 return shapes.NoPathData()
+        const p = shapes.NewPathData()
+        p.MoveTo(pts.At(0).X, pts.At(0).Y)
+        for i in range(1, pts.Size(), 1) {
+            p.LineTo(pts.At(i).X, pts.At(i).Y)
+        }
+        p.Close()
+        return p
+    }
+    if it.Corner() == publish.CornerKind.Rounded && it.CornerRadius() > 0.0 return shapes.NewPathDataRoundRect(0.0, 0.0, it.W(), it.H(), it.CornerRadius())
+    if it.IsTextFrame() || it.IsImageFrame() || !s.IsNull() return shapes.NewPathDataRect(0.0, 0.0, it.W(), it.H())
+    return shapes.NoPathData()
+}
+
+fn PathfinderPagePath(it publish.Item) shapes.PathData {
+    const p = PathfinderLocalPath(it)
+    if p.IsNull() return shapes.NoPathData()
+    return p.Transformed(PathfinderMatrixOf(it))
+}
+
+fn PathfinderFromPath(pubValue publish.Publication, path shapes.PathData, styleFrom publish.Item) publish.ShapeItem {
+    if path.IsEmpty() return publish.NoShapeItem()
+    const b = path.Bounds()
+    const w = numeric.Max(0.5, b.W)
+    const h = numeric.Max(0.5, b.H)
+    var norm = sit.IdentityMatrix()
+    norm.Scale(1.0 / w, 1.0 / h)
+    norm.Translate(-b.X, -b.Y)
+    const s = publish.NewShapeItem(publish.ShapeKind.Path)
+    s.base.SetIdValue(pubValue.NextId())
+    s.base.SetLayer(styleFrom.Layer())
+    s.base.SetX(b.X)
+    s.base.SetY(b.Y)
+    s.base.SetW(w)
+    s.base.SetH(h)
+    s.SetPathD(path.Transformed(norm).ToSvg(6))
+    s.SetClosed(true)
+    s.SetEvenOdd(true)
+    s.base.SetFill(styleFrom.Fill().Duplicate())
+    s.base.SetStroke(styleFrom.Stroke().Duplicate())
+    s.base.SetOpacity(styleFrom.Opacity())
+    return s
+}
+
+fn PathfinderCombine(pubValue publish.Publication, items cells.List<publish.Item>, op shapes.BoolOp) publish.ShapeItem {
+    const paths = cells.Handles<shapes.PathData>()
+    var first = publish.NoItem()
+    for it in items.Items() {
+        const p = PathfinderPagePath(it)
+        if p.IsNull() continue
+        paths.Add(p.Clone())
+        if first.IsNull() {
+            first = it.Clone()
+        }
+    }
+    if paths.Size() < 2 return publish.NoShapeItem()
+    var result = shapes.NoPathData()
+    if op == shapes.BoolOp.Subtract {
+        result = paths.At(0)
+        for i in range(1, paths.Size(), 1) {
+            result = shapes.CurveBooleanApply(result, paths.At(i), op, false, false)
+        }
+    } else {
+        result = shapes.CurveBooleanCombine(paths, op)
+    }
+    return PathfinderFromPath(pubValue, result, first)
+}
+
+fn PathfinderConvertToPath(pubValue publish.Publication, it publish.Item) publish.ShapeItem {
+    const p = PathfinderPagePath(it)
+    if p.IsNull() return publish.NoShapeItem()
+    const s = PathfinderFromPath(pubValue, p, it)
+    if !s.IsNull() {
+        s.SetEvenOdd(false)
+    }
+    return s
+}

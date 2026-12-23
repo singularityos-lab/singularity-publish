@@ -1,0 +1,553 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+struct indexMarkerData {
+    topics cells.List<String>
+    kind i32
+    target String
+    sortAs String
+}
+
+struct IndexMarker implements cells.Handle<IndexMarker> {
+    cell cells.Cell<indexMarkerData>
+
+    fn Clone(self) IndexMarker { IndexMarker { cell = self.cell.Clone() } }
+
+    fn Same(self, other IndexMarker) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Topics(self) cells.List<String> { cells.Read(self.cell, fn(data indexMarkerData) cells.List<String> { data.topics.Clone() }) }
+
+    fn SetTopics(self, value cells.List<String>) void { self.cell.Edit(fn(&data indexMarkerData) void capture(value) { data.topics = value.Clone() }) }
+
+    fn Kind(self) i32 { cells.Read(self.cell, fn(data indexMarkerData) i32 { data.kind }) }
+
+    fn SetKind(self, value i32) void { self.cell.Edit(fn(&data indexMarkerData) void capture(value) { data.kind = value }) }
+
+    fn Target(self) String { cells.Read(self.cell, fn(data indexMarkerData) String { strings.Copy(data.target) }) }
+
+    fn SetTarget(self, value String) void { self.cell.Edit(fn(&data indexMarkerData) void capture(value) { data.target = strings.Copy(value) }) }
+
+    fn SortAs(self) String { cells.Read(self.cell, fn(data indexMarkerData) String { strings.Copy(data.sortAs) }) }
+
+    fn SetSortAs(self, value String) void { self.cell.Edit(fn(&data indexMarkerData) void capture(value) { data.sortAs = strings.Copy(value) }) }
+
+    fn ToField(self) String {
+        const parts = cells.Texts()
+        parts.Add(format.I32(self.Kind()))
+        parts.Add(platform.UriEscape(self.Target(), "", false))
+        parts.Add(platform.UriEscape(self.SortAs(), "", false))
+        for t in self.Topics().Items() {
+            parts.Add(platform.UriEscape(t, "", false))
+        }
+        return IndexMarkerPrefix() + cells.Join("|", parts.Copy())
+    }
+}
+
+fn NoIndexMarker() IndexMarker { IndexMarker { cell = cells.NullCell<indexMarkerData>() } }
+
+fn indexMarkerFields() indexMarkerData {
+
+    indexMarkerData {
+        topics = cells.Texts()
+        kind = IndexMarkerPage()
+        target = ""
+        sortAs = ""
+    }
+}
+
+fn freshIndexMarker() IndexMarker {
+
+    IndexMarker { cell = cells.NewCell(indexMarkerFields()) }
+}
+
+fn NewIndexMarker() IndexMarker {
+    const made = freshIndexMarker()
+    made
+}
+
+fn IndexMarkerPrefix() String { "idx:" }
+
+fn IndexMarkerPage() i32 { 0 }
+
+fn IndexMarkerSee() i32 { 1 }
+
+fn IndexMarkerSeeAlso() i32 { 2 }
+
+fn IndexMarkerParse(field String) IndexMarker {
+    if !strings.StartsWith(field, IndexMarkerPrefix()) return NoIndexMarker()
+    const parts = cells.Split(cells.Substring(field, cells.Length(IndexMarkerPrefix()), -1), "|", 0)
+    if parts.Size() < 4 return NoIndexMarker()
+    const m = NewIndexMarker()
+    m.SetKind(numeric.ClampInt(numeric.ParseInt(parts.At(0)), 0, 2))
+    m.SetTarget(cells.Or(platform.UriUnescape(parts.At(1), ""), ""))
+    m.SetSortAs(cells.Or(platform.UriUnescape(parts.At(2), ""), ""))
+    var t = cells.Texts()
+    var i = 3
+    while i < parts.Size() && t.Size() < 4 {
+        const v = cells.Strip(cells.Or(platform.UriUnescape(parts.At(i), ""), ""))
+        if v != "" {
+            t.Add(strings.Copy(v))
+        }
+        i += 1
+    }
+    if t.Size() == 0 return NoIndexMarker()
+    m.SetTopics(t.Copy())
+    return m
+}
+
+fn IndexMarkerFieldFor(topics cells.List<String>, kind i32, target String) String {
+    const m = NewIndexMarker()
+    m.SetTopics(topics.Copy())
+    m.SetKind(kind)
+    m.SetTarget(strings.Copy(target))
+    return m.ToField()
+}
+
+struct indexNodeData {
+    name String
+    sortKey String
+    pages cells.Set<i32>
+    see cells.List<String>
+    seeAlso cells.List<String>
+    children cells.Map<String, IndexNode>
+}
+
+struct IndexNode implements cells.Handle<IndexNode> {
+    cell cells.Cell<indexNodeData>
+
+    fn Clone(self) IndexNode { IndexNode { cell = self.cell.Clone() } }
+
+    fn Same(self, other IndexNode) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data indexNodeData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data indexNodeData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn SortKey(self) String { cells.Read(self.cell, fn(data indexNodeData) String { strings.Copy(data.sortKey) }) }
+
+    fn SetSortKey(self, value String) void { self.cell.Edit(fn(&data indexNodeData) void capture(value) { data.sortKey = strings.Copy(value) }) }
+
+    fn Pages(self) cells.Set<i32> { cells.Read(self.cell, fn(data indexNodeData) cells.Set<i32> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data indexNodeData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn See(self) cells.List<String> { cells.Read(self.cell, fn(data indexNodeData) cells.List<String> { data.see.Clone() }) }
+
+    fn SetSee(self, value cells.List<String>) void { self.cell.Edit(fn(&data indexNodeData) void capture(value) { data.see = value.Clone() }) }
+
+    fn SeeAlso(self) cells.List<String> { cells.Read(self.cell, fn(data indexNodeData) cells.List<String> { data.seeAlso.Clone() }) }
+
+    fn SetSeeAlso(self, value cells.List<String>) void { self.cell.Edit(fn(&data indexNodeData) void capture(value) { data.seeAlso = value.Clone() }) }
+
+    fn Children(self) cells.Map<String, IndexNode> { cells.Read(self.cell, fn(data indexNodeData) cells.Map<String, IndexNode> { data.children.Clone() }) }
+
+    fn SetChildren(self, value cells.Map<String, IndexNode>) void { self.cell.Edit(fn(&data indexNodeData) void capture(value) { data.children = value.Clone() }) }
+
+    fn Child(self, name String) IndexNode {
+        if !self.Children().Has(name) {
+            self.Children().Set(strings.Copy(name), NewIndexNode(name))
+        }
+        return values.ValueOr<IndexNode>(self.Children().Get(name), NoIndexNode())
+    }
+}
+
+fn NoIndexNode() IndexNode { IndexNode { cell = cells.NullCell<indexNodeData>() } }
+
+fn indexNodeFields() indexNodeData {
+
+    indexNodeData {
+        name = ""
+        sortKey = ""
+        pages = cells.IntSet().Ordered(cells.CompareInts)
+        see = cells.Texts()
+        seeAlso = cells.Texts()
+        children = cells.TextMap<IndexNode>(fn(value IndexNode) IndexNode { value.Clone() })
+    }
+}
+
+fn freshIndexNode() IndexNode {
+
+    IndexNode { cell = cells.NewCell(indexNodeFields()) }
+}
+
+fn NewIndexNode(name String) IndexNode {
+    const made = freshIndexNode()
+    made.SetName(strings.Copy(name))
+    made
+}
+
+struct indexSettingsData {
+    title String
+    language String
+    headings bool
+    story i32
+}
+
+struct IndexSettings implements cells.Handle<IndexSettings> {
+    cell cells.Cell<indexSettingsData>
+
+    fn Clone(self) IndexSettings { IndexSettings { cell = self.cell.Clone() } }
+
+    fn Same(self, other IndexSettings) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data indexSettingsData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data indexSettingsData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn Language(self) String { cells.Read(self.cell, fn(data indexSettingsData) String { strings.Copy(data.language) }) }
+
+    fn SetLanguage(self, value String) void { self.cell.Edit(fn(&data indexSettingsData) void capture(value) { data.language = strings.Copy(value) }) }
+
+    fn Headings(self) bool { cells.Read(self.cell, fn(data indexSettingsData) bool { data.headings }) }
+
+    fn SetHeadings(self, value bool) void { self.cell.Edit(fn(&data indexSettingsData) void capture(value) { data.headings = value }) }
+
+    fn Story(self) i32 { cells.Read(self.cell, fn(data indexSettingsData) i32 { data.story }) }
+
+    fn SetStory(self, value i32) void { self.cell.Edit(fn(&data indexSettingsData) void capture(value) { data.story = value }) }
+
+    fn Duplicate(self) IndexSettings {
+        const s = NewIndexSettings()
+        s.SetTitle(self.Title())
+        s.SetLanguage(self.Language())
+        s.SetHeadings(self.Headings())
+        s.SetStory(self.Story())
+        return s
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("index").A("title", self.Title()).A("language", self.Language()).Ai("headings", 1 if self.Headings() else 0).Ai("story", i64.From(self.Story())).End()
+    }
+}
+
+fn NoIndexSettings() IndexSettings { IndexSettings { cell = cells.NullCell<indexSettingsData>() } }
+
+fn indexSettingsFields() indexSettingsData {
+
+    indexSettingsData {
+        title = ""
+        language = ""
+        headings = true
+        story = 0
+    }
+}
+
+fn freshIndexSettings() IndexSettings {
+
+    IndexSettings { cell = cells.NewCell(indexSettingsFields()) }
+}
+
+fn NewIndexSettings() IndexSettings {
+    const made = freshIndexSettings()
+    made
+}
+
+fn IndexSettingsRead(n xmldoc.Node) IndexSettings {
+    const s = NewIndexSettings()
+    s.SetTitle(cells.Or(XmlInAttr(n, "title"), ""))
+    s.SetLanguage(cells.Or(XmlInAttr(n, "language"), ""))
+    s.SetHeadings(XmlInIntAttr(n, "headings", 1) == 1)
+    s.SetStory(XmlInIntAttr(n, "story", 0))
+    return s
+}
+
+struct indexBuilderData {
+    made bool
+}
+
+struct IndexBuilder implements cells.Handle<IndexBuilder> {
+    cell cells.Cell<indexBuilderData>
+
+    fn Clone(self) IndexBuilder { IndexBuilder { cell = self.cell.Clone() } }
+
+    fn Same(self, other IndexBuilder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoIndexBuilder() IndexBuilder { IndexBuilder { cell = cells.NullCell<indexBuilderData>() } }
+
+fn indexBuilderFields() indexBuilderData {
+
+    indexBuilderData {
+        made = true
+    }
+}
+
+fn freshIndexBuilder() IndexBuilder {
+
+    IndexBuilder { cell = cells.NewCell(indexBuilderFields()) }
+}
+
+fn NewIndexBuilder() IndexBuilder {
+    const made = freshIndexBuilder()
+    made
+}
+
+fn IndexBuilderHeadStyleValue() String { "Index Section Head" }
+
+fn IndexBuilderRangeDash() String { "–" }
+
+fn IndexBuilderLanguages() cells.List<String> {
+    return cells.TextsOf(["", "en_US", "it_IT", "de_DE", "fr_FR", "es_ES", "pt_PT", "nl_NL", "sv_SE", "da_DK", "nb_NO", "fi_FI", "pl_PL", "cs_CZ"])
+}
+
+fn IndexBuilderLevelStyle(pubValue Publication, level i32) String {
+    const name = i18n.Fill1(i18n.TrIn("singularity-publish", "Index Level %d"), format.I32(level))
+    if pubValue.Styles().FindParagraph(name).IsNull() {
+        const st = NewParagraphStyle(name, StyleSheetBasic())
+        st.Para().SetLeftIndent(f64.From((level - 1) * 12 + 12))
+        st.Para().SetFirstIndent(-12.0)
+        st.Para().SetSpaceAfter(1.0)
+        pubValue.Styles().Paragraph().Add(st.Clone())
+    }
+    return name
+}
+
+fn IndexBuilderHeadStyle(pubValue Publication) String {
+    if pubValue.Styles().FindParagraph(IndexBuilderHeadStyleValue()).IsNull() {
+        const st = NewParagraphStyle(IndexBuilderHeadStyleValue(), StyleSheetBasic())
+        st.Chars().SetBold(1)
+        st.Para().SetSpaceBefore(8.0)
+        st.Para().SetSpaceAfter(2.0)
+        st.Para().SetKeepNext(1)
+        pubValue.Styles().Paragraph().Add(st.Clone())
+    }
+    return IndexBuilderHeadStyleValue()
+}
+
+fn IndexBuilderCollect(pubValue Publication, cache LayoutCache, skipStory i32) IndexNode {
+    const root = NewIndexNode("")
+    for st in pubValue.Stories().Values().Items() {
+        if st.IdValue() == skipStory continue
+        var any = false
+        for p in st.Paras().Items() {
+            for r in p.Runs().Items() {
+                if strings.StartsWith(r.Field(), IndexMarkerPrefix()) {
+                    any = true
+                }
+            }
+        }
+        if !any || pubValue.ThreadFrames(st.IdValue()).Size() == 0 continue
+        const res = cache.Story(st.IdValue())
+        var pi = 0
+        while pi < st.Paras().Size() {
+            var off = 0
+            for r in st.Paras().At(pi).Runs().Items() {
+                const len = r.Length()
+                const m = IndexMarkerParse(r.Field()) if r.Field() != "" else NoIndexMarker()
+                if !m.IsNull() {
+                    var node = root.Clone()
+                    var k = 0
+                    while k < m.Topics().Size() {
+                        node = node.Child(m.Topics().At(k))
+                        if m.SortAs() != "" && k == m.Topics().Size() - 1 {
+                            node.SetSortKey(m.SortAs())
+                        }
+                        k += 1
+                    }
+                    if m.Kind() == IndexMarkerSee() && m.Target() != "" && !node.See().Contains(m.Target()) {
+                        node.See().Add(m.Target())
+                    } else {
+                        if m.Kind() == IndexMarkerSeeAlso() && m.Target() != "" && !node.SeeAlso().Contains(m.Target()) {
+                            node.SeeAlso().Add(m.Target())
+                        } else {
+                            if m.Kind() == IndexMarkerPage() {
+                                const page = IndexBuilderPageOf(res, pi, off)
+                                if page >= 0 {
+                                    discard node.Pages().Add(page)
+                                }
+                            }
+                        }
+                    }
+                }
+                off += len
+            }
+            pi += 1
+        }
+    }
+    return root
+}
+
+fn IndexBuilderPageOf(res StoryResult, para i32, offset i32) i32 {
+    for fr in res.Frames().Items() {
+        for l in fr.Lines().Items() {
+            if l.IsDrop() || l.Para() != para continue
+            if offset >= l.Start() && (offset < l.End() || l.ParaLast()) return fr.PageIndex()
+        }
+    }
+    return -1
+}
+
+fn IndexBuilderPagesText(pubValue Publication, pages cells.Set<i32>) String {
+    const parts = cells.Texts()
+    var runStart = -1
+    var prev = -2
+    for p in pages.Keys().Items() {
+        if p == prev + 1 {
+            prev = p
+            continue
+        }
+        if runStart >= 0 {
+            parts.Add(IndexBuilderRange(pubValue, runStart, prev))
+        }
+        runStart = p
+        prev = p
+    }
+    if runStart >= 0 {
+        parts.Add(IndexBuilderRange(pubValue, runStart, prev))
+    }
+    return cells.Join(", ", parts.Copy())
+}
+
+fn IndexBuilderRange(pubValue Publication, a i32, b i32) String {
+    if a == b return pubValue.PageLabel(a)
+    return pubValue.PageLabel(a) + IndexBuilderRangeDash() + pubValue.PageLabel(b)
+}
+
+fn IndexBuilderSorted(n IndexNode, language String) cells.List<IndexNode> {
+    const list = cells.Handles<IndexNode>()
+    list.AddAll(n.Children().Values())
+
+    const keys = cells.NewMap<IndexNode, String>(fn(value IndexNode) IndexNode { value.Clone() }, fn(left IndexNode, right IndexNode) bool { left.Same(right) }, fn(value IndexNode) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+    for c in list.Items() {
+        const baseText = c.SortKey() if c.SortKey() != "" else c.Name()
+        keys.Set(c.Clone(), IndexBuilderSortKey(baseText, language) + cells.CharText(1) + values.CollationKey(platform.CaseFold(baseText), language))
+    }
+    list.Sort(fn(a IndexNode, b IndexNode) i32 capture(keys) {
+        const r = strings.Compare(cells.OrEmpty(keys.Get(a)), cells.OrEmpty(keys.Get(b)))
+        return r if r != 0 else strings.Compare(a.Name(), b.Name())
+    })
+
+    return list
+}
+
+fn IndexBuilderTailLetters(language String) String {
+    const l = cells.Substring(language, 0, 2) if cells.Length(language) >= 2 else ""
+    if l == "sv" || l == "fi" return "åäö"
+    if l == "da" || l == "nb" || l == "no" return "æøå"
+    if l == "es" return ""
+    if l == "pl" return ""
+    return ""
+}
+
+fn IndexBuilderSortKey(text String, language String) String {
+    const tail = IndexBuilderTailLetters(language)
+    const spanish = strings.StartsWith(language, "es")
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    const folded = values.Down(text)
+    while cells.NextChar(folded, &i, &c) {
+        const t = cells.IndexOfChar(tail, c, 0)
+        if t >= 0 {
+            sb.AppendChar(123)
+            sb.Append(values.ByteText(values.ByteOfI32(97 + cells.CharCount(cells.Substring(tail, 0, t)))))
+            continue
+        }
+        if spanish && c == 0x00F1 {
+            sb.Append("n{")
+            continue
+        }
+        const d = platform.NormalizeDefault(cells.CharText(c))
+        const b = cells.CharAt(d, 0)
+        if cells.IsAlphanumeric(b) {
+            sb.AppendChar(b)
+        } else {
+            if cells.IsSpace(b) {
+                sb.AppendChar(32)
+            }
+        }
+    }
+    return sb.Text()
+}
+
+fn IndexBuilderGroupLetter(n IndexNode, language String) String {
+    const s = cells.Strip(n.SortKey() if n.SortKey() != "" else n.Name())
+    if s == "" return "#"
+    const first = cells.CharAt(values.Down(s), 0)
+    if cells.IndexOfChar(IndexBuilderTailLetters(language), first, 0) >= 0 || strings.StartsWith(language, "es") && first == 0x00F1 return cells.CharText(values.UpperChar(first))
+    const norm = platform.NormalizeDefault(s)
+    const b = cells.CharAt(norm, 0)
+    if !cells.IsLetter(b) return i18n.TrIn("singularity-publish", "Symbols")
+    return cells.CharText(values.UpperChar(b))
+}
+
+fn IndexBuilderFill(pubValue Publication, s IndexSettings, story Story, root IndexNode) void {
+    story.Paras().Clear()
+    if s.Title() != "" {
+        story.Paras().Add(NewParagraphWithText(s.Title(), "Heading 2" if !pubValue.Styles().FindParagraph("Heading 2").IsNull() else IndexBuilderHeadStyle(pubValue)))
+    }
+    var lastGroup = ""
+    for n in IndexBuilderSorted(root, s.Language()).Items() {
+        if s.Headings() {
+            const g = IndexBuilderGroupLetter(n, s.Language())
+            if g != lastGroup {
+                story.Paras().Add(NewParagraphWithText(g, IndexBuilderHeadStyle(pubValue)))
+                lastGroup = strings.Copy(g)
+            }
+        }
+        IndexBuilderEmit(pubValue, s, story, n, 1)
+    }
+    if story.Paras().Size() == 0 {
+        story.Paras().Add(NewParagraphWithText(i18n.TrIn("singularity-publish", "No index entries yet"), StyleSheetBasic()))
+    }
+}
+
+fn IndexBuilderEmit(pubValue Publication, s IndexSettings, story Story, n IndexNode, level i32) void {
+    const sb = cells.NewWriterWith(n.Name())
+    const pages = IndexBuilderPagesText(pubValue, n.Pages())
+    if pages != "" {
+        sb.Append(", " + pages)
+    }
+    if n.See().Size() > 0 {
+        sb.Append(". " + i18n.Fill1(i18n.TrIn("singularity-publish", "See %s"), cells.Join("; ", n.See().Copy())))
+    }
+    if n.SeeAlso().Size() > 0 {
+        sb.Append(". " + i18n.Fill1(i18n.TrIn("singularity-publish", "See also %s"), cells.Join("; ", n.SeeAlso().Copy())))
+    }
+    story.Paras().Add(NewParagraphWithText(sb.Text(), IndexBuilderLevelStyle(pubValue, level)))
+    for c in IndexBuilderSorted(n, s.Language()).Items() {
+        IndexBuilderEmit(pubValue, s, story, c, numeric.MinInt(level + 1, 4))
+    }
+}
+
+fn IndexBuilderGenerate(pubValue Publication, s IndexSettings) i32 {
+    if s.Story() == 0 || !pubValue.Stories().Has(s.Story()) || pubValue.ThreadFrames(s.Story()).Size() == 0 {
+        const master = pubValue.Pages().At(pubValue.Pages().Size() - 1).Master() if pubValue.Pages().Size() > 0 else (pubValue.Masters().At(0).IdValue() if pubValue.Masters().Size() > 0 else "")
+        const pg = pubValue.AddPage(-1, master)
+        const pi = pubValue.Pages().IndexOf(pg)
+        const m = pubValue.MarginRect(pi)
+        const frame = pubValue.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
+        frame.SetColumns(2)
+        frame.base.SetName(i18n.TrIn("singularity-publish", "Index"))
+        s.SetStory(frame.Story())
+    }
+    const cache = NewLayoutCache(pubValue, -1)
+    const root = IndexBuilderCollect(pubValue, cache, s.Story())
+    IndexBuilderFill(pubValue, s, pubValue.Story(s.Story()), root)
+    pubValue.SetIndex(s.Clone())
+    return root.Children().Size()
+}

@@ -1,0 +1,944 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+struct dataTableData {
+    fields cells.List<String>
+    records cells.List<cells.List<String>>
+}
+
+struct DataTable implements cells.Handle<DataTable> {
+    cell cells.Cell<dataTableData>
+
+    fn Clone(self) DataTable { DataTable { cell = self.cell.Clone() } }
+
+    fn Same(self, other DataTable) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Fields(self) cells.List<String> { cells.Read(self.cell, fn(data dataTableData) cells.List<String> { data.fields.Clone() }) }
+
+    fn SetFields(self, value cells.List<String>) void { self.cell.Edit(fn(&data dataTableData) void capture(value) { data.fields = value.Clone() }) }
+
+    fn Records(self) cells.List<cells.List<String>> { cells.Read(self.cell, fn(data dataTableData) cells.List<cells.List<String>> { data.records.Clone() }) }
+
+    fn SetRecords(self, value cells.List<cells.List<String>>) void { self.cell.Edit(fn(&data dataTableData) void capture(value) { data.records = value.Clone() }) }
+}
+
+fn NoDataTable() DataTable { DataTable { cell = cells.NullCell<dataTableData>() } }
+
+fn dataTableFields() dataTableData {
+
+    dataTableData {
+        fields = cells.Texts()
+        records = cells.Handles<cells.List<String>>()
+    }
+}
+
+fn freshDataTable() DataTable {
+
+    DataTable { cell = cells.NewCell(dataTableFields()) }
+}
+
+fn NewDataTable() DataTable {
+    const made = freshDataTable()
+    made
+}
+
+struct csvData {
+    made bool
+}
+
+struct Csv implements cells.Handle<Csv> {
+    cell cells.Cell<csvData>
+
+    fn Clone(self) Csv { Csv { cell = self.cell.Clone() } }
+
+    fn Same(self, other Csv) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoCsv() Csv { Csv { cell = cells.NullCell<csvData>() } }
+
+fn csvFields() csvData {
+
+    csvData {
+        made = true
+    }
+}
+
+fn freshCsv() Csv {
+
+    Csv { cell = cells.NewCell(csvFields()) }
+}
+
+fn NewCsv() Csv {
+    const made = freshCsv()
+    made
+}
+
+fn CsvDetectDelimiter(text String) u32 {
+    const first = cells.Split(text, "\n", 0).At(0)
+    var commas = 0
+    var semis = 0
+    var tabs = 0
+    var quoted = false
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(first, &i, &c) {
+        if c == 34 {
+            quoted = !quoted
+        }
+        if quoted continue
+        if c == 44 {
+            commas += 1
+        } else {
+            if c == 59 {
+                semis += 1
+            } else {
+                if c == 9 {
+                    tabs += 1
+                }
+            }
+        }
+    }
+    if tabs > commas && tabs > semis return 9
+    if semis > commas return 59
+    return 44
+}
+
+fn CsvParseRows(input String, delim u32) cells.List<cells.List<String>> {
+    var delim2 = delim
+    var text = strings.Copy(input)
+    if strings.StartsWith(text, "﻿") {
+        text = cells.Substring(text, 3, -1)
+    }
+    if delim2 == 0 {
+        delim2 = CsvDetectDelimiter(text)
+    }
+    const rows = cells.Handles<cells.List<String>>()
+    var row = cells.Texts()
+    const field = cells.NewWriter()
+    var quoted = false
+    var fieldStarted = false
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(text, &i, &c) {
+        if quoted {
+            if c == 34 {
+                if i < cells.Length(text) && cells.ByteAt(text, i) == 34 {
+                    field.AppendChar(34)
+                    i += 1
+                } else {
+                    quoted = false
+                }
+            } else {
+                field.AppendChar(c)
+            }
+            continue
+        }
+        if c == 34 && field.Len() == 0 {
+            quoted = true
+            fieldStarted = true
+        } else {
+            if c == delim2 {
+                row.Add(field.Text())
+                field.Truncate(0)
+                fieldStarted = true
+            } else {
+                if c == 10 || c == 13 {
+                    if c == 13 && i < cells.Length(text) && cells.ByteAt(text, i) == 10 {
+                        i += 1
+                    }
+                    row.Add(field.Text())
+                    field.Truncate(0)
+                    if !(row.Size() == 1 && row.At(0) == "" && !fieldStarted) {
+                        rows.Add(row.Clone())
+                    }
+                    row = cells.Texts()
+                    fieldStarted = false
+                } else {
+                    field.AppendChar(c)
+                    fieldStarted = true
+                }
+            }
+        }
+    }
+    if field.Len() > 0 || fieldStarted || row.Size() > 0 {
+        row.Add(field.Text())
+        if !(row.Size() == 1 && row.At(0) == "") {
+            rows.Add(row.Clone())
+        }
+    }
+    return rows
+}
+
+fn CsvParse(text String, header bool) DataTable {
+    const t = NewDataTable()
+    const rows = CsvParseRows(text, 0)
+    if rows.Size() == 0 return t
+    var width = 0
+    for r in rows.Items() {
+        width = numeric.MaxInt(width, r.Size())
+    }
+    var start = 0
+    if header {
+        const h = rows.At(0)
+        for i in range(0, width, 1) {
+            var name = cells.Strip(h.At(i)) if i < h.Size() else ""
+            if name == "" {
+                name = i18n.Fill1(i18n.TrIn("singularity-publish", "Field %d"), format.I32(i + 1))
+            }
+            var unique = strings.Copy(name)
+            var k = 2
+            while t.Fields().Contains(unique) {
+                const before = k
+                k += 1
+                unique = name + " " + format.I32(before)
+            }
+            t.Fields().Add(strings.Copy(unique))
+        }
+        start = 1
+    } else {
+        for i in range(0, width, 1) {
+            t.Fields().Add(i18n.Fill1(i18n.TrIn("singularity-publish", "Field %d"), format.I32(i + 1)))
+        }
+    }
+    for r2 in range(start, rows.Size(), 1) {
+        const rec = cells.Texts()
+        for i in range(0, width, 1) {
+            rec.Add(rows.At(r2).At(i) if i < rows.At(r2).Size() else "")
+        }
+        t.Records().Add(rec.Clone())
+    }
+    return t
+}
+
+fn CsvEscape(v String, delim u32) String {
+    if cells.IndexOfChar(v, delim, 0) >= 0 || strings.Contains(v, "\"") || strings.Contains(v, "\n") || strings.Contains(v, "\r") return "\"" + values.Replaced(v, "\"", "\"\"") + "\""
+    return strings.Copy(v)
+}
+
+struct vCardReaderData {
+    made bool
+}
+
+struct VCardReader implements cells.Handle<VCardReader> {
+    cell cells.Cell<vCardReaderData>
+
+    fn Clone(self) VCardReader { VCardReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other VCardReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoVCardReader() VCardReader { VCardReader { cell = cells.NullCell<vCardReaderData>() } }
+
+fn vCardReaderFields() vCardReaderData {
+
+    vCardReaderData {
+        made = true
+    }
+}
+
+fn freshVCardReader() VCardReader {
+
+    VCardReader { cell = cells.NewCell(vCardReaderFields()) }
+}
+
+fn NewVCardReader() VCardReader {
+    const made = freshVCardReader()
+    made
+}
+
+fn VCardReaderFieldNames() cells.List<String> {
+    return cells.TextsOf([i18n.TrIn("singularity-publish", "Full Name"), i18n.TrIn("singularity-publish", "First Name"), i18n.TrIn("singularity-publish", "Last Name"), i18n.TrIn("singularity-publish", "Organization"), i18n.TrIn("singularity-publish", "Job Title"), i18n.TrIn("singularity-publish", "Email"), i18n.TrIn("singularity-publish", "Phone"), i18n.TrIn("singularity-publish", "Street"), i18n.TrIn("singularity-publish", "City"), i18n.TrIn("singularity-publish", "Region"), i18n.TrIn("singularity-publish", "Postal Code"), i18n.TrIn("singularity-publish", "Country"), i18n.TrIn("singularity-publish", "Address"), i18n.TrIn("singularity-publish", "Website"), i18n.TrIn("singularity-publish", "Photo")])
+}
+
+fn VCardReaderUnescape(v String) String {
+    return values.Replaced(values.Replaced(values.Replaced(values.Replaced(values.Replaced(v, "\\n", "\n"), "\\N", "\n"), "\\,", ","), "\\;", ";"), "\\\\", "\\")
+}
+
+fn VCardReaderSplitComponents(v String) cells.List<String> {
+    const parts = cells.Texts()
+    const sb = cells.NewWriter()
+    var i = 0
+    while i < cells.Length(v) {
+        const c = cells.ByteAt(v, i)
+        if c == 92 && i + 1 < cells.Length(v) {
+            sb.Append(values.ByteText(c))
+            sb.Append(values.ByteText(cells.ByteAt(v, i + 1)))
+            i += 1
+            i += 1
+            continue
+        }
+        if c == 59 {
+            parts.Add(VCardReaderUnescape(sb.Text()))
+            sb.Truncate(0)
+            i += 1
+            continue
+        }
+        sb.Append(values.ByteText(c))
+        i += 1
+    }
+    parts.Add(VCardReaderUnescape(sb.Text()))
+    return parts.Copy()
+}
+
+fn VCardReaderAppendRecords(text String, t DataTable, photoDir String) void {
+    const unfolded = values.Replaced(values.Replaced(values.Replaced(text, "\r\n", "\n"), "\n ", ""), "\n\t", "")
+    var rec = cells.NullList<String>()
+    for raw in cells.Split(unfolded, "\n", 0).Items() {
+        const line = cells.Strip(raw)
+        if values.Up(line) == "BEGIN:VCARD" {
+            rec = cells.Texts()
+            for i in range(0, t.Fields().Size(), 1) {
+                rec.Add("")
+            }
+            continue
+        }
+        if rec.IsNull() continue
+        if values.Up(line) == "END:VCARD" {
+            if rec.At(0) == "" {
+                rec.Set(0, cells.Strip(rec.At(1) + " " + rec.At(2)))
+            }
+            if rec.At(0) == "" {
+                rec.Set(0, rec.At(3))
+            }
+            t.Records().Add(rec.Clone())
+            rec = cells.NullList<String>()
+            continue
+        }
+        const colon = cells.IndexOf(line, ":", 0)
+        if colon <= 0 continue
+        const head = cells.Substring(line, 0, colon)
+        const valueValue = cells.Substring(line, colon + 1, -1)
+        const hp = cells.Split(head, ";", 0)
+        var name = values.Up(hp.At(0))
+        const dot = cells.IndexOf(name, ".", 0)
+        if dot >= 0 {
+            name = cells.Substring(name, dot + 1, -1)
+        }
+        if name == "FN" {
+            rec.Set(0, VCardReaderUnescape(valueValue))
+        }
+        if name == "N" {
+            const c = VCardReaderSplitComponents(valueValue)
+            if c.Size() > 0 {
+                rec.Set(2, c.At(0))
+            }
+            if c.Size() > 1 {
+                rec.Set(1, c.At(1))
+            }
+        }
+        if name == "ORG" {
+            rec.Set(3, VCardReaderSplitComponents(valueValue).At(0))
+        }
+        if name == "TITLE" {
+            rec.Set(4, VCardReaderUnescape(valueValue))
+        }
+        if name == "EMAIL" {
+            if rec.At(5) == "" {
+                rec.Set(5, VCardReaderUnescape(valueValue))
+            }
+        }
+        if name == "TEL" {
+            if rec.At(6) == "" {
+                rec.Set(6, values.Replaced(VCardReaderUnescape(valueValue), "tel:", ""))
+            }
+        }
+        if name == "ADR" {
+            while true {
+                if rec.At(7) != "" break
+                const a = VCardReaderSplitComponents(valueValue)
+                if a.Size() > 2 {
+                    rec.Set(7, a.At(2))
+                }
+                if a.Size() > 3 {
+                    rec.Set(8, a.At(3))
+                }
+                if a.Size() > 4 {
+                    rec.Set(9, a.At(4))
+                }
+                if a.Size() > 5 {
+                    rec.Set(10, a.At(5))
+                }
+                if a.Size() > 6 {
+                    rec.Set(11, a.At(6))
+                }
+                const sb = cells.NewWriter()
+                if rec.At(7) != "" {
+                    sb.Append(rec.At(7))
+                }
+                const line2 = cells.Strip(rec.At(10) + " " + rec.At(8) + " " + rec.At(9))
+                if line2 != "" {
+                    if sb.Len() > 0 {
+                        sb.Append("\n")
+                    }
+                    sb.Append(line2)
+                }
+                if rec.At(11) != "" {
+                    if sb.Len() > 0 {
+                        sb.Append("\n")
+                    }
+                    sb.Append(rec.At(11))
+                }
+                rec.Set(12, sb.Text())
+                break
+            }
+        }
+        if name == "URL" {
+            if rec.At(13) == "" {
+                rec.Set(13, VCardReaderUnescape(valueValue))
+            }
+        }
+        if name == "PHOTO" {
+            if rec.At(14) == "" && photoDir != "" {
+                rec.Set(14, VCardReaderSavePhoto(head, valueValue, photoDir, t.Records().Size()))
+            }
+        }
+    }
+}
+
+fn VCardReaderSavePhoto(head String, valueValue String, dir String, index i32) String {
+    var v = strings.Copy(valueValue)
+    if strings.StartsWith(v, "data:") {
+        const comma = cells.IndexOf(v, ",", 0)
+        if comma < 0 return ""
+        v = cells.Substring(v, comma + 1, -1)
+    } else {
+        if !strings.Contains(values.Up(head), "ENCODING=B") && !strings.Contains(values.Up(head), "BASE64") {
+            return cells.Substring(v, 7, -1) if strings.StartsWith(v, "file://") else ""
+        }
+    }
+    const data = values.DecodeBase64(v)
+    if data.Size() == 0 return ""
+    var ext = ImageStoreSniff(data)
+    if ext == "" {
+        ext = "jpg"
+    }
+    discard values.MakeDirectories(dir)
+    const p = values.JoinPath([strings.Copy(dir), "contact-" + format.I32(index + 1) + "." + ext])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(p, data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            return ""
+        }
+        None: {}
+    }
+    return p
+}
+
+fn VCardReaderParse(text String, photoDir String) DataTable {
+    const t = NewDataTable()
+    for f in VCardReaderFieldNames().Items() {
+        t.Fields().Add(strings.Copy(f))
+    }
+    VCardReaderAppendRecords(text, t, photoDir)
+    return t
+}
+
+fn VCardReaderContactDirs() cells.List<String> {
+    const l = cells.Texts()
+    l.Add(values.JoinPath([values.UserDataDirectory(), "singularity", "contacts"]))
+    l.Add(values.JoinPath([values.UserCacheDirectory(), "singularity-contacts"]))
+    return l
+}
+
+fn VCardReaderScan(dir String, files cells.List<String>, depth i32) void {
+    if depth > 3 return
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.OpenFolder(dir) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        var n Option<String> = .None
+        while true {
+            n = d.ReadName()
+            if !(!n.IsNone()) break
+            const p = values.JoinPath([strings.Copy(dir), cells.OrEmpty(n)])
+            if values.IsDirectory(p) {
+                VCardReaderScan(p, files, depth + 1)
+            } else {
+                if strings.EndsWith(values.Down(cells.OrEmpty(n)), ".vcf") || strings.EndsWith(values.Down(cells.OrEmpty(n)), ".vcard") {
+                    files.Add(strings.Copy(p))
+                }
+            }
+        }
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.FileError") {
+            } else {
+            }
+        }
+        None: {}
+    }
+}
+
+fn VCardReaderLoadContacts(dirs cells.List<String>, photoDir String) DataTable {
+    const t = NewDataTable()
+    for f in VCardReaderFieldNames().Items() {
+        t.Fields().Add(strings.Copy(f))
+    }
+    const files = cells.Texts()
+    const found = dirs.Clone()
+    for d in (found.Clone() if !found.IsNull() else VCardReaderContactDirs()).Items() {
+        VCardReaderScan(d, files, 0)
+    }
+    files.Sort(strings.Compare)
+    const seen = cells.TextSet()
+    for p in files.Items() {
+        var failure Option<values.Fault> = .None
+        while true {
+            var text Option<String> = .None
+            const got = values.ReadFile(p) else fault {
+                failure = .Some(fault)
+                break
+            }
+            text = .Some(got.Text())
+            const before = t.Records().Size()
+            VCardReaderAppendRecords(cells.OrEmpty(text), t, photoDir)
+            for i in range(t.Records().Size() - 1, before - 1, -1) {
+                const key = t.Records().At(i).At(0) + "|" + t.Records().At(i).At(5)
+                if seen.Has(key) {
+                    discard t.Records().RemoveAt(i)
+                } else {
+                    discard seen.Add(strings.Copy(key))
+                }
+            }
+            break
+        }
+    }
+    t.Records().Sort(fn(a cells.List<String>, b cells.List<String>) i32 {
+        values.Collate(a.At(0), b.At(0))
+    })
+    return t
+}
+
+struct mergeData {
+    made bool
+}
+
+struct Merge implements cells.Handle<Merge> {
+    cell cells.Cell<mergeData>
+
+    fn Clone(self) Merge { Merge { cell = self.cell.Clone() } }
+
+    fn Same(self, other Merge) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoMerge() Merge { Merge { cell = cells.NullCell<mergeData>() } }
+
+fn mergeFields() mergeData {
+
+    mergeData {
+        made = true
+    }
+}
+
+fn freshMerge() Merge {
+
+    Merge { cell = cells.NewCell(mergeFields()) }
+}
+
+fn NewMerge() Merge {
+    const made = freshMerge()
+    made
+}
+
+fn MergeSetSource(pubValue Publication, t DataTable, kind String, path String) void {
+    pubValue.Merge().Fields().Clear()
+    pubValue.Merge().Fields().AddAll(t.Fields())
+    pubValue.Merge().Records().Clear()
+    pubValue.Merge().Records().AddAll(t.Records())
+    pubValue.Merge().SetSourceKind(strings.Copy(kind))
+    pubValue.Merge().SetSourcePath(strings.Copy(path))
+    pubValue.Merge().SetPreview(0 if t.Records().Size() > 0 else -1)
+}
+
+fn MergeImagePath(pubValue Publication, valueValue String) String {
+    if valueValue == "" || strings.StartsWith(valueValue, "/") || strings.StartsWith(valueValue, "file:") {
+        return cells.Substring(valueValue, 7, -1) if strings.StartsWith(valueValue, "file://") else strings.Copy(valueValue)
+    }
+    if pubValue.Merge().SourcePath() != "" {
+        const p = values.JoinPath([values.DirectoryName(pubValue.Merge().SourcePath()), strings.Copy(valueValue)])
+        if values.FileExists(p) || pubValue.BaseDir() == "" return p
+    }
+    return values.JoinPath([pubValue.BaseDir(), strings.Copy(valueValue)]) if pubValue.BaseDir() != "" else strings.Copy(valueValue)
+}
+
+fn MergeClearSource(pubValue Publication) void {
+    pubValue.SetMerge(NewMergeSettings())
+}
+
+fn MergeUsedFields(pubValue Publication) cells.List<String> {
+    const set = cells.Texts()
+    for s in pubValue.Stories().Values().Items() {
+        for f in s.Fields().Items() {
+            if FieldsIsMerge(f) && !set.Contains(FieldsMergeName(f)) {
+                set.Add(FieldsMergeName(f))
+            }
+        }
+    }
+    const set2 = set.Clone()
+    pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($set2) {
+        const im = r.Item().AsImageFrame()
+        if !im.IsNull() && im.MergeField() != "" && !set2.Contains(im.MergeField()) {
+            set2.Add(im.MergeField())
+        }
+        const tb = r.Item().AsTableItem()
+        if !tb.IsNull() {
+            for row in tb.Cells().Items() {
+                for c in row.Items() {
+                    for f in c.Story().Fields().Items() {
+                        if FieldsIsMerge(f) && !set2.Contains(FieldsMergeName(f)) {
+                            set2.Add(FieldsMergeName(f))
+                        }
+                    }
+                }
+            }
+        }
+        return true
+    }))
+    return set
+}
+
+fn MergeImageField(pubValue Publication, field String) bool {
+    if strings.StartsWith(field, "@") return true
+    const fi = pubValue.Merge().Fields().IndexOf(field)
+    if fi < 0 return false
+    var seen = 0
+    var images = 0
+    for r in pubValue.Merge().Records().Items() {
+        if fi >= r.Size() || cells.Strip(r.At(fi)) == "" continue
+        seen += 1
+        const v = values.Down(cells.Strip(r.At(fi)))
+        for ext in cells.TextsOf([".jpg", ".jpeg", ".png", ".tif", ".tiff", ".gif", ".webp", ".bmp", ".svg", ".psd", ".pdf"]).Items() {
+            if strings.EndsWith(v, ext) {
+                images += 1
+                break
+            }
+        }
+        if seen >= 20 break
+    }
+    return seen > 0 && images * 2 > seen
+}
+
+fn MergeImageFields(pubValue Publication) cells.List<String> {
+    const list = cells.Texts()
+    for f in pubValue.Merge().Fields().Items() {
+        if MergeImageField(pubValue, f) {
+            list.Add(strings.Copy(f))
+        }
+    }
+    return list
+}
+
+fn MergeShows(pubValue Publication, it Item, record i32) bool {
+    if it.ShowWhen().IsNull() || record < 0 return true
+    return it.ShowWhen().Matches(pubValue.Merge().Value(record, it.ShowWhen().Field()))
+}
+
+fn MergeResolveStory(s Story, pubValue Publication, record i32) void {
+    const dead = cells.Handles<Paragraph>()
+    for p in s.Paras().Items() {
+        var hadField = false
+        var hasContent = false
+        for r in p.Runs().Items() {
+            if r.Field() != "" && FieldsIsMerge(r.Field()) {
+                hadField = true
+                r.SetText(values.Replaced(values.Replaced(pubValue.Merge().Value(record, FieldsMergeName(r.Field())), "\r\n", " "), "\n", " "))
+                r.SetField("")
+                if cells.Strip(r.Text()) != "" {
+                    hasContent = true
+                }
+            } else {
+                if r.Field() != "" || !r.Anchor().IsNull() || cells.Strip(r.Text()) != "" {
+                    hasContent = true
+                }
+            }
+        }
+        if pubValue.Merge().RemoveBlankLines() && hadField && !hasContent {
+            dead.Add(p.Clone())
+        }
+        p.Normalize()
+    }
+    for p2 in dead.Items() {
+        if s.Paras().Size() > 1 {
+            discard s.Paras().Remove(p2)
+        }
+    }
+}
+
+fn MergeResolveItem(it Item, src Publication, dst Publication, record i32) bool {
+    if !MergeShows(src, it, record) return false
+    it.SetShowWhen(NoMergeFilter())
+    const t = it.AsTextFrame()
+    if !t.IsNull() && dst.Stories().Has(t.Story()) {
+        MergeResolveStory(values.ValueOr<Story>(dst.Stories().Get(t.Story()), NoStory()), src, record)
+    }
+    const im = it.AsImageFrame()
+    if !im.IsNull() && im.MergeField() != "" {
+        const v = MergeImagePath(src, src.Merge().Value(record, im.MergeField()))
+        const found = v != "" && values.IsRegularFile(v)
+        if v != "" {
+            im.SetLink(strings.Copy(v))
+            im.SetMedia("")
+            im.SetLinkStamp("")
+        }
+        if src.Merge().ImageFit() >= 0 {
+            im.SetFit(FitModeOf(src.Merge().ImageFit()))
+        }
+        im.SetMergeField("")
+        if !found && src.Merge().HideMissingImages() return false
+    }
+    const tb = it.AsTableItem()
+    if !tb.IsNull() {
+        for row in tb.Cells().Items() {
+            for c in row.Items() {
+                MergeResolveStory(c.Story(), src, record)
+            }
+        }
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        const drop = cells.Handles<Item>()
+        for c in g.Children().Items() {
+            if !MergeResolveItem(c, src, dst, record) {
+                drop.Add(c.Clone())
+            }
+        }
+        for c2 in drop.Items() {
+            discard g.Children().Remove(c2)
+        }
+    }
+    return true
+}
+
+fn MergeRecordsIn(pubValue Publication, from i32, to i32) cells.List<i32> {
+    if from < 0 && to < 0 return pubValue.Merge().SelectedRecords()
+    const l = cells.Ints()
+    const a = 0 if from < 0 else from
+    const b = pubValue.Merge().Records().Size() - 1 if to < 0 else numeric.MinInt(to, pubValue.Merge().Records().Size() - 1)
+    for i in range(a, b + 1, 1) {
+        l.Add(i)
+    }
+    return l
+}
+
+fn MergeExpand(pubValue Publication, from i32, to i32) Publication {
+    if pubValue.Merge().Catalogue() return MergeExpandCatalogue(pubValue, from, to)
+    const outp = pubValue.Duplicate()
+    outp.Pages().Clear()
+    outp.Stories().Clear()
+    outp.Sections().Clear()
+    outp.Sections().Add(NewSection(0))
+    for m in outp.Masters().Items() {
+        MergeCollectMasterStories(pubValue, outp, m)
+    }
+    const recs = MergeRecordsIn(pubValue, from, to)
+    for rec in recs.Items() {
+        const map = cells.IntMap<i32>(fn(value i32) i32 { value })
+        var pi = 0
+        while pi < pubValue.Pages().Size() {
+            const src = pubValue.Pages().At(pi)
+            const pg = outp.AddPage(-1, src.Master())
+            pg.SetHideMaster(src.HideMaster())
+            values.AddKeys(pg.Overridden(), src.Overridden().Keys())
+            for g in src.Guides().Items() {
+                pg.Guides().Add(g.Duplicate())
+            }
+            for it in src.Items().Items() {
+                const c = it.Duplicate()
+                MergeCopyWithStories(pubValue, outp, c, map)
+                pg.Items().Add(c.Clone())
+            }
+            const gone = cells.Handles<Item>()
+            for it2 in pg.Items().Items() {
+                if !MergeResolveItem(it2, pubValue, outp, rec) {
+                    gone.Add(it2.Clone())
+                }
+            }
+            for it3 in gone.Items() {
+                discard pg.Items().Remove(it3)
+            }
+            pi += 1
+        }
+    }
+    outp.SetMerge(NewMergeSettings())
+    outp.PruneStories()
+    return outp
+}
+
+fn MergeCollectMasterStories(src Publication, dst Publication, m MasterPage) void {
+    const all = cells.Handles<Item>()
+    all.AddAll(m.Items())
+    all.AddAll(m.LeftItems())
+    for it in all.Items() {
+        MergeCollectStories(src, dst, it)
+    }
+}
+
+fn MergeCollectStories(src Publication, dst Publication, it Item) void {
+    const t = it.AsTextFrame()
+    if !t.IsNull() && src.Stories().Has(t.Story()) {
+        dst.Stories().Set(t.Story(), values.ValueOr<Story>(src.Stories().Get(t.Story()), NoStory()).Duplicate())
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            MergeCollectStories(src, dst, c)
+        }
+    }
+}
+
+fn MergeCopyWithStories(src Publication, dst Publication, it Item, storyMap cells.Map<i32, i32>) void {
+    const oldId = it.IdValue()
+    it.SetIdValue(dst.NextId())
+    const t = it.AsTextFrame()
+    if !t.IsNull() {
+        const old = t.Story()
+        if !storyMap.Has(old) {
+            const s = values.ValueOr<Story>(src.Stories().Get(old), NoStory()).Duplicate() if src.Stories().Has(old) else NewStory(0)
+            s.SetIdValue(dst.NextId())
+            s.Frames().Clear()
+            dst.Stories().Set(s.IdValue(), s.Clone())
+            storyMap.Set(old, s.IdValue())
+            if src.Stories().Has(old) {
+                s.Frames().AddAll(values.ValueOr<Story>(src.Stories().Get(old), NoStory()).Frames())
+            }
+        }
+        t.SetStory(values.ValueOr<i32>(storyMap.Get(old), 0))
+        const st = values.ValueOr<Story>(dst.Stories().Get(t.Story()), NoStory())
+        const idx = st.Frames().IndexOf(oldId)
+        if idx >= 0 {
+            st.Frames().Set(idx, t.base.IdValue())
+        } else {
+            st.Frames().Add(t.base.IdValue())
+        }
+    }
+    const tb = it.AsTableItem()
+    if !tb.IsNull() {
+        for row in tb.Cells().Items() {
+            for c in row.Items() {
+                c.Story().SetIdValue(dst.NextId())
+            }
+        }
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            MergeCopyWithStories(src, dst, c, storyMap)
+        }
+    }
+}
+
+fn MergeExpandCatalogue(pubValue Publication, from i32, to i32) Publication {
+    const outp = pubValue.Duplicate()
+    const ms = pubValue.Merge()
+    outp.SetMerge(NewMergeSettings())
+    if pubValue.Pages().Size() == 0 return outp
+    const area = ms.Area()
+    const template = cells.Handles<Item>()
+    const rest = cells.Handles<Item>()
+    for it in pubValue.Pages().At(0).Items().Items() {
+        if it.Bounds().Inside(area) {
+            template.Add(it.Clone())
+        } else {
+            rest.Add(it.Clone())
+        }
+    }
+    const recs = MergeRecordsIn(pubValue, from, to)
+    const per = numeric.MaxInt(1, ms.CatRows() * ms.CatCols())
+    const needed = numeric.MaxInt(1, (recs.Size() + per - 1) / per)
+    const first = pubValue.Pages().At(0)
+    outp.Pages().Clear()
+    outp.Stories().Clear()
+    for m in outp.Masters().Items() {
+        MergeCollectMasterStories(pubValue, outp, m)
+    }
+    const storyMap = cells.IntMap<i32>(fn(value i32) i32 { value })
+    for p in range(0, needed, 1) {
+        const pg = outp.AddPage(-1, first.Master())
+        pg.SetHideMaster(first.HideMaster())
+        for g in first.Guides().Items() {
+            pg.Guides().Add(g.Duplicate())
+        }
+        for it2 in rest.Items() {
+            const c = it2.Duplicate()
+            storyMap.Clear()
+            MergeCopyWithStories(pubValue, outp, c, storyMap)
+            pg.Items().Add(c.Clone())
+        }
+        for k in range(0, per, 1) {
+            const ri = p * per + k
+            if ri >= recs.Size() break
+            const row = k / ms.CatCols()
+            const colValue = k % ms.CatCols()
+            const dx = f64.From(colValue) * (ms.CatW() + ms.CatGapX())
+            const dy = f64.From(row) * (ms.CatH() + ms.CatGapY())
+            for it3 in template.Items() {
+                const c = it3.Duplicate()
+                storyMap.Clear()
+                MergeCopyWithStories(pubValue, outp, c, storyMap)
+                MergeOffset(c, dx, dy)
+                if MergeResolveItem(c, pubValue, outp, recs.At(ri)) {
+                    pg.Items().Add(c.Clone())
+                }
+            }
+        }
+    }
+    var p = 1
+    while p < pubValue.Pages().Size() {
+        const src = pubValue.Pages().At(p)
+        const pg = outp.AddPage(-1, src.Master())
+        for it2 in src.Items().Items() {
+            const c = it2.Duplicate()
+            storyMap.Clear()
+            MergeCopyWithStories(pubValue, outp, c, storyMap)
+            pg.Items().Add(c.Clone())
+        }
+        p += 1
+    }
+    outp.PruneStories()
+    return outp
+}
+
+fn MergeOffset(it Item, dx f64, dy f64) void {
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        g.MoveBy(dx, dy)
+        return
+    }
+    it.SetX(it.X() + dx)
+    it.SetY(it.Y() + dy)
+}

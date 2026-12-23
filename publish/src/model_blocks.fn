@@ -1,0 +1,1475 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct blockInfoData {
+    id String
+    name String
+    category String
+    path String
+}
+
+struct BlockInfo implements cells.Handle<BlockInfo> {
+    cell cells.Cell<blockInfoData>
+
+    fn Clone(self) BlockInfo { BlockInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other BlockInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data blockInfoData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data blockInfoData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data blockInfoData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data blockInfoData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Category(self) String { cells.Read(self.cell, fn(data blockInfoData) String { strings.Copy(data.category) }) }
+
+    fn SetCategory(self, value String) void { self.cell.Edit(fn(&data blockInfoData) void capture(value) { data.category = strings.Copy(value) }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data blockInfoData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data blockInfoData) void capture(value) { data.path = strings.Copy(value) }) }
+}
+
+fn NoBlockInfo() BlockInfo { BlockInfo { cell = cells.NullCell<blockInfoData>() } }
+
+fn blockInfoFields() blockInfoData {
+
+    blockInfoData {
+        id = ""
+        name = ""
+        category = ""
+        path = ""
+    }
+}
+
+fn freshBlockInfo() BlockInfo {
+
+    BlockInfo { cell = cells.NewCell(blockInfoFields()) }
+}
+
+fn NewBlockInfo(id String, name String, category String) BlockInfo {
+    const made = freshBlockInfo()
+    made.SetIdValue(strings.Copy(id))
+    made.SetName(strings.Copy(name))
+    made.SetCategory(strings.Copy(category))
+    made
+}
+
+struct buildingBlocksData {
+    made bool
+}
+
+struct BuildingBlocks implements cells.Handle<BuildingBlocks> {
+    cell cells.Cell<buildingBlocksData>
+
+    fn Clone(self) BuildingBlocks { BuildingBlocks { cell = self.cell.Clone() } }
+
+    fn Same(self, other BuildingBlocks) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoBuildingBlocks() BuildingBlocks { BuildingBlocks { cell = cells.NullCell<buildingBlocksData>() } }
+
+fn buildingBlocksFields() buildingBlocksData {
+
+    buildingBlocksData {
+        made = true
+    }
+}
+
+fn freshBuildingBlocks() BuildingBlocks {
+
+    BuildingBlocks { cell = cells.NewCell(buildingBlocksFields()) }
+}
+
+fn NewBuildingBlocks() BuildingBlocks {
+    const made = freshBuildingBlocks()
+    made
+}
+
+fn BuildingBlocksUserPrefix() String { "user:" }
+
+@threadlocal
+var buildingBlocksCalendarYearKept i32 = 0
+
+fn BuildingBlocksCalendarYear() i32 { buildingBlocksCalendarYearKept.With(fn(value i32) i32 { value }) }
+
+fn SetBuildingBlocksCalendarYear(fresh i32) void {
+    buildingBlocksCalendarYearKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+@threadlocal
+var buildingBlocksCalendarMonthKept i32 = 0
+
+fn BuildingBlocksCalendarMonth() i32 { buildingBlocksCalendarMonthKept.With(fn(value i32) i32 { value }) }
+
+fn SetBuildingBlocksCalendarMonth(fresh i32) void {
+    buildingBlocksCalendarMonthKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+fn BuildingBlocksCatPageParts() String {
+    return i18n.TrIn("singularity-publish", "Page Parts")
+}
+
+fn BuildingBlocksCatCalendars() String {
+    return i18n.TrIn("singularity-publish", "Calendars")
+}
+
+fn BuildingBlocksCatAccents() String {
+    return i18n.TrIn("singularity-publish", "Borders and Accents")
+}
+
+fn BuildingBlocksCatAds() String {
+    return i18n.TrIn("singularity-publish", "Advertisements")
+}
+
+fn BuildingBlocksCatBusiness() String {
+    return i18n.TrIn("singularity-publish", "Business Information")
+}
+
+fn BuildingBlocksCatMine() String {
+    return i18n.TrIn("singularity-publish", "My Building Blocks")
+}
+
+fn BuildingBlocksCategories() cells.List<String> {
+    const l = cells.Texts()
+    l.Add(BuildingBlocksCatPageParts())
+    l.Add(BuildingBlocksCatCalendars())
+    l.Add(BuildingBlocksCatAccents())
+    l.Add(BuildingBlocksCatAds())
+    l.Add(BuildingBlocksCatBusiness())
+    l.Add(BuildingBlocksCatMine())
+    return l
+}
+
+fn BuildingBlocksBuiltins() cells.List<BlockInfo> {
+    const l = cells.Handles<BlockInfo>()
+    const pp = BuildingBlocksCatPageParts()
+    const cal = BuildingBlocksCatCalendars()
+    const acc = BuildingBlocksCatAccents()
+    const ad = BuildingBlocksCatAds()
+    const biz = BuildingBlocksCatBusiness()
+    l.Add(NewBlockInfo("heading-bar", i18n.TrIn("singularity-publish", "Heading on a Bar"), pp))
+    l.Add(NewBlockInfo("heading-classic", i18n.TrIn("singularity-publish", "Classic Heading"), pp))
+    l.Add(NewBlockInfo("heading-accent", i18n.TrIn("singularity-publish", "Accent Heading"), pp))
+    l.Add(NewBlockInfo("heading-boxed", i18n.TrIn("singularity-publish", "Boxed Heading"), pp))
+    l.Add(NewBlockInfo("pull-quote-lines", i18n.TrIn("singularity-publish", "Pull Quote with Rules"), pp))
+    l.Add(NewBlockInfo("pull-quote-box", i18n.TrIn("singularity-publish", "Pull Quote in a Box"), pp))
+    l.Add(NewBlockInfo("pull-quote-marks", i18n.TrIn("singularity-publish", "Pull Quote with Marks"), pp))
+    l.Add(NewBlockInfo("sidebar-box", i18n.TrIn("singularity-publish", "Sidebar"), pp))
+    l.Add(NewBlockInfo("sidebar-list", i18n.TrIn("singularity-publish", "Sidebar List"), pp))
+    l.Add(NewBlockInfo("story-2col", i18n.TrIn("singularity-publish", "Two Column Story"), pp))
+    l.Add(NewBlockInfo("contents", i18n.TrIn("singularity-publish", "Table of Contents"), pp))
+    l.Add(NewBlockInfo("calendar-grid", i18n.TrIn("singularity-publish", "Monthly Calendar"), cal))
+    l.Add(NewBlockInfo("calendar-banded", i18n.TrIn("singularity-publish", "Banded Calendar"), cal))
+    l.Add(NewBlockInfo("calendar-compact", i18n.TrIn("singularity-publish", "Compact Calendar"), cal))
+    l.Add(NewBlockInfo("accent-bar", i18n.TrIn("singularity-publish", "Accent Bar"), acc))
+    l.Add(NewBlockInfo("accent-frame", i18n.TrIn("singularity-publish", "Double Frame"), acc))
+    l.Add(NewBlockInfo("accent-corner", i18n.TrIn("singularity-publish", "Corner Accent"), acc))
+    l.Add(NewBlockInfo("accent-divider", i18n.TrIn("singularity-publish", "Divider"), acc))
+    l.Add(NewBlockInfo("accent-dots", i18n.TrIn("singularity-publish", "Dotted Rule"), acc))
+    l.Add(NewBlockInfo("accent-stripes", i18n.TrIn("singularity-publish", "Stripes"), acc))
+    l.Add(NewBlockInfo("border-stars", i18n.TrIn("singularity-publish", "Star Border"), acc))
+    l.Add(NewBlockInfo("border-hearts", i18n.TrIn("singularity-publish", "Heart Border"), acc))
+    l.Add(NewBlockInfo("ad-coupon", i18n.TrIn("singularity-publish", "Coupon"), ad))
+    l.Add(NewBlockInfo("ad-burst", i18n.TrIn("singularity-publish", "Sale Burst"), ad))
+    l.Add(NewBlockInfo("ad-classic", i18n.TrIn("singularity-publish", "Classic Advertisement"), ad))
+    l.Add(NewBlockInfo("ad-banner", i18n.TrIn("singularity-publish", "Banner Advertisement"), ad))
+    l.Add(NewBlockInfo("ad-attention", i18n.TrIn("singularity-publish", "Attention Getter"), ad))
+    l.Add(NewBlockInfo("biz-contact", i18n.TrIn("singularity-publish", "Contact Information"), biz))
+    l.Add(NewBlockInfo("biz-card", i18n.TrIn("singularity-publish", "Name and Title"), biz))
+    l.Add(NewBlockInfo("biz-tagline", i18n.TrIn("singularity-publish", "Tagline"), biz))
+    l.Add(NewBlockInfo("biz-logo", i18n.TrIn("singularity-publish", "Organization Name"), biz))
+    return l
+}
+
+fn BuildingBlocksUserDir() String {
+    return values.JoinPath([values.UserDataDirectory(), "singularity", "publish", "building-blocks"])
+}
+
+fn BuildingBlocksUserBlocks() cells.List<BlockInfo> {
+    const l = cells.Handles<BlockInfo>()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.OpenFolder(BuildingBlocksUserDir()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        var n Option<String> = .None
+        while true {
+            n = d.ReadName()
+            if !(!n.IsNone()) break
+            if !strings.EndsWith(cells.OrEmpty(n), ".xml") continue
+            const p = values.JoinPath([BuildingBlocksUserDir(), cells.OrEmpty(n)])
+            var text Option<String> = .None
+            const got2 = values.ReadFile(p) else fault {
+                failure = .Some(fault)
+                break
+            }
+            text = .Some(got2.Text())
+            const got3 = XmlInParse(cells.OrEmpty(text)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const doc = got3.Clone()
+            const root = doc.Root()
+            const bi = NewBlockInfo(BuildingBlocksUserPrefix() + cells.Substring(cells.OrEmpty(n), 0, cells.Length(cells.OrEmpty(n)) - 4), cells.OrEmpty(values.EitherText(XmlInAttr(root, "name"), cells.CopyOption(n))), BuildingBlocksCatMine())
+            bi.SetPath(strings.Copy(p))
+            l.Add(bi.Clone())
+        }
+        if !failure.IsNone() break
+        break
+    }
+    l.Sort(fn(a BlockInfo, b BlockInfo) i32 {
+        values.Collate(a.Name(), b.Name())
+    })
+    return l
+}
+
+fn BuildingBlocksAll() cells.List<BlockInfo> {
+    const l = BuildingBlocksBuiltins()
+    l.AddAll(BuildingBlocksUserBlocks())
+    return l
+}
+
+fn BuildingBlocksEnsureScheme(pubValue Publication) void {
+    if !pubValue.Swatch(ColorSchemeMain()).IsNull() return
+    const found = ColorSchemeFind(pubValue.ColorScheme() if pubValue.ColorScheme() != "" else "Bluebird")
+    const cs = found.Clone() if !found.IsNull() else ColorSchemeBuiltins().At(0)
+    const saved = pubValue.ColorScheme()
+    cs.Apply(pubValue)
+    pubValue.SetColorScheme(strings.Copy(saved) if saved != "" else cs.Name())
+}
+
+fn BuildingBlocksText(pubValue Publication, list cells.List<Item>, x f64, y f64, w f64, h f64, txt String, style String, size f64, color Option<String>, align i32, bold i32, italic i32) TextFrame {
+    const t = pubValue.AddTextFrame(list, x, y, w, h, NoStory())
+    const st = pubValue.Story(t.Story())
+    st.Paras().Clear()
+    for line in cells.Split(txt, "\n", 0).Items() {
+        const p = NewParagraphWithText(line, strings.Copy(style) if !pubValue.Styles().FindParagraph(style).IsNull() else StyleSheetBasic())
+        if align >= 0 {
+            p.Fmt().SetAlign(align)
+        }
+        if !numeric.IsNaN(size) {
+            p.Fmt().SetLeading(0.0)
+        }
+        const r = p.Runs().At(0)
+        if !numeric.IsNaN(size) {
+            r.Fmt().SetSize(size)
+        }
+        if !color.IsNone() {
+            r.Fmt().SetColor(cells.CopyOption(color))
+        }
+        if bold >= 0 {
+            r.Fmt().SetBold(bold)
+        }
+        if italic >= 0 {
+            r.Fmt().SetItalic(italic)
+        }
+        st.Paras().Add(p.Clone())
+    }
+    return t
+}
+
+fn BuildingBlocksFieldText(pubValue Publication, list cells.List<Item>, x f64, y f64, w f64, h f64, keys cells.List<String>, size f64, color String, align i32, bold i32) TextFrame {
+    const t = pubValue.AddTextFrame(list, x, y, w, h, NoStory())
+    const st = pubValue.Story(t.Story())
+    st.Paras().Clear()
+    for k in keys.Items() {
+        const p = NewParagraph(StyleSheetBasic())
+        p.Fmt().SetAlign(align)
+        const run = NewRunFieldRun(FieldsBiz(k))
+        run.Fmt().SetSize(size)
+        run.Fmt().SetColor(.Some(strings.Copy(color)))
+        run.Fmt().SetBold(bold)
+        p.Runs().Add(run.Clone())
+        st.Paras().Add(p.Clone())
+    }
+    if st.Paras().Size() == 0 {
+        st.Paras().Add(NewParagraphWithText("", StyleSheetBasic()))
+    }
+    return t
+}
+
+fn BuildingBlocksBox(pubValue Publication, list cells.List<Item>, kind ShapeKind, x f64, y f64, w f64, h f64, fill String, stroke String, width f64) ShapeItem {
+    const s = NewShapeItem(kind)
+    s.base.SetIdValue(pubValue.NextId())
+    s.base.SetX(x)
+    s.base.SetY(y)
+    s.base.SetW(w)
+    s.base.SetH(h)
+    s.base.SetLayer(pubValue.DefaultLayer().IdValue())
+    s.base.SetFill(NewFillSolid(fill))
+    if stroke != "" {
+        s.base.SetStroke(NewStrokeWith(stroke, width))
+    }
+    list.Add(s.base.Clone())
+    return s
+}
+
+fn BuildingBlocksC(slot i32, tint f64) String {
+    return ColorSchemeSlotSpec(slot, tint)
+}
+
+fn BuildingBlocksBuild(pubValue Publication, id String, x f64, y f64) GroupItem {
+    BuildingBlocksEnsureScheme(pubValue)
+    const items = cells.Handles<Item>()
+    const cx = 0.0
+    const cy = 0.0
+    if id == "heading-bar" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 360.0, 44.0, BuildingBlocksC(1, 100.0), "", 0.0)
+        const hb = BuildingBlocksText(pubValue, items, cx + 12.0, cy + 8.0, 336.0, 30.0, i18n.TrIn("singularity-publish", "Heading"), "Heading 1", 22.0, .Some(ColorRefPaper()), 0, 1, -1)
+        hb.SetValign(1)
+    }
+    if id == "heading-classic" {
+        discard BuildingBlocksText(pubValue, items, cx, cy, 360.0, 36.0, i18n.TrIn("singularity-publish", "Heading"), "Heading 1", 26.0, .Some(BuildingBlocksC(0, 100.0)), 0, 1, -1)
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Line, cx, cy + 40.0, 360.0, 0.0, ColorRefNone(), BuildingBlocksC(1, 100.0), 2.0)
+        discard BuildingBlocksText(pubValue, items, cx, cy + 46.0, 360.0, 20.0, i18n.TrIn("singularity-publish", "A short summary of the story that follows"), StyleSheetBasic(), 10.5, .Some(BuildingBlocksC(0, 70.0)), 0, 0, 1)
+    }
+    if id == "heading-accent" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 8.0, 44.0, BuildingBlocksC(2, 100.0), "", 0.0)
+        discard BuildingBlocksText(pubValue, items, cx + 16.0, cy + 2.0, 344.0, 40.0, i18n.TrIn("singularity-publish", "Heading"), "Heading 1", 24.0, .Some(BuildingBlocksC(0, 100.0)), 0, 1, -1)
+    }
+    if id == "heading-boxed" {
+        const hbx = BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 360.0, 50.0, BuildingBlocksC(5, 60.0), BuildingBlocksC(1, 100.0), 1.5)
+        hbx.base.SetCorner(CornerKind.Rounded)
+        hbx.base.SetCornerRadius(8.0)
+        const ht = BuildingBlocksText(pubValue, items, cx + 10.0, cy + 6.0, 340.0, 38.0, i18n.TrIn("singularity-publish", "Heading"), "Heading 1", 22.0, .Some(BuildingBlocksC(0, 100.0)), 1, 1, -1)
+        ht.SetValign(1)
+    }
+    if id == "pull-quote-lines" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Line, cx, cy, 220.0, 0.0, ColorRefNone(), BuildingBlocksC(1, 100.0), 2.0)
+        discard BuildingBlocksText(pubValue, items, cx, cy + 8.0, 220.0, 70.0, i18n.TrIn("singularity-publish", "\"Place a memorable sentence from the story here to draw the reader in.\""), StyleSheetBasic(), 15.0, .Some(BuildingBlocksC(1, 100.0)), 1, 0, 1)
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Line, cx, cy + 84.0, 220.0, 0.0, ColorRefNone(), BuildingBlocksC(1, 100.0), 2.0)
+    }
+    if id == "pull-quote-box" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 220.0, 100.0, BuildingBlocksC(1, 100.0), "", 0.0)
+        const pq = BuildingBlocksText(pubValue, items, cx + 12.0, cy + 10.0, 196.0, 80.0, i18n.TrIn("singularity-publish", "\"Place a memorable sentence from the story here to draw the reader in.\""), StyleSheetBasic(), 14.0, .Some(ColorRefPaper()), 0, 1, -1)
+        pq.SetValign(1)
+    }
+    if id == "pull-quote-marks" {
+        discard BuildingBlocksText(pubValue, items, cx - 6.0, cy - 16.0, 44.0, 84.0, "“", StyleSheetBasic(), 60.0, .Some(BuildingBlocksC(2, 100.0)), 0, 1, -1)
+        discard BuildingBlocksText(pubValue, items, cx + 30.0, cy + 10.0, 190.0, 80.0, i18n.TrIn("singularity-publish", "Place a memorable sentence from the story here to draw the reader in."), StyleSheetBasic(), 14.0, .Some(BuildingBlocksC(0, 100.0)), 0, 0, 1)
+    }
+    if id == "sidebar-box" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 170.0, 260.0, BuildingBlocksC(5, 50.0), "", 0.0)
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 170.0, 30.0, BuildingBlocksC(1, 100.0), "", 0.0)
+        discard BuildingBlocksText(pubValue, items, cx + 8.0, cy + 5.0, 154.0, 22.0, i18n.TrIn("singularity-publish", "Sidebar Heading"), "Heading 2", 13.0, .Some(ColorRefPaper()), 0, 1, -1)
+        discard BuildingBlocksText(pubValue, items, cx + 8.0, cy + 38.0, 154.0, 214.0, i18n.TrIn("singularity-publish", "Use a sidebar for a related short story, a list of highlights or a note to the reader."), StyleSheetBasic(), 10.0, .None, -1, -1, -1)
+    }
+    if id == "sidebar-list" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 170.0, 220.0, ColorRefNone(), BuildingBlocksC(1, 100.0), 1.5)
+        discard BuildingBlocksText(pubValue, items, cx + 10.0, cy + 8.0, 150.0, 22.0, i18n.TrIn("singularity-publish", "Inside This Issue"), "Heading 2", 13.0, .Some(BuildingBlocksC(1, 100.0)), 0, 1, -1)
+        const sl = BuildingBlocksText(pubValue, items, cx + 10.0, cy + 34.0, 150.0, 176.0, i18n.TrIn("singularity-publish", "First story\nSecond story\nThird story\nFourth story\nFifth story"), "Bulleted List", 10.0, .None, -1, -1, -1)
+        sl.SetValign(0)
+    }
+    if id == "story-2col" {
+        discard BuildingBlocksText(pubValue, items, cx, cy, 380.0, 30.0, i18n.TrIn("singularity-publish", "Story Heading"), "Heading 1", 20.0, .Some(BuildingBlocksC(0, 100.0)), 0, 1, -1)
+        const body = BuildingBlocksText(pubValue, items, cx, cy + 36.0, 380.0, 220.0, i18n.TrIn("singularity-publish", "This story fits 150 to 200 words."), "Body Text", 10.0, .None, -1, -1, -1)
+        body.SetColumns(2)
+        body.SetGutter(14.0)
+    }
+    if id == "contents" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 200.0, 30.0, BuildingBlocksC(0, 100.0), "", 0.0)
+        discard BuildingBlocksText(pubValue, items, cx + 8.0, cy + 6.0, 184.0, 20.0, i18n.TrIn("singularity-publish", "Contents"), "Heading 2", 13.0, .Some(ColorRefPaper()), 0, 1, -1)
+        const toc = BuildingBlocksText(pubValue, items, cx, cy + 36.0, 200.0, 150.0, i18n.TrIn("singularity-publish", "Welcome\t2\nNews\t3\nFeature Story\t4\nCalendar\t6\nContact Us\t8"), StyleSheetBasic(), 10.5, .None, -1, -1, -1)
+        for p in pubValue.Story(toc.Story()).Paras().Items() {
+            const items2 = cells.Handles<TabStop>()
+            items2.Add(NewTabStop(196.0, TabKind.Right, "."))
+            p.Fmt().SetTabs(.Some(TabStopSerialize(items2)))
+        }
+    }
+    if id == "calendar-grid" || id == "calendar-banded" || id == "calendar-compact" {
+        BuildingBlocksBuildCalendar(pubValue, items, id)
+    }
+    if id == "accent-bar" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 400.0, 14.0, BuildingBlocksC(1, 100.0), "", 0.0)
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy + 18.0, 400.0, 4.0, BuildingBlocksC(2, 100.0), "", 0.0)
+    }
+    if id == "accent-frame" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 300.0, 200.0, ColorRefNone(), BuildingBlocksC(1, 100.0), 3.0)
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx + 8.0, cy + 8.0, 284.0, 184.0, ColorRefNone(), BuildingBlocksC(2, 100.0), 1.0)
+    }
+    if id == "accent-corner" {
+        const tri = ShapeLibMake(pubValue, "right-triangle", cx, cy, 120.0, 120.0)
+        tri.base.SetFill(NewFillSolid(BuildingBlocksC(1, 100.0)))
+        tri.base.SetStroke(NewStroke())
+        tri.base.SetFlipV(true)
+        items.Add(tri.base.Clone())
+        const tri2 = ShapeLibMake(pubValue, "right-triangle", cx, cy, 70.0, 70.0)
+        tri2.base.SetFill(NewFillSolid(BuildingBlocksC(2, 100.0)))
+        tri2.base.SetStroke(NewStroke())
+        tri2.base.SetFlipV(true)
+        items.Add(tri2.base.Clone())
+    }
+    if id == "accent-divider" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Line, cx, cy + 10.0, 170.0, 0.0, ColorRefNone(), BuildingBlocksC(1, 100.0), 1.0)
+        const dm = ShapeLibMake(pubValue, "diamond", cx + 178.0, cy + 2.0, 16.0, 16.0)
+        dm.base.SetFill(NewFillSolid(BuildingBlocksC(2, 100.0)))
+        dm.base.SetStroke(NewStroke())
+        items.Add(dm.base.Clone())
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Line, cx + 202.0, cy + 10.0, 170.0, 0.0, ColorRefNone(), BuildingBlocksC(1, 100.0), 1.0)
+    }
+    if id == "accent-dots" {
+        for i in range(0, 20, 1) {
+            discard BuildingBlocksBox(pubValue, items, ShapeKind.Ellipse, cx + f64.From(i * 18), cy, 8.0, 8.0, BuildingBlocksC(1 if i % 2 == 0 else 2, 100.0), "", 0.0)
+        }
+    }
+    if id == "accent-stripes" {
+        for i in range(0, 4, 1) {
+            discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy + f64.From(i * 10), 400.0, 6.0, BuildingBlocksC(1, f64.From(100 - i * 20)), "", 0.0)
+        }
+    }
+    if id == "border-stars" || id == "border-hearts" {
+        const fr = BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 300.0, 220.0, ColorRefNone(), "", 0.0)
+        fr.base.BorderArt().SetDesign("stars" if id == "border-stars" else "hearts")
+        fr.base.BorderArt().SetSize(18.0)
+        fr.base.BorderArt().SetColor(BuildingBlocksC(1, 100.0) if id == "border-stars" else "")
+    }
+    if id == "ad-coupon" {
+        const cp = BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 240.0, 130.0, ColorRefPaper(), BuildingBlocksC(0, 100.0), 1.5)
+        cp.base.Stroke().SetDash(DashKind.Dash)
+        discard BuildingBlocksText(pubValue, items, cx + 12.0, cy + 10.0, 216.0, 26.0, i18n.TrIn("singularity-publish", "Organization Name"), StyleSheetBasic(), 12.0, .Some(BuildingBlocksC(0, 100.0)), 1, 1, -1)
+        discard BuildingBlocksText(pubValue, items, cx + 12.0, cy + 34.0, 216.0, 46.0, i18n.TrIn("singularity-publish", "00% OFF"), "Heading 1", 30.0, .Some(BuildingBlocksC(1, 100.0)), 1, 1, -1)
+        discard BuildingBlocksText(pubValue, items, cx + 12.0, cy + 82.0, 216.0, 40.0, i18n.TrIn("singularity-publish", "Describe your product or service here.\nExpires: 00/00/00"), StyleSheetBasic(), 9.0, .Some(BuildingBlocksC(0, 80.0)), 1, -1, -1)
+    }
+    if id == "ad-burst" {
+        const burst = ShapeLibMake(pubValue, "explosion-2", cx, cy, 180.0, 150.0)
+        burst.base.SetFill(NewFillSolid(BuildingBlocksC(2, 100.0)))
+        burst.base.SetStroke(NewStrokeWith(BuildingBlocksC(1, 100.0), 2.0))
+        items.Add(burst.base.Clone())
+        const bt = BuildingBlocksText(pubValue, items, cx + 45.0, cy + 50.0, 90.0, 50.0, i18n.TrIn("singularity-publish", "SALE!"), "Heading 1", 26.0, .Some(BuildingBlocksC(0, 100.0)), 1, 1, -1)
+        bt.SetValign(1)
+    }
+    if id == "ad-classic" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 260.0, 180.0, BuildingBlocksC(5, 40.0), BuildingBlocksC(1, 100.0), 2.0)
+        discard BuildingBlocksText(pubValue, items, cx + 14.0, cy + 12.0, 232.0, 36.0, i18n.TrIn("singularity-publish", "Product or Service"), "Heading 1", 22.0, .Some(BuildingBlocksC(1, 100.0)), 1, 1, -1)
+        discard BuildingBlocksText(pubValue, items, cx + 14.0, cy + 54.0, 232.0, 70.0, i18n.TrIn("singularity-publish", "Describe what makes your offer special. List a key benefit or two."), StyleSheetBasic(), 11.0, .Some(BuildingBlocksC(0, 100.0)), 1, -1, -1)
+        discard BuildingBlocksFieldText(pubValue, items, cx + 14.0, cy + 128.0, 232.0, 40.0, cells.TextsOf(["organization", "phone"]), 10.0, BuildingBlocksC(0, 100.0), 1, 1)
+    }
+    if id == "ad-banner" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Rect, cx, cy, 420.0, 70.0, BuildingBlocksC(1, 100.0), "", 0.0)
+        const ab = BuildingBlocksText(pubValue, items, cx + 14.0, cy + 10.0, 300.0, 50.0, i18n.TrIn("singularity-publish", "Grand Opening"), "Heading 1", 26.0, .Some(ColorRefPaper()), 0, 1, -1)
+        ab.SetValign(1)
+        const ab2 = BuildingBlocksText(pubValue, items, cx + 314.0, cy + 10.0, 96.0, 50.0, i18n.TrIn("singularity-publish", "This Weekend"), StyleSheetBasic(), 12.0, .Some(BuildingBlocksC(2, 100.0)), 2, 1, -1)
+        ab2.SetValign(1)
+    }
+    if id == "ad-attention" {
+        const at = ShapeLibMake(pubValue, "arrow-callout", cx, cy, 200.0, 80.0)
+        at.base.SetFill(NewFillSolid(BuildingBlocksC(2, 100.0)))
+        at.base.SetStroke(NewStroke())
+        items.Add(at.base.Clone())
+        const att = BuildingBlocksText(pubValue, items, cx + 10.0, cy + 20.0, 110.0, 40.0, i18n.TrIn("singularity-publish", "New!"), "Heading 1", 22.0, .Some(BuildingBlocksC(0, 100.0)), 1, 1, -1)
+        att.SetValign(1)
+    }
+    if id == "biz-contact" {
+        discard BuildingBlocksFieldText(pubValue, items, cx, cy, 220.0, 20.0, cells.TextsOf(["organization"]), 13.0, BuildingBlocksC(1, 100.0), 0, 1)
+        discard BuildingBlocksFieldText(pubValue, items, cx, cy + 22.0, 220.0, 110.0, cells.TextsOf(["address", "phone", "fax", "email", "website"]), 9.5, BuildingBlocksC(0, 100.0), 0, 0)
+    }
+    if id == "biz-card" {
+        discard BuildingBlocksFieldText(pubValue, items, cx, cy, 220.0, 22.0, cells.TextsOf(["name"]), 14.0, BuildingBlocksC(0, 100.0), 0, 1)
+        discard BuildingBlocksFieldText(pubValue, items, cx, cy + 22.0, 220.0, 18.0, cells.TextsOf(["job-title"]), 10.0, BuildingBlocksC(1, 100.0), 0, 0)
+    }
+    if id == "biz-tagline" {
+        discard BuildingBlocksFieldText(pubValue, items, cx, cy, 300.0, 24.0, cells.TextsOf(["tagline"]), 13.0, BuildingBlocksC(1, 100.0), 1, 0)
+    }
+    if id == "biz-logo" {
+        discard BuildingBlocksBox(pubValue, items, ShapeKind.Ellipse, cx, cy, 44.0, 44.0, BuildingBlocksC(1, 100.0), "", 0.0)
+        discard BuildingBlocksFieldText(pubValue, items, cx + 54.0, cy + 10.0, 220.0, 26.0, cells.TextsOf(["organization"]), 16.0, BuildingBlocksC(0, 100.0), 0, 1)
+    }
+    if id != "heading-bar" && id != "heading-classic" && id != "heading-accent" && id != "heading-boxed" && id != "pull-quote-lines" && id != "pull-quote-box" && id != "pull-quote-marks" && id != "sidebar-box" && id != "sidebar-list" && id != "story-2col" && id != "contents" && id != "calendar-grid" && id != "calendar-banded" && id != "calendar-compact" && id != "accent-bar" && id != "accent-frame" && id != "accent-corner" && id != "accent-divider" && id != "accent-dots" && id != "accent-stripes" && id != "border-stars" && id != "border-hearts" && id != "ad-coupon" && id != "ad-burst" && id != "ad-classic" && id != "ad-banner" && id != "ad-attention" && id != "biz-contact" && id != "biz-card" && id != "biz-tagline" && id != "biz-logo" {
+        if strings.StartsWith(id, BuildingBlocksUserPrefix()) return BuildingBlocksLoadUser(pubValue, id, x, y)
+        return NoGroupItem()
+    }
+    if items.Size() == 0 return NoGroupItem()
+    const g = NewGroupItem()
+    g.base.SetIdValue(pubValue.NextId())
+    g.base.SetLayer(pubValue.DefaultLayer().IdValue())
+    g.Children().AddAll(items)
+    g.FitChildren()
+    g.base.SetName(BuildingBlocksFindName(id))
+    g.MoveBy(x - g.base.X(), y - g.base.Y())
+    return g
+}
+
+fn BuildingBlocksFindName(id String) String {
+    for b in BuildingBlocksBuiltins().Items() {
+        if b.IdValue() == id return b.Name()
+    }
+    return ""
+}
+
+fn BuildingBlocksBuildCalendar(pubValue Publication, items cells.List<Item>, id String) void {
+    const now = platform.DateTimeNowLocal()
+    const year = BuildingBlocksCalendarYear() if BuildingBlocksCalendarYear() > 0 else now.GetYear()
+    const month = BuildingBlocksCalendarMonth() if BuildingBlocksCalendarMonth() > 0 else now.GetMonth()
+    const first = platform.DateTimeLocal(year, month, 1, 0, 0, 0.0)
+    const days = platform.DaysInMonth(month, i32.From(values.UshortOfI32(year)))
+    const offset = first.GetDayOfWeek() - 1
+    const weeks = (offset + days + 6) / 7
+    const compact = id == "calendar-compact"
+    const cw = 26.0 if compact else 50.0
+    const rh = 18.0 if compact else 40.0
+    discard BuildingBlocksText(pubValue, items, 0.0, 0.0, cw * 7.0, 22.0 if compact else 34.0, first.Format("%B %Y"), "Heading 1", 13.0 if compact else 22.0, .Some(BuildingBlocksC(1 if id == "calendar-banded" else 0, 100.0)), 1, 1, -1)
+    const tb = NewTableItem(weeks + 1, 7)
+    tb.base.SetIdValue(pubValue.NextId())
+    tb.base.SetX(0.0)
+    tb.base.SetY(24.0 if compact else 38.0)
+    tb.base.SetW(cw * 7.0)
+    tb.base.SetH(rh * f64.From(weeks) + f64.From(16 if compact else 22))
+    tb.base.SetLayer(pubValue.DefaultLayer().IdValue())
+    tb.InitCells(pubValue)
+    tb.RowH().Set(0, 16.0 if compact else 22.0)
+    for r in range(1, weeks + 1, 1) {
+        tb.RowH().Set(r, rh)
+    }
+    tb.SyncSize()
+    tb.SetHeaderRows(1)
+    tb.SetHeaderFill(BuildingBlocksC(1, 100.0))
+    tb.SetAltFill(BuildingBlocksC(5, 40.0) if id == "calendar-banded" else ColorRefNone())
+    tb.SetBorderColor(ColorRefNone() if id == "calendar-compact" else BuildingBlocksC(1, 60.0))
+    tb.SetBorderWidth(0.0 if id == "calendar-compact" else 0.5)
+    tb.SetCellInset(2.0 if compact else 4.0)
+    const monday = platform.DateTimeLocal(2024, 1, 1, 0, 0, 0.0)
+    for d in range(0, 7, 1) {
+        const cell = tb.Cells().At(0).At(d)
+        const label = monday.AddDays(d).Format("%a" if compact else "%a")
+        cell.Story().Paras().Clear()
+        const p = NewParagraphWithText(cells.Substring(label, 0, cells.CharOffset(label, numeric.MinInt(2, cells.CharCount(label)))) if compact else strings.Copy(label), StyleSheetBasic())
+        p.Fmt().SetAlign(1)
+        p.Runs().At(0).Fmt().SetColor(.Some(ColorRefPaper()))
+        p.Runs().At(0).Fmt().SetBold(1)
+        p.Runs().At(0).Fmt().SetSize(7.0 if compact else 9.0)
+        cell.Story().Paras().Add(p.Clone())
+    }
+    for day in range(1, days + 1, 1) {
+        const idx = offset + day - 1
+        const cell = tb.Cells().At(1 + idx / 7).At(idx % 7)
+        cell.Story().Paras().Clear()
+        const p = NewParagraphWithText(format.I32(day), StyleSheetBasic())
+        p.Fmt().SetAlign(1 if compact else 2)
+        p.Runs().At(0).Fmt().SetSize(8.0 if compact else 10.0)
+        if idx % 7 >= 5 {
+            p.Runs().At(0).Fmt().SetColor(.Some(BuildingBlocksC(1, 100.0)))
+        }
+        cell.Story().Paras().Add(p.Clone())
+    }
+    items.Add(tb.base.Clone())
+}
+
+fn BuildingBlocksSaveUser(pubValue Publication, items cells.List<Item>, name String) Result<String, values.Fault> {
+    const x = NewXmlOut(true)
+    discard x.Start("block").A("name", name)
+    discard x.Start("stories")
+    const done = cells.IntSet()
+    for it in items.Items() {
+        BuildingBlocksWriteStories(pubValue, it, x, done)
+    }
+    discard x.End()
+    discard x.Start("items")
+    for it2 in items.Items() {
+        NativeFormatWriteItem(x, it2)
+    }
+    discard x.End()
+    discard x.End()
+    discard values.MakeDirectories(BuildingBlocksUserDir())
+    const slug = format.I64(values.RealMicros())
+    const p = values.JoinPath([BuildingBlocksUserDir(), slug + ".xml"])
+    const done2 = values.WriteFile(p, values.OctetsOfText(x.Finish())) else fault { return .Err(fault) }
+    discard done2
+    return .Ok(BuildingBlocksUserPrefix() + slug)
+}
+
+fn BuildingBlocksWriteStories(pubValue Publication, it Item, x XmlOut, done cells.Set<i32>) void {
+    const t = it.AsTextFrame()
+    if !t.IsNull() && !done.Has(t.Story()) && pubValue.Stories().Has(t.Story()) {
+        discard done.Add(t.Story())
+        discard x.Start("story").Ai("id", i64.From(t.Story()))
+        NativeFormatWriteParas(x, values.ValueOr<Story>(pubValue.Stories().Get(t.Story()), NoStory()))
+        discard x.End()
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for ch in g.Children().Items() {
+            BuildingBlocksWriteStories(pubValue, ch, x, done)
+        }
+    }
+}
+
+fn BuildingBlocksDeleteUser(id String) void {
+    if !strings.StartsWith(id, BuildingBlocksUserPrefix()) return
+    discard values.RemoveFile(values.JoinPath([BuildingBlocksUserDir(), cells.Substring(id, cells.Length(BuildingBlocksUserPrefix()), -1) + ".xml"]))
+}
+
+fn BuildingBlocksAdopt(pubValue Publication, it Item, stories cells.Map<i32, Story>, map cells.Map<i32, i32>) void {
+    it.SetIdValue(pubValue.NextId())
+    it.SetLayer(pubValue.DefaultLayer().IdValue())
+    const t = it.AsTextFrame()
+    if !t.IsNull() {
+        if !map.Has(t.Story()) {
+            const s = values.ValueOr<Story>(stories.Get(t.Story()), NoStory()).Duplicate() if stories.Has(t.Story()) else NewStory(0)
+            s.SetIdValue(pubValue.NextId())
+            s.Frames().Clear()
+            pubValue.Stories().Set(s.IdValue(), s.Clone())
+            map.Set(t.Story(), s.IdValue())
+        }
+        t.SetStory(values.ValueOr<i32>(map.Get(t.Story()), 0))
+        values.ValueOr<Story>(pubValue.Stories().Get(t.Story()), NoStory()).Frames().Add(t.base.IdValue())
+    }
+    const tb = it.AsTableItem()
+    if !tb.IsNull() {
+        for row in tb.Cells().Items() {
+            for cell in row.Items() {
+                cell.Story().SetIdValue(pubValue.NextId())
+            }
+        }
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for ch in g.Children().Items() {
+            BuildingBlocksAdopt(pubValue, ch, stories, map)
+        }
+    }
+}
+
+fn BuildingBlocksLoadUser(pubValue Publication, id String, x f64, y f64) GroupItem {
+    const p = values.JoinPath([BuildingBlocksUserDir(), cells.Substring(id, cells.Length(BuildingBlocksUserPrefix()), -1) + ".xml"])
+    var failure Option<values.Fault> = .None
+    while true {
+        var text Option<String> = .None
+        const got = values.ReadFile(p) else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        const got2 = NativeFormatParseKeepSpace(cells.OrEmpty(text)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const doc = got2.Clone()
+        const root = doc.Root()
+        const stories = cells.IntMap<Story>(fn(value Story) Story { value.Clone() })
+        for sn in XmlInElements(XmlInChild(root, "stories"), .Some("story")).Items() {
+            const st = NewStory(XmlInIntAttr(sn, "id", 0))
+            NativeFormatReadParas(sn, st)
+            stories.Set(st.IdValue(), st.Clone())
+        }
+        var g = NewGroupItem()
+        for n in XmlInElements(XmlInChild(root, "items"), .None).Items() {
+            const it = NativeFormatReadItem(n)
+            if !it.IsNull() {
+                g.Children().Add(it.Clone())
+            }
+        }
+        const name = cells.Or(XmlInAttr(root, "name"), "")
+        if g.Children().Size() == 0 return NoGroupItem()
+        const map = cells.IntMap<i32>(fn(value i32) i32 { value })
+        for ch in g.Children().Items() {
+            BuildingBlocksAdopt(pubValue, ch, stories, map)
+        }
+        if g.Children().Size() == 1 && g.Children().At(0).IsGroupItem() {
+            g = g.Children().At(0).AsGroupItem()
+        } else {
+            g.base.SetIdValue(pubValue.NextId())
+            g.base.SetLayer(pubValue.DefaultLayer().IdValue())
+            g.FitChildren()
+        }
+        g.base.SetName(strings.Copy(name))
+        g.MoveBy(x - g.base.X(), y - g.base.Y())
+        return g
+    }
+    match failure {
+        Some(e): {
+            return NoGroupItem()
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+struct captionsData {
+    made bool
+}
+
+struct Captions implements cells.Handle<Captions> {
+    cell cells.Cell<captionsData>
+
+    fn Clone(self) Captions { Captions { cell = self.cell.Clone() } }
+
+    fn Same(self, other Captions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoCaptions() Captions { Captions { cell = cells.NullCell<captionsData>() } }
+
+fn captionsFields() captionsData {
+
+    captionsData {
+        made = true
+    }
+}
+
+fn freshCaptions() Captions {
+
+    Captions { cell = cells.NewCell(captionsFields()) }
+}
+
+fn NewCaptions() Captions {
+    const made = freshCaptions()
+    made
+}
+
+fn CaptionsIds() cells.List<String> {
+    return cells.TextsOf(["below", "above", "overlay-bottom", "overlay-top", "right", "left", "band", "boxed"])
+}
+
+fn CaptionsLabel(id String) String {
+    if id == "below" return i18n.TrIn("singularity-publish", "Below")
+    if id == "above" return i18n.TrIn("singularity-publish", "Above")
+    if id == "overlay-bottom" return i18n.TrIn("singularity-publish", "Overlay Bottom")
+    if id == "overlay-top" return i18n.TrIn("singularity-publish", "Overlay Top")
+    if id == "right" return i18n.TrIn("singularity-publish", "Beside, Right")
+    if id == "left" return i18n.TrIn("singularity-publish", "Beside, Left")
+    if id == "band" return i18n.TrIn("singularity-publish", "Colour Band Below")
+    if id == "boxed" return i18n.TrIn("singularity-publish", "Boxed Below")
+    return strings.Copy(id)
+}
+
+fn CaptionsAdd(pubValue Publication, list cells.List<Item>, im ImageFrame, style String, caption String) GroupItem {
+    BuildingBlocksEnsureScheme(pubValue)
+    const h = 30.0
+    const gap = 4.0
+    var r = ZeroRect()
+    if style == "above" {
+        r = NewRect(im.base.X(), im.base.Y() - h - gap, im.base.W(), h)
+    }
+    if style == "overlay-bottom" {
+        r = NewRect(im.base.X(), im.base.Y() + im.base.H() - h, im.base.W(), h)
+    }
+    if style == "overlay-top" {
+        r = NewRect(im.base.X(), im.base.Y(), im.base.W(), h)
+    }
+    if style == "right" {
+        r = NewRect(im.base.X() + im.base.W() + gap * 2.0, im.base.Y(), numeric.Max(60.0, im.base.W() * 0.45), im.base.H())
+    }
+    if style == "left" {
+        const lw = numeric.Max(60.0, im.base.W() * 0.45)
+        r = NewRect(im.base.X() - lw - gap * 2.0, im.base.Y(), lw, im.base.H())
+    }
+    if style != "above" && style != "overlay-bottom" && style != "overlay-top" && style != "right" && style != "left" {
+        r = NewRect(im.base.X(), im.base.Y() + im.base.H() + gap, im.base.W(), h)
+    }
+    const idx = list.IndexOf(im.base)
+    const t = pubValue.AddTextFrame(list, r.X, r.Y, r.W, r.H, NoStory())
+    discard list.Remove(t.base)
+    const st = pubValue.Story(t.Story())
+    st.Paras().Clear()
+    const p = NewParagraphWithText(strings.Copy(caption) if caption != "" else i18n.TrIn("singularity-publish", "Caption describing the picture"), "Caption" if !pubValue.Styles().FindParagraph("Caption").IsNull() else StyleSheetBasic())
+    st.Paras().Add(p.Clone())
+    t.SetInsetRight(4.0)
+    t.SetInsetLeft(t.InsetRight())
+    t.SetInsetBottom(3.0)
+    t.SetInsetTop(t.InsetBottom())
+    if strings.StartsWith(style, "overlay") {
+        t.base.SetFill(NewFillSolid(ColorSchemeSlotSpec(0, 100.0)))
+        t.base.SetOpacity(0.85)
+        p.Runs().At(0).Fmt().SetColor(.Some(ColorRefPaper()))
+        t.SetValign(1)
+    } else {
+        if style == "band" {
+            t.base.SetFill(NewFillSolid(ColorSchemeSlotSpec(1, 100.0)))
+            p.Runs().At(0).Fmt().SetColor(.Some(ColorRefPaper()))
+            t.SetValign(1)
+        } else {
+            if style == "boxed" {
+                t.base.SetStroke(NewStrokeWith(ColorSchemeSlotSpec(1, 100.0), 1.0))
+                t.SetValign(1)
+            }
+        }
+    }
+    if style == "right" || style == "left" {
+        t.SetValign(2)
+    }
+    discard list.Remove(im.base)
+    const g = NewGroupItem()
+    g.base.SetIdValue(pubValue.NextId())
+    g.base.SetLayer(im.base.Layer())
+    g.base.SetName(i18n.TrIn("singularity-publish", "Picture with Caption"))
+    g.Children().Add(im.base.Clone())
+    g.Children().Add(t.base.Clone())
+    g.FitChildren()
+    list.Insert(numeric.ClampInt(idx, 0, list.Size()), g.base.Clone())
+    return g
+}
+
+struct pictureStylesData {
+    made bool
+}
+
+struct PictureStyles implements cells.Handle<PictureStyles> {
+    cell cells.Cell<pictureStylesData>
+
+    fn Clone(self) PictureStyles { PictureStyles { cell = self.cell.Clone() } }
+
+    fn Same(self, other PictureStyles) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPictureStyles() PictureStyles { PictureStyles { cell = cells.NullCell<pictureStylesData>() } }
+
+fn pictureStylesFields() pictureStylesData {
+
+    pictureStylesData {
+        made = true
+    }
+}
+
+fn freshPictureStyles() PictureStyles {
+
+    PictureStyles { cell = cells.NewCell(pictureStylesFields()) }
+}
+
+fn NewPictureStyles() PictureStyles {
+    const made = freshPictureStyles()
+    made
+}
+
+fn PictureStylesIds() cells.List<String> {
+    return cells.TextsOf(["simple-white", "simple-black", "thick-matte", "drop-shadow", "rounded", "soft-edge", "reflected", "oval", "metal-oval", "beveled", "center-shadow", "rotated-white", "glow-edge", "moderate-black", "snip-corner", "heart"])
+}
+
+fn PictureStylesLabel(id String) String {
+    if id == "simple-white" return i18n.TrIn("singularity-publish", "Simple Frame, White")
+    if id == "simple-black" return i18n.TrIn("singularity-publish", "Simple Frame, Black")
+    if id == "thick-matte" return i18n.TrIn("singularity-publish", "Thick Matte, Black")
+    if id == "drop-shadow" return i18n.TrIn("singularity-publish", "Drop Shadow Rectangle")
+    if id == "rounded" return i18n.TrIn("singularity-publish", "Rounded Rectangle")
+    if id == "soft-edge" return i18n.TrIn("singularity-publish", "Soft Edge Rectangle")
+    if id == "reflected" return i18n.TrIn("singularity-publish", "Reflected Rounded Rectangle")
+    if id == "oval" return i18n.TrIn("singularity-publish", "Oval")
+    if id == "metal-oval" return i18n.TrIn("singularity-publish", "Metal Oval")
+    if id == "beveled" return i18n.TrIn("singularity-publish", "Beveled Matte, White")
+    if id == "center-shadow" return i18n.TrIn("singularity-publish", "Center Shadow Rectangle")
+    if id == "rotated-white" return i18n.TrIn("singularity-publish", "Rotated, White")
+    if id == "glow-edge" return i18n.TrIn("singularity-publish", "Glow Edge")
+    if id == "moderate-black" return i18n.TrIn("singularity-publish", "Moderate Frame, Black")
+    if id == "snip-corner" return i18n.TrIn("singularity-publish", "Snip Corner")
+    if id == "heart" return i18n.TrIn("singularity-publish", "Heart")
+    return strings.Copy(id)
+}
+
+fn PictureStylesApply(im ImageFrame, id String) void {
+    im.base.SetStroke(NewStroke())
+    im.base.SetShadow(NewShadow())
+    im.base.SetEffects(NewEffects())
+    im.base.SetCorner(CornerKind.None)
+    im.base.SetCornerRadius(0.0)
+    im.SetClipShape("")
+    im.base.SetShapeEllipse(false)
+    if id == "simple-white" {
+        im.base.SetStroke(NewStrokeWith(ColorRefPaper(), 6.0))
+        im.base.Shadow().SetEnabled(true)
+        im.base.Shadow().SetBlur(4.0)
+        im.base.Shadow().SetDy(2.0)
+        im.base.Shadow().SetDx(im.base.Shadow().Dy())
+    }
+    if id == "simple-black" {
+        im.base.SetStroke(NewStrokeWith(ColorRefBlack(), 5.0))
+    }
+    if id == "thick-matte" {
+        im.base.SetStroke(NewStrokeWith(ColorRefBlack(), 14.0))
+    }
+    if id == "drop-shadow" {
+        im.base.Shadow().SetEnabled(true)
+        im.base.Shadow().SetDy(5.0)
+        im.base.Shadow().SetDx(im.base.Shadow().Dy())
+        im.base.Shadow().SetBlur(8.0)
+        im.base.Shadow().SetOpacity(0.45)
+    }
+    if id == "rounded" {
+        im.SetClipShape("rounded-rect")
+        im.base.Shadow().SetEnabled(true)
+    }
+    if id == "soft-edge" {
+        im.base.Effects().SetSoftEdges(10.0)
+    }
+    if id == "reflected" {
+        im.SetClipShape("rounded-rect")
+        im.base.Effects().SetReflection(true)
+    }
+    if id == "oval" {
+        im.SetClipShape("ellipse")
+    }
+    if id == "metal-oval" {
+        im.SetClipShape("ellipse")
+        im.base.SetStroke(NewStrokeWith("#8a8f96", 7.0))
+        im.base.Effects().SetBevel(true)
+        im.base.Effects().SetBevelDepth(5.0)
+    }
+    if id == "beveled" {
+        im.base.SetStroke(NewStrokeWith(ColorRefPaper(), 8.0))
+        im.base.Effects().SetBevel(true)
+        im.base.Effects().SetBevelDepth(4.0)
+    }
+    if id == "center-shadow" {
+        im.base.Shadow().SetEnabled(true)
+        im.base.Shadow().SetDy(0.0)
+        im.base.Shadow().SetDx(im.base.Shadow().Dy())
+        im.base.Shadow().SetBlur(14.0)
+        im.base.Shadow().SetOpacity(0.55)
+    }
+    if id == "rotated-white" {
+        im.base.SetStroke(NewStrokeWith(ColorRefPaper(), 8.0))
+        im.base.Shadow().SetEnabled(true)
+        im.base.SetRotation(-3.0)
+    }
+    if id == "glow-edge" {
+        im.base.Effects().SetGlow(true)
+        im.base.Effects().SetGlowColor(ColorSchemeSlotSpec(2, 100.0))
+        im.base.Effects().SetGlowSize(10.0)
+    }
+    if id == "moderate-black" {
+        im.base.SetStroke(NewStrokeWith(ColorRefBlack(), 3.0))
+        im.base.Shadow().SetEnabled(true)
+        im.base.Shadow().SetBlur(4.0)
+    }
+    if id == "snip-corner" {
+        im.SetClipShape("snip-rect")
+    }
+    if id == "heart" {
+        im.SetClipShape("heart")
+    }
+}
+
+fn PictureStylesSwap(a ImageFrame, b ImageFrame) void {
+    const link = a.Link()
+    const mediaValue = a.Media()
+    const stamp = a.LinkStamp()
+    const mf = a.MergeField()
+    const br = a.Brightness()
+    const ct = a.Contrast()
+    const rc = a.Recolor()
+    const rcc = a.RecolorColor()
+    const tc = a.TransparentColor()
+    const alt = a.base.AltText()
+    a.SetLink(b.Link())
+    a.SetMedia(b.Media())
+    a.SetLinkStamp(b.LinkStamp())
+    a.SetMergeField(b.MergeField())
+    a.SetBrightness(b.Brightness())
+    a.SetContrast(b.Contrast())
+    a.SetRecolor(b.Recolor())
+    a.SetRecolorColor(b.RecolorColor())
+    a.SetTransparentColor(b.TransparentColor())
+    a.base.SetAltText(b.base.AltText())
+    b.SetLink(strings.Copy(link))
+    b.SetMedia(strings.Copy(mediaValue))
+    b.SetLinkStamp(strings.Copy(stamp))
+    b.SetMergeField(strings.Copy(mf))
+    b.SetBrightness(br)
+    b.SetContrast(ct)
+    b.SetRecolor(rc)
+    b.SetRecolorColor(strings.Copy(rcc))
+    b.SetTransparentColor(strings.Copy(tc))
+    b.base.SetAltText(strings.Copy(alt))
+    const items = cells.Handles<ImageFrame>()
+    items.Add(a.Clone())
+    items.Add(b.Clone())
+    for f in items.Items() {
+        if f.Fit() == FitMode.Manual {
+            f.SetFit(FitMode.Fill)
+        }
+        f.SetFocusX(0.5)
+        f.SetFocusY(0.5)
+    }
+}
+
+struct tableFormatsData {
+    made bool
+}
+
+struct TableFormats implements cells.Handle<TableFormats> {
+    cell cells.Cell<tableFormatsData>
+
+    fn Clone(self) TableFormats { TableFormats { cell = self.cell.Clone() } }
+
+    fn Same(self, other TableFormats) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTableFormats() TableFormats { TableFormats { cell = cells.NullCell<tableFormatsData>() } }
+
+fn tableFormatsFields() tableFormatsData {
+
+    tableFormatsData {
+        made = true
+    }
+}
+
+fn freshTableFormats() TableFormats {
+
+    TableFormats { cell = cells.NewCell(tableFormatsFields()) }
+}
+
+fn NewTableFormats() TableFormats {
+    const made = freshTableFormats()
+    made
+}
+
+fn TableFormatsIds() cells.List<String> {
+    return cells.TextsOf(["plain", "grid", "light-1", "light-2", "medium-1", "medium-2", "dark", "banded-rows", "banded-accent", "list-1", "list-2", "checkerboard", "header-only", "boxed", "minimal", "ledger", "invoice", "price-list", "column-emphasis", "outline"])
+}
+
+fn TableFormatsLabel(id String) String {
+    if id == "plain" return i18n.TrIn("singularity-publish", "Plain")
+    if id == "grid" return i18n.TrIn("singularity-publish", "Grid")
+    if id == "light-1" return i18n.TrIn("singularity-publish", "Light 1")
+    if id == "light-2" return i18n.TrIn("singularity-publish", "Light 2")
+    if id == "medium-1" return i18n.TrIn("singularity-publish", "Medium 1")
+    if id == "medium-2" return i18n.TrIn("singularity-publish", "Medium 2")
+    if id == "dark" return i18n.TrIn("singularity-publish", "Dark")
+    if id == "banded-rows" return i18n.TrIn("singularity-publish", "Banded Rows")
+    if id == "banded-accent" return i18n.TrIn("singularity-publish", "Banded Accent")
+    if id == "list-1" return i18n.TrIn("singularity-publish", "List 1")
+    if id == "list-2" return i18n.TrIn("singularity-publish", "List 2")
+    if id == "checkerboard" return i18n.TrIn("singularity-publish", "Checkerboard")
+    if id == "header-only" return i18n.TrIn("singularity-publish", "Header Only")
+    if id == "boxed" return i18n.TrIn("singularity-publish", "Boxed")
+    if id == "minimal" return i18n.TrIn("singularity-publish", "Minimal")
+    if id == "ledger" return i18n.TrIn("singularity-publish", "Ledger")
+    if id == "invoice" return i18n.TrIn("singularity-publish", "Invoice")
+    if id == "price-list" return i18n.TrIn("singularity-publish", "Price List")
+    if id == "column-emphasis" return i18n.TrIn("singularity-publish", "First Column Emphasis")
+    if id == "outline" return i18n.TrIn("singularity-publish", "Outline")
+    return strings.Copy(id)
+}
+
+fn TableFormatsHeaderText(t TableItem, color String, bold i32) void {
+    var r = 0
+    while r < t.HeaderRows() && r < t.Rows() {
+        for cell in t.Cells().At(r).Items() {
+            const color2 = strings.Copy(color)
+            cell.Story().ApplyChars(NewTextPos(0, 0), cell.Story().EndPos(), NewRunFunc(fn(run Run) void capture($color2, bold) {
+                run.Fmt().SetColor(.Some(strings.Copy(color2)))
+                run.Fmt().SetBold(bold)
+            }))
+        }
+        r += 1
+    }
+}
+
+fn TableFormatsApply(pubValue Publication, t TableItem, id String) void {
+    BuildingBlocksEnsureScheme(pubValue)
+    for row in t.Cells().Items() {
+        for cell in row.Items() {
+            cell.SetFill(ColorRefNone())
+        }
+    }
+    if t.HeaderRows() == 0 && id != "plain" && id != "outline" {
+        t.SetHeaderRows(1)
+    }
+    t.SetBorderColor(ColorRefSwatch("Black", 50.0))
+    t.SetBorderWidth(0.5)
+    t.SetHeaderFill(ColorRefNone())
+    t.SetAltFill(ColorRefNone())
+    const mainValue = ColorSchemeSlotSpec(0, 100.0)
+    const acc = ColorSchemeSlotSpec(1, 100.0)
+    const acc2 = ColorSchemeSlotSpec(2, 100.0)
+    var headColor = ColorRefBlack()
+    var headBold = 1
+    if id == "plain" {
+        t.SetBorderColor(ColorRefNone())
+        t.SetBorderWidth(0.0)
+        headBold = 0
+    }
+    if id == "grid" {
+        t.SetBorderColor(ColorRefBlack())
+    }
+    if id == "light-1" {
+        t.SetHeaderFill(ColorSchemeSlotSpec(1, 25.0))
+        t.SetBorderColor(ColorSchemeSlotSpec(1, 60.0))
+    }
+    if id == "light-2" {
+        t.SetHeaderFill(ColorSchemeSlotSpec(2, 30.0))
+        t.SetAltFill(ColorSchemeSlotSpec(2, 10.0))
+        t.SetBorderColor(ColorSchemeSlotSpec(2, 60.0))
+    }
+    if id == "medium-1" {
+        t.SetHeaderFill(strings.Copy(acc))
+        t.SetAltFill(ColorSchemeSlotSpec(1, 15.0))
+        t.SetBorderColor(ColorRefPaper())
+        t.SetBorderWidth(1.0)
+        headColor = ColorRefPaper()
+    }
+    if id == "medium-2" {
+        t.SetHeaderFill(strings.Copy(acc2))
+        t.SetAltFill(ColorSchemeSlotSpec(2, 15.0))
+        t.SetBorderColor(ColorRefPaper())
+        t.SetBorderWidth(1.0)
+        headColor = ColorRefPaper()
+    }
+    if id == "dark" {
+        t.SetHeaderFill(strings.Copy(mainValue))
+        t.SetAltFill(ColorSchemeSlotSpec(0, 15.0))
+        t.SetBorderColor(strings.Copy(mainValue))
+        headColor = ColorRefPaper()
+    }
+    if id == "banded-rows" {
+        t.SetAltFill(ColorRefSwatch("Black", 8.0))
+        t.SetBorderColor(ColorRefNone())
+        t.SetBorderWidth(0.0)
+    }
+    if id == "banded-accent" {
+        t.SetHeaderFill(strings.Copy(acc))
+        t.SetAltFill(ColorSchemeSlotSpec(1, 12.0))
+        t.SetBorderColor(ColorRefNone())
+        t.SetBorderWidth(0.0)
+        headColor = ColorRefPaper()
+    }
+    if id == "list-1" {
+        t.SetBorderColor(ColorSchemeSlotSpec(1, 50.0))
+        headColor = strings.Copy(acc)
+    }
+    if id == "list-2" {
+        t.SetHeaderFill(ColorRefSwatch("Black", 80.0))
+        t.SetBorderColor(ColorRefSwatch("Black", 20.0))
+        headColor = ColorRefPaper()
+    }
+    if id == "checkerboard" {
+        t.SetHeaderFill(strings.Copy(mainValue))
+        headColor = ColorRefPaper()
+        var r = t.HeaderRows()
+        while r < t.Rows() {
+            var colValue = 0
+            while colValue < t.Cols() {
+                if (r + colValue) % 2 == 0 {
+                    t.Cells().At(r).At(colValue).SetFill(ColorSchemeSlotSpec(1, 15.0))
+                }
+                colValue += 1
+            }
+            r += 1
+        }
+    }
+    if id == "header-only" {
+        t.SetHeaderFill(strings.Copy(acc))
+        t.SetBorderColor(ColorRefNone())
+        t.SetBorderWidth(0.0)
+        headColor = ColorRefPaper()
+    }
+    if id == "boxed" {
+        t.SetBorderColor(strings.Copy(acc))
+        t.SetBorderWidth(1.5)
+        t.SetHeaderFill(ColorSchemeSlotSpec(1, 20.0))
+    }
+    if id == "minimal" {
+        t.SetBorderColor(ColorRefSwatch("Black", 25.0))
+        t.SetBorderWidth(0.25)
+        headBold = 1
+    }
+    if id == "ledger" {
+        t.SetAltFill(ColorSchemeSlotSpec(3, 12.0))
+        t.SetHeaderFill(ColorSchemeSlotSpec(3, 40.0))
+        t.SetBorderColor(ColorSchemeSlotSpec(3, 50.0))
+    }
+    if id == "invoice" {
+        t.SetHeaderFill(strings.Copy(mainValue))
+        headColor = ColorRefPaper()
+        t.SetBorderColor(ColorRefSwatch("Black", 30.0))
+        var colValue = 0
+        while colValue < t.Cols() {
+            t.Cells().At(t.Rows() - 1).At(colValue).SetFill(ColorSchemeSlotSpec(1, 15.0))
+            colValue += 1
+        }
+    }
+    if id == "price-list" {
+        t.SetHeaderRows(0)
+        t.SetBorderColor(ColorRefNone())
+        t.SetBorderWidth(0.0)
+        t.SetAltFill(ColorSchemeSlotSpec(2, 12.0))
+    }
+    if id == "column-emphasis" {
+        t.SetHeaderFill(strings.Copy(acc))
+        headColor = ColorRefPaper()
+        var r = t.HeaderRows()
+        while r < t.Rows() {
+            t.Cells().At(r).At(0).SetFill(ColorSchemeSlotSpec(1, 20.0))
+            r += 1
+        }
+    }
+    if id == "outline" {
+        t.SetBorderColor(strings.Copy(mainValue))
+        t.SetBorderWidth(1.0)
+        headBold = 0
+    }
+    TableFormatsHeaderText(t, headColor, headBold)
+}
+
+struct autoflowData {
+    made bool
+}
+
+struct Autoflow implements cells.Handle<Autoflow> {
+    cell cells.Cell<autoflowData>
+
+    fn Clone(self) Autoflow { Autoflow { cell = self.cell.Clone() } }
+
+    fn Same(self, other Autoflow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoAutoflow() Autoflow { Autoflow { cell = cells.NullCell<autoflowData>() } }
+
+fn autoflowFields() autoflowData {
+
+    autoflowData {
+        made = true
+    }
+}
+
+fn freshAutoflow() Autoflow {
+
+    Autoflow { cell = cells.NewCell(autoflowFields()) }
+}
+
+fn NewAutoflow() Autoflow {
+    const made = freshAutoflow()
+    made
+}
+
+fn AutoflowRun(pubValue Publication, storyId i32, maxPages i32) i32 {
+    const frames = pubValue.ThreadFrames(storyId)
+    if frames.Size() == 0 return 0
+    const engine = NewTextEngine(pubValue)
+    var res = engine.LayoutStory(storyId, -2, NoTextFrame())
+    if !res.Overset() return 0
+    const last = frames.At(frames.Size() - 1)
+    const r = pubValue.FindItem(last.base.IdValue())
+    if r.IsNull() || r.Page().IsNull() return 0
+    const pageIndex = pubValue.Pages().IndexOf(r.Page())
+    const master = r.Page().Master()
+    var added = 0
+    var prev = last.Clone()
+    while res.Overset() && added < maxPages {
+        const at = pageIndex + 1 + added
+        const pg = pubValue.AddPage(at, master)
+        const m = pubValue.MarginRect(at)
+        const nf = pubValue.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
+        nf.SetColumns(numeric.MaxInt(1, pubValue.Settings().Columns()))
+        nf.SetGutter(pubValue.Settings().Gutter())
+        pubValue.LinkFrames(prev, nf)
+        prev = nf.Clone()
+        added += 1
+        res = engine.LayoutStory(storyId, -2, NoTextFrame())
+    }
+    return added
+}
+
+struct businessSetsData {
+    made bool
+}
+
+struct BusinessSets implements cells.Handle<BusinessSets> {
+    cell cells.Cell<businessSetsData>
+
+    fn Clone(self) BusinessSets { BusinessSets { cell = self.cell.Clone() } }
+
+    fn Same(self, other BusinessSets) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoBusinessSets() BusinessSets { BusinessSets { cell = cells.NullCell<businessSetsData>() } }
+
+fn businessSetsFields() businessSetsData {
+
+    businessSetsData {
+        made = true
+    }
+}
+
+fn freshBusinessSets() BusinessSets {
+
+    BusinessSets { cell = cells.NewCell(businessSetsFields()) }
+}
+
+fn NewBusinessSets() BusinessSets {
+    const made = freshBusinessSets()
+    made
+}
+
+fn BusinessSetsPath() String {
+    return values.JoinPath([values.UserDataDirectory(), "singularity", "publish", "business-information.ini"])
+}
+
+fn BusinessSetsLoad() cells.List<BusinessInfo> {
+    const l = cells.Handles<BusinessInfo>()
+    const kf = platform.NewKeyFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = kf.LoadFromFile(BusinessSetsPath(), 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        for g in kf.GetGroups().Items() {
+            const b = NewBusinessInfo()
+            b.SetSetName(strings.Copy(g))
+            for k in BusinessInfoKeys().Items() {
+                if kf.HasKey(g, k) {
+                    const got2 = kf.GetString(g, k) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    b.Values().Set(strings.Copy(k), strings.Copy(got2))
+                }
+            }
+            if !failure.IsNone() break
+            l.Add(b.Clone())
+        }
+        if !failure.IsNone() break
+        break
+    }
+    return l
+}
+
+fn BusinessSetsFind(name String) BusinessInfo {
+    for b in BusinessSetsLoad().Items() {
+        if b.SetName() == name return b.Clone()
+    }
+    return NoBusinessInfo()
+}
+
+fn BusinessSetsSave(info BusinessInfo) Result<bool, values.Fault> {
+    const kf = platform.NewKeyFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = kf.LoadFromFile(BusinessSetsPath(), 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    if kf.HasGroup(info.SetName()) {
+        const done = kf.RemoveGroup(info.SetName()) else fault { return .Err(fault) }
+        discard done
+    }
+    for k in BusinessInfoKeys().Items() {
+        kf.SetString(info.SetName(), k, info.Get(k))
+    }
+    discard values.MakeDirectories(values.DirectoryName(BusinessSetsPath()))
+    const got = kf.SaveToFile(BusinessSetsPath()) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+fn BusinessSetsRemove(name String) Result<bool, values.Fault> {
+    const kf = platform.NewKeyFile()
+    const got = kf.LoadFromFile(BusinessSetsPath(), 0) else fault { return .Err(fault) }
+    if kf.HasGroup(name) {
+        const done = kf.RemoveGroup(name) else fault { return .Err(fault) }
+        discard done
+    }
+    const got2 = kf.SaveToFile(BusinessSetsPath()) else fault { return .Err(fault) }
+    .Ok(true)
+}
+
+struct picturePlacementData {
+    made bool
+}
+
+struct PicturePlacement implements cells.Handle<PicturePlacement> {
+    cell cells.Cell<picturePlacementData>
+
+    fn Clone(self) PicturePlacement { PicturePlacement { cell = self.cell.Clone() } }
+
+    fn Same(self, other PicturePlacement) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPicturePlacement() PicturePlacement { PicturePlacement { cell = cells.NullCell<picturePlacementData>() } }
+
+fn picturePlacementFields() picturePlacementData {
+
+    picturePlacementData {
+        made = true
+    }
+}
+
+fn freshPicturePlacement() PicturePlacement {
+
+    PicturePlacement { cell = cells.NewCell(picturePlacementFields()) }
+}
+
+fn NewPicturePlacement() PicturePlacement {
+    const made = freshPicturePlacement()
+    made
+}
+
+fn PicturePlacementSlot() f64 { 120.0 }
+
+fn PicturePlacementGap() f64 { 12.0 }
+
+fn PicturePlacementEmptyFrames(items cells.List<Item>) cells.List<ImageFrame> {
+    const list = cells.Handles<ImageFrame>()
+    for it in items.Items() {
+        const im = it.AsImageFrame()
+        if !im.IsNull() && im.Media() == "" && im.Link() == "" && im.MergeField() == "" && !im.base.Locked() {
+            list.Add(im.Clone())
+        }
+        const g = it.AsGroupItem()
+        if !g.IsNull() {
+            list.AddAll(PicturePlacementEmptyFrames(g.Children()))
+        }
+    }
+    list.Sort(fn(a ImageFrame, b ImageFrame) i32 {
+        if numeric.Abs(a.base.Y() - b.base.Y()) > 6.0 {
+            return -1 if a.base.Y() < b.base.Y() else 1
+        }
+        return -1 if a.base.X() < b.base.X() else (1 if a.base.X() > b.base.X() else 0)
+    })
+    return list
+}
+
+fn PicturePlacementScratchSlot(pubValue Publication, items cells.List<Item>, n i32) Rect {
+    const x0 = pubValue.Settings().Width() + 36.0
+    var used = 0
+    for it in items.Items() {
+        if it.X() >= pubValue.Settings().Width() {
+            used += 1
+        }
+    }
+    const k = used + n
+    return NewRect(x0 + f64.From(k % 2) * (PicturePlacementSlot() + PicturePlacementGap()), 36.0 + f64.From(k / 2) * (PicturePlacementSlot() + PicturePlacementGap()), PicturePlacementSlot(), PicturePlacementSlot())
+}

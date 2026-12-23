@@ -1,0 +1,559 @@
+package main
+
+import publish
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct windowMacroHostData {
+    w PublishWindow
+}
+
+struct WindowMacroHost implements cells.Handle<WindowMacroHost> {
+    cell cells.Cell<windowMacroHostData>
+
+    fn Clone(self) WindowMacroHost { WindowMacroHost { cell = self.cell.Clone() } }
+
+    /// The steps a macro asks of it.
+    fn Host(self) publish.MacroHost {
+        const step0 = self.Clone()
+        const step1 = self.Clone()
+        const step2 = self.Clone()
+        const step3 = self.Clone()
+        const step4 = self.Clone()
+        const step5 = self.Clone()
+        const step6 = self.Clone()
+        const step7 = self.Clone()
+        const step8 = self.Clone()
+        const step9 = self.Clone()
+        const step10 = self.Clone()
+        publish.NewMacroHost(
+            fn() publish.Publication capture($step0) { step0.Publication() },
+            fn(name String, param Option<String>) bool capture($step1) { step1.RunAction(name, param) },
+            fn(text String) void capture($step2) { step2.InsertText(text) },
+            fn(index i32) void capture($step3) { step3.GoToPage(index) },
+            fn(items cells.List<publish.Item>) void capture($step4) { step4.SelectItems(items) },
+            fn(index i32) cells.List<publish.Item> capture($step5) { step5.PageItems(index) },
+            fn(key String, value String) void capture($step6) { step6.FormatChars(key, value) },
+            fn(name String) void capture($step7) { step7.ApplyStyle(name) },
+            fn(path String) Result<bool, values.Fault> capture($step8) { step8.ExportPdf(path) },
+            fn() void capture($step9) { step9.Changed() },
+            fn(text String) void capture($step10) { step10.Message(text) }
+        )
+    }
+
+    fn Same(self, other WindowMacroHost) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn W(self) PublishWindow { cells.Read(self.cell, fn(data windowMacroHostData) PublishWindow { data.w.Clone() }) }
+
+    fn SetW(self, value PublishWindow) void { self.cell.Edit(fn(&data windowMacroHostData) void capture(value) { data.w = value.Clone() }) }
+
+    fn Publication(self) publish.Publication {
+        return self.W().Doc().Pub()
+    }
+
+    fn RunAction(self, name String, param Option<String>) bool {
+        const a = values.Must(self.W().base().Window.AsApplicationWindow()).LookupAction(name)
+        if a.IsNone() return false
+        if !values.Must(a).GetParameterType().IsNone() && param.IsNone() return false
+        if values.Must(a).GetParameterType().IsNone() {
+            values.Must(a).Activate(.None)
+        } else {
+            values.Must(a).Activate(appcore.PlainVariant(appcore.VariantString(cells.OrEmpty(param))))
+        }
+        return true
+    }
+
+    fn InsertText(self, text String) void {
+        if self.W().Canvas().Edit().IsNull() {
+            const t = self.W().SingleTextFrame()
+            if t.IsNull() return
+            self.W().Canvas().BeginEdit(t, true)
+        }
+        self.W().Canvas().InsertText(text)
+    }
+
+    fn GoToPage(self, index i32) void {
+        self.W().GoToPage(index)
+    }
+
+    fn SelectItems(self, items cells.List<publish.Item>) void {
+        self.W().Canvas().EndEdit()
+        self.W().Canvas().Selection().Clear()
+        self.W().Canvas().Selection().AddAll(items)
+        self.W().Canvas().EmitSelectionChanged()
+    }
+
+    fn PageItems(self, index i32) cells.List<publish.Item> {
+        const l = cells.Handles<publish.Item>()
+        if index >= 0 && index < self.W().Doc().Pub().Pages().Size() {
+            l.AddAll(self.W().Doc().Pub().Pages().At(index).Items())
+        }
+        return l
+    }
+
+    fn FormatChars(self, key String, valueValue String) void {
+        if key == "font" {
+            const valueValue2 = strings.Copy(valueValue)
+            self.W().FormatRuns(i18n.TrIn("singularity-publish", "Font"), NewRunEdit(fn(r publish.Run) void capture($valueValue2) {
+                r.Fmt().SetFont(.Some(strings.Copy(valueValue2)))
+            }), "")
+        }
+        if key == "size" {
+            const v = publish.UnitsParseNum(.Some(strings.Copy(valueValue)), 11.0)
+            self.W().FormatRuns(i18n.TrIn("singularity-publish", "Font Size"), NewRunEdit(fn(r publish.Run) void capture(v) {
+                r.Fmt().SetSize(v)
+            }), "")
+        }
+        if key == "color" {
+            const spec = strings.Copy(valueValue) if strings.StartsWith(valueValue, "#") || strings.StartsWith(valueValue, "swatch:") || strings.StartsWith(valueValue, "cmyk:") else publish.ColorRefSwatch(valueValue, 100.0)
+            const spec2 = strings.Copy(spec)
+            self.W().FormatRuns(i18n.TrIn("singularity-publish", "Text Colour"), NewRunEdit(fn(r publish.Run) void capture($spec2) {
+                r.Fmt().SetColor(.Some(strings.Copy(spec2)))
+            }), "")
+        }
+        if key == "bold" {
+            const b = numeric.ParseInt(valueValue)
+            self.W().FormatRuns(i18n.TrIn("singularity-publish", "Bold"), NewRunEdit(fn(r publish.Run) void capture(b) {
+                r.Fmt().SetBold(b)
+            }), "")
+        }
+        if key == "italic" {
+            const i = numeric.ParseInt(valueValue)
+            self.W().FormatRuns(i18n.TrIn("singularity-publish", "Italic"), NewRunEdit(fn(r publish.Run) void capture(i) {
+                r.Fmt().SetItalic(i)
+            }), "")
+        }
+        if key == "underline" {
+            const u = numeric.ParseInt(valueValue)
+            self.W().FormatRuns(i18n.TrIn("singularity-publish", "Underline"), NewRunEdit(fn(r publish.Run) void capture(u) {
+                r.Fmt().SetUnderline(u)
+            }), "")
+        }
+    }
+
+    fn ApplyStyle(self, name String) void {
+        const name2 = strings.Copy(name)
+        self.W().FormatParas(i18n.TrIn("singularity-publish", "Paragraph Style"), NewParaEdit(fn(p publish.Paragraph) void capture($name2) {
+            p.SetStyle(strings.Copy(name2))
+        }), "")
+    }
+
+    fn ExportPdf(self, path String) Result<bool, values.Fault> {
+        const p = strings.Copy(path) if strings.StartsWith(path, "/") else values.JoinPath([cells.OrEmpty(self.W().DefaultFolder().GetPath()), strings.Copy(path)])
+        const ex = publish.NewExporter(self.W().Doc().Pub(), publish.NewExportOptions())
+        const got = ex.ExportPdf(p) else fault { return .Err(fault) }
+        .Ok(true)
+    }
+
+    fn Changed(self) void {
+        self.W().ContentEdited()
+        self.W().PagesPanel().Load()
+    }
+
+    fn Message(self, text String) void {
+        self.W().Toast(text)
+    }
+}
+
+fn NoWindowMacroHost() WindowMacroHost { WindowMacroHost { cell = cells.NullCell<windowMacroHostData>() } }
+
+fn windowMacroHostFields() windowMacroHostData {
+
+    windowMacroHostData {
+        w = NoPublishWindow()
+    }
+}
+
+fn freshWindowMacroHost() WindowMacroHost { WindowMacroHost { cell = cells.NewCell(windowMacroHostFields()) } }
+
+fn NewWindowMacroHost(w PublishWindow) WindowMacroHost {
+    const made = freshWindowMacroHost()
+    made.SetW(w.Clone())
+    made
+}
+
+struct macrosUiData {
+    made bool
+}
+
+struct MacrosUi implements cells.Handle<MacrosUi> {
+    cell cells.Cell<macrosUiData>
+
+    fn Clone(self) MacrosUi { MacrosUi { cell = self.cell.Clone() } }
+
+    fn Same(self, other MacrosUi) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoMacrosUi() MacrosUi { MacrosUi { cell = cells.NullCell<macrosUiData>() } }
+
+fn macrosUiFields() macrosUiData {
+
+    macrosUiData {
+        made = true
+    }
+}
+
+fn freshMacrosUi() MacrosUi {
+
+    MacrosUi { cell = cells.NewCell(macrosUiFields()) }
+}
+
+fn NewMacrosUi() MacrosUi {
+    const made = freshMacrosUi()
+    made
+}
+
+@threadlocal
+var macrosUiFiringKept bool = false
+
+fn MacrosUiFiring() bool { macrosUiFiringKept.With(fn(value bool) bool { value }) }
+
+fn SetMacrosUiFiring(fresh bool) void {
+    macrosUiFiringKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
+}
+
+fn MacrosUiFire(w PublishWindow, ev String) void {
+    if MacrosUiFiring() || w.Doc().IsNull() return
+    const m = publish.MacroEngineForEvent(w.Doc().Pub(), ev)
+    if m.IsNull() return
+    SetMacrosUiFiring(true)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = publish.NewMacroEngine().Run(NewWindowMacroHost(w).Host(), m.Script()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.Fill1(i18n.TrIn("singularity-publish", "The Macro \"%s\" Stopped"), m.Name()), e.Message)
+        }
+        None: {}
+    }
+    SetMacrosUiFiring(false)
+}
+
+fn MacrosUiBeforeAction(w PublishWindow, name String) void {
+    if name == "save" || name == "save-as" {
+        MacrosUiFire(w, "save")
+    } else {
+        if name == "print" {
+            MacrosUiFire(w, "print")
+        } else {
+            if strings.StartsWith(name, "export-") {
+                MacrosUiFire(w, "export")
+            }
+        }
+    }
+}
+
+fn MacrosUiAfterAction(w PublishWindow, name String) void {
+    if name == "add-page" || name == "insert-pages" || name == "duplicate-page" {
+        MacrosUiFire(w, "new-page")
+    }
+}
+
+fn MacrosUiDocumentOpened(w PublishWindow) void {
+    w.MacroBanner().Root.SetVisible(false)
+    if w.Doc().IsNull() return
+    const m = publish.MacroEngineForEvent(w.Doc().Pub(), "open")
+    if m.IsNull() return
+    w.MacroBanner().SetTitle(i18n.Fill1(i18n.TrIn("singularity-publish", "This publication runs the macro \"%s\" when it opens. Run it only if you trust where the file came from."), m.Name()))
+    w.MacroBanner().Root.SetVisible(true)
+}
+
+fn MacrosUiRunMacro(w PublishWindow, m publish.MacroDef) void {
+    const engine = publish.NewMacroEngine()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = engine.Run(NewWindowMacroHost(w).Host(), m.Script()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const steps = got
+        w.Toast(i18n.Fill2(i18n.TrNIn("singularity-publish", "Ran \"%s\" in %d step", "Ran \"%s\" in %d steps", steps), m.Name(), format.I32(steps)))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "The Macro Stopped"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn MacrosUiToggleRecord(w PublishWindow) void {
+    if w.Recording().IsNull() {
+        w.SetRecording(cells.NewWriter())
+        const t = sinty.NewLiveToast(i18n.TrIn("singularity-publish", "Recording a macro. Choose Stop Recording when you are done"))
+        t.SetTimeout(4)
+        w.base().AddLiveToast(t)
+        return
+    }
+    const script = w.Recording().Text()
+    w.SetRecording(cells.NewWriter())
+    if cells.Strip(script) == "" {
+        w.Toast(i18n.TrIn("singularity-publish", "Nothing was recorded"))
+        return
+    }
+    MacrosUiEdit(w, publish.NewMacroDef(i18n.TrIn("singularity-publish", "Recorded Macro"), script), true, false)
+}
+
+fn MacrosUiEdit(w PublishWindow, m publish.MacroDef, isNew bool, inLibrary bool) void {
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "New Macro") if isNew else i18n.TrIn("singularity-publish", "Edit Macro"), 560, 640)
+    const box = DialogsBody(dlg)
+    const g = sinty.NewPreferencesGroup("")
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+    name.Entry.SetText(m.Name())
+    g.AddRow(name.AsWidget())
+    const lib = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Available in All Publications"), i18n.TrIn("singularity-publish", "Otherwise the macro is saved inside this publication"), inLibrary)
+    g.AddRow(lib.AsWidget())
+    const evs = values.NewVar<cells.List<String>>(cells.TextsOf([""]), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    for e in publish.MacroEngineEvents().Items() {
+        evs.Get().Add(strings.Copy(e))
+    }
+    const evLabels = values.NewVar<cells.List<String>>(cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    for e2 in evs.Get().Items() {
+        evLabels.Get().Add(publish.MacroEngineEventLabel(e2))
+    }
+    const currentLabel = publish.MacroEngineEventLabel(m.Event())
+    const evRow = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Runs"), values.PlainTexts(evLabels.Get()), currentLabel)
+    unported("ui_macros_ui:177", "assignment to Singularity.Widgets.ActionRow.subtitle")
+    g.AddRow(evRow.AsWidget())
+    box.Append(g.AsWidget())
+    const tv = sit.NewTextView()
+    tv.SetMonospace(true)
+    tv.SetWrapMode(sit.WrapMode.None)
+    tv.GetBuffer().SetText(m.Script(), -1)
+    tv.SetRightMargin(8)
+    tv.SetLeftMargin(tv.GetRightMargin())
+    tv.SetBottomMargin(tv.GetLeftMargin())
+    tv.SetTopMargin(tv.GetBottomMargin())
+    const sw = sit.NewScrolledWindow()
+    sw.SetMinContentHeight(240)
+    sw.SetVexpand(true)
+    sw.SetChild(tv)
+    sw.AddCssClass("card")
+    box.Append(sw)
+    const help = sit.NewLabel(i18n.TrIn("singularity-publish", "One command per line. Editing: action NAME, type TEXT, page N, replace \"old\" \"new\" [case] [word], font, size, color, bold, italic, underline, style NAME, new-page, export-pdf FILE, save, message TEXT. Variables and logic: set NAME = EXPRESSION, if ... elif ... else ... end, while ... end, for NAME from A to B ... end, repeat N ... end, break. Objects: for-each-page, for-each-item [text|image|shape|table], for-each-paragraph, set-item PROPERTY VALUE, set-paragraph style|align|text VALUE, define-style NAME PROPERTY VALUE, add-text-frame X Y W H TEXT, add-shape KIND X Y W H COLOUR, delete-item. Expressions use item.name, item.text, item.x, paragraph.text, page.number, pages.count, len(), upper(), contains(), count(); write {expression} inside other commands. Lines starting with # are skipped."))
+    help.SetWrap(true)
+    help.SetXalign(0)
+    help.AddCssClass("caption")
+    help.AddCssClass("dim-label")
+    box.Append(help)
+    const w3 = w.Clone()
+    const evs2 = evs.Clone()
+    const evLabels2 = evLabels.Clone()
+    const m3 = m.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(name, tv, $w3, $evs2, $evLabels2, evRow, lib, isNew, inLibrary, $m3) {
+        const n = cells.Strip(name.Entry.GetText()) if cells.Strip(name.Entry.GetText()) != "" else i18n.TrIn("singularity-publish", "Macro")
+        const script = sit.TextBufferText(tv.GetBuffer())
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = publish.MacroEngineParse(script) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure {
+            Some(e3): {
+                w3.ShowError(i18n.TrIn("singularity-publish", "The Macro Has an Error"), e3.Message)
+                return
+            }
+            None: {}
+        }
+        const def = publish.NewMacroDef(n, script)
+        for k in range(0, evs2.Get().Size(), 1) {
+            if strings.Equal(evLabels2.Get().At(k), evRow.CurrentValue()) {
+                def.SetEvent(evs2.Get().At(k))
+            }
+        }
+        if lib.Switch.GetActive() {
+            var failure2 Option<values.Fault> = .None
+            while true {
+                const done = publish.MacroEngineSaveToLibrary(def) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            match failure2 {
+                Some(e3): {
+                    w3.ShowError(i18n.TrIn("singularity-publish", "Can't Save the Macro"), e3.Message)
+                }
+                None: {}
+            }
+            if !isNew && !inLibrary {
+                const w2 = w3.Clone()
+                const m2 = m3.Clone()
+                w3.Edit(i18n.TrIn("singularity-publish", "Move Macro"), publish.NewEditFunc(fn() void capture($w2, $m2) {
+                    discard w2.Doc().Pub().Macros().Remove(m2)
+                }), "")
+            }
+        } else {
+            const w2 = w3.Clone()
+            const n2 = strings.Copy(n)
+            const m2 = m3.Clone()
+            const def2 = def.Clone()
+            w3.Edit(i18n.TrIn("singularity-publish", "Save Macro"), publish.NewEditFunc(fn() void capture($w2, $n2, $m2, $def2) {
+                var old = publish.NoMacroDef()
+                for x in w2.Doc().Pub().Macros().Items() {
+                    if strings.Equal(x.Name(), n2) || x.Same(m2) {
+                        old = x.Clone()
+                    }
+                }
+                if !old.IsNull() {
+                    discard w2.Doc().Pub().Macros().Remove(old)
+                }
+                w2.Doc().Pub().Macros().Add(def2.Clone())
+            }), "")
+            if !isNew && inLibrary {
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    const done = publish.MacroEngineRemoveFromLibrary(m3.Name()) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    discard done
+                    break
+                }
+            }
+        }
+        w3.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Saved the macro \"%s\""), n))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn MacrosUiManager(w PublishWindow) void {
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Macros"), 560, 620)
+    const box = DialogsBody(dlg)
+    const docList = w.Doc().Pub().Macros()
+    const libList = publish.MacroEngineLibrary()
+    if docList.Size() == 0 && libList.Size() == 0 {
+        const wp = sinty.NewWelcomePage("", "", "")
+        wp.SetSection(true)
+        wp.SetCompact(true)
+        wp.SetTitle(i18n.TrIn("singularity-publish", "No Macros"))
+        wp.SetSubtitle(i18n.TrIn("singularity-publish", "Record your steps or write a macro to repeat work across pages and publications"))
+        const w2 = w.Clone()
+        wp.AddAction("media-record", i18n.TrIn("singularity-publish", "Record a Macro"), i18n.TrIn("singularity-publish", "Repeat what you do next"), fn() void capture(dlg, $w2) {
+            dlg.CloseDialog()
+            MacrosUiToggleRecord(w2)
+        })
+        const w3 = w.Clone()
+        wp.AddAction("document-new", i18n.TrIn("singularity-publish", "Write a Macro"), i18n.TrIn("singularity-publish", "Start from a short example"), fn() void capture(dlg, $w3) {
+            dlg.CloseDialog()
+            MacrosUiEdit(w3, publish.NewMacroDef(i18n.TrIn("singularity-publish", "New Macro"), "message \"" + i18n.TrIn("singularity-publish", "Hello from a macro") + "\"\n"), true, false)
+        })
+        box.Append(wp.Root)
+    }
+    for pass in range(0, 2, 1) {
+        const list = docList.Clone() if pass == 0 else libList.Clone()
+        if list.Size() == 0 continue
+        const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "In This Publication") if pass == 0 else i18n.TrIn("singularity-publish", "In All Publications"))
+        for m in list.Items() {
+            const macro = m.Clone()
+            const inLib = pass == 1
+            var lines = 0
+            for l in cells.Split(macro.Script(), "\n", 0).Items() {
+                if cells.Strip(l) != "" && !strings.StartsWith(cells.Strip(l), "#") {
+                    lines += 1
+                }
+            }
+            const row = sinty.NewActionRow(macro.Name(), i18n.Fill1(i18n.TrNIn("singularity-publish", "%d command", "%d commands", lines), format.I32(lines)))
+            const run = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Run"))
+            run.SetValign(sit.Align.Center)
+            run.AddCssClass("suggested-action")
+            const w2 = w.Clone()
+            const macro2 = macro.Clone()
+            discard run.OnClicked(fn() void capture(dlg, $w2, $macro2) {
+                dlg.CloseDialog()
+                MacrosUiRunMacro(w2, macro2)
+            })
+            const ed = sit.NewButtonFromIconName("document-edit-symbolic")
+            ed.AddCssClass("flat")
+            ed.SetValign(sit.Align.Center)
+            ed.SetTooltipText(i18n.TrIn("singularity-publish", "Edit"))
+            const w3 = w.Clone()
+            const macro3 = macro.Clone()
+            discard ed.OnClicked(fn() void capture(dlg, $w3, $macro3, inLib) {
+                dlg.CloseDialog()
+                MacrosUiEdit(w3, macro3, false, inLib)
+            })
+            const del = sit.NewButtonFromIconName("user-trash-symbolic")
+            del.AddCssClass("flat")
+            del.SetValign(sit.Align.Center)
+            del.SetTooltipText(i18n.TrIn("singularity-publish", "Delete"))
+            const macro5 = macro.Clone()
+            const w5 = w.Clone()
+            discard del.OnClicked(fn() void capture(inLib, $macro5, $w5, dlg) {
+                if inLib {
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        const done = publish.MacroEngineRemoveFromLibrary(macro5.Name()) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        discard done
+                        break
+                    }
+                } else {
+                    const w4 = w5.Clone()
+                    const macro4 = macro5.Clone()
+                    w5.Edit(i18n.TrIn("singularity-publish", "Delete Macro"), publish.NewEditFunc(fn() void capture($w4, $macro4) {
+                        discard w4.Doc().Pub().Macros().Remove(macro4)
+                    }), "")
+                }
+                dlg.CloseDialog()
+                MacrosUiManager(w5)
+            })
+            row.AddSuffix(run)
+            row.AddSuffix(ed)
+            row.AddSuffix(del)
+            g.AddRow(row.AsWidget())
+        }
+        box.Append(g.AsWidget())
+    }
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar.SetMarginEnd(18)
+    bar.SetMarginStart(bar.GetMarginEnd())
+    bar.SetMarginBottom(16)
+    const rec = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Record…") if w.Recording().IsNull() else i18n.TrIn("singularity-publish", "Stop Recording"))
+    const w2 = w.Clone()
+    discard rec.OnClicked(fn() void capture(dlg, $w2) {
+        dlg.CloseDialog()
+        MacrosUiToggleRecord(w2)
+    })
+    bar.Append(rec)
+    const nw = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "New Macro…"))
+    const w3 = w.Clone()
+    discard nw.OnClicked(fn() void capture(dlg, $w3) {
+        dlg.CloseDialog()
+        MacrosUiEdit(w3, publish.NewMacroDef(i18n.TrIn("singularity-publish", "New Macro"), "message \"" + i18n.TrIn("singularity-publish", "Hello from a macro") + "\"\n"), true, false)
+    })
+    bar.Append(nw)
+    const sp2 = sit.NewBox(sit.Orientation.Horizontal, 0)
+    sp2.SetHexpand(true)
+    bar.Append(sp2)
+    bar.Append(dlg.AddCancelButton(i18n.TrIn("singularity-publish", "Close")))
+    dlg.Content.Append(bar)
+    dlg.OpenDialog()
+}

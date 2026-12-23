@@ -1,0 +1,1369 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct templateInfoData {
+    id String
+    name String
+    category String
+    description String
+}
+
+struct TemplateInfo implements cells.Handle<TemplateInfo> {
+    cell cells.Cell<templateInfoData>
+
+    fn Clone(self) TemplateInfo { TemplateInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other TemplateInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data templateInfoData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data templateInfoData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data templateInfoData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data templateInfoData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Category(self) String { cells.Read(self.cell, fn(data templateInfoData) String { strings.Copy(data.category) }) }
+
+    fn SetCategory(self, value String) void { self.cell.Edit(fn(&data templateInfoData) void capture(value) { data.category = strings.Copy(value) }) }
+
+    fn Description(self) String { cells.Read(self.cell, fn(data templateInfoData) String { strings.Copy(data.description) }) }
+
+    fn SetDescription(self, value String) void { self.cell.Edit(fn(&data templateInfoData) void capture(value) { data.description = strings.Copy(value) }) }
+}
+
+fn NoTemplateInfo() TemplateInfo { TemplateInfo { cell = cells.NullCell<templateInfoData>() } }
+
+fn templateInfoFields() templateInfoData {
+
+    templateInfoData {
+        id = ""
+        name = ""
+        category = ""
+        description = ""
+    }
+}
+
+fn freshTemplateInfo() TemplateInfo {
+
+    TemplateInfo { cell = cells.NewCell(templateInfoFields()) }
+}
+
+fn NewTemplateInfo(id String, name String, category String, description String) TemplateInfo {
+    const made = freshTemplateInfo()
+    made.SetIdValue(strings.Copy(id))
+    made.SetName(strings.Copy(name))
+    made.SetCategory(strings.Copy(category))
+    made.SetDescription(strings.Copy(description))
+    made
+}
+
+struct templatesData {
+    made bool
+}
+
+struct Templates implements cells.Handle<Templates> {
+    cell cells.Cell<templatesData>
+
+    fn Clone(self) Templates { Templates { cell = self.cell.Clone() } }
+
+    fn Same(self, other Templates) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTemplates() Templates { Templates { cell = cells.NullCell<templatesData>() } }
+
+fn templatesFields() templatesData {
+
+    templatesData {
+        made = true
+    }
+}
+
+fn freshTemplates() Templates {
+
+    Templates { cell = cells.NewCell(templatesFields()) }
+}
+
+fn NewTemplates() Templates {
+    const made = freshTemplates()
+    made
+}
+
+fn TemplatesSans() String { "Inter" }
+
+fn TemplatesSerif() String { "DejaVu Serif" }
+
+fn TemplatesAll() cells.List<TemplateInfo> {
+    const l = cells.Handles<TemplateInfo>()
+    l.Add(NewTemplateInfo("flyer", i18n.TrIn("singularity-publish", "Flyer"), i18n.TrIn("singularity-publish", "Marketing"), i18n.TrIn("singularity-publish", "A4 event flyer with a full-bleed header")))
+    l.Add(NewTemplateInfo("brochure", i18n.TrIn("singularity-publish", "Tri-Fold Brochure"), i18n.TrIn("singularity-publish", "Marketing"), i18n.TrIn("singularity-publish", "Landscape A4 folded in three, outside and inside")))
+    l.Add(NewTemplateInfo("newsletter", i18n.TrIn("singularity-publish", "Newsletter"), i18n.TrIn("singularity-publish", "Publications"), i18n.TrIn("singularity-publish", "Four facing pages with a threaded three-column article")))
+    l.Add(NewTemplateInfo("business-cards", i18n.TrIn("singularity-publish", "Business Cards"), i18n.TrIn("singularity-publish", "Stationery"), i18n.TrIn("singularity-publish", "Front and back, printed ten to an A4 sheet")))
+    l.Add(NewTemplateInfo("poster", i18n.TrIn("singularity-publish", "Poster"), i18n.TrIn("singularity-publish", "Marketing"), i18n.TrIn("singularity-publish", "A2 poster for a concert or exhibition")))
+    l.Add(NewTemplateInfo("greeting-card", i18n.TrIn("singularity-publish", "Folded Greeting Card"), i18n.TrIn("singularity-publish", "Cards"), i18n.TrIn("singularity-publish", "A5 folded to A6, outside and inside")))
+    l.Add(NewTemplateInfo("menu", i18n.TrIn("singularity-publish", "Menu"), i18n.TrIn("singularity-publish", "Hospitality"), i18n.TrIn("singularity-publish", "A4 restaurant menu with dot leaders to the prices")))
+    l.Add(NewTemplateInfo("certificate", i18n.TrIn("singularity-publish", "Certificate"), i18n.TrIn("singularity-publish", "Stationery"), i18n.TrIn("singularity-publish", "Landscape certificate with a border and a seal")))
+    l.Add(NewTemplateInfo("invitation", i18n.TrIn("singularity-publish", "Invitation"), i18n.TrIn("singularity-publish", "Cards"), i18n.TrIn("singularity-publish", "Five by seven inch invitation")))
+    l.Add(NewTemplateInfo("postcard", i18n.TrIn("singularity-publish", "Postcard"), i18n.TrIn("singularity-publish", "Cards"), i18n.TrIn("singularity-publish", "A6 postcard with a picture front and an address back")))
+    l.Add(NewTemplateInfo("letterhead", i18n.TrIn("singularity-publish", "Letterhead"), i18n.TrIn("singularity-publish", "Stationery"), i18n.TrIn("singularity-publish", "A4 letterhead with a header, a footer and a letter")))
+    l.Add(NewTemplateInfo("resume", i18n.TrIn("singularity-publish", "Resume"), i18n.TrIn("singularity-publish", "Personal"), i18n.TrIn("singularity-publish", "Two-column resume with a sidebar")))
+    l.Add(NewTemplateInfo("program", i18n.TrIn("singularity-publish", "Event Program"), i18n.TrIn("singularity-publish", "Publications"), i18n.TrIn("singularity-publish", "A5 facing program with a schedule table")))
+    l.Add(NewTemplateInfo("calendar", i18n.TrIn("singularity-publish", "Wall Calendar"), i18n.TrIn("singularity-publish", "Calendars"), i18n.TrIn("singularity-publish", "Twelve landscape A4 months with a picture and a date grid")))
+    l.Add(NewTemplateInfo("envelope", i18n.TrIn("singularity-publish", "Envelope"), i18n.TrIn("singularity-publish", "Stationery"), i18n.TrIn("singularity-publish", "DL envelope with a return address and a recipient block")))
+    l.Add(NewTemplateInfo("labels", i18n.TrIn("singularity-publish", "Address Labels"), i18n.TrIn("singularity-publish", "Stationery"), i18n.TrIn("singularity-publish", "70 by 37 mm labels, printed twenty-four to an A4 sheet")))
+    l.Add(NewTemplateInfo("invoice", i18n.TrIn("singularity-publish", "Invoice"), i18n.TrIn("singularity-publish", "Business Forms"), i18n.TrIn("singularity-publish", "A4 invoice with an item table and totals")))
+    l.Add(NewTemplateInfo("gift-certificate", i18n.TrIn("singularity-publish", "Gift Certificate"), i18n.TrIn("singularity-publish", "Cards"), i18n.TrIn("singularity-publish", "Long gift voucher with a tear-off stub")))
+    l.Add(NewTemplateInfo("sign", i18n.TrIn("singularity-publish", "Sign"), i18n.TrIn("singularity-publish", "Signs and Banners"), i18n.TrIn("singularity-publish", "Landscape A4 notice for a door or a window")))
+    l.Add(NewTemplateInfo("banner", i18n.TrIn("singularity-publish", "Banner"), i18n.TrIn("singularity-publish", "Signs and Banners"), i18n.TrIn("singularity-publish", "Six by two foot banner, printed in tiles or by a print shop")))
+    return l
+}
+
+fn TemplatesFind(id String) TemplateInfo {
+    for t in TemplatesAll().Items() {
+        if t.IdValue() == id return t.Clone()
+    }
+    return NoTemplateInfo()
+}
+
+fn TemplatesBlank(s DocSettings, pages i32) Publication {
+    const p = PublicationCreate(s, numeric.MaxInt(1, pages))
+    TemplatesAddPageNumberMaster(p)
+    return p
+}
+
+fn TemplatesBuild(id String) Publication {
+    if id == "flyer" return TemplatesFlyer()
+    if id == "brochure" return TemplatesBrochure()
+    if id == "newsletter" return TemplatesNewsletter()
+    if id == "business-cards" return TemplatesBusinessCards()
+    if id == "poster" return TemplatesPoster()
+    if id == "greeting-card" return TemplatesGreetingCard()
+    if id == "menu" return TemplatesMenu()
+    if id == "certificate" return TemplatesCertificate()
+    if id == "invitation" return TemplatesInvitation()
+    if id == "postcard" return TemplatesPostcard()
+    if id == "letterhead" return TemplatesLetterhead()
+    if id == "resume" return TemplatesResume()
+    if id == "program" return TemplatesProgram()
+    if id == "calendar" return TemplatesCalendar()
+    if id == "envelope" return TemplatesEnvelope()
+    if id == "labels" return TemplatesLabels()
+    if id == "invoice" return TemplatesInvoice()
+    if id == "gift-certificate" return TemplatesGiftCertificate()
+    if id == "sign" return TemplatesSign()
+    if id == "banner" return TemplatesBanner()
+    return TemplatesBlank(NewDocSettings(), 1)
+}
+
+fn TemplatesMm(v f64) f64 {
+    return v * UnitsPtPerMm()
+}
+
+fn TemplatesSettings(w f64, h f64, margin f64, bleed f64, sizeId String) DocSettings {
+    const s = NewDocSettings()
+    s.SetWidth(w)
+    s.SetHeight(h)
+    s.SetMargins(margin)
+    s.SetBleed(bleed)
+    s.SetPageSize(strings.Copy(sizeId))
+    s.SetBaselineStart(margin)
+    return s
+}
+
+fn TemplatesSwatch(p Publication, name String, c f64, m f64, y f64, k f64) String {
+    if p.Swatch(name).IsNull() {
+        p.Swatches().Add(NewSwatchCmyk(name, c, m, y, k, false))
+    }
+    return ColorRefSwatch(name, 100.0)
+}
+
+fn TemplatesPstyle(p Publication, name String, based String, font Option<String>, size f64, leading f64, align i32, bold i32, color Option<String>) ParagraphStyle {
+    var s = p.Styles().FindParagraph(name)
+    if s.IsNull() {
+        s = NewParagraphStyle(name, based)
+        p.Styles().Paragraph().Add(s.Clone())
+    }
+    s.SetBasedOn(strings.Copy(based))
+    if !font.IsNone() {
+        s.Chars().SetFont(cells.CopyOption(font))
+    }
+    if size > 0.0 {
+        s.Chars().SetSize(size)
+    }
+    if leading > 0.0 {
+        s.Para().SetLeading(leading)
+    }
+    if align >= 0 {
+        s.Para().SetAlign(align)
+    }
+    if bold >= 0 {
+        s.Chars().SetBold(bold)
+    }
+    if !color.IsNone() {
+        s.Chars().SetColor(cells.CopyOption(color))
+    }
+    return s
+}
+
+fn TemplatesParagraph(spec String) Paragraph {
+    var style = StyleSheetBasic()
+    var text = strings.Copy(spec)
+    const bar = cells.IndexOf(spec, "|", 0)
+    if bar >= 0 {
+        style = cells.Substring(spec, 0, bar)
+        text = cells.Substring(spec, bar + 1, -1)
+    }
+    const p = NewParagraph(style)
+    const sb = cells.NewWriter()
+    var strong = false
+    var i = 0
+    while i < cells.Length(text) {
+        if strings.StartsWith(cells.Substring(text, i, -1), "{page}") {
+            TemplatesFlush(p, sb, strong)
+            p.Runs().Add(NewRunFieldRun(FieldsPage()))
+            i += 6
+            continue
+        }
+        if strings.StartsWith(cells.Substring(text, i, -1), "**") {
+            TemplatesFlush(p, sb, strong)
+            strong = !strong
+            i += 2
+            continue
+        }
+        sb.Append(values.ByteText(cells.ByteAt(text, i)))
+        i += 1
+    }
+    TemplatesFlush(p, sb, strong)
+    if p.Runs().Size() == 0 {
+        p.Runs().Add(NewRun(""))
+    }
+    return p
+}
+
+fn TemplatesFlush(p Paragraph, sb cells.Writer, strong bool) void {
+    if sb.Len() == 0 return
+    const r = NewRun(sb.Text())
+    if strong {
+        r.SetCstyle("Strong")
+    }
+    p.Runs().Add(r.Clone())
+    sb.Truncate(0)
+}
+
+fn TemplatesText(p Publication, list cells.List<Item>, x f64, y f64, w f64, h f64, paras cells.List<String>) TextFrame {
+    const t = p.AddTextFrame(list, x, y, w, h, NoStory())
+    const s = values.ValueOr<Story>(p.Stories().Get(t.Story()), NoStory())
+    s.Paras().Clear()
+    for sp in paras.Items() {
+        s.Paras().Add(TemplatesParagraph(sp))
+    }
+    if s.Paras().Size() == 0 {
+        s.Paras().Add(NewParagraphWithText("", StyleSheetBasic()))
+    }
+    return t
+}
+
+fn TemplatesThread(p Publication, list cells.List<Item>, prev TextFrame, x f64, y f64, w f64, h f64) TextFrame {
+    const t = NewTextFrame()
+    t.base.SetIdValue(p.NextId())
+    t.base.SetX(x)
+    t.base.SetY(y)
+    t.base.SetW(w)
+    t.base.SetH(h)
+    t.base.SetLayer(p.DefaultLayer().IdValue())
+    t.SetStory(prev.Story())
+    t.SetColumns(prev.Columns())
+    t.SetGutter(prev.Gutter())
+    const s = values.ValueOr<Story>(p.Stories().Get(prev.Story()), NoStory())
+    s.Frames().Insert(s.Frames().IndexOf(prev.base.IdValue()) + 1, t.base.IdValue())
+    list.Add(t.base.Clone())
+    return t
+}
+
+fn TemplatesShape(p Publication, list cells.List<Item>, kind ShapeKind, x f64, y f64, w f64, h f64, fill String) ShapeItem {
+    const s = NewShapeItem(kind)
+    s.base.SetIdValue(p.NextId())
+    s.base.SetX(x)
+    s.base.SetY(y)
+    s.base.SetW(w)
+    s.base.SetH(h)
+    s.base.SetLayer(p.DefaultLayer().IdValue())
+    if fill != ColorRefNone() {
+        s.base.SetFill(NewFillSolid(fill))
+    }
+    list.Add(s.base.Clone())
+    return s
+}
+
+fn TemplatesRect(p Publication, list cells.List<Item>, x f64, y f64, w f64, h f64, fill String) ShapeItem {
+    return TemplatesShape(p, list, ShapeKind.Rect, x, y, w, h, fill)
+}
+
+fn TemplatesEllipse(p Publication, list cells.List<Item>, x f64, y f64, w f64, h f64, fill String) ShapeItem {
+    return TemplatesShape(p, list, ShapeKind.Ellipse, x, y, w, h, fill)
+}
+
+fn TemplatesHline(p Publication, list cells.List<Item>, x f64, y f64, w f64, color String, width f64) ShapeItem {
+    const s = TemplatesShape(p, list, ShapeKind.Line, x, y, w, 0.0, ColorRefNone())
+    s.base.SetStroke(NewStrokeWith(color, width))
+    return s
+}
+
+fn TemplatesVline(p Publication, list cells.List<Item>, x f64, y f64, h f64, color String, width f64) ShapeItem {
+    const s = TemplatesShape(p, list, ShapeKind.Line, x, y, 0.0, h, ColorRefNone())
+    s.base.SetStroke(NewStrokeWith(color, width))
+    return s
+}
+
+fn TemplatesPicture(p Publication, list cells.List<Item>, x f64, y f64, w f64, h f64, a String, b String) ImageFrame {
+    const im = NewImageFrame()
+    im.base.SetIdValue(p.NextId())
+    im.base.SetX(x)
+    im.base.SetY(y)
+    im.base.SetW(w)
+    im.base.SetH(h)
+    im.base.SetLayer(p.DefaultLayer().IdValue())
+    im.base.SetFill(NewFillLinear(a, b, 60.0))
+    list.Add(im.base.Clone())
+    return im
+}
+
+fn TemplatesAddPageNumberMaster(p Publication) void {
+    const m = p.Masters().At(0)
+    const s = p.Settings()
+    const y = s.Height() - s.MarginBottom() + 8.0
+    const right = TemplatesText(p, m.Items(), s.Width() - s.MarginOutside() - 60.0, y, 60.0, 14.0, cells.TextsOf(["Folio|{page}"]))
+    right.SetValign(0)
+    discard TemplatesPstyle(p, "Folio", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 10.0, TextAlign.Right.Value(), -1, .None)
+    if s.Facing() {
+        discard TemplatesText(p, m.LeftItems(), s.MarginOutside(), y, 60.0, 14.0, cells.TextsOf(["Folio Left|{page}"]))
+    }
+    discard TemplatesPstyle(p, "Folio Left", "Folio", .None, 0.0, 0.0, TextAlign.Left.Value(), -1, .None)
+}
+
+fn TemplatesTabs(pos f64, kind TabKind, leader String) cells.List<TabStop> {
+    const l = cells.Handles<TabStop>()
+    l.Add(NewTabStop(pos, kind, leader))
+    return l
+}
+
+fn TemplatesFlyer() Publication {
+    const w = 595.28
+    const h = 841.89
+    const s = TemplatesSettings(w, h, TemplatesMm(15.0), TemplatesMm(3.0), "a4")
+    s.SetColumns(2)
+    s.SetGutter(TemplatesMm(6.0))
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Summer Jazz Nights"))
+    const navy = TemplatesSwatch(p, "Midnight", 0.95, 0.85, 0.30, 0.35)
+    const coral = TemplatesSwatch(p, "Coral", 0.00, 0.70, 0.65, 0.00)
+    const sun = TemplatesSwatch(p, "Sunflower", 0.00, 0.25, 0.90, 0.00)
+    const mist = TemplatesSwatch(p, "Mist", 0.06, 0.02, 0.00, 0.02)
+    const ink = TemplatesSwatch(p, "Ink", 0.70, 0.60, 0.45, 0.60)
+    TemplatesPstyle(p, "Display", StyleSheetBasic(), .Some(TemplatesSans()), 54.0, 56.0, TextAlign.Left.Value(), 1, .Some(ColorRefPaper())).Chars().SetTracking(-20.0)
+    TemplatesPstyle(p, "Kicker", StyleSheetBasic(), .Some(TemplatesSans()), 11.0, 14.0, TextAlign.Left.Value(), 1, .Some(strings.Copy(sun))).Chars().SetTracking(200.0)
+    p.Styles().FindParagraph("Kicker").Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Lead", StyleSheetBasic(), .Some(TemplatesSans()), 15.0, 21.0, TextAlign.Left.Value(), 0, .Some(ColorRefPaper()))
+    discard TemplatesPstyle(p, "Flyer Body", "Body Text", .Some(TemplatesSans()), 10.5, 15.0, TextAlign.Left.Value(), 0, .Some(strings.Copy(ink)))
+    TemplatesPstyle(p, "Flyer Heading", "Heading 2", .Some(TemplatesSans()), 16.0, 20.0, -1, 1, .Some(strings.Copy(navy))).Para().SetSpaceAfter(6.0)
+    TemplatesPstyle(p, "Info Label", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 11.0, -1, 1, .Some(strings.Copy(coral))).Chars().SetCaps(1)
+    p.Styles().FindParagraph("Info Label").Chars().SetTracking(120.0)
+    TemplatesPstyle(p, "Info Text", StyleSheetBasic(), .Some(TemplatesSans()), 13.0, 17.0, -1, 1, .Some(strings.Copy(navy))).Para().SetSpaceAfter(10.0)
+    discard TemplatesPstyle(p, "Footer", StyleSheetBasic(), .Some(TemplatesSans()), 10.0, 13.0, TextAlign.Center.Value(), 0, .Some(ColorRefPaper()))
+    const items = p.Pages().At(0).Items()
+    const b = TemplatesMm(3.0)
+    const hero = TemplatesRect(p, items, -b, -b, w + 2.0 * b, 430.0 + b, navy)
+    hero.base.SetFill(NewFillLinear(navy, TemplatesSwatch(p, "Plum", 0.60, 0.95, 0.20, 0.10), 45.0))
+    const c1 = TemplatesEllipse(p, items, 318.0, -8.0, 285.0, 285.0, coral)
+    c1.base.SetOpacity(0.85)
+    const c2 = TemplatesEllipse(p, items, 455.0, 185.0, 140.0, 140.0, sun)
+    c2.base.SetOpacity(0.9)
+    const c3 = TemplatesEllipse(p, items, 300.0, 250.0, 70.0, 70.0, ColorRefPaper())
+    c3.base.SetOpacity(0.25)
+    discard TemplatesText(p, items, TemplatesMm(15.0), 150.0, 340.0, 30.0, cells.TextsOf(["Kicker|Riverside Park Amphitheatre"]))
+    discard TemplatesText(p, items, TemplatesMm(15.0), 180.0, 380.0, 125.0, cells.TextsOf(["Display|Summer Jazz Nights"]))
+    discard TemplatesText(p, items, TemplatesMm(15.0), 318.0, 330.0, 80.0, cells.TextsOf(["Lead|Four evenings of live music under the stars, with local food, craft drinks and open lawn seating."]))
+    discard TemplatesText(p, items, TemplatesMm(15.0), 660.0, 300.0, 56.0, cells.TextsOf(["Info Label|Line-up", "Flyer Body|Marlow Quartet, Ines Duarte, Northside Big Band and the closing night jam session"]))
+    const body = TemplatesText(p, items, TemplatesMm(15.0), 470.0, 300.0, 180.0, cells.TextsOf(["Flyer Heading|Bring a blanket, stay for the encore", "Flyer Body|Every Friday in July the amphitheatre opens its gates at six. The first set begins at seven, and the headliners take the stage as the sun goes down over the river.", "Flyer Body|This year features the Marlow Quartet, vocalist Ines Duarte, the Northside Big Band and a closing night jam session open to every musician who brings an instrument.", "Flyer Body|Children under twelve enter free. Seating is first come, first served, and the park is fully accessible."]))
+    body.SetColumns(1)
+    const card = TemplatesRect(p, items, 372.0, 470.0, 180.0, 250.0, mist)
+    card.base.SetCorner(CornerKind.Rounded)
+    card.base.SetCornerRadius(10.0)
+    const info = TemplatesText(p, items, 388.0, 486.0, 150.0, 222.0, cells.TextsOf(["Info Label|When", "Info Text|Fridays in July, 6 pm", "Info Label|Where", "Info Text|Riverside Park, 40 Quay Road", "Info Label|Tickets", "Info Text|From 15, season pass 48"]))
+    info.SetValign(0)
+    const foot = TemplatesRect(p, items, -b, h - 70.0, w + 2.0 * b, 70.0 + b, coral)
+    foot.base.SetFill(NewFillLinear(coral, TemplatesSwatch(p, "Tangerine", 0.00, 0.55, 0.85, 0.00), 0.0))
+    const ft = TemplatesText(p, items, TemplatesMm(15.0), h - 52.0, w - TemplatesMm(30.0), 34.0, cells.TextsOf(["Footer|**riversidejazz.example**   Book online or call 555 0142"]))
+    ft.SetValign(1)
+    return p
+}
+
+fn TemplatesBrochure() Publication {
+    const w = 841.89
+    const h = 595.28
+    const s = TemplatesSettings(w, h, TemplatesMm(10.0), TemplatesMm(3.0), "a4")
+    s.SetColumns(3)
+    s.SetGutter(TemplatesMm(20.0))
+    const p = PublicationCreate(s, 2)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Greenway Architects"))
+    const panel = w / 3.0
+    for pg in p.Pages().Items() {
+        pg.Guides().Add(NewGuide(true, panel))
+        pg.Guides().Add(NewGuide(true, panel * 2.0))
+    }
+    const forest = TemplatesSwatch(p, "Forest", 0.80, 0.30, 0.75, 0.30)
+    const sage = TemplatesSwatch(p, "Sage", 0.25, 0.05, 0.30, 0.00)
+    const sand = TemplatesSwatch(p, "Sand", 0.03, 0.05, 0.12, 0.00)
+    const charcoal = TemplatesSwatch(p, "Charcoal", 0.60, 0.50, 0.45, 0.70)
+    TemplatesPstyle(p, "Panel Heading", "Heading 2", .Some(TemplatesSans()), 17.0, 21.0, -1, 1, .Some(strings.Copy(forest))).Para().SetSpaceAfter(6.0)
+    TemplatesPstyle(p, "Panel Body", "Body Text", .Some(TemplatesSans()), 9.5, 14.0, TextAlign.Left.Value(), 0, .Some(strings.Copy(charcoal))).Para().SetSpaceAfter(6.0)
+    discard TemplatesPstyle(p, "Cover Title", StyleSheetBasic(), .Some(TemplatesSans()), 34.0, 36.0, -1, 1, .Some(ColorRefPaper()))
+    discard TemplatesPstyle(p, "Cover Sub", StyleSheetBasic(), .Some(TemplatesSans()), 12.0, 17.0, -1, 0, .Some(ColorRefPaper()))
+    discard TemplatesPstyle(p, "Contact", StyleSheetBasic(), .Some(TemplatesSans()), 10.0, 15.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(charcoal)))
+    discard TemplatesPstyle(p, "Brochure Bullet", "Bulleted List", .Some(TemplatesSans()), 9.5, 14.0, -1, 0, .Some(strings.Copy(charcoal)))
+    const m = TemplatesMm(10.0)
+    const b = TemplatesMm(3.0)
+    const cw = panel - 2.0 * m
+    const outItems = p.Pages().At(0).Items()
+    discard TemplatesRect(p, outItems, -b, -b, panel + b, h + 2.0 * b, sand)
+    discard TemplatesText(p, outItems, m, m + 10.0, cw, 180.0, cells.TextsOf(["Panel Heading|Designed around the way you live", "Panel Body|Greenway has spent twenty years turning tight city lots and forgotten barns into light-filled homes. We listen first, draw second and stay with you until the last shelf is in place.", "Panel Body|Every project starts with a free site visit and an honest estimate."]))
+    const pic = TemplatesPicture(p, outItems, m, 260.0, cw, 150.0, sage, forest)
+    pic.base.SetCorner(CornerKind.Rounded)
+    pic.base.SetCornerRadius(6.0)
+    discard TemplatesText(p, outItems, m, 425.0, cw, 120.0, cells.TextsOf(["Brochure Bullet|Residential new builds", "Brochure Bullet|Heritage restoration", "Brochure Bullet|Energy retrofits", "Brochure Bullet|Interior planning"]))
+    const logo = TemplatesEllipse(p, outItems, panel + panel / 2.0 - 34.0, 150.0, 68.0, 68.0, forest)
+    logo.base.SetStroke(NewStrokeWith(sage, 3.0))
+    const contact = TemplatesText(p, outItems, panel + m, 245.0, cw, 200.0, cells.TextsOf(["Panel Heading|Visit the studio", "Contact|12 Mill Lane, Harrowgate", "Contact|Monday to Friday, 9 to 5", "Contact|studio@greenway.example", "Contact|555 0188"]))
+    p.Styles().FindParagraph("Panel Heading").Para().SetAlign(-1)
+    const cover = TemplatesRect(p, outItems, panel * 2.0, -b, panel + b, h + 2.0 * b, forest)
+    cover.base.SetFill(NewFillLinear(forest, TemplatesSwatch(p, "Pine", 0.90, 0.45, 0.80, 0.55), 90.0))
+    const roof = TemplatesShape(p, outItems, ShapeKind.Polygon, panel * 2.0 + 60.0, 110.0, 160.0, 140.0, sage)
+    roof.SetSides(3)
+    roof.base.SetOpacity(0.9)
+    const door = TemplatesRect(p, outItems, panel * 2.0 + 125.0, 200.0, 30.0, 50.0, sand)
+    door.base.SetCorner(CornerKind.Rounded)
+    door.base.SetCornerRadius(4.0)
+    discard TemplatesText(p, outItems, panel * 2.0 + m, 330.0, cw, 90.0, cells.TextsOf(["Cover Title|Greenway Architects"]))
+    discard TemplatesText(p, outItems, panel * 2.0 + m, 430.0, cw, 60.0, cells.TextsOf(["Cover Sub|Homes that fit the land and the people in them."]))
+    contact.SetValign(0)
+    const inItems = p.Pages().At(1).Items()
+    const heads = cells.TextsOf(["Listen", "Design", "Build"])
+    const bodies = cells.TextsOf(["We start at your kitchen table. How you cook, work, rest and host friends shapes every room we draw, so the first meeting is mostly questions.", "Sketches become models, and models become drawings you can walk through on screen. Nothing is fixed until it feels right to you.", "Our site architects visit every week, keep the budget in view and hand over a home with a full maintenance guide."])
+    const tints = cells.TextsOf(["Sage", "Forest", "Sand"])
+    for i in range(0, 3, 1) {
+        const x = f64.From(i) * panel + m
+        const im = TemplatesPicture(p, inItems, x, m + 8.0, cw, 170.0, ColorRefSwatch(tints.At(i), 100.0), ColorRefSwatch(tints.At((i + 1) % 3), 100.0))
+        im.base.SetCorner(CornerKind.Rounded)
+        im.base.SetCornerRadius(6.0)
+        discard TemplatesText(p, inItems, x, 225.0, cw, 280.0, cells.TextsOf(["Panel Heading|" + format.I32(i + 1) + ". " + heads.At(i), "Panel Body|" + bodies.At(i), "Panel Body|Clients describe this stage as the one where the house starts to feel like theirs, long before the first stone is laid."]))
+    }
+    discard TemplatesHline(p, inItems, m, h - 60.0, w - 2.0 * m, sage, 1.0)
+    const tag = TemplatesText(p, inItems, m, h - 50.0, w - 2.0 * m, 24.0, cells.TextsOf(["Contact|Free site visits across the county. Ask for our project book."]))
+    tag.SetValign(1)
+    return p
+}
+
+fn TemplatesNewsletter() Publication {
+    const w = 595.28
+    const h = 841.89
+    const s = TemplatesSettings(w, h, TemplatesMm(18.0), 0.0, "a4")
+    s.SetFacing(true)
+    s.SetMarginTop(TemplatesMm(22.0))
+    s.SetMarginBottom(TemplatesMm(20.0))
+    s.SetMarginInside(TemplatesMm(20.0))
+    s.SetMarginOutside(TemplatesMm(15.0))
+    s.SetColumns(3)
+    s.SetGutter(TemplatesMm(5.0))
+    s.SetBaselineStart(s.MarginTop())
+    s.SetBaselineStep(13.5)
+    const p = PublicationCreate(s, 4)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "The Harbour Gazette"))
+    const teal = TemplatesSwatch(p, "Harbour Teal", 0.85, 0.20, 0.35, 0.10)
+    const rust = TemplatesSwatch(p, "Rust", 0.10, 0.75, 0.90, 0.10)
+    const fog = TemplatesSwatch(p, "Fog", 0.08, 0.03, 0.03, 0.00)
+    const ink = TemplatesSwatch(p, "Ink", 0.70, 0.60, 0.45, 0.70)
+    discard TemplatesPstyle(p, "Masthead", StyleSheetBasic(), .Some(TemplatesSerif()), 38.0, 44.0, TextAlign.Left.Value(), 1, .Some(strings.Copy(teal)))
+    TemplatesPstyle(p, "Dateline", StyleSheetBasic(), .Some(TemplatesSans()), 9.0, 12.0, -1, 0, .Some(strings.Copy(ink))).Chars().SetCaps(1)
+    p.Styles().FindParagraph("Dateline").Chars().SetTracking(100.0)
+    TemplatesPstyle(p, "Headline", StyleSheetBasic(), .Some(TemplatesSerif()), 26.0, 29.0, -1, 1, .Some(strings.Copy(ink))).Para().SetSpaceAfter(8.0)
+    TemplatesPstyle(p, "Standfirst", StyleSheetBasic(), .Some(TemplatesSans()), 11.5, 16.0, -1, 0, .Some(strings.Copy(teal))).Para().SetSpaceAfter(10.0)
+    const nb = TemplatesPstyle(p, "News Body", "Body Text", .Some(TemplatesSerif()), 9.5, 13.5, TextAlign.Left.Value(), 0, .Some(strings.Copy(ink)))
+    nb.Para().SetFirstIndent(10.0)
+    nb.Para().SetSpaceAfter(0.0)
+    nb.Para().SetAlignGrid(1)
+    nb.Para().SetHyphenate(1)
+    const lead = TemplatesPstyle(p, "News Lead", "News Body", .None, 0.0, 0.0, -1, -1, .None)
+    lead.Para().SetFirstIndent(0.0)
+    lead.Para().SetDropLines(3)
+    lead.Para().SetDropChars(1)
+    lead.Chars().SetColor(.Some(strings.Copy(ink)))
+    const sub = TemplatesPstyle(p, "News Subhead", "News Body", .Some(TemplatesSans()), 10.5, 13.5, TextAlign.Left.Value(), 1, .Some(strings.Copy(rust)))
+    sub.Para().SetFirstIndent(0.0)
+    sub.Para().SetSpaceBefore(6.0)
+    sub.Para().SetKeepNext(1)
+    const pq = TemplatesPstyle(p, "Pull Quote", StyleSheetBasic(), .Some(TemplatesSerif()), 15.0, 20.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(teal)))
+    pq.Chars().SetItalic(1)
+    pq.Para().SetRuleAbove(.Some("1;" + rust + ";6"))
+    pq.Para().SetRuleBelow(.Some("1;" + rust + ";6"))
+    TemplatesPstyle(p, "Running Head", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 10.0, -1, 1, .Some(strings.Copy(teal))).Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Folio", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 10.0, TextAlign.Right.Value(), 0, .Some(strings.Copy(ink)))
+    discard TemplatesPstyle(p, "Folio Left", "Folio", .None, 0.0, 0.0, TextAlign.Left.Value(), -1, .None)
+    TemplatesPstyle(p, "Box Heading", StyleSheetBasic(), .Some(TemplatesSans()), 11.0, 14.0, -1, 1, .Some(ColorRefPaper())).Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Box Item", StyleSheetBasic(), .Some(TemplatesSans()), 9.5, 14.0, -1, 0, .Some(ColorRefPaper()))
+    TemplatesPstyle(p, "Event", StyleSheetBasic(), .Some(TemplatesSans()), 9.5, 17.0, -1, 0, .Some(strings.Copy(ink))).Para().SetTabs(.Some(TabStopSerialize(TemplatesTabs(160.0, TabKind.Right, "."))))
+    discard TemplatesPstyle(p, "Caption Text", "Caption", .Some(TemplatesSans()), 8.0, 10.5, -1, 0, .Some(strings.Copy(ink)))
+    const m = p.Masters().At(0)
+    const top = s.MarginTop()
+    const innerR = s.MarginInside()
+    const outer = s.MarginOutside()
+    discard TemplatesHline(p, m.Items(), innerR, top - 12.0, w - innerR - outer, teal, 1.5)
+    discard TemplatesText(p, m.Items(), innerR, top - 28.0, 250.0, 14.0, cells.TextsOf(["Running Head|The Harbour Gazette"]))
+    discard TemplatesText(p, m.Items(), w - outer - 80.0, h - s.MarginBottom() + 12.0, 80.0, 14.0, cells.TextsOf(["Folio|Page {page}"]))
+    discard TemplatesHline(p, m.LeftItems(), outer, top - 12.0, w - innerR - outer, teal, 1.5)
+    discard TemplatesText(p, m.LeftItems(), w - innerR - 250.0, top - 28.0, 250.0, 14.0, cells.TextsOf(["Running Head|Autumn Issue"]))
+    p.Styles().FindParagraph("Running Head").Para().SetAlign(-1)
+    discard TemplatesText(p, m.LeftItems(), outer, h - s.MarginBottom() + 12.0, 80.0, 14.0, cells.TextsOf(["Folio Left|Page {page}"]))
+    const p1 = p.Pages().At(0)
+    p1.SetHideMaster(true)
+    const mr = p.MarginRect(0)
+    const mastBar = TemplatesRect(p, p1.Items(), mr.X, mr.Y - 20.0, mr.W, 4.0, teal)
+    mastBar.base.SetName(i18n.TrIn("singularity-publish", "Masthead Rule"))
+    discard TemplatesText(p, p1.Items(), mr.X, mr.Y - 8.0, mr.W, 54.0, cells.TextsOf(["Masthead|The Harbour Gazette"]))
+    discard TemplatesText(p, p1.Items(), mr.X, mr.Y + 48.0, mr.W, 16.0, cells.TextsOf(["Dateline|Autumn issue   Community news from Porthaven   Free"]))
+    discard TemplatesHline(p, p1.Items(), mr.X, mr.Y + 68.0, mr.W, ink, 0.5)
+    discard TemplatesText(p, p1.Items(), mr.X, mr.Y + 80.0, mr.W, 110.0, cells.TextsOf(["Headline|The old ferry pier opens again after two years of repairs", "Standfirst|Volunteers, divers and a very patient crane driver brought the landmark back in time for the winter timetable."]))
+    const colw = (mr.W - 2.0 * s.Gutter()) / 3.0
+    const img = TemplatesPicture(p, p1.Items(), mr.X + colw + s.Gutter(), mr.Y + 200.0, 2.0 * colw + s.Gutter(), 190.0, fog, teal)
+    img.base.SetWrap(WrapMode.BoundingBox)
+    img.base.SetWrapOffset(8.0)
+    TemplatesText(p, p1.Items(), mr.X + colw + s.Gutter(), mr.Y + 394.0, 2.0 * colw + s.Gutter(), 20.0, cells.TextsOf(["Caption Text|The restored pier at low tide, photographed from the harbour wall."])).base.SetWrap(WrapMode.BoundingBox)
+    const art = p.AddTextFrame(p1.Items(), mr.X, mr.Y + 200.0, mr.W, mr.H - 200.0 - 110.0, NoStory())
+    art.SetColumns(3)
+    art.SetGutter(s.Gutter())
+    const story = values.ValueOr<Story>(p.Stories().Get(art.Story()), NoStory())
+    story.Paras().Clear()
+    const body = cells.TextsOf(["News Lead|When the last timber pile of the old ferry pier was lifted from the mud in the spring of last year, few people in Porthaven expected to walk its length again before retirement. Yet on a grey Saturday morning in September, more than four hundred residents lined up behind the brass band to do exactly that.", "News Body|The repair was always going to be difficult. Salt had eaten through the iron straps that held the deck together, and the original drawings from 1889 had been lost in a flood at the town hall. Engineers had to rebuild the plans by measuring every beam that remained.", "News Body|Divers from the sailing club spent three winters mapping the footings. Their survey showed that the stone base was sound, which saved the council from the far more expensive option of starting again from nothing.", "News Subhead|A town effort", "News Body|Money came from everywhere. The school ran a sponsored swim, the bakery sold a pier-shaped loaf for a whole summer, and an anonymous donor paid for the new lamps along the rail. In total the appeal raised a little over a third of the final cost.", "News Body|The rest came from a regional heritage grant, awarded after the parish council showed that the pier would once again carry the ferry that links the town with the island villages across the bay.", "News Body|Harbour master Tom Penrose said the crew had worked through two storms and one memorable week when a seal refused to leave the scaffolding. The seal, now known locally as Gerald, was given a plaque of his own.", "News Subhead|What happens next", "News Body|The ferry resumes its winter timetable on the first of November, with four crossings a day and an extra evening boat on market days. Fares stay the same as before the closure.", "News Body|A small exhibition about the rebuild opens in the library next month, with photographs, the divers' survey maps and a scale model made by pupils of the primary school.", "News Body|The council has also asked for volunteers to join a friends of the pier group, which will look after the paintwork, the benches and the flower boxes along the approach.", "News Body|Anyone interested can sign up at the harbour office or at the next community meeting, which takes place on the second Tuesday of the month in the church hall.", "News Subhead|Looking back", "News Body|The pier was first built to land slate from the quarries up the valley. By the turn of the century it carried more holidaymakers than cargo, and the steamers from the city called three times a day in summer.", "News Body|Older residents still remember the tea room at the end of the deck, the penny telescope and the diving boards that were taken down after the war. Several of them lent photographs to the library exhibition.", "News Body|The engineers kept one of the original iron straps, green with age, which now hangs in the harbour office beside a framed copy of the 1889 opening poster."])
+    for sp in body.Items() {
+        story.Paras().Add(TemplatesParagraph(sp))
+    }
+    const box = TemplatesRect(p, p1.Items(), mr.X, mr.Y + mr.H - 96.0, mr.W, 96.0, teal)
+    box.base.SetCorner(CornerKind.Rounded)
+    box.base.SetCornerRadius(6.0)
+    const inside = TemplatesText(p, p1.Items(), mr.X + 14.0, mr.Y + mr.H - 86.0, mr.W - 28.0, 78.0, cells.TextsOf(["Box Heading|In this issue", "Box Item|Pier reopens, page 1     Market days return, page 2     Harvest supper, page 3     What's on, page 4"]))
+    inside.SetColumns(1)
+    const p2 = p.Pages().At(1)
+    const r2 = p.MarginRect(1)
+    discard TemplatesThread(p, p2.Items(), art, r2.X, r2.Y, r2.W, r2.H * 0.5)
+    const quote = TemplatesText(p, p2.Items(), r2.X + colw + s.Gutter(), r2.Y + 110.0, colw * 2.0 + s.Gutter(), 90.0, cells.TextsOf(["Pull Quote|The seal refused to leave the scaffolding, so we gave him a plaque of his own."]))
+    quote.base.SetWrap(WrapMode.BoundingBox)
+    quote.base.SetWrapOffset(10.0)
+    quote.SetValign(1)
+    discard TemplatesText(p, p2.Items(), r2.X, r2.Y + r2.H * 0.5 + 16.0, r2.W, 60.0, cells.TextsOf(["Headline|Market days return to the square", "Standfirst|Fourteen stalls, two new bakers and a coffee cart every Thursday."]))
+    const art2 = TemplatesText(p, p2.Items(), r2.X, r2.Y + r2.H * 0.5 + 84.0, r2.W, r2.H * 0.5 - 84.0, cells.TextsOf(["News Lead|After a quiet summer the Thursday market is back in the square, with fourteen stalls confirmed for the autumn and a waiting list for the Christmas fair. Organisers moved the pitches closer to the fountain so the ramp from the car park stays clear.", "News Body|Regulars will find the fishmonger, the cheese van and the flower stall in their usual places. New this year are two bakers from the valley and a coffee cart run by students from the college.", "News Body|The market opens at eight and packs away at two. Parking in the harbour car park is free before ten for shoppers with a market token.", "News Subhead|New faces", "News Body|Rosa and Dev Mehta bake sourdough and cardamom buns in a converted dairy above the valley road. They sold out by eleven on their first morning and have promised a second batch for the busier weeks before Christmas.", "News Body|The coffee cart is run by hospitality students as part of their course. Every cup is served in a returnable mug, and the deposit goes to the school's travel fund.", "News Body|Stallholders are still looking for a greengrocer and a knife sharpener. Anyone interested can ask for a pitch at the harbour office, where the first month is offered free to new traders."]))
+    art2.SetColumns(3)
+    art2.SetGutter(s.Gutter())
+    const p3 = p.Pages().At(2)
+    const r3 = p.MarginRect(2)
+    const sup = TemplatesPicture(p, p3.Items(), r3.X, r3.Y, r3.W, 280.0, rust, fog)
+    sup.base.SetCorner(CornerKind.Rounded)
+    sup.base.SetCornerRadius(6.0)
+    discard TemplatesText(p, p3.Items(), r3.X, r3.Y + 296.0, r3.W, 60.0, cells.TextsOf(["Headline|Harvest supper", "Standfirst|Long tables, local produce and a band in the boathouse."]))
+    const art3 = TemplatesText(p, p3.Items(), r3.X, r3.Y + 364.0, r3.W, 190.0, cells.TextsOf(["News Lead|The rowing club opens its boathouse for the harvest supper on the last Saturday of October. Tickets include three courses cooked with produce from the allotments and a glass of cider from the orchard on the hill.", "News Body|Tables seat ten, so bring friends or make some. The band starts at nine and plays until the last dance, with a break at eleven for the raffle and the traditional toast to the fishing fleet.", "News Body|Tickets are on sale at the post office and the bakery. Last year the supper sold out in a week, so the club has added two more tables along the slipway, under a marquee lit with festoon lamps.", "News Subhead|Cooking together", "News Body|Volunteers meet in the club kitchen from two o'clock to peel, chop and gossip. No experience is needed, only an apron and a sharp knife, and helpers eat for free.", "News Body|Any money left over after costs goes towards a new rescue launch for the club's youth squad, who train on the estuary every Sunday morning from April to October."]))
+    art3.SetColumns(3)
+    art3.SetGutter(s.Gutter())
+    const lb = TemplatesRect(p, p3.Items(), r3.X, r3.Y + r3.H - 130.0, r3.W, 130.0, fog)
+    lb.base.SetCorner(CornerKind.Rounded)
+    lb.base.SetCornerRadius(6.0)
+    const lt = TemplatesText(p, p3.Items(), r3.X + 16.0, r3.Y + r3.H - 118.0, r3.W - 32.0, 106.0, cells.TextsOf(["News Subhead|Lantern walk photo competition", "News Body|Send your best picture of the lantern walk to the harbour office by the end of November. The winner will appear on the cover of the winter Gazette and receive a family ticket for the ferry."]))
+    lt.SetValign(1)
+    const p4 = p.Pages().At(3)
+    const r4 = p.MarginRect(3)
+    discard TemplatesText(p, p4.Items(), r4.X, r4.Y, r4.W, 40.0, cells.TextsOf(["Headline|What's on"]))
+    const ev = TemplatesText(p, p4.Items(), r4.X, r4.Y + 50.0, 170.0, 370.0, cells.TextsOf(["Event|Library exhibition\tNov 2", "Event|Ferry winter timetable\tNov 1", "Event|Community meeting\tNov 11", "Event|Lantern walk\tNov 18", "Event|Harvest supper\tOct 28", "Event|Christmas fair\tDec 9", "Event|Carols on the pier\tDec 20"]))
+    ev.base.SetFill(NewFillSolid(fog))
+    ev.SetInsetBottom(8.0)
+    ev.SetInsetTop(ev.InsetBottom())
+    ev.SetInsetRight(ev.InsetTop())
+    ev.SetInsetLeft(ev.InsetRight())
+    p.Styles().FindParagraph("Event").Para().SetTabs(.Some(TabStopSerialize(TemplatesTabs(154.0, TabKind.Right, "."))))
+    const pic4 = TemplatesPicture(p, p4.Items(), r4.X + 186.0, r4.Y + 50.0, r4.W - 186.0, 370.0, teal, fog)
+    pic4.base.SetCorner(CornerKind.Rounded)
+    pic4.base.SetCornerRadius(6.0)
+    const contact = TemplatesText(p, p4.Items(), r4.X, r4.Y + 444.0, r4.W, 130.0, cells.TextsOf(["News Subhead|Write for the Gazette", "News Body|The Gazette is written by volunteers and delivered free to every home in Porthaven. Send letters, photographs and news to the harbour office or leave them in the box at the library. The deadline for the winter issue is the first of December.", "News Subhead|Advertise with us", "News Body|Local businesses can book a quarter page for the price of a coffee a week. Ask at the harbour office."]))
+    contact.SetColumns(2)
+    contact.SetGutter(s.Gutter())
+    const next = TemplatesRect(p, p4.Items(), r4.X, r4.Y + r4.H - 120.0, r4.W, 120.0, teal)
+    next.base.SetCorner(CornerKind.Rounded)
+    next.base.SetCornerRadius(6.0)
+    const nt = TemplatesText(p, p4.Items(), r4.X + 16.0, r4.Y + r4.H - 106.0, r4.W - 32.0, 92.0, cells.TextsOf(["Box Heading|Next issue", "Box Item|The winter Gazette arrives on the fifteenth of December, with the carol programme, the ferry timetable for the holidays and the results of the lantern walk photo competition."]))
+    nt.SetValign(1)
+    return p
+}
+
+fn TemplatesBusinessCards() Publication {
+    const w = TemplatesMm(85.0)
+    const h = TemplatesMm(55.0)
+    const s = TemplatesSettings(w, h, TemplatesMm(5.0), TemplatesMm(3.0), "card-eu")
+    s.SetImpose("nup:2x5:a4")
+    s.SetUnits("mm")
+    const p = PublicationCreate(s, 2)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Business Cards"))
+    const indigo = TemplatesSwatch(p, "Indigo", 0.90, 0.80, 0.10, 0.10)
+    const sky = TemplatesSwatch(p, "Sky", 0.70, 0.25, 0.00, 0.00)
+    const slate = TemplatesSwatch(p, "Slate", 0.55, 0.40, 0.30, 0.45)
+    discard TemplatesPstyle(p, "Card Name", StyleSheetBasic(), .Some(TemplatesSans()), 13.0, 15.0, -1, 1, .Some(strings.Copy(indigo)))
+    TemplatesPstyle(p, "Card Role", StyleSheetBasic(), .Some(TemplatesSans()), 7.5, 10.0, -1, 0, .Some(strings.Copy(sky))).Chars().SetCaps(1)
+    p.Styles().FindParagraph("Card Role").Chars().SetTracking(100.0)
+    discard TemplatesPstyle(p, "Card Detail", StyleSheetBasic(), .Some(TemplatesSans()), 7.0, 10.0, -1, 0, .Some(strings.Copy(slate)))
+    TemplatesPstyle(p, "Card Brand", StyleSheetBasic(), .Some(TemplatesSans()), 14.0, 17.0, TextAlign.Center.Value(), 1, .Some(ColorRefPaper())).Chars().SetTracking(60.0)
+    discard TemplatesPstyle(p, "Card Tag", StyleSheetBasic(), .Some(TemplatesSans()), 6.5, 9.0, TextAlign.Center.Value(), 0, .Some(ColorRefPaper()))
+    const b = TemplatesMm(3.0)
+    const m = TemplatesMm(5.0)
+    const front = p.Pages().At(0).Items()
+    const bar = TemplatesRect(p, front, -b, -b, TemplatesMm(6.0) + b, h + 2.0 * b, indigo)
+    bar.base.SetFill(NewFillLinear(sky, indigo, 90.0))
+    discard TemplatesText(p, front, TemplatesMm(11.0), m + 2.0, w - TemplatesMm(16.0), 36.0, cells.TextsOf(["Card Name|Mara Lindqvist", "Card Role|Lead Product Designer"]))
+    discard TemplatesHline(p, front, TemplatesMm(11.0), 64.0, 40.0, sky, 1.5)
+    const mark = TemplatesShape(p, front, ShapeKind.Star, w - m - 16.0, m + 2.0, 16.0, 16.0, indigo)
+    mark.SetSides(5)
+    mark.SetStarInset(0.45)
+    discard TemplatesText(p, front, TemplatesMm(11.0), 76.0, w - TemplatesMm(16.0), h - 76.0 - m + 2.0, cells.TextsOf(["Card Detail|mara@northlight.example", "Card Detail|+46 555 014 22", "Card Detail|Studio 4, Kvarngatan 9, Uppsala"]))
+    const back = p.Pages().At(1).Items()
+    const bg = TemplatesRect(p, back, -b, -b, w + 2.0 * b, h + 2.0 * b, indigo)
+    bg.base.SetFill(NewFillLinear(indigo, TemplatesSwatch(p, "Deep Indigo", 1.0, 0.90, 0.20, 0.40), 120.0))
+    const star = TemplatesShape(p, back, ShapeKind.Star, w / 2.0 - 14.0, 24.0, 28.0, 28.0, sky)
+    star.SetSides(5)
+    star.SetStarInset(0.45)
+    discard TemplatesText(p, back, m, 60.0, w - 2.0 * m, 20.0, cells.TextsOf(["Card Brand|NORTHLIGHT"]))
+    discard TemplatesText(p, back, m, 82.0, w - 2.0 * m, 14.0, cells.TextsOf(["Card Tag|Interfaces for long winters"]))
+    return p
+}
+
+fn TemplatesPoster() Publication {
+    const w = TemplatesMm(420.0)
+    const h = TemplatesMm(594.0)
+    const s = TemplatesSettings(w, h, TemplatesMm(25.0), TemplatesMm(3.0), "a2")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Light and Glass"))
+    const night = TemplatesSwatch(p, "Night", 0.85, 0.75, 0.35, 0.55)
+    const magenta = TemplatesSwatch(p, "Fuchsia", 0.10, 0.90, 0.00, 0.00)
+    const amber = TemplatesSwatch(p, "Amber", 0.00, 0.40, 0.95, 0.00)
+    const ice = TemplatesSwatch(p, "Ice", 0.35, 0.00, 0.05, 0.00)
+    TemplatesPstyle(p, "Poster Kicker", StyleSheetBasic(), .Some(TemplatesSans()), 28.0, 34.0, -1, 1, .Some(strings.Copy(amber))).Chars().SetTracking(250.0)
+    p.Styles().FindParagraph("Poster Kicker").Chars().SetCaps(1)
+    TemplatesPstyle(p, "Poster Title", StyleSheetBasic(), .Some(TemplatesSans()), 150.0, 140.0, -1, 1, .Some(ColorRefPaper())).Chars().SetTracking(-30.0)
+    discard TemplatesPstyle(p, "Poster Sub", StyleSheetBasic(), .Some(TemplatesSans()), 34.0, 44.0, -1, 0, .Some(strings.Copy(ice)))
+    discard TemplatesPstyle(p, "Poster Info", StyleSheetBasic(), .Some(TemplatesSans()), 26.0, 34.0, -1, 1, .Some(ColorRefPaper()))
+    discard TemplatesPstyle(p, "Poster Small", StyleSheetBasic(), .Some(TemplatesSans()), 20.0, 28.0, -1, 0, .Some(strings.Copy(ice)))
+    const items = p.Pages().At(0).Items()
+    const b = TemplatesMm(3.0)
+    const m = TemplatesMm(25.0)
+    const bg = TemplatesRect(p, items, -b, -b, w + 2.0 * b, h + 2.0 * b, night)
+    bg.base.SetFill(NewFillLinear(night, TemplatesSwatch(p, "Violet Night", 0.75, 0.90, 0.20, 0.35), 110.0))
+    const big = TemplatesEllipse(p, items, w * 0.3, h * 0.04, w * 0.7 + 8.0, w * 0.7 + 8.0, magenta)
+    big.base.SetOpacity(0.75)
+    const mid = TemplatesEllipse(p, items, w * 0.55, h * 0.3, w * 0.35, w * 0.35, amber)
+    mid.base.SetOpacity(0.85)
+    const ring = TemplatesEllipse(p, items, w * 0.1, h * 0.05, w * 0.3, w * 0.3, ColorRefNone())
+    ring.base.SetStroke(NewStrokeWith(ice, 6.0))
+    const st = TemplatesShape(p, items, ShapeKind.Star, w * 0.12, h * 0.36, 120.0, 120.0, ice)
+    st.SetSides(4)
+    st.SetStarInset(0.25)
+    const poly = TemplatesShape(p, items, ShapeKind.Polygon, w * 0.7, h * 0.02, 140.0, 140.0, ColorRefNone())
+    poly.SetSides(6)
+    poly.base.SetStroke(NewStrokeWith(amber, 4.0))
+    discard TemplatesText(p, items, m, h * 0.5, w - 2.0 * m, 40.0, cells.TextsOf(["Poster Kicker|City Gallery presents"]))
+    discard TemplatesText(p, items, m, h * 0.5 + 50.0, w - 2.0 * m, 340.0, cells.TextsOf(["Poster Title|Light and Glass"]))
+    discard TemplatesText(p, items, m, h * 0.5 + 400.0, w * 0.7, 100.0, cells.TextsOf(["Poster Sub|Forty years of stained glass, neon and projected light from artists across the north."]))
+    discard TemplatesHline(p, items, m, h - m - 150.0, w - 2.0 * m, ice, 2.0)
+    const info = TemplatesText(p, items, m, h - m - 130.0, (w - 2.0 * m) / 2.0, 130.0, cells.TextsOf(["Poster Info|14 March to 30 June", "Poster Small|Tuesday to Sunday, 10 am to 6 pm"]))
+    info.SetValign(0)
+    discard TemplatesText(p, items, m + (w - 2.0 * m) / 2.0, h - m - 130.0, (w - 2.0 * m) / 2.0, 130.0, cells.TextsOf(["Poster Info|City Gallery, Harbour Street", "Poster Small|Free entry. gallery.example"]))
+    return p
+}
+
+fn TemplatesGreetingCard() Publication {
+    const w = TemplatesMm(210.0)
+    const h = TemplatesMm(148.0)
+    const s = TemplatesSettings(w, h, TemplatesMm(8.0), TemplatesMm(3.0), "a5")
+    const p = PublicationCreate(s, 2)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Greeting Card"))
+    for pg in p.Pages().Items() {
+        pg.Guides().Add(NewGuide(true, w / 2.0))
+    }
+    const blush = TemplatesSwatch(p, "Blush", 0.00, 0.30, 0.15, 0.00)
+    const berry = TemplatesSwatch(p, "Berry", 0.20, 0.95, 0.40, 0.15)
+    const leaf = TemplatesSwatch(p, "Leaf", 0.60, 0.10, 0.80, 0.10)
+    const cream = TemplatesSwatch(p, "Cream", 0.00, 0.03, 0.12, 0.00)
+    const gold = TemplatesSwatch(p, "Gold", 0.05, 0.30, 0.90, 0.05)
+    discard TemplatesPstyle(p, "Card Greeting", StyleSheetBasic(), .Some(TemplatesSerif()), 24.0, 28.0, TextAlign.Center.Value(), 1, .Some(strings.Copy(berry)))
+    discard TemplatesPstyle(p, "Card Line", StyleSheetBasic(), .Some(TemplatesSans()), 10.0, 14.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(berry)))
+    TemplatesPstyle(p, "Card Message", StyleSheetBasic(), .Some(TemplatesSerif()), 13.0, 20.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(berry))).Chars().SetItalic(1)
+    discard TemplatesPstyle(p, "Card Back", StyleSheetBasic(), .Some(TemplatesSans()), 7.0, 10.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(berry)))
+    const b = TemplatesMm(3.0)
+    const half = w / 2.0
+    const outside = p.Pages().At(0).Items()
+    discard TemplatesRect(p, outside, -b, -b, half + b, h + 2.0 * b, cream)
+    const front = TemplatesRect(p, outside, half, -b, half + b, h + 2.0 * b, blush)
+    front.base.SetFill(NewFillLinear(cream, blush, 90.0))
+    const small = TemplatesShape(p, outside, ShapeKind.Star, half / 2.0 - 9.0, h - 80.0, 18.0, 18.0, gold)
+    small.SetSides(5)
+    discard TemplatesText(p, outside, TemplatesMm(10.0), h - 58.0, half - TemplatesMm(20.0), 30.0, cells.TextsOf(["Card Back|Printed on recycled paper"]))
+    const cx = half + half / 2.0
+    const c1 = TemplatesEllipse(p, outside, cx - 70.0, 62.0, 140.0, 140.0, blush)
+    c1.base.SetFill(NewFillSolid(ColorRefSwatch("Blush", 70.0)))
+    const c2 = TemplatesEllipse(p, outside, cx - 50.0, 82.0, 100.0, 100.0, berry)
+    c2.base.SetOpacity(0.9)
+    const c3 = TemplatesEllipse(p, outside, cx - 18.0, 114.0, 36.0, 36.0, gold)
+    const leaves = cells.TextsOf(["a", "b", "c", "d"])
+    const lx = cells.RealsOf([-92.0, 60.0, -80.0, 52.0])
+    const ly = cells.RealsOf([70.0, 70.0, 170.0, 170.0])
+    for i in range(0, leaves.Size(), 1) {
+        const lf = TemplatesEllipse(p, outside, cx + lx.At(i), ly.At(i), 32.0, 18.0, leaf)
+        lf.base.SetRotation(-30.0 if i % 2 == 0 else 30.0)
+    }
+    discard TemplatesText(p, outside, half + TemplatesMm(10.0), 240.0, half - TemplatesMm(20.0), 44.0, cells.TextsOf(["Card Greeting|Happy Birthday"]))
+    discard TemplatesText(p, outside, half + TemplatesMm(10.0), 290.0, half - TemplatesMm(20.0), 20.0, cells.TextsOf(["Card Line|A little sunshine for your day"]))
+    c3.base.SetOpacity(1.0)
+    const inside = p.Pages().At(1).Items()
+    discard TemplatesRect(p, inside, -b, -b, w + 2.0 * b, h + 2.0 * b, cream)
+    const deco = TemplatesEllipse(p, inside, half / 2.0 - 60.0, h / 2.0 - 60.0, 120.0, 120.0, blush)
+    deco.base.SetOpacity(0.6)
+    const dstar = TemplatesShape(p, inside, ShapeKind.Star, half / 2.0 - 22.0, h / 2.0 - 22.0, 44.0, 44.0, gold)
+    dstar.SetSides(6)
+    dstar.SetStarInset(0.5)
+    const msg = TemplatesText(p, inside, half + TemplatesMm(12.0), TemplatesMm(20.0), half - TemplatesMm(24.0), h - TemplatesMm(40.0), cells.TextsOf(["Card Message|Wishing you a year full of good books, long walks and people who make you laugh.", "Card Message|", "Card Line|With love, Anna and Leo"]))
+    msg.SetValign(1)
+    return p
+}
+
+fn TemplatesMenu() Publication {
+    const w = 595.28
+    const h = 841.89
+    const s = TemplatesSettings(w, h, TemplatesMm(20.0), TemplatesMm(3.0), "a4")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Trattoria Luna"))
+    const olive = TemplatesSwatch(p, "Olive", 0.45, 0.30, 0.90, 0.35)
+    const terracotta = TemplatesSwatch(p, "Terracotta", 0.10, 0.70, 0.80, 0.15)
+    const linen = TemplatesSwatch(p, "Linen", 0.02, 0.04, 0.10, 0.00)
+    const espresso = TemplatesSwatch(p, "Espresso", 0.40, 0.65, 0.70, 0.60)
+    const m = TemplatesMm(20.0)
+    const b = TemplatesMm(3.0)
+    const cw = w - 2.0 * m - 60.0
+    discard TemplatesPstyle(p, "Menu Title", StyleSheetBasic(), .Some(TemplatesSerif()), 40.0, 44.0, TextAlign.Center.Value(), 1, .Some(strings.Copy(terracotta)))
+    TemplatesPstyle(p, "Menu Tagline", StyleSheetBasic(), .Some(TemplatesSans()), 9.0, 12.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(olive))).Chars().SetTracking(300.0)
+    p.Styles().FindParagraph("Menu Tagline").Chars().SetCaps(1)
+    const sec = TemplatesPstyle(p, "Menu Section", StyleSheetBasic(), .Some(TemplatesSans()), 11.0, 14.0, TextAlign.Center.Value(), 1, .Some(strings.Copy(olive)))
+    sec.Chars().SetCaps(1)
+    sec.Chars().SetTracking(250.0)
+    sec.Para().SetSpaceBefore(14.0)
+    sec.Para().SetSpaceAfter(6.0)
+    sec.Para().SetKeepNext(1)
+    const dish = TemplatesPstyle(p, "Dish", StyleSheetBasic(), .Some(TemplatesSerif()), 12.0, 16.0, -1, 1, .Some(strings.Copy(espresso)))
+    dish.Para().SetTabs(.Some(TabStopSerialize(TemplatesTabs(cw - 1.0, TabKind.Right, "."))))
+    dish.Para().SetKeepNext(1)
+    const desc = TemplatesPstyle(p, "Dish Note", StyleSheetBasic(), .Some(TemplatesSans()), 8.5, 11.5, -1, 0, .Some(strings.Copy(espresso)))
+    desc.Chars().SetItalic(1)
+    desc.Para().SetSpaceAfter(5.0)
+    desc.Para().SetRightIndent(40.0)
+    discard TemplatesPstyle(p, "Menu Foot", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 11.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(olive)))
+    const items = p.Pages().At(0).Items()
+    discard TemplatesRect(p, items, -b, -b, w + 2.0 * b, h + 2.0 * b, linen)
+    const border = TemplatesRect(p, items, TemplatesMm(10.0), TemplatesMm(10.0), w - TemplatesMm(20.0), h - TemplatesMm(20.0), ColorRefNone())
+    border.base.SetStroke(NewStrokeWith(terracotta, 1.0))
+    const moon = TemplatesEllipse(p, items, w / 2.0 - 16.0, m + 2.0, 32.0, 32.0, terracotta)
+    const bite = TemplatesEllipse(p, items, w / 2.0 - 6.0, m - 4.0, 30.0, 30.0, linen)
+    bite.base.SetName(i18n.TrIn("singularity-publish", "Moon Shadow"))
+    moon.base.SetName(i18n.TrIn("singularity-publish", "Moon"))
+    discard TemplatesText(p, items, m, m + 42.0, w - 2.0 * m, 50.0, cells.TextsOf(["Menu Title|Trattoria Luna"]))
+    discard TemplatesText(p, items, m, m + 94.0, w - 2.0 * m, 16.0, cells.TextsOf(["Menu Tagline|Cucina di casa since 1987"]))
+    discard TemplatesText(p, items, m + 30.0, m + 124.0, cw, h - 2.0 * m - 124.0 - 36.0, cells.TextsOf(["Menu Section|Antipasti", "Dish|Burrata with roasted peppers\t11", "Dish Note|Basil oil, sourdough crisps", "Dish|Fritto misto\t13", "Dish Note|Squid, prawns and courgette, lemon aioli", "Menu Section|Primi", "Dish|Tagliatelle al ragu\t16", "Dish Note|Slow-cooked beef and pork, parmigiano", "Dish|Risotto ai funghi\t17", "Dish Note|Porcini, thyme, aged pecorino", "Dish|Spaghetti alle vongole\t18", "Dish Note|Clams, white wine, chilli and parsley", "Menu Section|Secondi", "Dish|Branzino al forno\t24", "Dish Note|Whole sea bass, potatoes, capers and olives", "Dish|Pollo alla cacciatora\t21", "Dish Note|Braised chicken, tomato, rosemary", "Menu Section|Dolci", "Dish|Tiramisu della casa\t8", "Dish Note|Made each morning", "Dish|Panna cotta\t7", "Dish Note|Vanilla, seasonal fruit", "Dish|Affogato\t6", "Dish Note|Vanilla gelato, a shot of espresso", "Menu Section|Vini", "Dish|Chianti Classico, glass\t7", "Dish Note|Tuscany, sangiovese"]))
+    discard TemplatesText(p, items, m, h - m - 24.0, w - 2.0 * m, 20.0, cells.TextsOf(["Menu Foot|Please tell us about any allergies. Bread and water are always on the house."]))
+    return p
+}
+
+fn TemplatesCertificate() Publication {
+    const w = 841.89
+    const h = 595.28
+    const s = TemplatesSettings(w, h, TemplatesMm(20.0), 0.0, "a4")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Certificate of Achievement"))
+    const navy = TemplatesSwatch(p, "Navy", 1.00, 0.80, 0.25, 0.30)
+    const gold = TemplatesSwatch(p, "Gold", 0.05, 0.30, 0.90, 0.10)
+    const ivory = TemplatesSwatch(p, "Ivory", 0.00, 0.02, 0.08, 0.00)
+    const grey = TemplatesSwatch(p, "Warm Grey", 0.30, 0.30, 0.35, 0.20)
+    TemplatesPstyle(p, "Cert Kicker", StyleSheetBasic(), .Some(TemplatesSans()), 11.0, 14.0, TextAlign.Center.Value(), 1, .Some(strings.Copy(gold))).Chars().SetTracking(400.0)
+    p.Styles().FindParagraph("Cert Kicker").Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Cert Title", StyleSheetBasic(), .Some(TemplatesSerif()), 40.0, 46.0, TextAlign.Center.Value(), 1, .Some(strings.Copy(navy)))
+    TemplatesPstyle(p, "Cert Text", StyleSheetBasic(), .Some(TemplatesSerif()), 12.5, 18.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(grey))).Chars().SetItalic(1)
+    discard TemplatesPstyle(p, "Cert Name", StyleSheetBasic(), .Some(TemplatesSerif()), 34.0, 40.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(navy)))
+    discard TemplatesPstyle(p, "Cert Sign", StyleSheetBasic(), .Some(TemplatesSans()), 9.0, 12.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(grey)))
+    const items = p.Pages().At(0).Items()
+    discard TemplatesRect(p, items, 0.0, 0.0, w, h, ivory)
+    const outer = TemplatesRect(p, items, TemplatesMm(10.0), TemplatesMm(10.0), w - TemplatesMm(20.0), h - TemplatesMm(20.0), ColorRefNone())
+    outer.base.SetStroke(NewStrokeWith(navy, 4.0))
+    const inner = TemplatesRect(p, items, TemplatesMm(14.0), TemplatesMm(14.0), w - TemplatesMm(28.0), h - TemplatesMm(28.0), ColorRefNone())
+    inner.base.SetStroke(NewStrokeWith(gold, 1.2))
+    const cxs = cells.RealsOf([TemplatesMm(14.0), w - TemplatesMm(14.0)])
+    const cys = cells.RealsOf([TemplatesMm(14.0), h - TemplatesMm(14.0)])
+    for cx in cxs.Items() {
+        for cy in cys.Items() {
+            const d = TemplatesShape(p, items, ShapeKind.Polygon, cx - 9.0, cy - 9.0, 18.0, 18.0, gold)
+            d.SetSides(4)
+        }
+    }
+    discard TemplatesText(p, items, 100.0, 80.0, w - 200.0, 20.0, cells.TextsOf(["Cert Kicker|Harbourside Sailing School"]))
+    discard TemplatesText(p, items, 100.0, 110.0, w - 200.0, 56.0, cells.TextsOf(["Cert Title|Certificate of Achievement"]))
+    discard TemplatesText(p, items, 100.0, 190.0, w - 200.0, 22.0, cells.TextsOf(["Cert Text|This certificate is proudly presented to"]))
+    discard TemplatesText(p, items, 100.0, 222.0, w - 200.0, 50.0, cells.TextsOf(["Cert Name|Jonah Whitaker"]))
+    discard TemplatesHline(p, items, w / 2.0 - 170.0, 276.0, 340.0, gold, 1.0)
+    discard TemplatesText(p, items, 150.0, 292.0, w - 300.0, 60.0, cells.TextsOf(["Cert Text|for completing the Day Skipper course with distinction, showing seamanship, calm judgement and good humour in all weathers."]))
+    const sy = h - 140.0
+    discard TemplatesHline(p, items, 140.0, sy, 190.0, grey, 0.75)
+    discard TemplatesHline(p, items, w - 330.0, sy, 190.0, grey, 0.75)
+    discard TemplatesText(p, items, 140.0, sy + 6.0, 190.0, 30.0, cells.TextsOf(["Cert Sign|Ellen Marsh, Chief Instructor"]))
+    discard TemplatesText(p, items, w - 330.0, sy + 6.0, 190.0, 30.0, cells.TextsOf(["Cert Sign|12 September 2026"]))
+    const seal = TemplatesShape(p, items, ShapeKind.Star, w / 2.0 - 44.0, sy - 60.0, 88.0, 88.0, gold)
+    seal.SetSides(16)
+    seal.SetStarInset(0.85)
+    seal.base.Shadow().SetEnabled(true)
+    seal.base.Shadow().SetBlur(5.0)
+    seal.base.Shadow().SetDx(1.0)
+    seal.base.Shadow().SetDy(2.0)
+    seal.base.Shadow().SetOpacity(0.3)
+    const core = TemplatesEllipse(p, items, w / 2.0 - 28.0, sy - 44.0, 56.0, 56.0, navy)
+    core.base.SetStroke(NewStrokeWith(ivory, 1.5))
+    return p
+}
+
+fn TemplatesInvitation() Publication {
+    const w = 360.0
+    const h = 504.0
+    const s = TemplatesSettings(w, h, TemplatesMm(12.0), TemplatesMm(3.0), "5x7")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Invitation"))
+    const dusk = TemplatesSwatch(p, "Dusk", 0.70, 0.60, 0.10, 0.20)
+    discard TemplatesSwatch(p, "Peach", 0.00, 0.35, 0.40, 0.00)
+    const rose = TemplatesSwatch(p, "Rose", 0.05, 0.60, 0.20, 0.00)
+    const shell = TemplatesSwatch(p, "Shell", 0.00, 0.06, 0.08, 0.00)
+    discard TemplatesSwatch(p, "Moss", 0.55, 0.20, 0.75, 0.20)
+    TemplatesPstyle(p, "Invite Kicker", StyleSheetBasic(), .Some(TemplatesSans()), 9.0, 12.0, TextAlign.Center.Value(), 1, .Some(strings.Copy(rose))).Chars().SetTracking(350.0)
+    p.Styles().FindParagraph("Invite Kicker").Chars().SetCaps(1)
+    TemplatesPstyle(p, "Invite Names", StyleSheetBasic(), .Some(TemplatesSerif()), 30.0, 34.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(dusk))).Chars().SetItalic(1)
+    discard TemplatesPstyle(p, "Invite Text", StyleSheetBasic(), .Some(TemplatesSerif()), 11.0, 17.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(dusk)))
+    discard TemplatesPstyle(p, "Invite Detail", StyleSheetBasic(), .Some(TemplatesSans()), 10.0, 15.0, TextAlign.Center.Value(), 1, .Some(strings.Copy(dusk)))
+    discard TemplatesPstyle(p, "Invite Small", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 11.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(rose)))
+    const items = p.Pages().At(0).Items()
+    const b = TemplatesMm(3.0)
+    discard TemplatesRect(p, items, -b, -b, w + 2.0 * b, h + 2.0 * b, shell)
+    const petals = values.GridOf<f64>(cells.RealsOf([-8.0, -8.0, 110.0, 110.0, 60.0, -8.0, 80.0, 80.0, 256.0, -8.0, 110.0, 110.0, 300.0, 30.0, 64.0, 64.0, -8.0, 400.0, 110.0, 110.0, 250.0, 392.0, 118.0, 118.0]), 4)
+    const cols = cells.TextsOf(["Peach", "Rose", "Peach", "Moss", "Rose", "Peach"])
+    for i in range(0, 6, 1) {
+        const e = TemplatesEllipse(p, items, petals.At(i, 0), petals.At(i, 1), petals.At(i, 2), petals.At(i, 3), ColorRefSwatch(cols.At(i), 100.0))
+        e.base.SetOpacity(0.55)
+    }
+    discard TemplatesText(p, items, 40.0, 110.0, w - 80.0, 16.0, cells.TextsOf(["Invite Kicker|Together with their families"]))
+    discard TemplatesText(p, items, 30.0, 140.0, w - 60.0, 90.0, cells.TextsOf(["Invite Names|Amelia Hart", "Invite Names|and Samuel Okafor"]))
+    discard TemplatesText(p, items, 50.0, 236.0, w - 100.0, 40.0, cells.TextsOf(["Invite Text|request the pleasure of your company at the celebration of their marriage"]))
+    discard TemplatesHline(p, items, w / 2.0 - 40.0, 290.0, 80.0, rose, 1.0)
+    discard TemplatesText(p, items, 40.0, 304.0, w - 80.0, 70.0, cells.TextsOf(["Invite Detail|Saturday, 16 May 2026 at four o'clock", "Invite Text|Orchard House, Little Wenham"]))
+    discard TemplatesText(p, items, 40.0, 386.0, w - 80.0, 20.0, cells.TextsOf(["Invite Small|Dinner and dancing to follow. Kindly reply by 1 April."]))
+    return p
+}
+
+fn TemplatesPostcard() Publication {
+    const w = TemplatesMm(148.0)
+    const h = TemplatesMm(105.0)
+    const s = TemplatesSettings(w, h, TemplatesMm(7.0), TemplatesMm(3.0), "postcard-a6")
+    const p = PublicationCreate(s, 2)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Postcard"))
+    const ocean = TemplatesSwatch(p, "Ocean", 0.90, 0.35, 0.15, 0.05)
+    const tile = TemplatesSwatch(p, "Tile Yellow", 0.00, 0.20, 0.85, 0.00)
+    const terra = TemplatesSwatch(p, "Terra", 0.05, 0.60, 0.80, 0.05)
+    const ink = TemplatesSwatch(p, "Ink", 0.70, 0.60, 0.45, 0.60)
+    TemplatesPstyle(p, "Postcard Small", StyleSheetBasic(), .Some(TemplatesSans()), 11.0, 14.0, -1, 1, .Some(ColorRefPaper())).Chars().SetTracking(300.0)
+    p.Styles().FindParagraph("Postcard Small").Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Postcard Title", StyleSheetBasic(), .Some(TemplatesSerif()), 36.0, 38.0, -1, 1, .Some(ColorRefPaper()))
+    TemplatesPstyle(p, "Postcard Message", StyleSheetBasic(), .Some(TemplatesSerif()), 9.5, 14.0, -1, 0, .Some(strings.Copy(ink))).Chars().SetItalic(1)
+    discard TemplatesPstyle(p, "Postcard Label", StyleSheetBasic(), .Some(TemplatesSans()), 6.0, 8.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(ink)))
+    const b = TemplatesMm(3.0)
+    const m = TemplatesMm(7.0)
+    const front = p.Pages().At(0).Items()
+    const img = TemplatesPicture(p, front, -b, -b, w + 2.0 * b, h + 2.0 * b, ocean, tile)
+    img.base.SetName(i18n.TrIn("singularity-publish", "Photo"))
+    const sunc = TemplatesEllipse(p, front, w - 120.0, 30.0, 70.0, 70.0, tile)
+    sunc.base.SetOpacity(0.9)
+    const far = TemplatesEllipse(p, front, -8.0, h - 90.0, 280.0, 98.0, ColorRefSwatch("Ocean", 70.0))
+    far.base.SetOpacity(0.9)
+    const hill = TemplatesEllipse(p, front, w - 250.0, h - 110.0, 258.0, 118.0, terra)
+    hill.base.SetOpacity(0.95)
+    discard TemplatesText(p, front, m, m + 6.0, w - 2.0 * m - 90.0, 16.0, cells.TextsOf(["Postcard Small|Greetings from"]))
+    discard TemplatesText(p, front, m, m + 26.0, w - 2.0 * m - 90.0, 48.0, cells.TextsOf(["Postcard Title|Lisbon"]))
+    const back = p.Pages().At(1).Items()
+    const half = w / 2.0
+    discard TemplatesText(p, back, m, m, half - m - 12.0, h - 2.0 * m, cells.TextsOf(["Postcard Message|Dear Grandma, the trams here climb hills steeper than our street and every wall is covered in blue tiles. We ate custard tarts for breakfast twice. Wish you were here. Love, Nora"]))
+    discard TemplatesVline(p, back, half, m, h - 2.0 * m, ink, 0.5)
+    const stamp = TemplatesRect(p, back, w - m - 50.0, m, 50.0, 60.0, ColorRefNone())
+    stamp.base.SetStroke(NewStrokeWith(ink, 0.75))
+    stamp.base.Stroke().SetDash(DashKind.Dash)
+    discard TemplatesText(p, back, w - m - 50.0, m + 24.0, 50.0, 14.0, cells.TextsOf(["Postcard Label|Stamp"]))
+    for i in range(0, 4, 1) {
+        discard TemplatesHline(p, back, half + 12.0, f64.From(130 + i * 26), half - m - 12.0, ink, 0.5)
+    }
+    return p
+}
+
+fn TemplatesLetterhead() Publication {
+    const w = 595.28
+    const h = 841.89
+    const s = TemplatesSettings(w, h, TemplatesMm(22.0), TemplatesMm(3.0), "a4")
+    s.SetMarginTop(TemplatesMm(45.0))
+    s.SetMarginBottom(TemplatesMm(30.0))
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Letterhead"))
+    const plum = TemplatesSwatch(p, "Plum", 0.55, 0.90, 0.20, 0.25)
+    const lilac = TemplatesSwatch(p, "Lilac", 0.25, 0.35, 0.00, 0.00)
+    const graphite = TemplatesSwatch(p, "Graphite", 0.55, 0.45, 0.40, 0.55)
+    TemplatesPstyle(p, "Company", StyleSheetBasic(), .Some(TemplatesSans()), 18.0, 21.0, -1, 1, .Some(strings.Copy(plum))).Chars().SetTracking(40.0)
+    discard TemplatesPstyle(p, "Company Line", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 11.0, -1, 0, .Some(strings.Copy(graphite)))
+    discard TemplatesPstyle(p, "Address Block", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 11.0, TextAlign.Right.Value(), 0, .Some(strings.Copy(graphite)))
+    const letter = TemplatesPstyle(p, "Letter", StyleSheetBasic(), .Some(TemplatesSerif()), 10.5, 16.0, -1, 0, .Some(strings.Copy(graphite)))
+    letter.Para().SetSpaceAfter(9.0)
+    TemplatesPstyle(p, "Letter Line", "Letter", .None, 0.0, 0.0, -1, -1, .None).Para().SetSpaceAfter(0.0)
+    discard TemplatesPstyle(p, "Legal", StyleSheetBasic(), .Some(TemplatesSans()), 7.0, 10.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(graphite)))
+    const m = p.Masters().At(0)
+    const left = TemplatesMm(22.0)
+    const mark = TemplatesEllipse(p, m.Items(), left, TemplatesMm(16.0), 34.0, 34.0, plum)
+    mark.base.SetFill(NewFillLinear(lilac, plum, 45.0))
+    const dot = TemplatesEllipse(p, m.Items(), left + 22.0, TemplatesMm(16.0) - 4.0, 16.0, 16.0, lilac)
+    dot.base.SetOpacity(0.9)
+    discard TemplatesText(p, m.Items(), left + 46.0, TemplatesMm(16.0) + 1.0, 240.0, 36.0, cells.TextsOf(["Company|Aster & Vale", "Company Line|Landscape and garden design"]))
+    discard TemplatesText(p, m.Items(), w - left - 200.0, TemplatesMm(16.0), 200.0, 50.0, cells.TextsOf(["Address Block|7 Orchard Row, Bristol BS1 4QA", "Address Block|0117 555 0191", "Address Block|hello@asterandvale.example"]))
+    discard TemplatesHline(p, m.Items(), left, TemplatesMm(32.0), w - 2.0 * left, lilac, 1.0)
+    const band = TemplatesRect(p, m.Items(), -TemplatesMm(3.0), h - 10.0, w + TemplatesMm(6.0), 10.0 + TemplatesMm(3.0), plum)
+    band.base.SetFill(NewFillLinear(lilac, plum, 0.0))
+    discard TemplatesText(p, m.Items(), left, h - TemplatesMm(20.0), w - 2.0 * left, 24.0, cells.TextsOf(["Legal|Aster & Vale Ltd, registered in England no. 08812345. VAT GB 123 4567 89."]))
+    const r = p.MarginRect(0)
+    discard TemplatesText(p, p.Pages().At(0).Items(), r.X, r.Y, r.W, r.H, cells.TextsOf(["Letter|3 October 2026", "Letter Line|Ms Priya Nair", "Letter Line|22 Station Road", "Letter|Clevedon BS21 7RT", "Letter|Dear Ms Nair,", "Letter|Thank you for showing us your garden last week. We have attached two layouts for the lower terrace: one keeps the old pear tree at the centre of a gravel court, the other opens the view to the hills with a long, low hedge of hornbeam.", "Letter|Both options reuse the existing stone, which keeps the cost down and lets the new walls sit comfortably beside the house. We would suggest planting in late autumn so the roots settle over winter.", "Letter|If you would like to talk through either plan, we can meet on site any Tuesday this month.", "Letter|With best wishes,", "Letter Line|Helena Vale", "Letter|Director"]))
+    return p
+}
+
+fn TemplatesResume() Publication {
+    const w = 595.28
+    const h = 841.89
+    const s = TemplatesSettings(w, h, TemplatesMm(14.0), TemplatesMm(3.0), "a4")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Resume"))
+    const teal = TemplatesSwatch(p, "Deep Teal", 0.85, 0.35, 0.45, 0.35)
+    const mint = TemplatesSwatch(p, "Mint", 0.30, 0.00, 0.20, 0.00)
+    const ink = TemplatesSwatch(p, "Ink", 0.70, 0.60, 0.45, 0.65)
+    const sidebarText = TemplatesSwatch(p, "Pale", 0.10, 0.00, 0.05, 0.00)
+    TemplatesPstyle(p, "CV Name", StyleSheetBasic(), .Some(TemplatesSans()), 30.0, 34.0, -1, 1, .Some(strings.Copy(ink))).Chars().SetTracking(-10.0)
+    discard TemplatesPstyle(p, "CV Role", StyleSheetBasic(), .Some(TemplatesSans()), 12.0, 16.0, -1, 0, .Some(strings.Copy(teal)))
+    const sec = TemplatesPstyle(p, "CV Section", StyleSheetBasic(), .Some(TemplatesSans()), 10.0, 13.0, -1, 1, .Some(strings.Copy(teal)))
+    sec.Chars().SetCaps(1)
+    sec.Chars().SetTracking(200.0)
+    sec.Para().SetSpaceBefore(12.0)
+    sec.Para().SetSpaceAfter(6.0)
+    sec.Para().SetRuleBelow(.Some("0.75;" + mint + ";3"))
+    sec.Para().SetKeepNext(1)
+    const job = TemplatesPstyle(p, "CV Job", StyleSheetBasic(), .Some(TemplatesSans()), 10.5, 14.0, -1, 1, .Some(strings.Copy(ink)))
+    job.Para().SetKeepNext(1)
+    job.Para().SetSpaceBefore(4.0)
+    const dates = TemplatesPstyle(p, "CV Dates", StyleSheetBasic(), .Some(TemplatesSans()), 8.5, 12.0, -1, 0, .Some(strings.Copy(teal)))
+    dates.Chars().SetItalic(1)
+    dates.Para().SetKeepNext(1)
+    TemplatesPstyle(p, "CV Text", StyleSheetBasic(), .Some(TemplatesSans()), 9.0, 13.0, -1, 0, .Some(strings.Copy(ink))).Para().SetSpaceAfter(3.0)
+    discard TemplatesPstyle(p, "CV Bullet", "Bulleted List", .Some(TemplatesSans()), 9.0, 13.0, -1, 0, .Some(strings.Copy(ink)))
+    const sh = TemplatesPstyle(p, "Side Heading", StyleSheetBasic(), .Some(TemplatesSans()), 9.0, 12.0, -1, 1, .Some(strings.Copy(mint)))
+    sh.Chars().SetCaps(1)
+    sh.Chars().SetTracking(200.0)
+    sh.Para().SetSpaceBefore(12.0)
+    sh.Para().SetSpaceAfter(4.0)
+    TemplatesPstyle(p, "Side Text", StyleSheetBasic(), .Some(TemplatesSans()), 8.5, 12.5, -1, 0, .Some(strings.Copy(sidebarText))).Para().SetSpaceAfter(2.0)
+    const items = p.Pages().At(0).Items()
+    const b = TemplatesMm(3.0)
+    const side = 190.0
+    const m = TemplatesMm(14.0)
+    const bar = TemplatesRect(p, items, -b, -b, side + b, h + 2.0 * b, teal)
+    bar.base.SetFill(NewFillLinear(teal, TemplatesSwatch(p, "Night Teal", 0.95, 0.50, 0.55, 0.55), 90.0))
+    const photo = TemplatesPicture(p, items, side / 2.0 - 55.0, m + 6.0, 110.0, 110.0, mint, teal)
+    photo.base.SetShapeEllipse(true)
+    photo.base.SetStroke(NewStrokeWith(mint, 3.0))
+    discard TemplatesText(p, items, 22.0, 170.0, side - 44.0, h - 170.0 - m, cells.TextsOf(["Side Heading|Contact", "Side Text|lena.brandt@mail.example", "Side Text|+49 555 7788 12", "Side Text|Hamburg, Germany", "Side Heading|Skills", "Side Text|Editorial design", "Side Text|Typography and grids", "Side Text|Prepress and colour", "Side Text|Photo direction", "Side Text|Accessible documents", "Side Heading|Languages", "Side Text|German, native", "Side Text|English, fluent", "Side Text|Spanish, conversational", "Side Heading|Interests", "Side Text|Letterpress, cycling, bread"]))
+    const x = side + 26.0
+    const cw = w - x - m
+    discard TemplatesText(p, items, x, m + 6.0, cw, 72.0, cells.TextsOf(["CV Name|Lena Brandt", "CV Role|Senior Editorial Designer"]))
+    discard TemplatesText(p, items, x, m + 84.0, cw, h - m - 84.0 - m, cells.TextsOf(["CV Section|Profile", "CV Text|Editorial designer with twelve years of experience in magazines and annual reports. I build grids that survive deadlines, lead small teams and keep print and screen editions in step.", "CV Section|Experience", "CV Job|Art Director, Nordwind Magazine", "CV Dates|2019 to present, Hamburg", "CV Bullet|Redesigned the monthly edition and its tablet version", "CV Bullet|Cut prepress corrections by a third with shared styles", "CV Bullet|Lead a team of four designers and two photographers", "CV Job|Senior Designer, Hafen Reports", "CV Dates|2015 to 2019, Hamburg", "CV Bullet|Designed annual reports for listed companies", "CV Bullet|Introduced accessible PDF production", "CV Job|Designer, Studio Kranich", "CV Dates|2012 to 2015, Berlin", "CV Bullet|Books, catalogues and exhibition graphics", "CV Section|Education", "CV Job|BA Communication Design", "CV Dates|HAW Hamburg, 2008 to 2012", "CV Section|Awards", "CV Text|Type Directors Club certificate, 2021. European Design Award, silver, 2018."]))
+    return p
+}
+
+fn TemplatesCalendarYear() i32 {
+    const now = platform.DateTimeNowLocal()
+    return now.GetYear() + 1 if now.GetMonth() >= 9 else now.GetYear()
+}
+
+fn TemplatesCalendar() Publication {
+    const w = 841.89
+    const h = 595.28
+    const s = TemplatesSettings(w, h, TemplatesMm(12.0), TemplatesMm(3.0), "a4")
+    const p = PublicationCreate(s, 12)
+    const year = TemplatesCalendarYear()
+    p.Meta().SetTitle(i18n.Fill1(i18n.TrIn("singularity-publish", "Calendar %d"), format.I32(year)))
+    const teal = TemplatesSwatch(p, "Lagoon", 0.85, 0.10, 0.45, 0.05)
+    const sand = TemplatesSwatch(p, "Sand", 0.05, 0.10, 0.30, 0.00)
+    const ink = TemplatesSwatch(p, "Ink", 0.75, 0.60, 0.50, 0.65)
+    const mist = TemplatesSwatch(p, "Mist", 0.08, 0.02, 0.04, 0.00)
+    discard TemplatesPstyle(p, "Month", StyleSheetBasic(), .Some(TemplatesSans()), 34.0, 38.0, -1, 1, .Some(strings.Copy(teal)))
+    const yearStyle = TemplatesPstyle(p, "Year", StyleSheetBasic(), .Some(TemplatesSans()), 14.0, 17.0, -1, 0, .Some(strings.Copy(ink)))
+    yearStyle.Chars().SetTracking(200.0)
+    const weekdayStyle = TemplatesPstyle(p, "Weekday", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 10.0, TextAlign.Center.Value(), 1, .Some(ColorRefPaper()))
+    weekdayStyle.Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Day", StyleSheetBasic(), .Some(TemplatesSans()), 11.0, 13.0, TextAlign.Left.Value(), 1, .Some(strings.Copy(ink)))
+    const m = TemplatesMm(12.0)
+    const picW = w * 0.38
+    const monday = platform.DateTimeLocal(2024, 1, 1, 0, 0, 0.0)
+    for mo in range(1, 12 + 1, 1) {
+        const items = p.Pages().At(mo - 1).Items()
+        const first = platform.DateTimeLocal(year, mo, 1, 0, 0, 0.0)
+        const ph = TemplatesPicture(p, items, -TemplatesMm(3.0), -TemplatesMm(3.0), picW + TemplatesMm(3.0), h + TemplatesMm(6.0), sand, teal)
+        ph.base.SetName(i18n.TrIn("singularity-publish", "Photo"))
+        const gx = picW + m
+        const gw = w - picW - 2.0 * m
+        discard TemplatesText(p, items, gx, m - 6.0, gw, 58.0, cells.TextsOf(["Month|" + first.Format("%B")]))
+        discard TemplatesText(p, items, gx, m + 54.0, gw, 24.0, cells.TextsOf(["Year|" + format.I32(year)]))
+        const days = first.AddMonths(1).AddDays(-1).GetDayOfMonth()
+        const offset = first.GetDayOfWeek() - 1
+        const weeks = (offset + days + 6) / 7
+        const tb = NewTableItem(weeks + 1, 7)
+        tb.base.SetIdValue(p.NextId())
+        tb.base.SetX(gx)
+        tb.base.SetY(m + 86.0)
+        tb.base.SetW(gw)
+        tb.base.SetH(h - tb.base.Y() - m)
+        tb.base.SetLayer(p.DefaultLayer().IdValue())
+        tb.InitCells(p)
+        tb.RowH().Set(0, 20.0)
+        for r in range(1, weeks + 1, 1) {
+            tb.RowH().Set(r, (tb.base.H() - 20.0) / f64.From(weeks))
+        }
+        tb.SetHeaderRows(1)
+        tb.SetHeaderFill(strings.Copy(teal))
+        tb.SetAltFill(ColorRefNone())
+        tb.SetBorderColor(ColorRefSwatch("Lagoon", 35.0))
+        tb.SetBorderWidth(0.5)
+        for d in range(0, 7, 1) {
+            const st = tb.Cells().At(0).At(d).Story()
+            st.Paras().Clear()
+            st.Paras().Add(NewParagraphWithText(monday.AddDays(d).Format("%a"), "Weekday"))
+            tb.Cells().At(0).At(d).SetValign(1)
+        }
+        for day in range(1, days + 1, 1) {
+            const idx = offset + day - 1
+            const cell = tb.Cells().At(1 + idx / 7).At(idx % 7)
+            cell.Story().Paras().Clear()
+            cell.Story().Paras().Add(NewParagraphWithText(format.I32(day), "Day"))
+            if idx % 7 >= 5 {
+                cell.SetFill(strings.Copy(mist))
+            }
+        }
+        items.Add(tb.base.Clone())
+    }
+    return p
+}
+
+fn TemplatesEnvelope() Publication {
+    const w = TemplatesMm(220.0)
+    const h = TemplatesMm(110.0)
+    const s = TemplatesSettings(w, h, TemplatesMm(10.0), 0.0, "env-dl")
+    s.SetUnits("mm")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Envelope"))
+    const forest = TemplatesSwatch(p, "Forest", 0.80, 0.20, 0.75, 0.30)
+    const ink = TemplatesSwatch(p, "Ink", 0.70, 0.60, 0.50, 0.65)
+    discard TemplatesPstyle(p, "Sender", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 10.5, -1, 0, .Some(strings.Copy(ink)))
+    discard TemplatesPstyle(p, "Sender Name", "Sender", .Some(TemplatesSans()), 9.0, 11.0, -1, 1, .Some(strings.Copy(forest)))
+    discard TemplatesPstyle(p, "Recipient", StyleSheetBasic(), .Some(TemplatesSans()), 11.0, 15.0, -1, 0, .Some(strings.Copy(ink)))
+    const items = p.Pages().At(0).Items()
+    const m = TemplatesMm(10.0)
+    const leaf = TemplatesShape(p, items, ShapeKind.Ellipse, m, m, 18.0, 18.0, forest)
+    leaf.base.SetName(i18n.TrIn("singularity-publish", "Logo"))
+    discard TemplatesText(p, items, m + 26.0, m - 2.0, 200.0, 52.0, cells.TextsOf(["Sender Name|Greenway Gardens", "Sender|14 Orchard Lane", "Sender|Bristol BS1 4DJ"]))
+    discard TemplatesText(p, items, w * 0.45, h * 0.48, w * 0.5 - m, 70.0, cells.TextsOf(["Recipient|Ms Helen Carter", "Recipient|22 Riverside Walk", "Recipient|Oxford OX1 2AB"]))
+    const stamp = TemplatesRect(p, items, w - m - 50.0, m, 50.0, 60.0, ColorRefNone())
+    stamp.base.SetStroke(NewStrokeWith(ink, 0.75))
+    stamp.base.Stroke().SetDash(DashKind.Dash)
+    stamp.base.SetName(i18n.TrIn("singularity-publish", "Stamp"))
+    discard TemplatesHline(p, items, m, h - m, 120.0, forest, 2.0)
+    return p
+}
+
+fn TemplatesLabels() Publication {
+    const w = TemplatesMm(70.0)
+    const h = TemplatesMm(37.0)
+    const s = TemplatesSettings(w, h, TemplatesMm(4.0), 0.0, "custom")
+    s.SetImpose("nup:3x8:a4")
+    s.SetUnits("mm")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Address Labels"))
+    const berry = TemplatesSwatch(p, "Berry", 0.20, 0.90, 0.30, 0.10)
+    const ink = TemplatesSwatch(p, "Ink", 0.70, 0.60, 0.50, 0.65)
+    discard TemplatesPstyle(p, "Label Name", StyleSheetBasic(), .Some(TemplatesSans()), 10.0, 12.0, -1, 1, .Some(strings.Copy(ink)))
+    discard TemplatesPstyle(p, "Label Line", StyleSheetBasic(), .Some(TemplatesSans()), 8.5, 10.5, -1, 0, .Some(strings.Copy(ink)))
+    const items = p.Pages().At(0).Items()
+    const m = TemplatesMm(4.0)
+    discard TemplatesRect(p, items, 0.0, 0.0, TemplatesMm(3.0), h, berry)
+    discard TemplatesText(p, items, m + TemplatesMm(2.0), m, w - 2.0 * m - TemplatesMm(2.0), h - 2.0 * m, cells.TextsOf(["Label Name|Helen Carter", "Label Line|22 Riverside Walk", "Label Line|Oxford OX1 2AB", "Label Line|United Kingdom"]))
+    discard TemplatesEllipse(p, items, w - m - 10.0, m, 10.0, 10.0, berry)
+    discard TemplatesEllipse(p, items, w - m - 22.0, m + 2.0, 6.0, 6.0, ColorRefSwatch("Berry", 50.0))
+    discard TemplatesHline(p, items, m + TemplatesMm(2.0), h - m, w - 2.0 * m - TemplatesMm(2.0), ColorRefSwatch("Berry", 40.0), 0.5)
+    return p
+}
+
+fn TemplatesInvoice() Publication {
+    const w = 595.28
+    const h = 841.89
+    const s = TemplatesSettings(w, h, TemplatesMm(18.0), 0.0, "a4")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Invoice"))
+    const navy = TemplatesSwatch(p, "Navy", 0.95, 0.75, 0.20, 0.25)
+    const ink = TemplatesSwatch(p, "Ink", 0.70, 0.60, 0.50, 0.65)
+    const pale = TemplatesSwatch(p, "Pale", 0.06, 0.02, 0.00, 0.00)
+    const titleStyle = TemplatesPstyle(p, "Invoice Title", StyleSheetBasic(), .Some(TemplatesSans()), 28.0, 32.0, TextAlign.Right.Value(), 1, .Some(strings.Copy(navy)))
+    titleStyle.Chars().SetTracking(100.0)
+    discard TemplatesPstyle(p, "Invoice Company", StyleSheetBasic(), .Some(TemplatesSans()), 14.0, 17.0, -1, 1, .Some(strings.Copy(navy)))
+    discard TemplatesPstyle(p, "Invoice Text", StyleSheetBasic(), .Some(TemplatesSans()), 9.0, 13.0, -1, 0, .Some(strings.Copy(ink)))
+    discard TemplatesPstyle(p, "Invoice Right", "Invoice Text", .None, 0.0, 0.0, TextAlign.Right.Value(), -1, .None)
+    const headStyle = TemplatesPstyle(p, "Invoice Head", StyleSheetBasic(), .Some(TemplatesSans()), 8.5, 11.0, -1, 1, .Some(ColorRefPaper()))
+    headStyle.Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Invoice Total", StyleSheetBasic(), .Some(TemplatesSans()), 12.0, 15.0, TextAlign.Right.Value(), 1, .Some(strings.Copy(navy)))
+    const items = p.Pages().At(0).Items()
+    const r = p.MarginRect(0)
+    discard TemplatesText(p, items, r.X, r.Y, r.W / 2.0, 64.0, cells.TextsOf(["Invoice Company|Northwind Studio", "Invoice Text|8 Harbour Street, Leith EH6 6QL", "Invoice Text|hello@northwind.example"]))
+    discard TemplatesText(p, items, r.X + r.W / 2.0, r.Y, r.W / 2.0, 40.0, cells.TextsOf(["Invoice Title|INVOICE"]))
+    discard TemplatesText(p, items, r.X + r.W / 2.0, r.Y + 44.0, r.W / 2.0, 44.0, cells.TextsOf(["Invoice Right|Invoice number 2026-041", "Invoice Right|Date 29 September 2026"]))
+    discard TemplatesHline(p, items, r.X, r.Y + 100.0, r.W, navy, 1.5)
+    discard TemplatesText(p, items, r.X, r.Y + 112.0, r.W / 2.0, 60.0, cells.TextsOf(["Invoice Text|**Bill to**", "Invoice Text|Harbour Bakery Ltd", "Invoice Text|3 Quay Road, Leith EH6 7AB"]))
+    const rows = values.GridOf<String>(cells.TextsOf(["Description", "Qty", "Price", "Amount", "Logo design and brand guide", "1", "850.00", "850.00", "Menu layout, A4 two sides", "1", "320.00", "320.00", "Window sign, printed", "2", "45.00", "90.00", "Business cards, 500", "1", "60.00", "60.00", "", "", "", ""]), 4)
+    const nr = rows.Rows()
+    const tb = NewTableItem(nr, 4)
+    tb.base.SetIdValue(p.NextId())
+    tb.base.SetX(r.X)
+    tb.base.SetY(r.Y + 190.0)
+    tb.base.SetW(r.W)
+    tb.base.SetH(f64.From(nr * 26))
+    tb.base.SetLayer(p.DefaultLayer().IdValue())
+    tb.InitCells(p)
+    tb.ColW().Set(0, r.W - 210.0)
+    tb.ColW().Set(1, 50.0)
+    tb.ColW().Set(2, 80.0)
+    tb.ColW().Set(3, 80.0)
+    tb.SetHeaderFill(strings.Copy(navy))
+    tb.SetAltFill(strings.Copy(pale))
+    tb.SetBorderColor(ColorRefSwatch("Navy", 30.0))
+    tb.SetBorderWidth(0.5)
+    for i in range(0, nr, 1) {
+        for c in range(0, 4, 1) {
+            const st = tb.Cells().At(i).At(c).Story()
+            st.Paras().Clear()
+            st.Paras().Add(NewParagraphWithText(rows.At(i, c), "Invoice Head" if i == 0 else ("Invoice Text" if c == 0 else "Invoice Right")))
+            tb.Cells().At(i).At(c).SetValign(1)
+        }
+    }
+    items.Add(tb.base.Clone())
+    const ty = tb.base.Y() + tb.base.H() + 16.0
+    discard TemplatesText(p, items, r.X + r.W / 2.0, ty, r.W / 2.0, 54.0, cells.TextsOf(["Invoice Right|Subtotal 1,320.00", "Invoice Right|VAT 20% 264.00", "Invoice Total|Total due 1,584.00"]))
+    discard TemplatesText(p, items, r.X, r.Y + r.H - 40.0, r.W, 40.0, cells.TextsOf(["Invoice Text|Payment within 30 days to account GB00 NWBK 6016 1331 9268 19. Thank you for your business."]))
+    return p
+}
+
+fn TemplatesGiftCertificate() Publication {
+    const w = TemplatesMm(210.0)
+    const h = TemplatesMm(99.0)
+    const s = TemplatesSettings(w, h, TemplatesMm(8.0), TemplatesMm(3.0), "dl-card")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Gift Certificate"))
+    const wine = TemplatesSwatch(p, "Wine", 0.30, 0.95, 0.60, 0.35)
+    const gold = TemplatesSwatch(p, "Gold", 0.10, 0.30, 0.90, 0.05)
+    const cream = TemplatesSwatch(p, "Cream", 0.00, 0.03, 0.12, 0.00)
+    discard TemplatesPstyle(p, "Gift Title", StyleSheetBasic(), .Some(TemplatesSerif()), 26.0, 30.0, -1, 1, .Some(strings.Copy(wine)))
+    discard TemplatesPstyle(p, "Gift Text", StyleSheetBasic(), .Some(TemplatesSans()), 9.0, 13.0, -1, 0, .Some(strings.Copy(wine)))
+    discard TemplatesPstyle(p, "Gift Amount", StyleSheetBasic(), .Some(TemplatesSerif()), 30.0, 34.0, TextAlign.Center.Value(), 1, .Some(ColorRefPaper()))
+    discard TemplatesPstyle(p, "Gift Small", StyleSheetBasic(), .Some(TemplatesSans()), 7.0, 9.0, TextAlign.Center.Value(), 0, .Some(ColorRefPaper()))
+    const items = p.Pages().At(0).Items()
+    const b = TemplatesMm(3.0)
+    const m = TemplatesMm(8.0)
+    discard TemplatesRect(p, items, -b, -b, w + 2.0 * b, h + 2.0 * b, cream)
+    const stub = TemplatesMm(55.0)
+    const band = TemplatesRect(p, items, w - stub, -b, stub + b, h + 2.0 * b, wine)
+    band.base.SetName(i18n.TrIn("singularity-publish", "Stub"))
+    const cut = TemplatesVline(p, items, w - stub, 0.0, h, gold, 1.0)
+    cut.base.Stroke().SetDash(DashKind.Dash)
+    const frame = TemplatesRect(p, items, m, m, w - stub - 2.0 * m, h - 2.0 * m, ColorRefNone())
+    frame.base.SetStroke(NewStrokeWith(gold, 1.5))
+    discard TemplatesText(p, items, m + 14.0, m + 12.0, w - stub - 2.0 * m - 28.0, 36.0, cells.TextsOf(["Gift Title|Gift Certificate"]))
+    discard TemplatesText(p, items, m + 14.0, m + 56.0, w - stub - 2.0 * m - 28.0, 110.0, cells.TextsOf(["Gift Text|For **Anna Rossi**", "Gift Text|From **The Book Nook**", "Gift Text|Redeem in store before 31 December 2026.", "Gift Text|Number 0142"]))
+    discard TemplatesText(p, items, w - stub + 8.0, h / 2.0 - 30.0, stub - 16.0, 40.0, cells.TextsOf(["Gift Amount|€50"]))
+    discard TemplatesText(p, items, w - stub + 8.0, h / 2.0 + 14.0, stub - 16.0, 30.0, cells.TextsOf(["Gift Small|Number 0142"]))
+    return p
+}
+
+fn TemplatesSign() Publication {
+    const w = 841.89
+    const h = 595.28
+    const s = TemplatesSettings(w, h, TemplatesMm(15.0), 0.0, "a4")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Sign"))
+    const red = TemplatesSwatch(p, "Signal Red", 0.00, 0.95, 0.85, 0.05)
+    const ink = TemplatesSwatch(p, "Ink", 0.70, 0.60, 0.50, 0.65)
+    discard TemplatesPstyle(p, "Sign Big", StyleSheetBasic(), .Some(TemplatesSans()), 120.0, 130.0, TextAlign.Center.Value(), 1, .Some(ColorRefPaper()))
+    discard TemplatesPstyle(p, "Sign Line", StyleSheetBasic(), .Some(TemplatesSans()), 30.0, 38.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(ink)))
+    const items = p.Pages().At(0).Items()
+    const r = p.MarginRect(0)
+    const band = TemplatesRect(p, items, r.X, r.Y, r.W, 220.0, red)
+    band.base.SetCorner(CornerKind.Rounded)
+    band.base.SetCornerRadius(18.0)
+    const big = TemplatesText(p, items, r.X, r.Y + 30.0, r.W, 160.0, cells.TextsOf(["Sign Big|CLOSED"]))
+    big.SetValign(1)
+    discard TemplatesText(p, items, r.X, r.Y + 250.0, r.W, r.H - 250.0, cells.TextsOf(["Sign Line|Back at 2 pm", "Sign Line|Parcels next door at number 16"]))
+    discard TemplatesHline(p, items, r.X + r.W / 2.0 - 120.0, r.Y + r.H - 20.0, 240.0, red, 3.0)
+    const dot = TemplatesEllipse(p, items, r.X + 20.0, r.Y + 20.0, 24.0, 24.0, ColorRefPaper())
+    dot.base.SetName(i18n.TrIn("singularity-publish", "Accent"))
+    return p
+}
+
+fn TemplatesBanner() Publication {
+    const w = f64.From(72 * 72)
+    const h = f64.From(24 * 72)
+    const s = TemplatesSettings(w, h, 72.0, 18.0, "banner-2x6")
+    s.SetUnits("in")
+    const p = PublicationCreate(s, 1)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Banner"))
+    const sun = TemplatesSwatch(p, "Sunflower", 0.00, 0.25, 0.95, 0.00)
+    const grape = TemplatesSwatch(p, "Grape", 0.75, 0.95, 0.10, 0.05)
+    discard TemplatesPstyle(p, "Banner Title", StyleSheetBasic(), .Some(TemplatesSans()), 400.0, 440.0, TextAlign.Center.Value(), 1, .Some(strings.Copy(grape)))
+    discard TemplatesPstyle(p, "Banner Line", StyleSheetBasic(), .Some(TemplatesSans()), 150.0, 170.0, TextAlign.Center.Value(), 0, .Some(strings.Copy(grape)))
+    const items = p.Pages().At(0).Items()
+    const b = 18.0
+    const bg = TemplatesRect(p, items, -b, -b, w + 2.0 * b, h + 2.0 * b, sun)
+    bg.base.SetFill(NewFillLinear(sun, ColorRefSwatch("Sunflower", 60.0), 90.0))
+    const t = TemplatesText(p, items, 72.0, 150.0, w - 144.0, 620.0, cells.TextsOf(["Banner Title|WELCOME HOME"]))
+    t.SetValign(1)
+    discard TemplatesText(p, items, 72.0, 900.0, w - 144.0, 300.0, cells.TextsOf(["Banner Line|Grand opening, Saturday 10 am"]))
+    for i in range(0, 2, 1) {
+        const star = TemplatesShape(p, items, ShapeKind.Star, 160.0 if i == 0 else w - 460.0, 1250.0, 300.0, 300.0, grape)
+        star.base.SetOpacity(0.85)
+    }
+    return p
+}
+
+fn TemplatesProgram() Publication {
+    const w = TemplatesMm(148.0)
+    const h = TemplatesMm(210.0)
+    const s = TemplatesSettings(w, h, TemplatesMm(12.0), TemplatesMm(3.0), "a5")
+    s.SetFacing(true)
+    s.SetMarginInside(TemplatesMm(15.0))
+    s.SetMarginOutside(TemplatesMm(12.0))
+    s.SetMarginTop(TemplatesMm(18.0))
+    s.SetMarginBottom(TemplatesMm(16.0))
+    const p = PublicationCreate(s, 4)
+    p.Meta().SetTitle(i18n.TrIn("singularity-publish", "Open Source Summit Programme"))
+    const blue = TemplatesSwatch(p, "Signal Blue", 0.90, 0.60, 0.00, 0.00)
+    const lime = TemplatesSwatch(p, "Lime", 0.35, 0.00, 0.90, 0.00)
+    const night = TemplatesSwatch(p, "Night", 0.90, 0.80, 0.40, 0.60)
+    const fog = TemplatesSwatch(p, "Fog", 0.06, 0.03, 0.00, 0.00)
+    TemplatesPstyle(p, "Prog Title", StyleSheetBasic(), .Some(TemplatesSans()), 30.0, 32.0, -1, 1, .Some(ColorRefPaper())).Chars().SetTracking(-20.0)
+    TemplatesPstyle(p, "Prog Date", StyleSheetBasic(), .Some(TemplatesSans()), 11.0, 15.0, -1, 1, .Some(strings.Copy(lime))).Chars().SetCaps(1)
+    p.Styles().FindParagraph("Prog Date").Chars().SetTracking(150.0)
+    TemplatesPstyle(p, "Prog Heading", "Heading 2", .Some(TemplatesSans()), 16.0, 20.0, -1, 1, .Some(strings.Copy(blue))).Para().SetSpaceAfter(6.0)
+    TemplatesPstyle(p, "Prog Body", "Body Text", .Some(TemplatesSans()), 9.0, 13.5, TextAlign.Left.Value(), 0, .Some(strings.Copy(night))).Para().SetSpaceAfter(6.0)
+    TemplatesPstyle(p, "Cell Head", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 10.0, -1, 1, .Some(ColorRefPaper())).Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Cell Text", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 10.0, -1, 0, .Some(strings.Copy(night)))
+    TemplatesPstyle(p, "Running Head", StyleSheetBasic(), .Some(TemplatesSans()), 7.0, 9.0, -1, 1, .Some(strings.Copy(blue))).Chars().SetCaps(1)
+    discard TemplatesPstyle(p, "Folio", StyleSheetBasic(), .Some(TemplatesSans()), 8.0, 10.0, TextAlign.Right.Value(), 1, .Some(strings.Copy(blue)))
+    discard TemplatesPstyle(p, "Folio Left", "Folio", .None, 0.0, 0.0, TextAlign.Left.Value(), -1, .None)
+    const m = p.Masters().At(0)
+    const fy = h - s.MarginBottom() + 14.0
+    discard TemplatesText(p, m.Items(), w - s.MarginOutside() - 50.0, fy, 50.0, 14.0, cells.TextsOf(["Folio|{page}"]))
+    discard TemplatesText(p, m.LeftItems(), s.MarginOutside(), fy, 50.0, 14.0, cells.TextsOf(["Folio Left|{page}"]))
+    discard TemplatesText(p, m.Items(), s.MarginInside(), s.MarginTop() - 22.0, 200.0, 12.0, cells.TextsOf(["Running Head|Open Source Summit 2026"]))
+    discard TemplatesText(p, m.LeftItems(), s.MarginOutside(), s.MarginTop() - 22.0, 200.0, 12.0, cells.TextsOf(["Running Head|Programme"]))
+    discard TemplatesHline(p, m.Items(), s.MarginInside(), s.MarginTop() - 8.0, w - s.MarginInside() - s.MarginOutside(), lime, 1.0)
+    discard TemplatesHline(p, m.LeftItems(), s.MarginOutside(), s.MarginTop() - 8.0, w - s.MarginInside() - s.MarginOutside(), lime, 1.0)
+    const cover = p.Pages().At(0)
+    cover.SetHideMaster(true)
+    const b = TemplatesMm(3.0)
+    const bg = TemplatesRect(p, cover.Items(), -b, -b, w + b, h + 2.0 * b, night)
+    bg.base.SetFill(NewFillLinear(blue, night, 100.0))
+    const hx = TemplatesShape(p, cover.Items(), ShapeKind.Polygon, w - 212.0, 40.0, 220.0, 220.0, lime)
+    hx.SetSides(6)
+    hx.base.SetOpacity(0.85)
+    const hx2 = TemplatesShape(p, cover.Items(), ShapeKind.Polygon, w - 120.0, 220.0, 120.0, 120.0, ColorRefNone())
+    hx2.SetSides(6)
+    hx2.base.SetStroke(NewStrokeWith(ColorRefPaper(), 2.0))
+    discard TemplatesText(p, cover.Items(), TemplatesMm(12.0), h - 250.0, w - TemplatesMm(24.0), 110.0, cells.TextsOf(["Prog Title|Open Source Summit"]))
+    discard TemplatesText(p, cover.Items(), TemplatesMm(12.0), h - 140.0, w - TemplatesMm(24.0), 50.0, cells.TextsOf(["Prog Date|12 to 13 June 2026", "Prog Date|Congress Hall, Tallinn"]))
+    const r1 = p.MarginRect(1)
+    discard TemplatesText(p, p.Pages().At(1).Items(), r1.X, r1.Y, r1.W, r1.H - 166.0, cells.TextsOf(["Prog Heading|Welcome", "Prog Body|Two days, three rooms and more than forty talks about building software in the open. Whether you maintain a large project or have just sent your first patch, there is a session for you.", "Prog Body|Doors open at eight thirty each morning. Coffee is served in the foyer, lunch in the garden hall, and the hallway track runs all day in the library corner.", "Prog Heading|Good to know", "Prog Body|Wi-Fi: summit-guest. Talks are recorded and published within a week. Please wear your badge at all times and follow the code of conduct printed on the back page.", "Prog Body|Quiet room: second floor, room 204. First aid: ask any volunteer in a lime shirt.", "Prog Heading|Getting there", "Prog Body|Trams 2 and 4 stop outside the hall. Bicycle racks are behind the east entrance, and the harbour car park is a five minute walk."]))
+    const kp = TemplatesPicture(p, p.Pages().At(1).Items(), r1.X, r1.Y + r1.H - 150.0, r1.W, 150.0, lime, blue)
+    kp.base.SetCorner(CornerKind.Rounded)
+    kp.base.SetCornerRadius(6.0)
+    kp.base.SetName(i18n.TrIn("singularity-publish", "Keynote Photo"))
+    const r2 = p.MarginRect(2)
+    const pg2 = p.Pages().At(2).Items()
+    discard TemplatesText(p, pg2, r2.X, r2.Y, r2.W, 26.0, cells.TextsOf(["Prog Heading|Friday schedule"]))
+    const rows = values.GridOf<String>(cells.TextsOf(["Time", "Session", "Room", "09:00", "Opening keynote: twenty years of shared code", "Main", "10:00", "Funding maintainers without burning out", "Main", "10:00", "Writing a font rasteriser from scratch", "Lab", "11:30", "Accessible desktops for everyone", "Main", "11:30", "Hands-on: packaging with reproducible builds", "Lab", "13:00", "Lunch in the garden hall", "Garden", "14:00", "Security audits on a volunteer budget", "Main", "15:30", "Lightning talks", "Main", "17:00", "Community awards and closing", "Main"]), 3)
+    const nr = rows.Rows()
+    const tb = NewTableItem(nr, 3)
+    tb.base.SetIdValue(p.NextId())
+    tb.base.SetX(r2.X)
+    tb.base.SetY(r2.Y + 32.0)
+    tb.base.SetW(r2.W)
+    tb.base.SetH(f64.From(nr * 30))
+    tb.base.SetLayer(p.DefaultLayer().IdValue())
+    tb.InitCells(p)
+    tb.ColW().Set(0, 42.0)
+    tb.ColW().Set(2, 44.0)
+    tb.ColW().Set(1, r2.W - 86.0)
+    tb.SetHeaderFill(strings.Copy(blue))
+    tb.SetAltFill(strings.Copy(fog))
+    tb.SetBorderColor(ColorRefSwatch("Signal Blue", 30.0))
+    tb.SetBorderWidth(0.5)
+    for r in range(0, nr, 1) {
+        for c in range(0, 3, 1) {
+            const st = tb.Cells().At(r).At(c).Story()
+            st.Paras().Clear()
+            st.Paras().Add(NewParagraphWithText(rows.At(r, c), "Cell Head" if r == 0 else "Cell Text"))
+            tb.Cells().At(r).At(c).SetValign(1)
+        }
+    }
+    pg2.Add(tb.base.Clone())
+    const note = TemplatesRect(p, pg2, r2.X, tb.base.Y() + tb.base.H() + 16.0, r2.W, 60.0, fog)
+    note.base.SetCorner(CornerKind.Rounded)
+    note.base.SetCornerRadius(6.0)
+    const nt = TemplatesText(p, pg2, r2.X + 10.0, tb.base.Y() + tb.base.H() + 22.0, r2.W - 20.0, 48.0, cells.TextsOf(["Prog Body|Saturday brings workshops all day in the Lab and the contributor sprint in the library. Sign up at the registration desk."]))
+    nt.SetValign(1)
+    const r3 = p.MarginRect(3)
+    const pg3 = p.Pages().At(3).Items()
+    const map = TemplatesPicture(p, pg3, r3.X, r3.Y, r3.W, 180.0, fog, lime)
+    map.base.SetCorner(CornerKind.Rounded)
+    map.base.SetCornerRadius(6.0)
+    map.base.SetName(i18n.TrIn("singularity-publish", "Venue Map"))
+    discard TemplatesText(p, pg3, r3.X, r3.Y + 196.0, r3.W, r3.H - 196.0, cells.TextsOf(["Prog Heading|Code of conduct", "Prog Body|Be kind, be patient and assume good intent. Harassment of any kind is not welcome. If something makes you uncomfortable, talk to a volunteer or write to safety@summit.example.", "Prog Heading|Thank you", "Prog Body|The summit is run by volunteers and supported by the city library, the technical university and the members of the association."]))
+    return p
+}

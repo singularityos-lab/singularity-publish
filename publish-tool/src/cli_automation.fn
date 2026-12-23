@@ -1,0 +1,438 @@
+package main
+
+import publish
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.text as strings
+
+struct headlessHostData {
+    pubValue publish.Publication
+    page i32
+    log cells.Writer
+}
+
+struct HeadlessHost implements cells.Handle<HeadlessHost> {
+    cell cells.Cell<headlessHostData>
+
+    fn Clone(self) HeadlessHost { HeadlessHost { cell = self.cell.Clone() } }
+
+    /// The steps a macro asks of it.
+    fn Host(self) publish.MacroHost {
+        const step0 = self.Clone()
+        const step1 = self.Clone()
+        const step2 = self.Clone()
+        const step3 = self.Clone()
+        const step4 = self.Clone()
+        const step5 = self.Clone()
+        const step6 = self.Clone()
+        const step7 = self.Clone()
+        const step8 = self.Clone()
+        const step9 = self.Clone()
+        const step10 = self.Clone()
+        publish.NewMacroHost(
+            fn() publish.Publication capture($step0) { step0.Publication() },
+            fn(name String, param Option<String>) bool capture($step1) { step1.RunAction(name, param) },
+            fn(text String) void capture($step2) { step2.InsertText(text) },
+            fn(index i32) void capture($step3) { step3.GoToPage(index) },
+            fn(items cells.List<publish.Item>) void capture($step4) { step4.SelectItems(items) },
+            fn(index i32) cells.List<publish.Item> capture($step5) { step5.PageItems(index) },
+            fn(key String, value String) void capture($step6) { step6.FormatChars(key, value) },
+            fn(name String) void capture($step7) { step7.ApplyStyle(name) },
+            fn(path String) Result<bool, values.Fault> capture($step8) { step8.ExportPdf(path) },
+            fn() void capture($step9) { step9.Changed() },
+            fn(text String) void capture($step10) { step10.Message(text) }
+        )
+    }
+
+    fn Same(self, other HeadlessHost) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) publish.Publication { cells.Read(self.cell, fn(data headlessHostData) publish.Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value publish.Publication) void { self.cell.Edit(fn(&data headlessHostData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data headlessHostData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data headlessHostData) void capture(value) { data.page = value }) }
+
+    fn Log(self) cells.Writer { cells.Read(self.cell, fn(data headlessHostData) cells.Writer { data.log.Clone() }) }
+
+    fn SetLog(self, value cells.Writer) void { self.cell.Edit(fn(&data headlessHostData) void capture(value) { data.log = value.Clone() }) }
+
+    fn Publication(self) publish.Publication {
+        return self.Pub()
+    }
+
+    fn RunAction(self, name String, param Option<String>) bool {
+        if name == "add-page" {
+            discard self.Pub().AddPage(-1, self.Pub().Pages().At(self.Pub().Pages().Size() - 1).Master() if self.Pub().Pages().Size() > 0 else "")
+            return true
+        }
+        if name == "update-toc" {
+            if !self.Pub().Toc().IsNull() {
+                discard publish.TocUpdate(self.Pub(), self.Pub().Toc())
+            }
+            return true
+        }
+        if name == "update-index" {
+            if !self.Pub().Index().IsNull() {
+                discard publish.IndexBuilderGenerate(self.Pub(), self.Pub().Index())
+            }
+            return true
+        }
+        if name == "update-endnotes" {
+            discard publish.FootnotesUpdateEndnotes(self.Pub(), i18n.TrIn("singularity-publish", "Notes"))
+            return true
+        }
+        if name == "update-tables" {
+            discard publish.LinkedTablesUpdateAll(self.Pub(), false)
+            return true
+        }
+        if name == "update-styles" {
+            discard publish.TableStylesUpdateAll(self.Pub())
+            return true
+        }
+        self.Log().Append(i18n.Fill1(i18n.TrIn("singularity-publish", "Action \"%s\" needs the window and was skipped"), name) + "\n")
+        return false
+    }
+
+    fn InsertText(self, text String) void {
+        if self.Page() < 0 || self.Page() >= self.Pub().Pages().Size() return
+        for it in self.Pub().Pages().At(self.Page()).Items().Items() {
+            const t = it.AsTextFrame()
+            if t.IsNull() continue
+            const st = self.Pub().Story(t.Story())
+            discard st.InsertText(st.EndPos(), text, publish.NoRun())
+            return
+        }
+    }
+
+    fn GoToPage(self, index i32) void {
+        self.SetPage(numeric.ClampInt(index, 0, numeric.MaxInt(0, self.Pub().Pages().Size() - 1)))
+    }
+
+    fn SelectItems(self, items cells.List<publish.Item>) void {
+
+    }
+
+    fn PageItems(self, index i32) cells.List<publish.Item> {
+        return self.Pub().Pages().At(index).Items() if index >= 0 && index < self.Pub().Pages().Size() else cells.Handles<publish.Item>()
+    }
+
+    fn FormatChars(self, key String, valueValue String) void {
+
+    }
+
+    fn ApplyStyle(self, name String) void {
+
+    }
+
+    fn ExportPdf(self, path String) Result<bool, values.Fault> {
+        const got = publish.NewExporter(self.Pub(), publish.NewExportOptions()).ExportPdf(path) else fault { return .Err(fault) }
+        .Ok(true)
+    }
+
+    fn Changed(self) void {
+
+    }
+
+    fn Message(self, text String) void {
+        self.Log().Append(text + "\n")
+    }
+}
+
+fn NoHeadlessHost() HeadlessHost { HeadlessHost { cell = cells.NullCell<headlessHostData>() } }
+
+fn headlessHostFields() headlessHostData {
+
+    headlessHostData {
+        pubValue = publish.NoPublication()
+        page = 0
+        log = cells.NewWriter()
+    }
+}
+
+fn freshHeadlessHost() HeadlessHost { HeadlessHost { cell = cells.NewCell(headlessHostFields()) } }
+
+fn NewHeadlessHost(pubValue publish.Publication) HeadlessHost {
+    const made = freshHeadlessHost()
+    made.SetPub(pubValue.Clone())
+    made
+}
+
+struct automationData {
+    made bool
+}
+
+struct Automation implements cells.Handle<Automation> {
+    cell cells.Cell<automationData>
+
+    fn Clone(self) Automation { Automation { cell = self.cell.Clone() } }
+
+    fn Same(self, other Automation) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoAutomation() Automation { Automation { cell = cells.NullCell<automationData>() } }
+
+fn automationFields() automationData {
+
+    automationData {
+        made = true
+    }
+}
+
+fn freshAutomation() Automation {
+
+    Automation { cell = cells.NewCell(automationFields()) }
+}
+
+fn NewAutomation() Automation {
+    const made = freshAutomation()
+    made
+}
+
+fn AutomationUsage() String { "Usage: publish-tool DOCUMENT [options]\n\nOptions:\n  --run FILE            Run a Publish macro (the same language as Tools, Macros)\n  --set-text NAME=TEXT  Replace the text of the frame called NAME\n  --update              Update table of contents, index, endnotes and linked tables\n  --preflight [PROFILE] Print preflight problems; exit status 3 when there are errors\n  --export FILE         Export by extension: pdf, epub, idml, sla, html, png or spub\n  --pdfx VERSION        With --export FILE.pdf: x1a, x3 or x4\n  --save [FILE]         Save the document (or a copy)\n" }
+
+fn AutomationOpen(path String) Result<publish.Publication, values.Fault> {
+    var data = values.NoOctets()
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    data = got.Clone()
+    var note Option<String> = .None
+    var result String = ""
+    const got2 = publish.DocumentLoadBytes(data, path, &result) else fault { return .Err(fault) }
+    note = .Some(strings.Copy(result))
+    const p = got2.Clone()
+    p.SetBaseDir(values.DirectoryName(path))
+    p.SetFileName(values.BaseName(path))
+    return .Ok(p)
+}
+
+fn AutomationExport(p publish.Publication, path String, pdfx String) Result<bool, values.Fault> {
+    const ext = cells.Substring(values.Down(path), values.LastIndexOf(path, ".", 0) + 1, -1)
+    if ext == "pdf" {
+        const o = publish.NewExportOptions()
+        if pdfx == "x1a" {
+            o.SetColorMode(publish.ColorMode.Pdfx1a)
+        } else {
+            if pdfx == "x3" {
+                o.SetColorMode(publish.ColorMode.Pdfx3)
+            } else {
+                if pdfx == "x4" {
+                    o.SetColorMode(publish.ColorMode.Pdfx4)
+                }
+            }
+        }
+        if o.ColorMode() != publish.ColorMode.Rgb {
+            o.SetBleed(true)
+        }
+        const got = publish.NewExporter(p, o).ExportPdf(path) else fault { return .Err(fault) }
+        if o.ColorMode() != publish.ColorMode.Rgb {
+            const r = publish.PdfxReportVerify(path, o.ColorMode())
+            if !r.Passed() {
+                return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", cells.Join("\n", r.Problems().Copy())))
+            }
+        }
+    }
+    if ext == "epub" {
+        const done = publish.EpubExportExport(p, path, false) else fault { return .Err(fault) }
+        discard done
+    }
+    if ext == "idml" {
+        const done = publish.IdmlWriterExport(p, path) else fault { return .Err(fault) }
+        discard done
+    }
+    if ext == "sla" {
+        const got = publish.NewSlaWriter(p).Write() else fault { return .Err(fault) }
+        const done = values.WriteFile(path, values.OctetsOfText(got)) else fault { return .Err(fault) }
+        discard done
+    }
+    if ext == "html" {
+        const got = publish.HtmlExportExport(p, path, cells.NullList<i32>()) else fault { return .Err(fault) }
+    }
+    if ext == "png" {
+        const ex = publish.NewExporter(p, publish.NewExportOptions())
+        const got = ex.ExportImages(values.DirectoryName(path), values.Replaced(values.BaseName(path), ".png", ""), "png") else fault { return .Err(fault) }
+    }
+    if ext == "spub" {
+        const got = publish.NativeFormatWrite(p, true) else fault { return .Err(fault) }
+        const done = values.WriteFile(path, got) else fault { return .Err(fault) }
+        discard done
+    }
+    if ext != "pdf" && ext != "epub" && ext != "idml" && ext != "sla" && ext != "html" && ext != "png" && ext != "spub" {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.UNSUPPORTED", i18n.Fill1(i18n.TrIn("singularity-publish", "Unknown export format \"%s\""), ext)))
+    }
+    .Ok(true)
+}
+
+fn AutomationRun(args cells.List<String>, &output String) i32 {
+    const sb = cells.NewWriter()
+    output = ""
+    if args.Size() < 2 || args.At(1) == "--help" {
+        output = AutomationUsage()
+        return 1 if args.Size() < 2 else 0
+    }
+    const docPath = args.At(1)
+    const p = values.NewVar<publish.Publication>(publish.NoPublication(), fn(value publish.Publication) publish.Publication { value.Clone() })
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = AutomationOpen(docPath) else fault {
+            failure = .Some(fault)
+            break
+        }
+        p.Set(got.Clone())
+        break
+    }
+    match failure {
+        Some(e): {
+            output = e.Message + "\n"
+            return 2
+        }
+        None: {}
+    }
+    var status = 0
+    var pdfx = ""
+    for i in range(2, args.Size(), 1) {
+        if args.At(i) == "--pdfx" && i + 1 < args.Size() {
+            pdfx = values.Replaced(values.Replaced(values.Down(args.At(i + 1)), "pdf/", ""), "-", "")
+        }
+    }
+    var failure2 Option<values.Fault> = .None
+    while true {
+        var i = 2
+        while i < args.Size() {
+            const a = args.At(i)
+            const next Option<String> = .Some(args.At(i + 1)) if i + 1 < args.Size() && !strings.StartsWith(args.At(i + 1), "--") else .None
+            if a == "--run" {
+                if next.IsNone() {
+                    failure2 = .Some(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "--run needs a file")))
+                    break
+                }
+                var script Option<String> = .None
+                const got = values.ReadFile(cells.OrEmpty(next)) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                script = .Some(got.Text())
+                const host = NewHeadlessHost(p.Get())
+                const got2 = publish.NewMacroEngine().Run(host.Host(), cells.OrEmpty(script)) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                sb.Append(host.Log().Text())
+                i += 1
+            }
+            if a == "--set-text" {
+                if next.IsNone() || !strings.Contains(cells.OrEmpty(next), "=") {
+                    failure2 = .Some(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "--set-text needs NAME=TEXT")))
+                    break
+                }
+                const name = cells.Substring(cells.OrEmpty(next), 0, cells.IndexOf(cells.OrEmpty(next), "=", 0))
+                const text = cells.Substring(cells.OrEmpty(next), cells.IndexOf(cells.OrEmpty(next), "=", 0) + 1, -1)
+                const found = values.NewFlagVar(false)
+                const name2 = strings.Copy(name)
+                const p2 = p.Clone()
+                const text2 = strings.Copy(text)
+                const found2 = found.Clone()
+                p.Get().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($name2, $p2, $text2, $found2) {
+                    const t = r.Item().AsTextFrame()
+                    if !t.IsNull() && strings.Equal(t.base.Name(), name2) {
+                        const st = p2.Get().Story(t.Story())
+                        const style = st.Paras().At(0).Style() if st.Paras().Size() > 0 else publish.StyleSheetBasic()
+                        const keep = st.Paras().At(0).Runs().At(0).CloneFormat("") if st.Paras().Size() > 0 && st.Paras().At(0).Runs().Size() > 0 else publish.NewRun("")
+                        st.Paras().Clear()
+                        for line in cells.Split(text2, "\\n", 0).Items() {
+                            const para = publish.NewParagraph(style)
+                            const run = keep.CloneFormat(line)
+                            para.Runs().Add(run.Clone())
+                            st.Paras().Add(para.Clone())
+                        }
+                        found2.Set(true)
+                    }
+                    return true
+                }))
+                if !found.Get() {
+                    failure2 = .Some(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "No frame is called \"%s\""), name)))
+                    break
+                }
+                i += 1
+            }
+            if a == "--update" {
+                const h = NewHeadlessHost(p.Get())
+                for act in cells.TextsOf(["update-tables", "update-styles", "update-endnotes", "update-toc", "update-index"]).Items() {
+                    discard h.RunAction(act, .None)
+                }
+            }
+            if a == "--preflight" {
+                const pf = publish.NewPreflight(p.Get())
+                pf.UseProfile(publish.PreflightProfileFind(p.Get(), cells.Or(next, p.Get().PreflightProfile())))
+                discard pf.Run()
+                for issue in pf.Issues().Items() {
+                    sb.Append(("error" if issue.Severity() == publish.Severity.Error else ("warning" if issue.Severity() == publish.Severity.Warning else "note")) + "\t" + (p.Get().PageLabel(issue.Page()) if issue.Page() >= 0 else "-") + "\t" + issue.Message() + "\n")
+                }
+                if pf.Count(publish.Severity.Error) > 0 {
+                    status = 3
+                }
+                if !next.IsNone() {
+                    i += 1
+                }
+            }
+            if a == "--export" {
+                if next.IsNone() {
+                    failure2 = .Some(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "--export needs a file")))
+                    break
+                }
+                const done = AutomationExport(p.Get(), cells.OrEmpty(next), pdfx) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                discard done
+                sb.Append(i18n.Fill1(i18n.TrIn("singularity-publish", "Exported %s"), cells.OrEmpty(next)) + "\n")
+                i += 1
+            }
+            if a == "--pdfx" {
+                i += 1
+            }
+            if a == "--save" {
+                const target = cells.OrEmpty(values.EitherText(cells.CopyOption(next), .Some(strings.Copy(docPath))))
+                const got = publish.NativeFormatWrite(p.Get(), true) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                const done = values.WriteFile(target, got) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                discard done
+                if !next.IsNone() {
+                    i += 1
+                }
+            }
+            if a != "--run" && a != "--set-text" && a != "--update" && a != "--preflight" && a != "--export" && a != "--pdfx" && a != "--save" {
+                failure2 = .Some(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "Unknown option %s"), a)))
+                break
+            }
+            i += 1
+        }
+        if !failure2.IsNone() break
+        break
+    }
+    match failure2 {
+        Some(e): {
+            sb.Append(e.Message + "\n")
+            output = sb.Text()
+            return 2
+        }
+        None: {}
+    }
+    output = sb.Text()
+    return status
+}

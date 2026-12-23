@@ -1,0 +1,634 @@
+package main
+
+import publish
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct proInspectorData {
+    made bool
+}
+
+struct ProInspector implements cells.Handle<ProInspector> {
+    cell cells.Cell<proInspectorData>
+
+    fn Clone(self) ProInspector { ProInspector { cell = self.cell.Clone() } }
+
+    fn Same(self, other ProInspector) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoProInspector() ProInspector { ProInspector { cell = cells.NullCell<proInspectorData>() } }
+
+fn proInspectorFields() proInspectorData {
+
+    proInspectorData {
+        made = true
+    }
+}
+
+fn freshProInspector() ProInspector {
+
+    ProInspector { cell = cells.NewCell(proInspectorFields()) }
+}
+
+fn NewProInspector() ProInspector {
+    const made = freshProInspector()
+    made
+}
+
+fn ProInspectorIndexOf(ids cells.List<String>, id String) i32 {
+    for i in range(0, ids.Size(), 1) {
+        if ids.At(i) == id return i
+    }
+    return 0
+}
+
+fn ProInspectorLater(ins Inspector) void {
+    const ins2 = ins.Clone()
+    discard sit.AddIdle(200, fn() bool capture($ins2) {
+        ins2.Rebuild()
+        return false
+    })
+}
+
+fn ProInspectorFillExtras(ins Inspector, g sinty.PreferencesGroup, it publish.Item) void {
+    const f = it.Fill()
+    const subject = f.Kind()
+    match subject {
+        Pattern: {
+            const ids = publish.FxRenderPatternIds()
+            const labels = values.TextsFilled(ids.Size(), "")
+            for i in range(0, ids.Size(), 1) {
+                labels.Set(i, publish.FxRenderPatternLabel(ids.At(i)))
+            }
+            const it2 = it.Clone()
+            const ids2 = ids.Clone()
+            discard ins.Choice(g, i18n.TrIn("singularity-publish", "Pattern"), labels.Copy(), ProInspectorIndexOf(ids, f.Pattern()), NewSpinApply(fn(v f64) void capture($it2, $ids2) {
+                it2.Fill().SetPattern(ids2.At(values.IntOfF64(v)))
+            }))
+            const it3 = it.Clone()
+            discard ins.ColorRow(g, i18n.TrIn("singularity-publish", "Foreground"), f.Color(), false, NewStringApply(fn(s String) void capture($it3) {
+                it3.Fill().SetColor(strings.Copy(s))
+            }))
+            const it4 = it.Clone()
+            discard ins.ColorRow(g, i18n.TrIn("singularity-publish", "Background"), f.BgColor(), true, NewStringApply(fn(s String) void capture($it4) {
+                it4.Fill().SetBgColor(strings.Copy(s))
+            }))
+            const it5 = it.Clone()
+            discard ins.Spin(g, i18n.TrIn("singularity-publish", "Pattern Scale %"), 25.0, 800.0, 25.0, numeric.Round(f.TileScale() * 100.0), 0, NewSpinApply(fn(v f64) void capture($it5) {
+                it5.Fill().SetTileScale(v / 100.0)
+            }), "pat-scale")
+        }
+        Texture: {
+            const tids = publish.FxRenderTextureIds()
+            const tl = values.TextsFilled(tids.Size(), "")
+            for i in range(0, tids.Size(), 1) {
+                tl.Set(i, publish.FxRenderTextureLabel(tids.At(i)))
+            }
+            const it2 = it.Clone()
+            const tids2 = tids.Clone()
+            discard ins.Choice(g, i18n.TrIn("singularity-publish", "Texture"), tl.Copy(), ProInspectorIndexOf(tids, f.Texture()), NewSpinApply(fn(v f64) void capture($it2, $tids2) {
+                it2.Fill().SetTexture(tids2.At(values.IntOfF64(v)))
+            }))
+            const it3 = it.Clone()
+            discard ins.Spin(g, i18n.TrIn("singularity-publish", "Texture Scale %"), 10.0, 800.0, 10.0, numeric.Round(f.TileScale() * 100.0), 0, NewSpinApply(fn(v f64) void capture($it3) {
+                it3.Fill().SetTileScale(v / 100.0)
+            }), "tex-scale")
+        }
+        Picture: {
+            const sub = values.BaseName(f.Link()) if f.Link() != "" else (i18n.TrIn("singularity-publish", "Embedded picture") if f.Media() != "" else i18n.TrIn("singularity-publish", "No picture chosen"))
+            const ins3 = ins.Clone()
+            const it3 = it.Clone()
+            discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Picture"), .Some(strings.Copy(sub)), i18n.TrIn("singularity-publish", "Choose…"), publish.NewEditFunc(fn() void capture($ins3, $it3) {
+                const ins2 = ins3.Clone()
+                const it2 = it3.Clone()
+                fibers.Start(fn() void capture($ins2, $it2) {
+                    ProDialogsChooseFillPicture(ins2.Win(), it2)
+                })
+            }))
+            const it4 = it.Clone()
+            discard ins.Toggle(g, i18n.TrIn("singularity-publish", "Tile Picture"), .None, f.Tile(), NewBoolApply(fn(v bool) void capture($it4) {
+                it4.Fill().SetTile(v)
+            }))
+            if f.Tile() {
+                const it5 = it.Clone()
+                discard ins.Spin(g, i18n.TrIn("singularity-publish", "Tile Scale %"), 5.0, 800.0, 5.0, numeric.Round(f.TileScale() * 100.0), 0, NewSpinApply(fn(v f64) void capture($it5) {
+                    it5.Fill().SetTileScale(v / 100.0)
+                }), "pic-scale")
+            }
+        }
+        _: {
+        }
+    }
+}
+
+fn ProInspectorEffects(ins Inspector, it publish.Item) void {
+    const g = ins.Group(i18n.TrIn("singularity-publish", "Effects"), .None)
+    const e = it.Effects()
+    const it2 = it.Clone()
+    const ins2 = ins.Clone()
+    discard ins.Toggle(g, i18n.TrIn("singularity-publish", "Glow"), .None, e.Glow(), NewBoolApply(fn(v bool) void capture($it2, $ins2) {
+        it2.Effects().SetGlow(v)
+        ProInspectorLater(ins2)
+    }))
+    if e.Glow() {
+        const it3 = it.Clone()
+        discard ins.Spin(g, i18n.TrIn("singularity-publish", "Glow Size (pt)"), 1.0, 60.0, 1.0, e.GlowSize(), 0, NewSpinApply(fn(v f64) void capture($it3) {
+            it3.Effects().SetGlowSize(v)
+        }), "glow-size")
+        const it4 = it.Clone()
+        discard ins.Spin(g, i18n.TrIn("singularity-publish", "Glow Opacity %"), 5.0, 100.0, 5.0, numeric.Round(e.GlowOpacity() * 100.0), 0, NewSpinApply(fn(v f64) void capture($it4) {
+            it4.Effects().SetGlowOpacity(v / 100.0)
+        }), "glow-op")
+        const it5 = it.Clone()
+        discard ins.ColorRow(g, i18n.TrIn("singularity-publish", "Glow Colour"), e.GlowColor(), false, NewStringApply(fn(s String) void capture($it5) {
+            it5.Effects().SetGlowColor(strings.Copy(s))
+        }))
+    }
+    const it3 = it.Clone()
+    discard ins.Spin(g, i18n.TrIn("singularity-publish", "Soft Edges (pt)"), 0.0, 60.0, 1.0, e.SoftEdges(), 0, NewSpinApply(fn(v f64) void capture($it3) {
+        it3.Effects().SetSoftEdges(v)
+    }), "soft")
+    const it4 = it.Clone()
+    const ins3 = ins.Clone()
+    discard ins.Toggle(g, i18n.TrIn("singularity-publish", "Reflection"), .None, e.Reflection(), NewBoolApply(fn(v bool) void capture($it4, $ins3) {
+        it4.Effects().SetReflection(v)
+        ProInspectorLater(ins3)
+    }))
+    if e.Reflection() {
+        const it5 = it.Clone()
+        discard ins.Spin(g, i18n.TrIn("singularity-publish", "Reflection Size %"), 5.0, 100.0, 5.0, numeric.Round(e.ReflectionSize() * 100.0), 0, NewSpinApply(fn(v f64) void capture($it5) {
+            it5.Effects().SetReflectionSize(v / 100.0)
+        }), "refl-size")
+        const it6 = it.Clone()
+        discard ins.Spin(g, i18n.TrIn("singularity-publish", "Reflection Transparency %"), 0.0, 100.0, 5.0, numeric.Round((1.0 - e.ReflectionOpacity()) * 100.0), 0, NewSpinApply(fn(v f64) void capture($it6) {
+            it6.Effects().SetReflectionOpacity(1.0 - v / 100.0)
+        }), "refl-op")
+        const it7 = it.Clone()
+        discard ins.Spin(g, i18n.TrIn("singularity-publish", "Reflection Distance (pt)"), 0.0, 50.0, 1.0, e.ReflectionDistance(), 0, NewSpinApply(fn(v f64) void capture($it7) {
+            it7.Effects().SetReflectionDistance(v)
+        }), "refl-d")
+    }
+    const it5 = it.Clone()
+    const ins4 = ins.Clone()
+    discard ins.Toggle(g, i18n.TrIn("singularity-publish", "Bevel"), .None, e.Bevel(), NewBoolApply(fn(v bool) void capture($it5, $ins4) {
+        it5.Effects().SetBevel(v)
+        ProInspectorLater(ins4)
+    }))
+    if e.Bevel() {
+        const it6 = it.Clone()
+        discard ins.Spin(g, i18n.TrIn("singularity-publish", "Bevel Depth (pt)"), 1.0, 40.0, 1.0, e.BevelDepth(), 0, NewSpinApply(fn(v f64) void capture($it6) {
+            it6.Effects().SetBevelDepth(v)
+        }), "bevel")
+    }
+    if it.IsGroupItem() return
+    const ids = publish.FxRenderBorderIds()
+    const labels = values.TextsFilled(ids.Size() + 1, "")
+    labels.Set(0, i18n.TrIn("singularity-publish", "None"))
+    for i in range(0, ids.Size(), 1) {
+        labels.Set(i + 1, publish.FxRenderBorderLabel(ids.At(i)))
+    }
+    const cur = 0 if it.BorderArt().Design() == "" else ProInspectorIndexOf(ids, it.BorderArt().Design()) + 1
+    const bg = ins.Group(i18n.TrIn("singularity-publish", "BorderArt"), .None)
+    const it6 = it.Clone()
+    const ids2 = ids.Clone()
+    const ins5 = ins.Clone()
+    discard ins.Choice(bg, i18n.TrIn("singularity-publish", "Border"), labels.Copy(), cur, NewSpinApply(fn(v f64) void capture($it6, $ids2, $ins5) {
+        it6.BorderArt().SetDesign("" if v == 0.0 else ids2.At(values.IntOfF64(v) - 1))
+        ProInspectorLater(ins5)
+    }))
+    if it.BorderArt().Design() != "" {
+        const it7 = it.Clone()
+        discard ins.Spin(bg, i18n.TrIn("singularity-publish", "Border Size (pt)"), 4.0, 72.0, 1.0, it.BorderArt().Size(), 0, NewSpinApply(fn(v f64) void capture($it7) {
+            it7.BorderArt().SetSize(v)
+        }), "ba-size")
+        const it8 = it.Clone()
+        discard ins.ColorRow(bg, i18n.TrIn("singularity-publish", "Border Colour"), it.BorderArt().Color(), true, NewStringApply(fn(s String) void capture($it8) {
+            it8.BorderArt().SetColor(strings.Copy(s))
+        }))
+    }
+    const ins6 = ins.Clone()
+    discard ins.ButtonRow(bg, i18n.TrIn("singularity-publish", "Browse Borders"), .None, i18n.TrIn("singularity-publish", "Browse…"), publish.NewEditFunc(fn() void capture($ins6) {
+        ProDialogsBorderArt(ins6.Win())
+    }))
+}
+
+fn ProInspectorWrapExtras(ins Inspector, g sinty.PreferencesGroup, it publish.Item) void {
+    const editing = ins.Canvas().WrapItem().Same(it)
+    if !it.Wrap().Wraps() && !editing return
+    const ins2 = ins.Clone()
+    discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Wrap Points"), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d custom point", "%d custom points", it.WrapPoints().Size()), format.I32(it.WrapPoints().Size()))) if it.WrapPoints().Size() >= 3 else .Some(i18n.TrIn("singularity-publish", "Follows the object outline")), i18n.TrIn("singularity-publish", "Done") if editing else i18n.TrIn("singularity-publish", "Edit"), publish.NewEditFunc(fn() void capture($ins2) {
+        ins2.Win().Run("edit-wrap-points")
+    }))
+    if it.WrapPoints().Size() >= 3 {
+        const ins3 = ins.Clone()
+        discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Reset Wrap Points"), .None, i18n.TrIn("singularity-publish", "Reset"), publish.NewEditFunc(fn() void capture($ins3) {
+            ins3.Win().Run("reset-wrap-points")
+        }))
+    }
+}
+
+fn ProInspectorObjectExtras(ins Inspector, it publish.Item) void {
+    const g = ins.Group(i18n.TrIn("singularity-publish", "Accessibility and Links"), .None)
+    var alt = i18n.TrIn("singularity-publish", "Decorative") if it.AltDecorative() else (it.AltText() if it.AltText() != "" else i18n.TrIn("singularity-publish", "None"))
+    if cells.CharCount(alt) > 40 {
+        alt = cells.Substring(alt, 0, cells.CharOffset(alt, 40)) + "…"
+    }
+    const ins2 = ins.Clone()
+    discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Alternative Text"), .Some(strings.Copy(alt)), i18n.TrIn("singularity-publish", "Edit…"), publish.NewEditFunc(fn() void capture($ins2) {
+        ins2.Win().Run("alt-text")
+    }))
+    const link = ProDialogsLinkLabel(ins.Pub(), it.Link()) if it.Link() != "" else i18n.TrIn("singularity-publish", "None")
+    const ins3 = ins.Clone()
+    discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Hyperlink"), .Some(strings.Copy(link)), i18n.TrIn("singularity-publish", "Edit…"), publish.NewEditFunc(fn() void capture($ins3) {
+        ins3.Win().Run("insert-hyperlink")
+    }))
+    const pg = ins.Group(i18n.TrIn("singularity-publish", "Commercial Print"), .None)
+    const it2 = it.Clone()
+    discard ins.Toggle(pg, i18n.TrIn("singularity-publish", "Overprint Fill"), .Some(i18n.TrIn("singularity-publish", "The fill prints over the inks below instead of knocking them out")), it.OverprintFill(), NewBoolApply(fn(v bool) void capture($it2) {
+        it2.SetOverprintFill(v)
+    }))
+    const it3 = it.Clone()
+    discard ins.Toggle(pg, i18n.TrIn("singularity-publish", "Overprint Stroke"), .None, it.OverprintStroke(), NewBoolApply(fn(v bool) void capture($it3) {
+        it3.SetOverprintStroke(v)
+    }))
+}
+
+fn ProInspectorMulti(ins Inspector, sel cells.List<publish.Item>) void {
+    var images = 0
+    for it in sel.Items() {
+        if it.IsImageFrame() {
+            images += 1
+        }
+    }
+    if images == 2 && sel.Size() == 2 {
+        const g = ins.Group(i18n.TrIn("singularity-publish", "Pictures"), .None)
+        const ins2 = ins.Clone()
+        discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Swap Pictures"), .Some(i18n.TrIn("singularity-publish", "Exchange the two pictures and keep their frames")), i18n.TrIn("singularity-publish", "Swap"), publish.NewEditFunc(fn() void capture($ins2) {
+            ins2.Win().Run("swap-pictures")
+        }))
+    }
+}
+
+fn ProInspectorImage(ins Inspector, im publish.ImageFrame) void {
+    const g = ins.Group(i18n.TrIn("singularity-publish", "Corrections"), .None)
+    const im2 = im.Clone()
+    discard ins.Spin(g, i18n.TrIn("singularity-publish", "Brightness %"), -100.0, 100.0, 5.0, numeric.Round(im.Brightness() * 100.0), 0, NewSpinApply(fn(v f64) void capture($im2) {
+        im2.SetBrightness(v / 100.0)
+    }), "img-bright")
+    const im3 = im.Clone()
+    discard ins.Spin(g, i18n.TrIn("singularity-publish", "Contrast %"), -100.0, 100.0, 5.0, numeric.Round(im.Contrast() * 100.0), 0, NewSpinApply(fn(v f64) void capture($im3) {
+        im3.SetContrast(v / 100.0)
+    }), "img-contrast")
+    const im4 = im.Clone()
+    const ins2 = ins.Clone()
+    discard ins.Choice(g, i18n.TrIn("singularity-publish", "Recolour"), publish.FxRenderRecolorLabels(), im.Recolor(), NewSpinApply(fn(v f64) void capture($im4, $ins2) {
+        im4.SetRecolor(values.IntOfF64(v))
+        ProInspectorLater(ins2)
+    }))
+    if im.Recolor() == 5 {
+        const im5 = im.Clone()
+        discard ins.ColorRow(g, i18n.TrIn("singularity-publish", "Recolour With"), im.RecolorColor(), false, NewStringApply(fn(s String) void capture($im5) {
+            im5.SetRecolorColor(strings.Copy(s))
+        }))
+    }
+    const tr = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Transparent Colour"), "")
+    tr.Entry.SetText(im.TransparentColor())
+    tr.Row.SetTooltipText(i18n.TrIn("singularity-publish", "A colour such as #ffffff that becomes transparent"))
+    const ins3 = ins.Clone()
+    const im6 = im.Clone()
+    discard tr.Entry.OnActivate(fn() void capture(tr, $ins3, $im6) {
+        const v = cells.Strip(tr.Entry.GetText())
+        var c = publish.ZeroRgba()
+        if v != "" && !publish.RgbaParseHex(v, &c) return
+        const im5 = im6.Clone()
+        const v2 = strings.Copy(v)
+        ins3.Edit(i18n.TrIn("singularity-publish", "Transparent Colour"), publish.NewEditFunc(fn() void capture($im5, $v2) {
+            im5.SetTransparentColor(strings.Copy(v2))
+        }), "")
+    })
+    g.AddRow(tr.AsWidget())
+    const ins4 = ins.Clone()
+    discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Reset Picture"), .Some(i18n.TrIn("singularity-publish", "Remove corrections, recolouring and styles")), i18n.TrIn("singularity-publish", "Reset"), publish.NewEditFunc(fn() void capture($ins4) {
+        ins4.Win().Run("reset-picture")
+    }))
+    const sg = ins.Group(i18n.TrIn("singularity-publish", "Picture Style"), .None)
+    const ids = publish.PictureStylesIds()
+    const labels = values.TextsFilled(ids.Size() + 1, "")
+    labels.Set(0, i18n.TrIn("singularity-publish", "None"))
+    for i in range(0, ids.Size(), 1) {
+        labels.Set(i + 1, publish.PictureStylesLabel(ids.At(i)))
+    }
+    const im7 = im.Clone()
+    const ids2 = ids.Clone()
+    const ins5 = ins.Clone()
+    discard ins.Choice(sg, i18n.TrIn("singularity-publish", "Style"), labels.Copy(), 0, NewSpinApply(fn(v f64) void capture($im7, $ids2, $ins5) {
+        if v == 0.0 {
+            publish.PictureStylesApply(im7, "")
+        } else {
+            publish.PictureStylesApply(im7, ids2.At(values.IntOfF64(v) - 1))
+        }
+        ProInspectorLater(ins5)
+    }))
+    const shapesValue = publish.ShapeLibClipShapes()
+    const sl = values.TextsFilled(shapesValue.Size(), "")
+    for i in range(0, shapesValue.Size(), 1) {
+        sl.Set(i, publish.ShapeLibClipLabel(shapesValue.At(i)))
+    }
+    const im8 = im.Clone()
+    const shapesValue2 = shapesValue.Clone()
+    discard ins.Choice(sg, i18n.TrIn("singularity-publish", "Crop to Shape"), sl.Copy(), ProInspectorIndexOf(shapesValue, im.ClipShape()), NewSpinApply(fn(v f64) void capture($im8, $shapesValue2) {
+        im8.SetClipShape(shapesValue2.At(values.IntOfF64(v)))
+    }))
+    const cg = ins.Group(i18n.TrIn("singularity-publish", "Caption"), .None)
+    const cids = publish.CaptionsIds()
+    const cl = values.TextsFilled(cids.Size(), "")
+    for i in range(0, cids.Size(), 1) {
+        cl.Set(i, publish.CaptionsLabel(cids.At(i)))
+    }
+    const row = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Add Caption"), values.PlainTexts(cl), "")
+    const cl2 = cl.Clone()
+    const ins6 = ins.Clone()
+    const cids2 = cids.Clone()
+    discard row.OnSelected(fn(item String) void capture($cl2, $ins6, $cids2) {
+        for i in range(0, cl2.Size(), 1) {
+            if strings.Equal(cl2.At(i), item) {
+                discard ins6.Win().base().Window.ActivateActionVariant("win.add-caption", .Some(appcore.VariantString(cids2.At(i))))
+            }
+        }
+    })
+    cg.AddRow(row.AsWidget())
+}
+
+fn ProInspectorTable(ins Inspector, t publish.TableItem) void {
+    const g = ins.Group(i18n.TrIn("singularity-publish", "Table Format"), .None)
+    const ids = publish.TableFormatsIds()
+    const labels = values.TextsFilled(ids.Size(), "")
+    for i in range(0, ids.Size(), 1) {
+        labels.Set(i, publish.TableFormatsLabel(ids.At(i)))
+    }
+    const row = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Format"), values.PlainTexts(labels), "")
+    const labels2 = labels.Clone()
+    const ins2 = ins.Clone()
+    const ids2 = ids.Clone()
+    discard row.OnSelected(fn(item String) void capture($labels2, $ins2, $ids2) {
+        for i in range(0, labels2.Size(), 1) {
+            if strings.Equal(labels2.At(i), item) {
+                discard ins2.Win().base().Window.ActivateActionVariant("win.table-format", .Some(appcore.VariantString(ids2.At(i))))
+            }
+        }
+    })
+    g.AddRow(row.AsWidget())
+    if ins.Canvas().CellR1() >= 0 {
+        const r1 = numeric.MinInt(ins.Canvas().CellR1(), ins.Canvas().CellR2())
+        const c1 = numeric.MinInt(ins.Canvas().CellC1(), ins.Canvas().CellC2())
+        const diags = cells.TextsOf([i18n.TrIn("singularity-publish", "None"), i18n.TrIn("singularity-publish", "Divide Down"), i18n.TrIn("singularity-publish", "Divide Up")])
+        const ins3 = ins.Clone()
+        const t2 = t.Clone()
+        discard ins.Choice(g, i18n.TrIn("singularity-publish", "Diagonal"), diags.Copy(), t.Cells().At(r1).At(c1).Diagonal(), NewSpinApply(fn(v f64) void capture($ins3, r1, c1, $t2) {
+            const r2 = numeric.MaxInt(ins3.Canvas().CellR1(), ins3.Canvas().CellR2())
+            const c2 = numeric.MaxInt(ins3.Canvas().CellC1(), ins3.Canvas().CellC2())
+            for r in range(r1, r2 + 1, 1) {
+                for c in range(c1, c2 + 1, 1) {
+                    t2.Cells().At(r).At(c).SetDiagonal(values.IntOfF64(v))
+                }
+            }
+        }))
+    }
+}
+
+fn ProInspectorWordart(ins Inspector, wa publish.WordArtItem) void {
+    const g = ins.Group(i18n.TrIn("singularity-publish", "WordArt"), .None)
+    const text = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Text"), "")
+    text.Entry.SetText(wa.Text())
+    const ins2 = ins.Clone()
+    const wa3 = wa.Clone()
+    discard text.OnChanged(fn() void capture($ins2, $wa3, text) {
+        const wa2 = wa3.Clone()
+        ins2.Edit(i18n.TrIn("singularity-publish", "WordArt Text"), publish.NewEditFunc(fn() void capture($wa2, text) {
+            wa2.SetText(text.Entry.GetText())
+        }), "wa-text")
+    })
+    g.AddRow(text.AsWidget())
+    const fam = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Font"), "")
+    fam.Entry.SetText(wa.Font())
+    const ins3 = ins.Clone()
+    const wa5 = wa.Clone()
+    discard fam.Entry.OnActivate(fn() void capture(fam, $ins3, $wa5) {
+        const v = cells.Strip(fam.Entry.GetText())
+        if v != "" {
+            const wa4 = wa5.Clone()
+            const v2 = strings.Copy(v)
+            ins3.Edit(i18n.TrIn("singularity-publish", "WordArt Font"), publish.NewEditFunc(fn() void capture($wa4, $v2) {
+                wa4.SetFont(strings.Copy(v2))
+            }), "")
+        }
+    })
+    g.AddRow(fam.AsWidget())
+    const wa6 = wa.Clone()
+    discard ins.Toggle(g, i18n.TrIn("singularity-publish", "Bold"), .None, wa.Bold(), NewBoolApply(fn(v bool) void capture($wa6) {
+        wa6.SetBold(v)
+    }))
+    const wa7 = wa.Clone()
+    discard ins.Toggle(g, i18n.TrIn("singularity-publish", "Italic"), .None, wa.Italic(), NewBoolApply(fn(v bool) void capture($wa7) {
+        wa7.SetItalic(v)
+    }))
+    const kinds = publish.WarpKindAll()
+    const labels = values.TextsFilled(kinds.Size(), "")
+    var cur = 0
+    for i in range(0, kinds.Size(), 1) {
+        labels.Set(i, kinds.At(i).Label())
+        if kinds.At(i) == wa.Warp() {
+            cur = i
+        }
+    }
+    const wa8 = wa.Clone()
+    const kinds2 = kinds.Clone()
+    discard ins.Choice(g, i18n.TrIn("singularity-publish", "Shape"), labels.Copy(), cur, NewSpinApply(fn(v f64) void capture($wa8, $kinds2) {
+        wa8.SetWarp(kinds2.At(values.IntOfF64(v)))
+    }))
+    const wa9 = wa.Clone()
+    discard ins.Spin(g, i18n.TrIn("singularity-publish", "Shape Amount %"), 0.0, 100.0, 5.0, numeric.Round(wa.WarpAmount() * 100.0), 0, NewSpinApply(fn(v f64) void capture($wa9) {
+        wa9.SetWarpAmount(v / 100.0)
+    }), "wa-amount")
+    const ins4 = ins.Clone()
+    const wa10 = wa.Clone()
+    discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "WordArt Gallery"), .None, i18n.TrIn("singularity-publish", "Choose…"), publish.NewEditFunc(fn() void capture($ins4, $wa10) {
+        ProDialogsWordart(ins4.Win(), wa10)
+    }))
+}
+
+fn ProInspectorFrameExtras(ins Inspector, g sinty.PreferencesGroup, t publish.TextFrame, res publish.StoryResult) void {
+    const fits = cells.TextsOf([i18n.TrIn("singularity-publish", "Do Not Autofit"), i18n.TrIn("singularity-publish", "Shrink Text on Overflow"), i18n.TrIn("singularity-publish", "Best Fit")])
+    const t2 = t.Clone()
+    discard ins.Choice(g, i18n.TrIn("singularity-publish", "Text Fit"), fits.Copy(), numeric.ClampInt(t.Autofit(), 0, 2), NewSpinApply(fn(v f64) void capture($t2) {
+        t2.SetAutofit(values.IntOfF64(v))
+        if v != 0.0 {
+            t2.SetAutoHeight(false)
+        }
+    }))
+    if t.Autofit() != 0 && res.Scale() != 1.0 {
+        g.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "Text Scale"), format.I32(values.IntOfF64(numeric.Round(res.Scale() * 100.0))) + "%").AsWidget())
+    }
+    const t3 = t.Clone()
+    discard ins.Toggle(g, i18n.TrIn("singularity-publish", "Rotate Text 90°"), .Some(i18n.TrIn("singularity-publish", "Text reads from top to bottom")), t.Vertical(), NewBoolApply(fn(v bool) void capture($t3) {
+        t3.SetVertical(v)
+    }))
+    const t4 = t.Clone()
+    discard ins.Toggle(g, i18n.TrIn("singularity-publish", "Own Baseline Grid"), .Some(i18n.TrIn("singularity-publish", "Paragraphs aligned to the grid use this frame's grid")), t.OwnGrid(), NewBoolApply(fn(v bool) void capture($t4) {
+        t4.SetOwnGrid(v)
+    }))
+    if t.OwnGrid() {
+        const t5 = t.Clone()
+        discard ins.Spin(g, i18n.TrIn("singularity-publish", "Grid Start (pt)"), 0.0, 1000.0, 1.0, t.GridStart(), 1, NewSpinApply(fn(v f64) void capture($t5) {
+            t5.SetGridStart(v)
+        }), "grid-start")
+        const t6 = t.Clone()
+        discard ins.Spin(g, i18n.TrIn("singularity-publish", "Grid Increment (pt)"), 1.0, 200.0, 0.5, t.GridStep(), 1, NewSpinApply(fn(v f64) void capture($t6) {
+            t6.SetGridStep(v)
+        }), "grid-step")
+    }
+    if res.Overset() {
+        const ins2 = ins.Clone()
+        discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Autoflow"), .Some(i18n.TrIn("singularity-publish", "Add pages with linked frames until the story fits")), i18n.TrIn("singularity-publish", "Autoflow"), publish.NewEditFunc(fn() void capture($ins2) {
+            ins2.Win().Run("autoflow")
+        }))
+    }
+}
+
+fn ProInspectorTextEffects(ins Inspector, cf publish.CharFormat) void {
+    const w = ins.Win()
+    const g = ins.Group(i18n.TrIn("singularity-publish", "Text Effects"), .None)
+    const outline = !cf.OutlineColor().IsNone() && !cells.IsText(cf.OutlineColor(), "") && cf.OutlineWidth() > 0.0
+    const ol = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Outline"), "", outline)
+    const ins2 = ins.Clone()
+    const w2 = w.Clone()
+    discard ol.Switch.OnNotify("active", fn() void capture($ins2, ol, $w2) {
+        if ins2.Syncing() return
+        const on = ol.Switch.GetActive()
+        w2.FormatRuns(i18n.TrIn("singularity-publish", "Outline"), NewRunEdit(fn(r publish.Run) void capture(on) {
+            r.Fmt().SetOutlineColor(.Some(publish.ColorRefBlack()) if on else .Some(""))
+            r.Fmt().SetOutlineWidth(0.75 if on else 0.0)
+        }), "")
+    })
+    g.AddRow(ol.AsWidget())
+    if outline {
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Outline Colour"), "")
+        const b = NewSwatchButton(w, cells.OrEmpty(cf.OutlineColor()), false)
+        const w3 = w.Clone()
+        discard b.OnChosen(fn(s String) void capture($w3) {
+            const s2 = strings.Copy(s)
+            w3.FormatRuns(i18n.TrIn("singularity-publish", "Outline Colour"), NewRunEdit(fn(r publish.Run) void capture($s2) {
+                r.Fmt().SetOutlineColor(.Some(strings.Copy(s2)))
+            }), "")
+        })
+        row.AddSuffix(b.base())
+        g.AddRow(row.AsWidget())
+        const ow = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Outline Weight (pt)"), "", 0.1, 20.0, 0.25, cf.OutlineWidth())
+        ow.Spin.SetDigits(2)
+        const ins3 = ins.Clone()
+        const w4 = w.Clone()
+        discard ow.Spin.OnValueChanged(fn() void capture($ins3, ow, $w4) {
+            if ins3.Syncing() return
+            const v = ow.Spin.GetValue()
+            w4.FormatRuns(i18n.TrIn("singularity-publish", "Outline Weight"), NewRunEdit(fn(r publish.Run) void capture(v) {
+                r.Fmt().SetOutlineWidth(v)
+            }), "outline-w")
+        })
+        g.AddRow(ow.AsWidget())
+    }
+    const sh = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Shadow"), "", cf.TextShadow() == 1)
+    const ins3 = ins.Clone()
+    const w3 = w.Clone()
+    discard sh.Switch.OnNotify("active", fn() void capture($ins3, sh, $w3) {
+        if ins3.Syncing() return
+        const v = 1 if sh.Switch.GetActive() else 0
+        w3.FormatRuns(i18n.TrIn("singularity-publish", "Shadow"), NewRunEdit(fn(r publish.Run) void capture(v) {
+            r.Fmt().SetTextShadow(v)
+        }), "")
+    })
+    g.AddRow(sh.AsWidget())
+    const glow = !cf.GlowColor().IsNone() && !cells.IsText(cf.GlowColor(), "") && cf.GlowSize() > 0.0
+    const gl = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Glow"), "", glow)
+    const ins4 = ins.Clone()
+    const w4 = w.Clone()
+    discard gl.Switch.OnNotify("active", fn() void capture($ins4, gl, $w4) {
+        if ins4.Syncing() return
+        const on = gl.Switch.GetActive()
+        w4.FormatRuns(i18n.TrIn("singularity-publish", "Glow"), NewRunEdit(fn(r publish.Run) void capture(on) {
+            r.Fmt().SetGlowColor(.Some("swatch:Yellow") if on else .Some(""))
+            r.Fmt().SetGlowSize(5.0 if on else 0.0)
+        }), "")
+    })
+    g.AddRow(gl.AsWidget())
+    if glow {
+        const row = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Glow Colour"), "")
+        const b = NewSwatchButton(w, cells.OrEmpty(cf.GlowColor()), false)
+        const w5 = w.Clone()
+        discard b.OnChosen(fn(s String) void capture($w5) {
+            const s2 = strings.Copy(s)
+            w5.FormatRuns(i18n.TrIn("singularity-publish", "Glow Colour"), NewRunEdit(fn(r publish.Run) void capture($s2) {
+                r.Fmt().SetGlowColor(.Some(strings.Copy(s2)))
+            }), "")
+        })
+        row.AddSuffix(b.base())
+        g.AddRow(row.AsWidget())
+        const gs = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Glow Size (pt)"), "", 1.0, 40.0, 1.0, cf.GlowSize())
+        const ins5 = ins.Clone()
+        const w6 = w.Clone()
+        discard gs.Spin.OnValueChanged(fn() void capture($ins5, gs, $w6) {
+            if ins5.Syncing() return
+            const v = gs.Spin.GetValue()
+            w6.FormatRuns(i18n.TrIn("singularity-publish", "Glow Size"), NewRunEdit(fn(r publish.Run) void capture(v) {
+                r.Fmt().SetGlowSize(v)
+            }), "glow-size")
+        })
+        g.AddRow(gs.AsWidget())
+    }
+    const rf = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Reflection"), "", cf.Reflection() == 1)
+    const ins5 = ins.Clone()
+    const w5 = w.Clone()
+    discard rf.Switch.OnNotify("active", fn() void capture($ins5, rf, $w5) {
+        if ins5.Syncing() return
+        const v = 1 if rf.Switch.GetActive() else 0
+        w5.FormatRuns(i18n.TrIn("singularity-publish", "Reflection"), NewRunEdit(fn(r publish.Run) void capture(v) {
+            r.Fmt().SetReflection(v)
+        }), "")
+    })
+    g.AddRow(rf.AsWidget())
+    const emb = cells.TextsOf([i18n.TrIn("singularity-publish", "None"), i18n.TrIn("singularity-publish", "Emboss"), i18n.TrIn("singularity-publish", "Engrave")])
+    const er = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Relief"), values.PlainTexts(emb), emb.At(numeric.ClampInt(cf.Emboss(), 0, 2)))
+    const ins6 = ins.Clone()
+    const emb2 = emb.Clone()
+    const w6 = w.Clone()
+    discard er.OnSelected(fn(item String) void capture($ins6, $emb2, $w6) {
+        if ins6.Syncing() return
+        const v = values.NewIntVar(0)
+        for i in range(0, emb2.Size(), 1) {
+            if strings.Equal(emb2.At(i), item) {
+                v.Set(i)
+            }
+        }
+        const v2 = v.Clone()
+        w6.FormatRuns(i18n.TrIn("singularity-publish", "Relief"), NewRunEdit(fn(r publish.Run) void capture($v2) {
+            r.Fmt().SetEmboss(v2.Get())
+        }), "")
+    })
+    g.AddRow(er.AsWidget())
+    const link = ProDialogsLinkLabel(ins.Pub(), cells.OrEmpty(cf.Link())) if !cf.Link().IsNone() && !cells.IsText(cf.Link(), "") else i18n.TrIn("singularity-publish", "None")
+    const w7 = w.Clone()
+    discard ins.ButtonRow(g, i18n.TrIn("singularity-publish", "Hyperlink"), .Some(strings.Copy(link)), i18n.TrIn("singularity-publish", "Edit…"), publish.NewEditFunc(fn() void capture($w7) {
+        w7.Run("insert-hyperlink")
+    }))
+}

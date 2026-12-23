@@ -1,0 +1,217 @@
+package main
+
+import publish
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.printing
+import sinty.values
+import sit
+import std.text as strings
+
+struct publishPrintSourceData {
+    sheets cells.List<publish.Sheet>
+    exporter publish.Exporter
+    plateExporters cells.List<publish.Exporter>
+    plates cells.List<String>
+    pubValue publish.Publication
+}
+
+struct PublishPrintSource implements cells.Handle<PublishPrintSource> {
+    base printing.PageSource
+    cell cells.Cell<publishPrintSourceData>
+
+    fn Clone(self) PublishPrintSource { PublishPrintSource { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other PublishPrintSource) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Sheets(self) cells.List<publish.Sheet> { cells.Read(self.cell, fn(data publishPrintSourceData) cells.List<publish.Sheet> { data.sheets.Clone() }) }
+
+    fn SetSheets(self, value cells.List<publish.Sheet>) void { self.cell.Edit(fn(&data publishPrintSourceData) void capture(value) { data.sheets = value.Clone() }) }
+
+    fn Exporter(self) publish.Exporter { cells.Read(self.cell, fn(data publishPrintSourceData) publish.Exporter { data.exporter.Clone() }) }
+
+    fn SetExporter(self, value publish.Exporter) void { self.cell.Edit(fn(&data publishPrintSourceData) void capture(value) { data.exporter = value.Clone() }) }
+
+    fn PlateExporters(self) cells.List<publish.Exporter> { cells.Read(self.cell, fn(data publishPrintSourceData) cells.List<publish.Exporter> { data.plateExporters.Clone() }) }
+
+    fn SetPlateExporters(self, value cells.List<publish.Exporter>) void { self.cell.Edit(fn(&data publishPrintSourceData) void capture(value) { data.plateExporters = value.Clone() }) }
+
+    fn Plates(self) cells.List<String> { cells.Read(self.cell, fn(data publishPrintSourceData) cells.List<String> { data.plates.Clone() }) }
+
+    fn SetPlates(self, value cells.List<String>) void { self.cell.Edit(fn(&data publishPrintSourceData) void capture(value) { data.plates = value.Clone() }) }
+
+    fn Pub(self) publish.Publication { cells.Read(self.cell, fn(data publishPrintSourceData) publish.Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value publish.Publication) void { self.cell.Edit(fn(&data publishPrintSourceData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn ImposesPages(self) bool {
+        return true
+    }
+
+    fn Paginate(self, formatValue printing.PageFormat) Result<i32, values.Fault> {
+        const o = PublishPrintSourceOptionsFor(self.base.ExtraOptions(), formatValue.Width(), formatValue.Height(), self.base.PageSelection())
+        self.SetExporter(publish.NewExporter(self.Pub(), o))
+        self.SetSheets(self.Exporter().Sheets())
+        self.Plates().Clear()
+        self.PlateExporters().Clear()
+        if o.Separations() {
+            self.Plates().AddAll(publish.PrepressExportSelectedPlates(self.Pub(), o))
+            for ink in self.Plates().Items() {
+                self.PlateExporters().Add(publish.NewExporter(publish.PrepressExportPlatePublication(self.Pub(), ink), o))
+            }
+        }
+        var w = 1.0
+        var h = 1.0
+        for sh in self.Sheets().Items() {
+            w = numeric.Max(w, sh.W())
+            h = numeric.Max(h, sh.H())
+        }
+        self.base.SetPageWidth(w)
+        self.base.SetPageHeight(h)
+        return .Ok(self.Sheets().Size() * self.Plates().Size() if self.Plates().Size() > 0 else self.Sheets().Size())
+    }
+
+    fn RenderPage(self, cr sit.Canvas, index i32) void {
+        var index2 = index
+        if self.Exporter().IsNull() || index2 < 0 return
+        var plate = -1
+        if self.Plates().Size() > 0 {
+            plate = index2 % self.Plates().Size()
+            index2 = index2 / self.Plates().Size()
+        }
+        if index2 >= self.Sheets().Size() return
+        const sh = self.Sheets().At(index2)
+        cr.Save()
+        cr.Translate((self.base.PageWidth() - sh.W()) / 2.0, (self.base.PageHeight() - sh.H()) / 2.0)
+        cr.Rectangle(0.0, 0.0, sh.W(), sh.H())
+        cr.Clip()
+        if plate >= 0 {
+            self.PlateExporters().At(plate).DrawSheet(cr, sh)
+            publish.PrepressExportDrawPlateLabel(cr, sh, sh.Label() + "  " + self.Plates().At(plate))
+        } else {
+            self.Exporter().DrawSheet(cr, sh)
+        }
+        cr.Restore()
+    }
+}
+
+fn NoPublishPrintSource() PublishPrintSource { PublishPrintSource { base = printing.NoPageSource() cell = cells.NullCell<publishPrintSourceData>() } }
+
+fn publishPrintSourceFields() publishPrintSourceData {
+
+    publishPrintSourceData {
+        sheets = cells.Handles<publish.Sheet>()
+        exporter = publish.NoExporter()
+        plateExporters = cells.Handles<publish.Exporter>()
+        plates = cells.Texts()
+        pubValue = publish.NoPublication()
+    }
+}
+
+fn freshPublishPrintSource() PublishPrintSource {
+    const cell0 = cells.NewCell(publishPrintSourceFields())
+    PublishPrintSource { base = printing.FreshPageSource() cell = cell0 }
+}
+
+fn NewPublishPrintSource(pubValue publish.Publication, title String, current i32, initial publish.ExportOptions) PublishPrintSource {
+    const made = freshPublishPrintSource()
+    printing.BuildPageSource(made.base)
+    made.SetPub(pubValue.Clone())
+    made.base.SetTitle(strings.Copy(title))
+    made.base.SetCurrentPage(numeric.ClampInt(current, 0, numeric.MaxInt(pubValue.Pages().Size() - 1, 0)))
+    made.base.SetDocumentPages(pubValue.Pages().Size())
+    made.base.SetExtraOptions(PublishPrintSourcePrepressOptions(pubValue, initial))
+    made
+}
+
+fn PublishPrintSourcePrepressOptions(pubValue publish.Publication, initial publish.ExportOptions) printing.ExtraOptions {
+    const x = printing.NewExtraOptions(i18n.TrIn("singularity-publish", "Prepress"), i18n.TrIn("singularity-publish", "Marks, bleed and imposition for the printed sheets"))
+    const hint = pubValue.Settings().Impose()
+    const nup = strings.StartsWith(hint, "nup")
+    var across = 2
+    var down = 2
+    const hp = cells.Split(hint, ":", 0)
+    if hp.Size() >= 2 {
+        const cr = cells.Split(hp.At(1), "x", 0)
+        if cr.Size() == 2 {
+            across = numeric.ClampInt(numeric.ParseInt(cr.At(0)), 1, 20)
+            down = numeric.ClampInt(numeric.ParseInt(cr.At(1)), 1, 20)
+        }
+    }
+    const layout = "nup" if nup else ("booklet" if strings.StartsWith(hint, "booklet") else "none")
+    const hasBleed = pubValue.Settings().MaxBleed() > 0.0
+    discard x.AddSwitch("bleed", i18n.TrIn("singularity-publish", "Include Bleed"), .Some(i18n.Fill1(i18n.TrIn("singularity-publish", "Bleed of %s from the document setup"), publish.UnitsFormat(pubValue.Settings().MaxBleed(), pubValue.Settings().Units()))), initial.Bleed() && hasBleed if !initial.IsNull() else false)
+    discard x.AddSwitch("crop-marks", i18n.TrIn("singularity-publish", "Crop Marks"), .None, initial.CropMarks() if !initial.IsNull() else nup)
+    discard x.AddSwitch("bleed-marks", i18n.TrIn("singularity-publish", "Bleed Marks"), .None, !initial.IsNull() && initial.BleedMarks())
+    discard x.AddSwitch("registration-marks", i18n.TrIn("singularity-publish", "Registration Marks"), .None, !initial.IsNull() && initial.RegMarks())
+    discard x.AddSwitch("colour-bars", i18n.TrIn("singularity-publish", "Colour Bars"), .None, !initial.IsNull() && initial.ColorBars())
+    discard x.AddSwitch("page-info", i18n.TrIn("singularity-publish", "Page Information"), .Some(i18n.TrIn("singularity-publish", "Title, page and date beside each page")), !initial.IsNull() && initial.PageInfo())
+    if pubValue.Settings().Facing() {
+        discard x.AddSwitch("spreads", i18n.TrIn("singularity-publish", "Spreads"), .Some(i18n.TrIn("singularity-publish", "Facing pages side by side")), !initial.IsNull() && initial.Spreads())
+    }
+    discard x.AddChoice("imposition", i18n.TrIn("singularity-publish", "Imposition"), cells.TextsOf(["none", "nup", "booklet", "signatures", "tile"]), cells.TextsOf([i18n.TrIn("singularity-publish", "None"), i18n.TrIn("singularity-publish", "Several per Sheet"), i18n.TrIn("singularity-publish", "Booklet (Saddle Stitch)"), i18n.TrIn("singularity-publish", "Signatures (Perfect Binding)"), i18n.TrIn("singularity-publish", "Tiled Poster")]), layout)
+    discard x.AddChoice("signature", i18n.TrIn("singularity-publish", "Pages per Signature"), cells.TextsOf(["4", "8", "16"]), cells.TextsOf(["4", "8", "16"]), "16")
+    discard x.AddNumber("creep", i18n.TrIn("singularity-publish", "Creep"), .Some(i18n.TrIn("singularity-publish", "Points the inner pages move toward the spine, per signature")), 0.0, 10.0, 0.1, 0.0, 0)
+    x.ShowWhen("signature", "imposition", cells.TextsOf(["signatures"]))
+    x.ShowWhen("creep", "imposition", cells.TextsOf(["signatures"]))
+    discard x.AddNumber("tile-scale", i18n.TrIn("singularity-publish", "Poster Size %"), .Some(i18n.TrIn("singularity-publish", "Size of the printed poster compared with the page")), 10.0, 1000.0, 10.0, 100.0, 0)
+    discard x.AddNumber("tile-overlap", i18n.TrIn("singularity-publish", "Tile Overlap"), .Some(i18n.TrIn("singularity-publish", "Points repeated on neighbouring sheets for gluing")), 0.0, 72.0, 1.0, 18.0, 0)
+    discard x.AddSwitch("separations", i18n.TrIn("singularity-publish", "Separations"), .Some(i18n.Fill1(i18n.TrIn("singularity-publish", "One sheet per ink: %s"), cells.Join(", ", publish.PrepressExportPlates(pubValue).Copy()))), false)
+    discard x.AddNumber("across", i18n.TrIn("singularity-publish", "Across"), .None, 1.0, 20.0, 1.0, f64.From(across), 0)
+    discard x.AddNumber("down", i18n.TrIn("singularity-publish", "Down"), .None, 1.0, 20.0, 1.0, f64.From(down), 0)
+    discard x.AddNumber("gap", i18n.TrIn("singularity-publish", "Gap"), .Some(i18n.TrIn("singularity-publish", "Points between pages")), 0.0, 200.0, 1.0, 0.0, 0)
+    discard x.AddSwitch("step-repeat", i18n.TrIn("singularity-publish", "Step and Repeat"), .Some(i18n.TrIn("singularity-publish", "Fill each sheet with copies of the same page, as for business cards")), nup)
+    if pubValue.Settings().Facing() {
+        x.ShowWhen("spreads", "imposition", cells.TextsOf(["none"]))
+    }
+    x.ShowWhen("across", "imposition", cells.TextsOf(["nup"]))
+    x.ShowWhen("down", "imposition", cells.TextsOf(["nup"]))
+    x.ShowWhen("gap", "imposition", cells.TextsOf(["nup"]))
+    x.ShowWhen("step-repeat", "imposition", cells.TextsOf(["nup"]))
+    x.ShowWhen("tile-scale", "imposition", cells.TextsOf(["tile"]))
+    x.ShowWhen("tile-overlap", "imposition", cells.TextsOf(["tile"]))
+    x.ShowWhen("bleed-marks", "imposition", cells.TextsOf(["none"]))
+    x.ShowWhen("colour-bars", "imposition", cells.TextsOf(["none"]))
+    x.ShowWhen("page-info", "imposition", cells.TextsOf(["none"]))
+    discard x.AddNote("colour", i18n.TrIn("singularity-publish", "Colour"), i18n.Fill1(i18n.TrIn("singularity-publish", "Composite pages go to the printer in RGB converted through %s. Turn on Separations for one sheet per ink with overprint and spot colours, or export PDF/X for a commercial printer."), publish.ColorManagerForSettings(pubValue.Settings()).Description()))
+    return x
+}
+
+fn PublishPrintSourceOptionsFor(x printing.ExtraOptions, sheetW f64, sheetH f64, selection cells.List<i32>) publish.ExportOptions {
+    const o = publish.NewExportOptions()
+    o.SetBleed(x.GetBool("bleed"))
+    o.SetCropMarks(x.GetBool("crop-marks"))
+    const layout = x.GetChoice("imposition")
+    o.SetImpose(publish.ImposeMode.Nup if layout == "nup" else (publish.ImposeMode.Booklet if layout == "booklet" else (publish.ImposeMode.Tile if layout == "tile" else (publish.ImposeMode.Signatures if layout == "signatures" else publish.ImposeMode.None))))
+    if o.Impose() == publish.ImposeMode.Signatures {
+        o.SetSignature(numeric.ParseInt(x.GetChoice("signature")))
+        o.SetCreep(x.GetNumber("creep"))
+    }
+    o.SetTileScale(x.GetNumber("tile-scale") / 100.0)
+    o.SetTileOverlap(x.GetNumber("tile-overlap"))
+    o.SetSeparations(x.GetBool("separations"))
+    const single = o.Impose() == publish.ImposeMode.None
+    o.SetBleedMarks(single && x.GetBool("bleed-marks"))
+    o.SetRegMarks(x.GetBool("registration-marks"))
+    o.SetColorBars(single && x.GetBool("colour-bars"))
+    o.SetPageInfo(single && x.GetBool("page-info"))
+    o.SetSpreads(single && x.GetBool("spreads"))
+    o.SetCols(values.IntOfF64(x.GetNumber("across")))
+    o.SetRows(values.IntOfF64(x.GetNumber("down")))
+    o.SetGap(x.GetNumber("gap"))
+    o.SetStepRepeat(x.GetBool("step-repeat"))
+    if o.Impose() == publish.ImposeMode.Booklet {
+        o.SetSheetW(numeric.Max(sheetW, sheetH))
+        o.SetSheetH(numeric.Min(sheetW, sheetH))
+    } else {
+        o.SetSheetW(sheetW)
+        o.SetSheetH(sheetH)
+    }
+    o.SetRanges(printing.Format(selection) if selection.Size() > 0 else "")
+    return o
+}

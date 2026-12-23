@@ -1,0 +1,297 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct Block {
+    Name String
+    Start u32
+    End u32
+
+    fn Clone(self) Block {
+        Block {
+            Name = strings.Copy(self.Name)
+            Start = self.Start
+            End = self.End
+        }
+    }
+}
+
+fn ZeroBlock() Block {
+    Block { Name = "" Start = 0 End = 0 }
+}
+
+fn valueBlock(from Option<Block>) Block {
+    match from {
+        Some(held): held.Clone()
+        None: panic("no value")
+    }
+}
+
+struct symbolDialogData {
+    made bool
+}
+
+struct SymbolDialog implements cells.Handle<SymbolDialog> {
+    cell cells.Cell<symbolDialogData>
+
+    fn Clone(self) SymbolDialog { SymbolDialog { cell = self.cell.Clone() } }
+
+    fn Same(self, other SymbolDialog) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoSymbolDialog() SymbolDialog { SymbolDialog { cell = cells.NullCell<symbolDialogData>() } }
+
+fn symbolDialogFields() symbolDialogData {
+
+    symbolDialogData {
+        made = true
+    }
+}
+
+fn freshSymbolDialog() SymbolDialog {
+
+    SymbolDialog { cell = cells.NewCell(symbolDialogFields()) }
+}
+
+fn NewSymbolDialog() SymbolDialog {
+    const made = freshSymbolDialog()
+    made
+}
+
+@threadlocal
+var symbolDialogRecentKept cells.List<String> = cells.NullList<String>()
+
+fn SymbolDialogRecent() cells.List<String> { symbolDialogRecentKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
+
+fn SetSymbolDialogRecent(fresh cells.List<String>) void {
+    symbolDialogRecentKept.Edit(fn(&value cells.List<String>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn SymbolDialogBlocks() cells.List<Block> {
+    const items = cells.NewList<Block>(fn(value Block) Block { value.Clone() }, fn(left Block, right Block) bool { false })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Latin") Start = 32 End = 126 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Latin-1 Supplement") Start = 160 End = 255 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Latin Extended-A") Start = 256 End = 383 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Latin Extended-B") Start = 384 End = 591 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Spacing Modifier Letters") Start = 688 End = 767 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Greek and Coptic") Start = 880 End = 1023 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Cyrillic") Start = 1024 End = 1279 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Hebrew") Start = 1424 End = 1535 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Arabic") Start = 1536 End = 1791 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "General Punctuation") Start = 8192 End = 8303 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Superscripts and Subscripts") Start = 8304 End = 8351 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Currency Symbols") Start = 8352 End = 8399 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Letterlike Symbols") Start = 8448 End = 8527 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Number Forms") Start = 8528 End = 8591 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Arrows") Start = 8592 End = 8703 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Mathematical Operators") Start = 8704 End = 8959 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Miscellaneous Technical") Start = 8960 End = 9215 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Enclosed Alphanumerics") Start = 9312 End = 9471 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Box Drawing") Start = 9472 End = 9599 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Block Elements") Start = 9600 End = 9631 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Geometric Shapes") Start = 9632 End = 9727 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Miscellaneous Symbols") Start = 9728 End = 9983 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Dingbats") Start = 9984 End = 10175 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Alphabetic Presentation Forms") Start = 64256 End = 64335 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Pictographs") Start = 127744 End = 128511 })
+    items.Add(Block { Name = i18n.TrIn("singularity-publish", "Emoticons") Start = 128512 End = 128591 })
+    items
+}
+
+fn SymbolDialogOpen(w PublishWindow) void {
+    if SymbolDialogRecent().IsNull() {
+        SetSymbolDialogRecent(cells.Texts())
+    }
+    const family = cells.Or(w.CurrentChars().Font(), "Inter")
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Symbol"), 640, 680)
+    const outer = sit.NewBox(sit.Orientation.Vertical, 10)
+    outer.SetMarginEnd(18)
+    outer.SetMarginStart(outer.GetMarginEnd())
+    outer.SetMarginTop(6)
+    outer.SetVexpand(true)
+    const top = sinty.NewPreferencesGroup("")
+    const bl = SymbolDialogBlocks()
+    const names = values.TextsFilled(bl.Size(), "")
+    for i in range(0, bl.Size(), 1) {
+        const record = bl.At(i)
+        names.Set(i, strings.Copy(record.Name))
+    }
+    const blockRow = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Subset"), values.PlainTexts(names), names.At(1))
+    top.AddRow(blockRow.AsWidget())
+    const fontRow = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Font"), "")
+    fontRow.Entry.SetText(strings.Copy(family))
+    top.AddRow(fontRow.AsWidget())
+    const code = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Character Code"), "")
+    code.Row.SetTooltipText(i18n.TrIn("singularity-publish", "Type a hexadecimal code such as 00A9 or U+2122 and press Enter"))
+    top.AddRow(code.AsWidget())
+    outer.Append(top.AsWidget())
+    const recentBox = sit.NewBox(sit.Orientation.Horizontal, 4)
+    outer.Append(recentBox)
+    const flow = sit.NewFlowBox()
+    flow.SetSelectionMode(sit.SelectionMode.Single)
+    flow.SetActivateOnSingleClick(false)
+    flow.SetMaxChildrenPerLine(16)
+    flow.SetMinChildrenPerLine(8)
+    flow.SetHomogeneous(true)
+    flow.SetColumnSpacing(2)
+    flow.SetRowSpacing(2)
+    flow.SetValign(sit.Align.Start)
+    const scroll = sit.NewScrolledWindow()
+    scroll.SetVexpand(true)
+    const policy = scroll.GetPolicy()
+    scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    scroll.SetChild(flow)
+    outer.Append(scroll)
+    const info = sit.NewLabel("")
+    info.AddCssClass("dim-label")
+    info.SetXalign(0)
+    outer.Append(info)
+    dlg.Content.Append(outer)
+    const chars = cells.Texts()
+    const insertSelected = values.NewVar<Done>(NoDone(), fn(value Done) Done { value.Clone() })
+    const chars2 = chars.Clone()
+    const w2 = w.Clone()
+    insertSelected.Set(NewDone(fn() void capture(flow, $chars2, $w2) {
+        const selc = flow.GetSelectedChildren()
+        if unported("ui_symbols:92", "call GLib.List.length on GLib.List<Sit.FlowBoxChild>") == 0 return
+        const ch = chars2.At(unported("ui_symbols:93", "call Sit.FlowBoxChild.get_index on GLib.List<Sit.FlowBoxChild>"))
+        if w2.Canvas().Edit().IsNull() {
+            w2.Toast(i18n.TrIn("singularity-publish", "Click in a text frame first"))
+            return
+        }
+        w2.Canvas().InsertText(ch)
+        discard SymbolDialogRecent().Remove(ch)
+        SymbolDialogRecent().Insert(0, strings.Copy(ch))
+        while SymbolDialogRecent().Size() > 16 {
+            discard SymbolDialogRecent().RemoveAt(SymbolDialogRecent().Size() - 1)
+        }
+    }))
+    const fill = values.NewVar<Done>(NoDone(), fn(value Done) Done { value.Clone() })
+    const chars3 = chars.Clone()
+    const bl2 = bl.Clone()
+    const w4 = w.Clone()
+    fill.Set(NewDone(fn() void capture(flow, $chars3, fontRow, $bl2, blockRow, info, recentBox, $w4) {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = flow.GetFirstChild()
+            if !(!c.IsNone()) break
+            flow.Remove(values.Must(c))
+        }
+        chars3.Clear()
+        const fd = drawing.NewFontSpec()
+        fd.SetFamily(cells.Strip(fontRow.Entry.GetText()) if cells.Strip(fontRow.Entry.GetText()) != "" else "Inter")
+        fd.SetAbsoluteSize(f64.From(20 * 1024))
+        const font = unported("ui_symbols:111", "call Pango.Context.load_font on Pango.Context")
+        var blk Option<Block> = .None
+        for b in bl2.Items() {
+            if strings.Equal(b.Name, blockRow.CurrentValue()) {
+                blk = .Some(b.Clone())
+            }
+        }
+        if blk.IsNone() return
+        const record = valueBlock(blk)
+        var u = record.Start
+        while true {
+            const record2 = valueBlock(blk)
+            if !(u <= record2.End) break
+            const uc = u
+            if !values.IsChar(uc) || values.IsControl(uc) || platform.UnicharType(uc) == unported("ui_symbols:117", "enum value GLib.UnicodeType.UNASSIGNED") {
+                u = values.AddU32(u, 1)
+                continue
+            }
+            if !font.IsNone() && !unported("ui_symbols:118", "call Pango.Font.has_char on Pango.Font?") {
+                u = values.AddU32(u, 1)
+                continue
+            }
+            const s = cells.CharText(uc)
+            chars3.Add(strings.Copy(s))
+            const l = sit.NewLabel("")
+            l.SetMarkup("<span font_family=\"" + cells.EscapeMarkup(fd.Family()) + "\" size=\"x-large\">" + cells.EscapeMarkup(s) + "</span>")
+            l.SetTooltipText("U+" + values.HexUpper(u64.From(u), 4))
+            l.SetSizeRequest(32, 36)
+            flow.Append(l)
+            u = values.AddU32(u, 1)
+        }
+        info.SetLabel(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d character", "%d characters", chars3.Size()), format.I32(chars3.Size())))
+        var rc Option<sit.WidgetRef> = .None
+        while true {
+            rc = recentBox.GetFirstChild()
+            if !(!rc.IsNone()) break
+            recentBox.Remove(values.Must(rc))
+        }
+        if SymbolDialogRecent().Size() > 0 {
+            const rl = sit.NewLabel(i18n.TrIn("singularity-publish", "Recent"))
+            rl.AddCssClass("dim-label")
+            recentBox.Append(rl)
+            for r in SymbolDialogRecent().Items() {
+                const rs = strings.Copy(r)
+                const b2 = sit.NewButtonWithLabel(rs)
+                b2.AddCssClass("flat")
+                const w3 = w4.Clone()
+                const rs2 = strings.Copy(rs)
+                discard b2.OnClicked(fn() void capture($w3, $rs2) {
+                    if !w3.Canvas().Edit().IsNull() {
+                        w3.Canvas().InsertText(rs2)
+                    } else {
+                        w3.Toast(i18n.TrIn("singularity-publish", "Click in a text frame first"))
+                    }
+                })
+                recentBox.Append(b2)
+            }
+        }
+    }))
+    const fill2 = fill.Clone()
+    discard blockRow.OnSelected(fn(item String) void capture($fill2) {
+        fill2.Get().Call()
+    })
+    const fill3 = fill.Clone()
+    discard fontRow.Entry.OnActivate(fn() void capture($fill3) {
+        fill3.Get().Call()
+    })
+    const bl3 = bl.Clone()
+    const fill4 = fill.Clone()
+    const chars4 = chars.Clone()
+    const w5 = w.Clone()
+    discard code.Entry.OnActivate(fn() void capture(code, $bl3, blockRow, $fill4, $chars4, flow, $w5) {
+        const t = values.Replaced(values.Replaced(values.Up(cells.Strip(code.Entry.GetText())), "U+", ""), "0X", "")
+        var v u64 = 0
+        if !values.TryUlongIn(t, 16, &v) return
+        for b in bl3.Items() {
+            if v >= u64.From(b.Start) && v <= u64.From(b.End) {
+                blockRow.SetCurrentValue(b.Name)
+                fill4.Get().Call()
+                const target = cells.CharText(values.UintOfU64(v))
+                const idx = chars4.IndexOf(target)
+                if idx >= 0 {
+                    flow.SelectChild(values.Must(flow.GetChildAtIndex(idx)))
+                }
+                return
+            }
+        }
+        if !w5.Canvas().Edit().IsNull() {
+            w5.Canvas().InsertText(cells.CharText(values.UintOfU64(v)))
+        }
+    })
+    const insertSelected2 = insertSelected.Clone()
+    discard flow.OnChildActivated(fn(child sit.FlowBoxChild) void capture($insertSelected2) {
+        insertSelected2.Get().Call()
+    })
+    fill.Get().Call()
+    const insertSelected3 = insertSelected.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Insert"), NewApply(fn() void capture($insertSelected3) {
+        insertSelected3.Get().Call()
+    }), false)
+    dlg.OpenDialog()
+}

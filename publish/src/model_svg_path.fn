@@ -1,0 +1,524 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import sit
+import std.text as strings
+
+struct pathSinkData {
+    made bool
+}
+
+enum pathSinkSort {
+    Plain
+    CairoSink(cells.Cell<cairoSinkData>)
+    FlatSink(cells.Cell<flatSinkData>)
+}
+
+methods pathSinkSort {
+    fn Clone(self) pathSinkSort {
+        match self {
+            Plain: .Plain
+            CairoSink(held): .CairoSink(held.Clone())
+            FlatSink(held): .FlatSink(held.Clone())
+        }
+    }
+
+    fn asCairoSink(self, node PathSink) CairoSink {
+        match self {
+            CairoSink(held): CairoSink { base = node.Clone() cell = held.Clone() }
+            _: NoCairoSink()
+        }
+    }
+
+    fn isCairoSink(self) bool {
+        match self {
+            CairoSink(_held): true
+            _: false
+        }
+    }
+
+    fn asFlatSink(self, node PathSink) FlatSink {
+        match self {
+            FlatSink(held): FlatSink { base = node.Clone() cell = held.Clone() }
+            _: NoFlatSink()
+        }
+    }
+
+    fn isFlatSink(self) bool {
+        match self {
+            FlatSink(_held): true
+            _: false
+        }
+    }
+}
+
+struct PathSink implements cells.Handle<PathSink> {
+    cell cells.Cell<pathSinkData>
+    sort pathSinkSort
+
+    fn Clone(self) PathSink { PathSink { cell = self.cell.Clone() sort = self.sort.Clone() } }
+
+    fn Same(self, other PathSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn MoveTo(self, x f64, y f64) void {
+        if self.IsFlatSink() {
+            self.AsFlatSink().MoveTo(x, y)
+            return
+        }
+        if self.IsCairoSink() {
+            self.AsCairoSink().MoveTo(x, y)
+            return
+        }
+        panic("abstract")
+    }
+
+    fn LineTo(self, x f64, y f64) void {
+        if self.IsFlatSink() {
+            self.AsFlatSink().LineTo(x, y)
+            return
+        }
+        if self.IsCairoSink() {
+            self.AsCairoSink().LineTo(x, y)
+            return
+        }
+        panic("abstract")
+    }
+
+    fn CurveTo(self, x1 f64, y1 f64, x2 f64, y2 f64, x f64, y f64) void {
+        if self.IsFlatSink() {
+            self.AsFlatSink().CurveTo(x1, y1, x2, y2, x, y)
+            return
+        }
+        if self.IsCairoSink() {
+            self.AsCairoSink().CurveTo(x1, y1, x2, y2, x, y)
+            return
+        }
+        panic("abstract")
+    }
+
+    fn ClosePath(self) void {
+        if self.IsFlatSink() {
+            self.AsFlatSink().ClosePath()
+            return
+        }
+        if self.IsCairoSink() {
+            self.AsCairoSink().ClosePath()
+            return
+        }
+        panic("abstract")
+    }
+
+    fn AsCairoSink(self) CairoSink { self.sort.asCairoSink(self) }
+
+    fn IsCairoSink(self) bool { self.sort.isCairoSink() }
+
+    fn AsFlatSink(self) FlatSink { self.sort.asFlatSink(self) }
+
+    fn IsFlatSink(self) bool { self.sort.isFlatSink() }
+}
+
+fn NoPathSink() PathSink { PathSink { cell = cells.NullCell<pathSinkData>() sort = .Plain } }
+
+fn pathSinkFields() pathSinkData {
+
+    pathSinkData {
+        made = true
+    }
+}
+
+struct cairoSinkData {
+    cr Option<own sit.Canvas>
+}
+
+struct CairoSink implements cells.Handle<CairoSink> {
+    base PathSink
+    cell cells.Cell<cairoSinkData>
+
+    fn Clone(self) CairoSink { CairoSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other CairoSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cr(self) own sit.Canvas {
+        cells.Change<cairoSinkData, own sit.Canvas>(self.cell, fn(&data cairoSinkData) own sit.Canvas {
+            const taken = replace data.cr with .None
+            const held = taken else { panic("no canvas") }
+            const shared = held.Share()
+            data.cr = .Some(held)
+            shared
+        })
+    }
+
+    fn SetCr(self, value sit.Canvas) void {
+        var shared Option<own sit.Canvas> = .Some(value.Share())
+        self.cell.Edit(fn(&data cairoSinkData) void capture(&shared) { data.cr = replace shared with .None })
+    }
+
+    fn MoveTo(self, x f64, y f64) void {
+        self.Cr().MoveTo(x, y)
+    }
+
+    fn LineTo(self, x f64, y f64) void {
+        self.Cr().LineTo(x, y)
+    }
+
+    fn CurveTo(self, x1 f64, y1 f64, x2 f64, y2 f64, x f64, y f64) void {
+        self.Cr().CurveTo(x1, y1, x2, y2, x, y)
+    }
+
+    fn ClosePath(self) void {
+        self.Cr().ClosePath()
+    }
+}
+
+fn NoCairoSink() CairoSink { CairoSink { base = NoPathSink() cell = cells.NullCell<cairoSinkData>() } }
+
+fn cairoSinkFields() cairoSinkData {
+
+    cairoSinkData {
+        cr = .None
+    }
+}
+
+fn freshCairoSink() CairoSink {
+    const cell0 = cells.NewCell(cairoSinkFields())
+    CairoSink { base = PathSink { cell = cells.NewCell(pathSinkFields()) sort = .CairoSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewCairoSink(cr sit.Canvas) CairoSink {
+    const made = freshCairoSink()
+    made.SetCr(cr)
+    made
+}
+
+struct flatSinkData {
+    points cells.List<Point>
+    cx f64
+    cy f64
+}
+
+struct FlatSink implements cells.Handle<FlatSink> {
+    base PathSink
+    cell cells.Cell<flatSinkData>
+
+    fn Clone(self) FlatSink { FlatSink { base = self.base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other FlatSink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Points(self) cells.List<Point> { cells.Read(self.cell, fn(data flatSinkData) cells.List<Point> { data.points.Clone() }) }
+
+    fn SetPoints(self, value cells.List<Point>) void { self.cell.Edit(fn(&data flatSinkData) void capture(value) { data.points = value.Clone() }) }
+
+    fn Cx(self) f64 { cells.Read(self.cell, fn(data flatSinkData) f64 { data.cx }) }
+
+    fn SetCx(self, value f64) void { self.cell.Edit(fn(&data flatSinkData) void capture(value) { data.cx = value }) }
+
+    fn Cy(self) f64 { cells.Read(self.cell, fn(data flatSinkData) f64 { data.cy }) }
+
+    fn SetCy(self, value f64) void { self.cell.Edit(fn(&data flatSinkData) void capture(value) { data.cy = value }) }
+
+    fn MoveTo(self, x f64, y f64) void {
+        self.Points().Add(NewPoint(x, y))
+        self.SetCx(x)
+        self.SetCy(y)
+    }
+
+    fn LineTo(self, x f64, y f64) void {
+        self.Points().Add(NewPoint(x, y))
+        self.SetCx(x)
+        self.SetCy(y)
+    }
+
+    fn CurveTo(self, x1 f64, y1 f64, x2 f64, y2 f64, x f64, y f64) void {
+        const n = 12
+        for i in range(1, n + 1, 1) {
+            const t = f64.From(i) / f64.From(n)
+            const u = 1.0 - t
+            self.Points().Add(NewPoint(u * u * u * self.Cx() + 3.0 * u * u * t * x1 + 3.0 * u * t * t * x2 + t * t * t * x, u * u * u * self.Cy() + 3.0 * u * u * t * y1 + 3.0 * u * t * t * y2 + t * t * t * y))
+        }
+        self.SetCx(x)
+        self.SetCy(y)
+    }
+
+    fn ClosePath(self) void {
+
+    }
+}
+
+fn NoFlatSink() FlatSink { FlatSink { base = NoPathSink() cell = cells.NullCell<flatSinkData>() } }
+
+fn flatSinkFields() flatSinkData {
+
+    flatSinkData {
+        points = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        cx = 0.0
+        cy = 0.0
+    }
+}
+
+fn freshFlatSink() FlatSink {
+    const cell0 = cells.NewCell(flatSinkFields())
+    FlatSink { base = PathSink { cell = cells.NewCell(pathSinkFields()) sort = .FlatSink(cell0.Clone()) } cell = cell0 }
+}
+
+fn NewFlatSink() FlatSink {
+    const made = freshFlatSink()
+    made
+}
+
+struct svgPathData {
+    made bool
+}
+
+struct SvgPath implements cells.Handle<SvgPath> {
+    cell cells.Cell<svgPathData>
+
+    fn Clone(self) SvgPath { SvgPath { cell = self.cell.Clone() } }
+
+    fn Same(self, other SvgPath) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoSvgPath() SvgPath { SvgPath { cell = cells.NullCell<svgPathData>() } }
+
+fn svgPathFields() svgPathData {
+
+    svgPathData {
+        made = true
+    }
+}
+
+fn freshSvgPath() SvgPath {
+
+    SvgPath { cell = cells.NewCell(svgPathFields()) }
+}
+
+fn NewSvgPath() SvgPath {
+    const made = freshSvgPath()
+    made
+}
+
+fn SvgPathIsNumStart(c u32) bool {
+    return cells.IsDigit(c) || c == 45 || c == 43 || c == 46
+}
+
+fn SvgPathTokens(d String) cells.List<String> {
+    const list = cells.Texts()
+    const cur = cells.NewWriter()
+    var i = 0
+    var c u32 = 0
+    var hasDot = false
+    var hasExp = false
+    while cells.NextChar(d, &i, &c) {
+        if cells.IsLetter(c) && c != 101 && c != 69 {
+            if cur.Len() > 0 {
+                list.Add(cur.Text())
+            }
+            cur.Truncate(0)
+            list.Add(cells.CharText(c))
+            hasExp = false
+            hasDot = hasExp
+        } else {
+            if c == 44 || cells.IsSpace(c) {
+                if cur.Len() > 0 {
+                    list.Add(cur.Text())
+                }
+                cur.Truncate(0)
+                hasExp = false
+                hasDot = hasExp
+            } else {
+                if SvgPathIsNumStart(c) || c == 101 || c == 69 {
+                    var split = false
+                    if (c == 45 || c == 43) && cur.Len() > 0 {
+                        const last = cells.CharAt(cur.Text(), cells.Length(cur.Text()) - 1)
+                        if last != 101 && last != 69 {
+                            split = true
+                        }
+                    }
+                    if c == 46 && hasDot && !hasExp {
+                        split = true
+                    }
+                    if split {
+                        list.Add(cur.Text())
+                        cur.Truncate(0)
+                        hasExp = false
+                        hasDot = hasExp
+                    }
+                    if c == 46 {
+                        hasDot = true
+                    }
+                    if c == 101 || c == 69 {
+                        hasExp = true
+                    }
+                    cur.AppendChar(c)
+                }
+            }
+        }
+    }
+    if cur.Len() > 0 {
+        list.Add(cur.Text())
+    }
+    return list
+}
+
+fn SvgPathTrace(cr sit.Canvas, d String, sx f64, sy f64) void {
+    SvgPathTraceTo(NewCairoSink(cr).base, d, sx, sy)
+}
+
+fn SvgPathTraceTo(cr PathSink, d String, sx f64, sy f64) void {
+    const t = SvgPathTokens(d)
+    var i = 0
+    var cmd Option<String> = .Some("")
+    var x = 0.0
+    var y = 0.0
+    var x0 = 0.0
+    var y0 = 0.0
+    var lcx = 0.0
+    var lcy = 0.0
+    var prev Option<String> = .Some("")
+    while i < t.Size() {
+        const tk = t.At(i)
+        if cells.Length(tk) == 1 && cells.IsLetter(cells.CharAt(tk, 0)) {
+            cmd = .Some(strings.Copy(tk))
+            i += 1
+            if cells.IsText(cmd, "Z") || cells.IsText(cmd, "z") {
+                cr.ClosePath()
+                x = x0
+                y = y0
+                prev = cells.CopyOption(cmd)
+                continue
+            }
+        }
+        if cells.IsText(cmd, "") break
+        const rel = cells.IsText(cmd, values.Down(cells.OrEmpty(cmd)))
+        const up = values.Up(cells.OrEmpty(cmd))
+        var a = cells.Reals()
+        const need = 1 if up == "H" || up == "V" else (6 if up == "C" else ((4 if up == "Q" else 4) if up == "Q" || up == "S" else 2))
+        if i + need > t.Size() break
+        for k in range(0, need, 1) {
+            a.Add(values.ParseReal(t.At(i + k)))
+        }
+        i += need
+        const bx = x if rel else 0.0
+        const by = y if rel else 0.0
+        if up == "M" {
+            x = bx + a.At(0)
+            y = by + a.At(1)
+            x0 = x
+            y0 = y
+            cr.MoveTo(x * sx, y * sy)
+            cmd = .Some("l") if rel else .Some("L")
+        }
+        if up == "L" {
+            x = bx + a.At(0)
+            y = by + a.At(1)
+            cr.LineTo(x * sx, y * sy)
+        }
+        if up == "H" {
+            x = (x if rel else 0.0) + a.At(0)
+            cr.LineTo(x * sx, y * sy)
+        }
+        if up == "V" {
+            y = (y if rel else 0.0) + a.At(0)
+            cr.LineTo(x * sx, y * sy)
+        }
+        if up == "C" {
+            lcx = bx + a.At(2)
+            lcy = by + a.At(3)
+            cr.CurveTo((bx + a.At(0)) * sx, (by + a.At(1)) * sy, lcx * sx, lcy * sy, (bx + a.At(4)) * sx, (by + a.At(5)) * sy)
+            x = bx + a.At(4)
+            y = by + a.At(5)
+        }
+        if up == "S" {
+            const rx = 2.0 * x - lcx if values.Up(cells.OrEmpty(prev)) == "C" || values.Up(cells.OrEmpty(prev)) == "S" else x
+            const ry = 2.0 * y - lcy if values.Up(cells.OrEmpty(prev)) == "C" || values.Up(cells.OrEmpty(prev)) == "S" else y
+            lcx = bx + a.At(0)
+            lcy = by + a.At(1)
+            cr.CurveTo(rx * sx, ry * sy, lcx * sx, lcy * sy, (bx + a.At(2)) * sx, (by + a.At(3)) * sy)
+            x = bx + a.At(2)
+            y = by + a.At(3)
+        }
+        if up == "Q" {
+            const qx = bx + a.At(0)
+            const qy = by + a.At(1)
+            const ex = bx + a.At(2)
+            const ey = by + a.At(3)
+            cr.CurveTo((x + 2.0 / 3.0 * (qx - x)) * sx, (y + 2.0 / 3.0 * (qy - y)) * sy, (ex + 2.0 / 3.0 * (qx - ex)) * sx, (ey + 2.0 / 3.0 * (qy - ey)) * sy, ex * sx, ey * sy)
+            x = ex
+            y = ey
+        }
+        if up != "M" && up != "L" && up != "H" && up != "V" && up != "C" && up != "S" && up != "Q" {
+            i = t.Size()
+        }
+        prev = .Some(strings.Copy(up))
+    }
+}
+
+fn SvgPathFlatten(d String, sx f64, sy f64) cells.List<Point> {
+    const f = NewFlatSink()
+    SvgPathTraceTo(f.base, d, sx, sy)
+    return f.Points()
+}
+
+fn SvgPathBezierD(pts cells.List<Point>, handles cells.List<Point>, closed bool, minx f64, miny f64, w f64, h f64) String {
+    const n = pts.Size()
+    const sb = cells.NewWriterWith("M " + SvgPathNum((pts.At(0).X - minx) / w) + " " + SvgPathNum((pts.At(0).Y - miny) / h))
+    const segs = n if closed else n - 1
+    for i in range(0, segs, 1) {
+        const a Option<Point> = .Some(pts.At(i))
+        const b Option<Point> = .Some(pts.At((i + 1) % n))
+        const ha Option<Point> = .Some(handles.At(i)) if i < handles.Size() else .Some(NewPoint(0.0, 0.0))
+        const hb Option<Point> = .Some(handles.At((i + 1) % n)) if (i + 1) % n < handles.Size() else .Some(NewPoint(0.0, 0.0))
+        const c1x = valuePoint(a).X + valuePoint(ha).X
+        const c1y = valuePoint(a).Y + valuePoint(ha).Y
+        const c2x = valuePoint(b).X - valuePoint(hb).X
+        const c2y = valuePoint(b).Y - valuePoint(hb).Y
+        sb.Append(" C " + SvgPathNum((c1x - minx) / w) + " " + SvgPathNum((c1y - miny) / h) + " " + SvgPathNum((c2x - minx) / w) + " " + SvgPathNum((c2y - miny) / h) + " " + SvgPathNum((valuePoint(b).X - minx) / w) + " " + SvgPathNum((valuePoint(b).Y - miny) / h))
+    }
+    if closed {
+        sb.Append(" Z")
+    }
+    return sb.Text()
+}
+
+fn SvgPathNum(v f64) String {
+    return XmlOutNum(numeric.Round(v * 100000.0) / 100000.0)
+}
+
+fn SvgPathSmooth(pts cells.List<Point>, closed bool) String {
+    const n = pts.Size()
+    if n < 2 return ""
+    const sb = cells.NewWriterWith("M " + SvgPathNum(pts.At(0).X) + " " + SvgPathNum(pts.At(0).Y))
+    const segs = n if closed else n - 1
+    for i in range(0, segs, 1) {
+        const p0 Option<Point> = .Some(pts.At((i - 1 + n) % n if closed else numeric.MaxInt(0, i - 1)))
+        const p1 Option<Point> = .Some(pts.At(i))
+        const p2 Option<Point> = .Some(pts.At((i + 1) % n))
+        const p3 Option<Point> = .Some(pts.At((i + 2) % n if closed else numeric.MinInt(n - 1, i + 2)))
+        const c1x = valuePoint(p1).X + (valuePoint(p2).X - valuePoint(p0).X) / 6.0
+        const c1y = valuePoint(p1).Y + (valuePoint(p2).Y - valuePoint(p0).Y) / 6.0
+        const c2x = valuePoint(p2).X - (valuePoint(p3).X - valuePoint(p1).X) / 6.0
+        const c2y = valuePoint(p2).Y - (valuePoint(p3).Y - valuePoint(p1).Y) / 6.0
+        sb.Append(" C " + SvgPathNum(c1x) + " " + SvgPathNum(c1y) + " " + SvgPathNum(c2x) + " " + SvgPathNum(c2y) + " " + SvgPathNum(valuePoint(p2).X) + " " + SvgPathNum(valuePoint(p2).Y))
+    }
+    if closed {
+        sb.Append(" Z")
+    }
+    return sb.Text()
+}

@@ -1,0 +1,499 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import sit
+import std.text as strings
+
+struct psKnotData {
+    inX f64
+    inY f64
+    x f64
+    y f64
+    outX f64
+    outY f64
+}
+
+struct PsKnot implements cells.Handle<PsKnot> {
+    cell cells.Cell<psKnotData>
+
+    fn Clone(self) PsKnot { PsKnot { cell = self.cell.Clone() } }
+
+    fn Same(self, other PsKnot) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn InX(self) f64 { cells.Read(self.cell, fn(data psKnotData) f64 { data.inX }) }
+
+    fn SetInX(self, value f64) void { self.cell.Edit(fn(&data psKnotData) void capture(value) { data.inX = value }) }
+
+    fn InY(self) f64 { cells.Read(self.cell, fn(data psKnotData) f64 { data.inY }) }
+
+    fn SetInY(self, value f64) void { self.cell.Edit(fn(&data psKnotData) void capture(value) { data.inY = value }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data psKnotData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data psKnotData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data psKnotData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data psKnotData) void capture(value) { data.y = value }) }
+
+    fn OutX(self) f64 { cells.Read(self.cell, fn(data psKnotData) f64 { data.outX }) }
+
+    fn SetOutX(self, value f64) void { self.cell.Edit(fn(&data psKnotData) void capture(value) { data.outX = value }) }
+
+    fn OutY(self) f64 { cells.Read(self.cell, fn(data psKnotData) f64 { data.outY }) }
+
+    fn SetOutY(self, value f64) void { self.cell.Edit(fn(&data psKnotData) void capture(value) { data.outY = value }) }
+}
+
+fn NoPsKnot() PsKnot { PsKnot { cell = cells.NullCell<psKnotData>() } }
+
+fn psKnotFields() psKnotData {
+
+    psKnotData {
+        inX = 0.0
+        inY = 0.0
+        x = 0.0
+        y = 0.0
+        outX = 0.0
+        outY = 0.0
+    }
+}
+
+fn freshPsKnot() PsKnot {
+
+    PsKnot { cell = cells.NewCell(psKnotFields()) }
+}
+
+fn NewPsKnot() PsKnot {
+    const made = freshPsKnot()
+    made
+}
+
+struct psSubpathData {
+    closed bool
+    knots cells.List<PsKnot>
+}
+
+struct PsSubpath implements cells.Handle<PsSubpath> {
+    cell cells.Cell<psSubpathData>
+
+    fn Clone(self) PsSubpath { PsSubpath { cell = self.cell.Clone() } }
+
+    fn Same(self, other PsSubpath) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Closed(self) bool { cells.Read(self.cell, fn(data psSubpathData) bool { data.closed }) }
+
+    fn SetClosed(self, value bool) void { self.cell.Edit(fn(&data psSubpathData) void capture(value) { data.closed = value }) }
+
+    fn Knots(self) cells.List<PsKnot> { cells.Read(self.cell, fn(data psSubpathData) cells.List<PsKnot> { data.knots.Clone() }) }
+
+    fn SetKnots(self, value cells.List<PsKnot>) void { self.cell.Edit(fn(&data psSubpathData) void capture(value) { data.knots = value.Clone() }) }
+}
+
+fn NoPsSubpath() PsSubpath { PsSubpath { cell = cells.NullCell<psSubpathData>() } }
+
+fn psSubpathFields() psSubpathData {
+
+    psSubpathData {
+        closed = true
+        knots = cells.Handles<PsKnot>()
+    }
+}
+
+fn freshPsSubpath() PsSubpath {
+
+    PsSubpath { cell = cells.NewCell(psSubpathFields()) }
+}
+
+fn NewPsSubpath() PsSubpath {
+    const made = freshPsSubpath()
+    made
+}
+
+struct psPathData {
+    id i32
+    name String
+    subpaths cells.List<PsSubpath>
+}
+
+struct PsPath implements cells.Handle<PsPath> {
+    cell cells.Cell<psPathData>
+
+    fn Clone(self) PsPath { PsPath { cell = self.cell.Clone() } }
+
+    fn Same(self, other PsPath) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data psPathData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data psPathData) void capture(value) { data.id = value }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data psPathData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data psPathData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Subpaths(self) cells.List<PsSubpath> { cells.Read(self.cell, fn(data psPathData) cells.List<PsSubpath> { data.subpaths.Clone() }) }
+
+    fn SetSubpaths(self, value cells.List<PsSubpath>) void { self.cell.Edit(fn(&data psPathData) void capture(value) { data.subpaths = value.Clone() }) }
+
+    fn Trace(self, cr sit.Canvas, w f64, h f64) void {
+        for sp in self.Subpaths().Items() {
+            const n = sp.Knots().Size()
+            if n == 0 continue
+            const first = sp.Knots().At(0)
+            cr.MoveTo(first.X() * w, first.Y() * h)
+            for i in range(1, n + 1, 1) {
+                if i == n && !sp.Closed() break
+                const a = sp.Knots().At(i - 1)
+                const b = sp.Knots().At(i % n)
+                cr.CurveTo(a.OutX() * w, a.OutY() * h, b.InX() * w, b.InY() * h, b.X() * w, b.Y() * h)
+            }
+            if sp.Closed() {
+                cr.ClosePath()
+            }
+        }
+    }
+}
+
+fn NoPsPath() PsPath { PsPath { cell = cells.NullCell<psPathData>() } }
+
+fn psPathFields() psPathData {
+
+    psPathData {
+        id = 0
+        name = ""
+        subpaths = cells.Handles<PsSubpath>()
+    }
+}
+
+fn freshPsPath() PsPath {
+
+    PsPath { cell = cells.NewCell(psPathFields()) }
+}
+
+fn NewPsPath() PsPath {
+    const made = freshPsPath()
+    made
+}
+
+struct photoshopPathsData {
+    paths cells.List<PsPath>
+    clipping String
+}
+
+struct PhotoshopPaths implements cells.Handle<PhotoshopPaths> {
+    cell cells.Cell<photoshopPathsData>
+
+    fn Clone(self) PhotoshopPaths { PhotoshopPaths { cell = self.cell.Clone() } }
+
+    fn Same(self, other PhotoshopPaths) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Paths(self) cells.List<PsPath> { cells.Read(self.cell, fn(data photoshopPathsData) cells.List<PsPath> { data.paths.Clone() }) }
+
+    fn SetPaths(self, value cells.List<PsPath>) void { self.cell.Edit(fn(&data photoshopPathsData) void capture(value) { data.paths = value.Clone() }) }
+
+    fn Clipping(self) String { cells.Read(self.cell, fn(data photoshopPathsData) String { strings.Copy(data.clipping) }) }
+
+    fn SetClipping(self, value String) void { self.cell.Edit(fn(&data photoshopPathsData) void capture(value) { data.clipping = strings.Copy(value) }) }
+
+    fn Preferred(self) PsPath {
+        if self.Clipping() != "" {
+            for p in self.Paths().Items() {
+                if p.Name() == self.Clipping() return p.Clone()
+            }
+        }
+        return self.Paths().At(0) if self.Paths().Size() > 0 else NoPsPath()
+    }
+}
+
+fn NoPhotoshopPaths() PhotoshopPaths { PhotoshopPaths { cell = cells.NullCell<photoshopPathsData>() } }
+
+fn photoshopPathsFields() photoshopPathsData {
+
+    photoshopPathsData {
+        paths = cells.Handles<PsPath>()
+        clipping = ""
+    }
+}
+
+fn freshPhotoshopPaths() PhotoshopPaths {
+
+    PhotoshopPaths { cell = cells.NewCell(photoshopPathsFields()) }
+}
+
+fn NewPhotoshopPaths() PhotoshopPaths {
+    const made = freshPhotoshopPaths()
+    made
+}
+
+fn PhotoshopPathsBe16(d values.Octets, i i32) u32 {
+    return (u32.From(d.At(i)) << 8) | u32.From(d.At(i + 1))
+}
+
+fn PhotoshopPathsBe32(d values.Octets, i i32) u32 {
+    return (((u32.From(d.At(i)) << 24) | (u32.From(d.At(i + 1)) << 16)) | (u32.From(d.At(i + 2)) << 8)) | u32.From(d.At(i + 3))
+}
+
+fn PhotoshopPathsFixed(d values.Octets, i i32) f64 {
+    const v = values.IntOfU32(PhotoshopPathsBe32(d, i))
+    return f64.From(v) / 16777216.0
+}
+
+fn PhotoshopPathsRead(data values.Octets) PhotoshopPaths {
+    var res = values.NoOctets()
+    if data.Size() > 4 && i32.From(data.At(0)) == 0xFF && i32.From(data.At(1)) == 0xD8 {
+        res = PhotoshopPathsFromJpeg(data)
+    } else {
+        if data.Size() > 26 && i32.From(data.At(0)) == 56 && i32.From(data.At(1)) == 66 && i32.From(data.At(2)) == 80 && i32.From(data.At(3)) == 83 {
+            res = PhotoshopPathsFromPsd(data)
+        } else {
+            if data.Size() > 8 && (i32.From(data.At(0)) == 73 && i32.From(data.At(1)) == 73 || i32.From(data.At(0)) == 77 && i32.From(data.At(1)) == 77) {
+                res = PhotoshopPathsFromTiff(data)
+            }
+        }
+    }
+    if res.IsNull() return NoPhotoshopPaths()
+    const r = PhotoshopPathsParseResources(res)
+    return r.Clone() if r.Paths().Size() > 0 else NoPhotoshopPaths()
+}
+
+fn PhotoshopPathsFromJpeg(d values.Octets) values.Octets {
+    const acc = values.NewOctets(0)
+    var i = 2
+    const sig = values.OctetsOfText("Photoshop 3.0")
+    while i + 4 <= d.Size() {
+        if i32.From(d.At(i)) != 0xFF {
+            i += 1
+            continue
+        }
+        const m = d.At(i + 1)
+        if i32.From(m) == 0xD8 || i32.From(m) == 0x01 || i32.From(m) >= 0xD0 && i32.From(m) <= 0xD7 || i32.From(m) == 0xFF {
+            i += 1 if i32.From(m) == 0xFF else 2
+            continue
+        }
+        if i32.From(m) == 0xDA || i32.From(m) == 0xD9 break
+        const len = values.IntOfU32(PhotoshopPathsBe16(d, i + 2))
+        const body = i + 4
+        const end = i + 2 + len
+        if end > d.Size() break
+        if i32.From(m) == 0xED && len > sig.Size() + 1 {
+            var matchValue = true
+            for k in range(0, sig.Size(), 1) {
+                if i32.From(d.At(body + k)) != i32.From(sig.At(k)) {
+                    matchValue = false
+                }
+            }
+            if matchValue && i32.From(d.At(body + sig.Size())) == 0 {
+                acc.AddAll(d.Slice(body + sig.Size() + 1, end))
+            }
+        }
+        i = end
+    }
+    return acc.Clone() if acc.Size() > 0 else values.NoOctets()
+}
+
+fn PhotoshopPathsFromPsd(d values.Octets) values.Octets {
+    var i = 26
+    if i + 4 > d.Size() return values.NoOctets()
+    const cm = values.IntOfU32(PhotoshopPathsBe32(d, i))
+    i += 4 + cm
+    if i + 4 > d.Size() return values.NoOctets()
+    const len = values.IntOfU32(PhotoshopPathsBe32(d, i))
+    i += 4
+    if len <= 0 || i + len > d.Size() return values.NoOctets()
+    return d.Slice(i, i + len)
+}
+
+fn PhotoshopPathsFromTiff(d values.Octets) values.Octets {
+    const le = i32.From(d.At(0)) == 73
+    if PhotoshopPathsRd16(d, le, 2) != 42 return values.NoOctets()
+    const ifd = values.IntOfU32(PhotoshopPathsRd32(d, le, 4))
+    if ifd <= 0 || ifd + 2 > d.Size() return values.NoOctets()
+    const n = values.IntOfU32(PhotoshopPathsRd16(d, le, ifd))
+    for k in range(0, n, 1) {
+        const e = ifd + 2 + k * 12
+        if e + 12 > d.Size() break
+        if PhotoshopPathsRd16(d, le, e) != 34377 continue
+        const typeValue = PhotoshopPathsRd16(d, le, e + 2)
+        const count = values.IntOfU32(PhotoshopPathsRd32(d, le, e + 4))
+        if typeValue != 1 && typeValue != 7 return values.NoOctets()
+        const off = e + 8 if count <= 4 else values.IntOfU32(PhotoshopPathsRd32(d, le, e + 8))
+        if off < 0 || off + count > d.Size() return values.NoOctets()
+        return d.Slice(off, off + count)
+    }
+    return values.NoOctets()
+}
+
+fn PhotoshopPathsRd16(d values.Octets, le bool, at i32) u32 {
+    return u32.From(d.At(at)) | (u32.From(d.At(at + 1)) << 8) if le else PhotoshopPathsBe16(d, at)
+}
+
+fn PhotoshopPathsRd32(d values.Octets, le bool, at i32) u32 {
+    return ((u32.From(d.At(at)) | (u32.From(d.At(at + 1)) << 8)) | (u32.From(d.At(at + 2)) << 16)) | (u32.From(d.At(at + 3)) << 24) if le else PhotoshopPathsBe32(d, at)
+}
+
+fn PhotoshopPathsParseResources(d values.Octets) PhotoshopPaths {
+    const r = NewPhotoshopPaths()
+    var i = 0
+    while i + 12 <= d.Size() {
+        if i32.From(d.At(i)) != 56 || i32.From(d.At(i + 1)) != 66 || i32.From(d.At(i + 2)) != 73 || i32.From(d.At(i + 3)) != 77 break
+        const id = values.IntOfU32(PhotoshopPathsBe16(d, i + 4))
+        const nlen = i32.From(d.At(i + 6))
+        const name = PhotoshopPathsPascal(d, i + 6)
+        var p = i + 6 + 1 + nlen
+        if ((1 + nlen) & 1) == 1 {
+            p += 1
+        }
+        if p + 4 > d.Size() break
+        const size = values.IntOfU32(PhotoshopPathsBe32(d, p))
+        const body = p + 4
+        if size < 0 || body + size > d.Size() break
+        if id >= 2000 && id <= 2997 {
+            const path = PhotoshopPathsParsePath(d.Slice(body, body + size))
+            if !path.IsNull() {
+                path.SetIdValue(id)
+                path.SetName(strings.Copy(name))
+                r.Paths().Add(path.Clone())
+            }
+        } else {
+            if id == 2999 && size > 0 {
+                r.SetClipping(PhotoshopPathsPascal(d, body))
+            }
+        }
+        i = body + size + (size & 1)
+    }
+    return r
+}
+
+fn PhotoshopPathsPascal(d values.Octets, at i32) String {
+    const n = i32.From(d.At(at))
+    if at + 1 + n > d.Size() return ""
+    const sb = cells.NewWriter()
+    for k in range(0, n, 1) {
+        sb.Append(values.ByteText(d.At(at + 1 + k)))
+    }
+    var s = sb.Text()
+    if !values.IsUtf8(s) {
+        s = values.ValidText(s)
+    }
+    return s
+}
+
+fn PhotoshopPathsParsePath(d values.Octets) PsPath {
+    const path = NewPsPath()
+    var cur = NoPsSubpath()
+    var i = 0
+    while i + 26 <= d.Size() {
+        const sel = PhotoshopPathsBe16(d, i)
+        if sel == 0 || sel == 3 {
+            cur = NewPsSubpath()
+            cur.SetClosed(sel == 0)
+            path.Subpaths().Add(cur.Clone())
+        }
+        if sel == 1 || sel == 2 || sel == 4 || sel == 5 {
+            while true {
+                if cur.IsNull() break
+                const k = NewPsKnot()
+                k.SetInY(PhotoshopPathsFixed(d, i + 2))
+                k.SetInX(PhotoshopPathsFixed(d, i + 6))
+                k.SetY(PhotoshopPathsFixed(d, i + 10))
+                k.SetX(PhotoshopPathsFixed(d, i + 14))
+                k.SetOutY(PhotoshopPathsFixed(d, i + 18))
+                k.SetOutX(PhotoshopPathsFixed(d, i + 22))
+                cur.Knots().Add(k.Clone())
+                break
+            }
+        }
+        i += 26
+    }
+    var total = 0
+    for sp in path.Subpaths().Items() {
+        total += sp.Knots().Size()
+    }
+    return path.Clone() if total >= 2 else NoPsPath()
+}
+
+fn PhotoshopPathsEncodePath(xy cells.List<f64>, closed bool) values.Octets {
+    const b = values.NewOctets(0)
+    var rec = values.NewOctets(26)
+    PhotoshopPathsPut16(rec, 0, 6)
+    b.AddAll(rec)
+    rec = values.NewOctets(26)
+    PhotoshopPathsPut16(rec, 0, 0 if closed else 3)
+    PhotoshopPathsPut16(rec, 2, values.UintOfI32(xy.Size() / 2))
+    b.AddAll(rec)
+    var i = 0
+    while i + 1 < xy.Size() {
+        rec = values.NewOctets(26)
+        PhotoshopPathsPut16(rec, 0, 2 if closed else 5)
+        for k in range(0, 3, 1) {
+            PhotoshopPathsPut32(rec, 2 + k * 8, values.UintOfI32(values.IntOfF64(numeric.Round(xy.At(i + 1) * 16777216.0))))
+            PhotoshopPathsPut32(rec, 6 + k * 8, values.UintOfI32(values.IntOfF64(numeric.Round(xy.At(i) * 16777216.0))))
+        }
+        b.AddAll(rec)
+        i += 2
+    }
+    return b.Clone()
+}
+
+fn PhotoshopPathsResourceBlock(id i32, name String, body values.Octets) values.Octets {
+    const b = values.NewOctets(0)
+    b.AddAll(values.OctetsOfText("8BIM"))
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(id >> 8)), i32.From(values.ByteOfI32(id & 0xFF))]))
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(cells.Length(name)))]))
+    b.AddAll(values.OctetsOfText(name))
+    if ((1 + cells.Length(name)) & 1) == 1 {
+        b.AddAll(values.OctetsOfInts([0]))
+    }
+    const sz = values.NewOctets(4)
+    PhotoshopPathsPut32(sz, 0, values.UintOfI32(body.Size()))
+    b.AddAll(sz)
+    b.AddAll(body)
+    if (body.Size() & 1) == 1 {
+        b.AddAll(values.OctetsOfInts([0]))
+    }
+    return b.Clone()
+}
+
+fn PhotoshopPathsWithJpegResources(jpeg values.Octets, resources values.Octets) values.Octets {
+    const b = values.NewOctets(0)
+    b.AddAll(jpeg.Slice(0, 2))
+    const seg = values.NewOctets(0)
+    seg.AddAll(values.OctetsOfText("Photoshop 3.0"))
+    seg.AddAll(values.OctetsOfInts([0]))
+    seg.AddAll(resources)
+    const len = seg.Size() + 2
+    b.AddAll(values.OctetsOfInts([0xFF, 0xED, i32.From(values.ByteOfI32(len >> 8)), i32.From(values.ByteOfI32(len & 0xFF))]))
+    b.AddAll(seg)
+    b.AddAll(jpeg.Slice(2, jpeg.Size()))
+    return b.Clone()
+}
+
+fn PhotoshopPathsPut16(d values.Octets, at i32, v u32) void {
+    d.Set(at, values.ByteOfU32(v >> 8))
+    d.Set(at + 1, values.ByteOfU32(v & 0xFF))
+}
+
+fn PhotoshopPathsPut32(d values.Octets, at i32, v u32) void {
+    d.Set(at, values.ByteOfU32(v >> 24))
+    d.Set(at + 1, values.ByteOfU32((v >> 16) & 0xFF))
+    d.Set(at + 2, values.ByteOfU32((v >> 8) & 0xFF))
+    d.Set(at + 3, values.ByteOfU32(v & 0xFF))
+}

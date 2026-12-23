@@ -1,0 +1,369 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+struct tocLevelData {
+    style String
+    level i32
+    entryStyle String
+}
+
+struct TocLevel implements cells.Handle<TocLevel> {
+    cell cells.Cell<tocLevelData>
+
+    fn Clone(self) TocLevel { TocLevel { cell = self.cell.Clone() } }
+
+    fn Same(self, other TocLevel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Style(self) String { cells.Read(self.cell, fn(data tocLevelData) String { strings.Copy(data.style) }) }
+
+    fn SetStyle(self, value String) void { self.cell.Edit(fn(&data tocLevelData) void capture(value) { data.style = strings.Copy(value) }) }
+
+    fn Level(self) i32 { cells.Read(self.cell, fn(data tocLevelData) i32 { data.level }) }
+
+    fn SetLevel(self, value i32) void { self.cell.Edit(fn(&data tocLevelData) void capture(value) { data.level = value }) }
+
+    fn EntryStyle(self) String { cells.Read(self.cell, fn(data tocLevelData) String { strings.Copy(data.entryStyle) }) }
+
+    fn SetEntryStyle(self, value String) void { self.cell.Edit(fn(&data tocLevelData) void capture(value) { data.entryStyle = strings.Copy(value) }) }
+}
+
+fn NoTocLevel() TocLevel { TocLevel { cell = cells.NullCell<tocLevelData>() } }
+
+fn tocLevelFields() tocLevelData {
+
+    tocLevelData {
+        style = ""
+        level = 0
+        entryStyle = ""
+    }
+}
+
+fn freshTocLevel() TocLevel {
+
+    TocLevel { cell = cells.NewCell(tocLevelFields()) }
+}
+
+fn NewTocLevel(style String, level i32, entryStyle String) TocLevel {
+    const made = freshTocLevel()
+    made.SetStyle(strings.Copy(style))
+    made.SetLevel(level)
+    made.SetEntryStyle(strings.Copy(entryStyle))
+    made
+}
+
+struct tocEntryData {
+    level i32
+    text String
+    page i32
+    entryStyle String
+}
+
+struct TocEntry implements cells.Handle<TocEntry> {
+    cell cells.Cell<tocEntryData>
+
+    fn Clone(self) TocEntry { TocEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other TocEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Level(self) i32 { cells.Read(self.cell, fn(data tocEntryData) i32 { data.level }) }
+
+    fn SetLevel(self, value i32) void { self.cell.Edit(fn(&data tocEntryData) void capture(value) { data.level = value }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data tocEntryData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data tocEntryData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data tocEntryData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data tocEntryData) void capture(value) { data.page = value }) }
+
+    fn EntryStyle(self) String { cells.Read(self.cell, fn(data tocEntryData) String { strings.Copy(data.entryStyle) }) }
+
+    fn SetEntryStyle(self, value String) void { self.cell.Edit(fn(&data tocEntryData) void capture(value) { data.entryStyle = strings.Copy(value) }) }
+}
+
+fn NoTocEntry() TocEntry { TocEntry { cell = cells.NullCell<tocEntryData>() } }
+
+fn tocEntryFields() tocEntryData {
+
+    tocEntryData {
+        level = 0
+        text = ""
+        page = 0
+        entryStyle = ""
+    }
+}
+
+fn freshTocEntry() TocEntry {
+
+    TocEntry { cell = cells.NewCell(tocEntryFields()) }
+}
+
+fn NewTocEntry(level i32, text String, page i32, entryStyle String) TocEntry {
+    const made = freshTocEntry()
+    made.SetLevel(level)
+    made.SetText(strings.Copy(text))
+    made.SetPage(page)
+    made.SetEntryStyle(strings.Copy(entryStyle))
+    made
+}
+
+struct tocSettingsData {
+    title String
+    titleStyle String
+    pageNumbers bool
+    leader String
+    story i32
+    levels cells.List<TocLevel>
+}
+
+struct TocSettings implements cells.Handle<TocSettings> {
+    cell cells.Cell<tocSettingsData>
+
+    fn Clone(self) TocSettings { TocSettings { cell = self.cell.Clone() } }
+
+    fn Same(self, other TocSettings) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data tocSettingsData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data tocSettingsData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn TitleStyle(self) String { cells.Read(self.cell, fn(data tocSettingsData) String { strings.Copy(data.titleStyle) }) }
+
+    fn SetTitleStyle(self, value String) void { self.cell.Edit(fn(&data tocSettingsData) void capture(value) { data.titleStyle = strings.Copy(value) }) }
+
+    fn PageNumbers(self) bool { cells.Read(self.cell, fn(data tocSettingsData) bool { data.pageNumbers }) }
+
+    fn SetPageNumbers(self, value bool) void { self.cell.Edit(fn(&data tocSettingsData) void capture(value) { data.pageNumbers = value }) }
+
+    fn Leader(self) String { cells.Read(self.cell, fn(data tocSettingsData) String { strings.Copy(data.leader) }) }
+
+    fn SetLeader(self, value String) void { self.cell.Edit(fn(&data tocSettingsData) void capture(value) { data.leader = strings.Copy(value) }) }
+
+    fn Story(self) i32 { cells.Read(self.cell, fn(data tocSettingsData) i32 { data.story }) }
+
+    fn SetStory(self, value i32) void { self.cell.Edit(fn(&data tocSettingsData) void capture(value) { data.story = value }) }
+
+    fn Levels(self) cells.List<TocLevel> { cells.Read(self.cell, fn(data tocSettingsData) cells.List<TocLevel> { data.levels.Clone() }) }
+
+    fn SetLevels(self, value cells.List<TocLevel>) void { self.cell.Edit(fn(&data tocSettingsData) void capture(value) { data.levels = value.Clone() }) }
+
+    fn Duplicate(self) TocSettings {
+        const t = NewTocSettings()
+        t.SetTitle(self.Title())
+        t.SetTitleStyle(self.TitleStyle())
+        t.SetPageNumbers(self.PageNumbers())
+        t.SetLeader(self.Leader())
+        t.SetStory(self.Story())
+        for l in self.Levels().Items() {
+            t.Levels().Add(NewTocLevel(l.Style(), l.Level(), l.EntryStyle()))
+        }
+        return t
+    }
+
+    fn LevelFor(self, style String) TocLevel {
+        for l in self.Levels().Items() {
+            if l.Style() == style return l.Clone()
+        }
+        return NoTocLevel()
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("toc").A("title", self.Title()).A("title-style", self.TitleStyle()).Ai("page-numbers", 1 if self.PageNumbers() else 0).A("leader", self.Leader()).Ai("story", i64.From(self.Story()))
+        for l in self.Levels().Items() {
+            discard x.Start("level").A("style", l.Style()).Ai("level", i64.From(l.Level())).A("entry-style", l.EntryStyle()).End()
+        }
+        discard x.End()
+    }
+}
+
+fn NoTocSettings() TocSettings { TocSettings { cell = cells.NullCell<tocSettingsData>() } }
+
+fn tocSettingsFields() tocSettingsData {
+
+    tocSettingsData {
+        title = ""
+        titleStyle = ""
+        pageNumbers = true
+        leader = "."
+        story = 0
+        levels = cells.Handles<TocLevel>()
+    }
+}
+
+fn freshTocSettings() TocSettings {
+
+    TocSettings { cell = cells.NewCell(tocSettingsFields()) }
+}
+
+fn NewTocSettings() TocSettings {
+    const made = freshTocSettings()
+    made
+}
+
+fn TocSettingsRead(n xmldoc.Node) TocSettings {
+    const t = NewTocSettings()
+    t.SetTitle(cells.Or(XmlInAttr(n, "title"), ""))
+    t.SetTitleStyle(cells.Or(XmlInAttr(n, "title-style"), ""))
+    t.SetPageNumbers(XmlInIntAttr(n, "page-numbers", 1) == 1)
+    t.SetLeader(cells.Or(XmlInAttr(n, "leader"), "."))
+    t.SetStory(XmlInIntAttr(n, "story", 0))
+    for ln in XmlInElements(n, .Some("level")).Items() {
+        t.Levels().Add(NewTocLevel(cells.Or(XmlInAttr(ln, "style"), ""), XmlInIntAttr(ln, "level", 1), cells.Or(XmlInAttr(ln, "entry-style"), "")))
+    }
+    return t
+}
+
+struct tocData {
+    made bool
+}
+
+struct Toc implements cells.Handle<Toc> {
+    cell cells.Cell<tocData>
+
+    fn Clone(self) Toc { Toc { cell = self.cell.Clone() } }
+
+    fn Same(self, other Toc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoToc() Toc { Toc { cell = cells.NullCell<tocData>() } }
+
+fn tocFields() tocData {
+
+    tocData {
+        made = true
+    }
+}
+
+fn freshToc() Toc {
+
+    Toc { cell = cells.NewCell(tocFields()) }
+}
+
+fn NewToc() Toc {
+    const made = freshToc()
+    made
+}
+
+fn TocCollect(pubValue Publication, s TocSettings, cache LayoutCache) cells.List<TocEntry> {
+    const list = cells.Handles<TocEntry>()
+    const seen = cells.TextSet()
+    var pi = 0
+    while pi < pubValue.Pages().Size() {
+        const frames = cells.Handles<TextFrame>()
+        for it in pubValue.Pages().At(pi).Items().Items() {
+            const t = it.AsTextFrame()
+            if !t.IsNull() && t.Story() != s.Story() {
+                frames.Add(t.Clone())
+            }
+        }
+        frames.Sort(fn(a TextFrame, b TextFrame) i32 {
+            if numeric.Abs(a.base.Y() - b.base.Y()) > 2.0 {
+                return -1 if a.base.Y() < b.base.Y() else 1
+            }
+            return -1 if a.base.X() < b.base.X() else (1 if a.base.X() > b.base.X() else 0)
+        })
+        for t in frames.Items() {
+            const fr = cache.Story(t.Story()).FrameResult(t.base.IdValue())
+            if fr.IsNull() continue
+            const st = pubValue.Story(t.Story())
+            for l in fr.Lines().Items() {
+                if l.IsDrop() || l.Para() < 0 || l.Para() >= st.Paras().Size() continue
+                const key = format.I32(t.Story()) + ":" + format.I32(l.Para())
+                if seen.Has(key) continue
+                const para = st.Paras().At(l.Para())
+                const lv = s.LevelFor(para.Style())
+                if lv.IsNull() continue
+                discard seen.Add(strings.Copy(key))
+                const text = cells.Strip(values.Replaced(values.Replaced(para.Text(), ObjStr(), ""), " ", " "))
+                if text == "" continue
+                list.Add(NewTocEntry(lv.Level(), text, pi, lv.EntryStyle()))
+            }
+        }
+        pi += 1
+    }
+    return list
+}
+
+fn TocEntryStyleFor(pubValue Publication, level i32) String {
+    const name = i18n.Fill1(i18n.TrIn("singularity-publish", "TOC Level %d"), format.I32(level))
+    var st = pubValue.Styles().FindParagraph(name)
+    if st.IsNull() {
+        st = NewParagraphStyle(name, StyleSheetBasic())
+        st.Para().SetLeftIndent(f64.From((level - 1) * 14))
+        if level == 1 {
+            st.Chars().SetBold(1)
+        }
+        st.Para().SetSpaceAfter(3.0)
+        pubValue.Styles().Paragraph().Add(st.Clone())
+    }
+    return name
+}
+
+fn TocFillStory(pubValue Publication, s TocSettings, story Story, entries cells.List<TocEntry>, width f64) void {
+    story.Paras().Clear()
+    if s.Title() != "" {
+        const ts = s.TitleStyle() if s.TitleStyle() != "" && !pubValue.Styles().FindParagraph(s.TitleStyle()).IsNull() else ("Heading 2" if !pubValue.Styles().FindParagraph("Heading 2").IsNull() else StyleSheetBasic())
+        story.Paras().Add(NewParagraphWithText(s.Title(), ts))
+    }
+    for e in entries.Items() {
+        const style = e.EntryStyle() if e.EntryStyle() != "" && !pubValue.Styles().FindParagraph(e.EntryStyle()).IsNull() else TocEntryStyleFor(pubValue, e.Level())
+        const para = NewParagraph(style)
+        para.Runs().Clear()
+        para.Runs().Add(NewRun(e.Text()))
+        if s.PageNumbers() {
+            para.Runs().Add(NewRun("\t" + pubValue.PageLabel(e.Page())))
+            const tabs = cells.Handles<TabStop>()
+            tabs.Add(NewTabStop(numeric.Max(20.0, width - 1.0), TabKind.Right, s.Leader()))
+            para.Fmt().SetTabs(.Some(TabStopSerialize(tabs)))
+        }
+        story.Paras().Add(para.Clone())
+    }
+    if story.Paras().Size() == 0 {
+        story.Paras().Add(NewParagraphWithText(i18n.TrIn("singularity-publish", "No entries: apply the chosen paragraph styles to headings"), StyleSheetBasic()))
+    }
+}
+
+fn TocFrameOf(pubValue Publication, storyId i32) TextFrame {
+    if storyId == 0 || !pubValue.Stories().Has(storyId) return NoTextFrame()
+    const st = pubValue.Story(storyId)
+    if st.Frames().Size() == 0 return NoTextFrame()
+    const r = pubValue.FindItem(st.Frames().At(0))
+    return r.Item().AsTextFrame() if !r.IsNull() else NoTextFrame()
+}
+
+fn TocUpdate(pubValue Publication, s TocSettings) i32 {
+    const frame = TocFrameOf(pubValue, s.Story())
+    if frame.IsNull() return -1
+    const cache = NewLayoutCache(pubValue, -1)
+    const entries = TocCollect(pubValue, s, cache)
+    var width = frame.base.W() - frame.InsetLeft() - frame.InsetRight()
+    if frame.Columns() > 1 {
+        width = (width - frame.Gutter() * f64.From(frame.Columns() - 1)) / f64.From(frame.Columns())
+    }
+    TocFillStory(pubValue, s, pubValue.Story(s.Story()), entries, width)
+    return entries.Size()
+}

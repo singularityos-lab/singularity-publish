@@ -1,0 +1,656 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+enum LinkStatus {
+    Embedded
+    Ok
+    Modified
+    Missing
+    Empty
+}
+
+methods LinkStatus {
+    fn Value(self) i32 {
+        match self {
+            Embedded: 0
+            Ok: 1
+            Modified: 2
+            Missing: 3
+            Empty: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn LinkStatusOf(value i32) LinkStatus {
+    if value == 1 return LinkStatus.Ok
+    if value == 2 return LinkStatus.Modified
+    if value == 3 return LinkStatus.Missing
+    if value == 4 return LinkStatus.Empty
+    LinkStatus.Embedded
+}
+
+struct imageInfoData {
+    surface drawing.Picture
+    width i32
+    height i32
+    dpi f64
+    hasAlpha bool
+    components i32
+    format String
+    vector bool
+}
+
+struct ImageInfo implements cells.Handle<ImageInfo> {
+    cell cells.Cell<imageInfoData>
+
+    fn Clone(self) ImageInfo { ImageInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other ImageInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Surface(self) drawing.Picture { cells.Read(self.cell, fn(data imageInfoData) drawing.Picture { data.surface.Clone() }) }
+
+    fn SetSurface(self, value drawing.Picture) void { self.cell.Edit(fn(&data imageInfoData) void capture(value) { data.surface = value.Clone() }) }
+
+    fn Width(self) i32 { cells.Read(self.cell, fn(data imageInfoData) i32 { data.width }) }
+
+    fn SetWidth(self, value i32) void { self.cell.Edit(fn(&data imageInfoData) void capture(value) { data.width = value }) }
+
+    fn Height(self) i32 { cells.Read(self.cell, fn(data imageInfoData) i32 { data.height }) }
+
+    fn SetHeight(self, value i32) void { self.cell.Edit(fn(&data imageInfoData) void capture(value) { data.height = value }) }
+
+    fn Dpi(self) f64 { cells.Read(self.cell, fn(data imageInfoData) f64 { data.dpi }) }
+
+    fn SetDpi(self, value f64) void { self.cell.Edit(fn(&data imageInfoData) void capture(value) { data.dpi = value }) }
+
+    fn HasAlpha(self) bool { cells.Read(self.cell, fn(data imageInfoData) bool { data.hasAlpha }) }
+
+    fn SetHasAlpha(self, value bool) void { self.cell.Edit(fn(&data imageInfoData) void capture(value) { data.hasAlpha = value }) }
+
+    fn Components(self) i32 { cells.Read(self.cell, fn(data imageInfoData) i32 { data.components }) }
+
+    fn SetComponents(self, value i32) void { self.cell.Edit(fn(&data imageInfoData) void capture(value) { data.components = value }) }
+
+    fn Format(self) String { cells.Read(self.cell, fn(data imageInfoData) String { strings.Copy(data.format) }) }
+
+    fn SetFormat(self, value String) void { self.cell.Edit(fn(&data imageInfoData) void capture(value) { data.format = strings.Copy(value) }) }
+
+    fn Vector(self) bool { cells.Read(self.cell, fn(data imageInfoData) bool { data.vector }) }
+
+    fn SetVector(self, value bool) void { self.cell.Edit(fn(&data imageInfoData) void capture(value) { data.vector = value }) }
+}
+
+fn NoImageInfo() ImageInfo { ImageInfo { cell = cells.NullCell<imageInfoData>() } }
+
+fn imageInfoFields() imageInfoData {
+
+    imageInfoData {
+        surface = drawing.NoPicture()
+        width = 0
+        height = 0
+        dpi = 72.0
+        hasAlpha = false
+        components = 3
+        format = ""
+        vector = false
+    }
+}
+
+fn freshImageInfo() ImageInfo {
+
+    ImageInfo { cell = cells.NewCell(imageInfoFields()) }
+}
+
+fn NewImageInfo() ImageInfo {
+    const made = freshImageInfo()
+    made
+}
+
+struct publishPlacementData {
+    ox f64
+    oy f64
+    sx f64
+    sy f64
+}
+
+struct PublishPlacement implements cells.Handle<PublishPlacement> {
+    cell cells.Cell<publishPlacementData>
+
+    fn Clone(self) PublishPlacement { PublishPlacement { cell = self.cell.Clone() } }
+
+    fn Same(self, other PublishPlacement) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ox(self) f64 { cells.Read(self.cell, fn(data publishPlacementData) f64 { data.ox }) }
+
+    fn SetOx(self, value f64) void { self.cell.Edit(fn(&data publishPlacementData) void capture(value) { data.ox = value }) }
+
+    fn Oy(self) f64 { cells.Read(self.cell, fn(data publishPlacementData) f64 { data.oy }) }
+
+    fn SetOy(self, value f64) void { self.cell.Edit(fn(&data publishPlacementData) void capture(value) { data.oy = value }) }
+
+    fn Sx(self) f64 { cells.Read(self.cell, fn(data publishPlacementData) f64 { data.sx }) }
+
+    fn SetSx(self, value f64) void { self.cell.Edit(fn(&data publishPlacementData) void capture(value) { data.sx = value }) }
+
+    fn Sy(self) f64 { cells.Read(self.cell, fn(data publishPlacementData) f64 { data.sy }) }
+
+    fn SetSy(self, value f64) void { self.cell.Edit(fn(&data publishPlacementData) void capture(value) { data.sy = value }) }
+
+    fn PpiX(self) f64 {
+        return 72.0 / self.Sx() if self.Sx() > 0.0 else 0.0
+    }
+
+    fn PpiY(self) f64 {
+        return 72.0 / self.Sy() if self.Sy() > 0.0 else 0.0
+    }
+}
+
+fn NoPublishPlacement() PublishPlacement { PublishPlacement { cell = cells.NullCell<publishPlacementData>() } }
+
+fn publishPlacementFields() publishPlacementData {
+
+    publishPlacementData {
+        ox = 0.0
+        oy = 0.0
+        sx = 0.0
+        sy = 0.0
+    }
+}
+
+fn freshPublishPlacement() PublishPlacement {
+
+    PublishPlacement { cell = cells.NewCell(publishPlacementFields()) }
+}
+
+fn NewPublishPlacement() PublishPlacement {
+    const made = freshPublishPlacement()
+    made
+}
+
+struct imageStoreData {
+    cache cells.Map<String, ImageInfo>
+    vectors cells.Map<String, VectorArt>
+    masks cells.Map<String, drawing.Picture>
+    pathCache cells.Map<String, PhotoshopPaths>
+}
+
+struct ImageStore implements cells.Handle<ImageStore> {
+    cell cells.Cell<imageStoreData>
+
+    fn Clone(self) ImageStore { ImageStore { cell = self.cell.Clone() } }
+
+    fn Same(self, other ImageStore) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cache(self) cells.Map<String, ImageInfo> { cells.Read(self.cell, fn(data imageStoreData) cells.Map<String, ImageInfo> { data.cache.Clone() }) }
+
+    fn SetCache(self, value cells.Map<String, ImageInfo>) void { self.cell.Edit(fn(&data imageStoreData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn Vectors(self) cells.Map<String, VectorArt> { cells.Read(self.cell, fn(data imageStoreData) cells.Map<String, VectorArt> { data.vectors.Clone() }) }
+
+    fn SetVectors(self, value cells.Map<String, VectorArt>) void { self.cell.Edit(fn(&data imageStoreData) void capture(value) { data.vectors = value.Clone() }) }
+
+    fn Masks(self) cells.Map<String, drawing.Picture> { cells.Read(self.cell, fn(data imageStoreData) cells.Map<String, drawing.Picture> { data.masks.Clone() }) }
+
+    fn SetMasks(self, value cells.Map<String, drawing.Picture>) void { self.cell.Edit(fn(&data imageStoreData) void capture(value) { data.masks = value.Clone() }) }
+
+    fn PathCache(self) cells.Map<String, PhotoshopPaths> { cells.Read(self.cell, fn(data imageStoreData) cells.Map<String, PhotoshopPaths> { data.pathCache.Clone() }) }
+
+    fn SetPathCache(self, value cells.Map<String, PhotoshopPaths>) void { self.cell.Edit(fn(&data imageStoreData) void capture(value) { data.pathCache = value.Clone() }) }
+
+    fn Clear(self) void {
+        self.Cache().Clear()
+        self.Masks().Clear()
+        self.PathCache().Clear()
+        self.Vectors().Clear()
+    }
+
+    fn BytesFor(self, pubValue Publication, f ImageFrame) values.Octets {
+        if f.Link() != "" {
+            const p = ImageStoreResolveLink(pubValue, f.Link())
+            if values.IsRegularFile(p) {
+                var failure Option<values.Fault> = .None
+                while true {
+                    var data = values.NoOctets()
+                    const got = values.ReadFile(p) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    data = got.Clone()
+                    return data.Copy()
+                }
+            }
+        }
+        if f.Media() != "" && pubValue.Media().Has(f.Media()) return values.ValueOr<values.Octets>(pubValue.Media().Get(f.Media()), values.NoOctets()).Copy()
+        return values.NoOctets()
+    }
+
+    fn Info(self, pubValue Publication, f ImageFrame) ImageInfo {
+        var key Option<String> = .None
+        if f.Link() != "" {
+            const p = ImageStoreResolveLink(pubValue, f.Link())
+            if values.IsRegularFile(p) {
+                key = .Some("file:" + p + ":" + ImageStoreStampFor(p))
+            } else {
+                if f.Media() != "" {
+                    key = .Some("media:" + f.Media())
+                } else {
+                    return NoImageInfo()
+                }
+            }
+        } else {
+            if f.Media() != "" {
+                key = .Some("media:" + f.Media())
+            } else {
+                return NoImageInfo()
+            }
+        }
+        if f.PdfPage() > 0 {
+            key = .Some(cells.OrEmpty(key) + (":p" + format.I32(f.PdfPage())))
+        }
+        if self.Cache().Has(cells.OrEmpty(key)) return values.ValueOr<ImageInfo>(self.Cache().Get(cells.OrEmpty(key)), NoImageInfo())
+        const data = self.BytesFor(pubValue, f)
+        const inf = ImageStoreDecode(data, f.PdfPage()) if !data.IsNull() else NoImageInfo()
+        if !inf.IsNull() {
+            self.Cache().Set(cells.OrEmpty(key), inf.Clone())
+        }
+        return inf
+    }
+
+    fn Vector(self, pubValue Publication, f ImageFrame) VectorArt {
+        const key = ImageStoreResolveLink(pubValue, f.Link()) + ":" + ImageStoreStampFor(ImageStoreResolveLink(pubValue, f.Link())) if f.Link() != "" else "media:" + f.Media()
+        if self.Vectors().Has(key) return values.ValueOr<VectorArt>(self.Vectors().Get(key), NoVectorArt())
+        const data = self.BytesFor(pubValue, f)
+        var v = NoVectorArt()
+        if !data.IsNull() {
+            const kind = ImageStoreSniff(data)
+            if kind == "svg" || kind == "pdf" || kind == "" {
+                v = VectorArtLoad(data)
+            }
+        }
+        self.Vectors().Set(strings.Copy(key), v.Clone())
+        return v
+    }
+
+    fn ImagePaths(self, pubValue Publication, f ImageFrame) PhotoshopPaths {
+        const key = ImageStoreResolveLink(pubValue, f.Link()) + ":" + ImageStoreStampFor(ImageStoreResolveLink(pubValue, f.Link())) if f.Link() != "" else "media:" + f.Media()
+        if self.PathCache().Has(key) return values.ValueOr<PhotoshopPaths>(self.PathCache().Get(key), NoPhotoshopPaths())
+        const data = self.BytesFor(pubValue, f)
+        const found = PhotoshopPathsRead(data) if !data.IsNull() else NoPhotoshopPaths()
+        self.PathCache().Set(strings.Copy(key), found.Clone())
+        return found
+    }
+
+    fn ContourMask(self, pubValue Publication, f ImageFrame, inf ImageInfo) drawing.Picture {
+        const src = f.ContourSource()
+        if src == ImageStoreContourFrame() return drawing.NoPicture()
+        if src == ImageStoreContourAuto() && inf.HasAlpha() return inf.Surface()
+        const key = (ImageStoreResolveLink(pubValue, f.Link()) + ":" + ImageStoreStampFor(ImageStoreResolveLink(pubValue, f.Link())) if f.Link() != "" else f.Media()) + ":" + format.I32(src) + ":" + format.I32(inf.Width())
+        if self.Masks().Has(key) return values.ValueOr<drawing.Picture>(self.Masks().Get(key), drawing.NoPicture())
+        var mask = drawing.NoPicture()
+        if src == ImageStoreContourAuto() || src == ImageStoreContourPath() {
+            const paths = self.ImagePaths(pubValue, f)
+            const path = paths.Preferred() if !paths.IsNull() else NoPsPath()
+            if !path.IsNull() {
+                mask = drawing.NewPicture(inf.Width(), inf.Height())
+                const cr = mask.Canvas()
+                cr.SetFillRule(sit.FillRule.Winding)
+                path.Trace(cr, f64.From(inf.Width()), f64.From(inf.Height()))
+                cr.SetSourceRgba(0.0, 0.0, 0.0, 1.0)
+                cr.Fill()
+            }
+        } else {
+            if src == ImageStoreContourEdges() {
+                mask = ImageStoreDetectEdges(inf, 40)
+            }
+        }
+        if !mask.IsNull() {
+            self.Masks().Set(strings.Copy(key), mask.Clone())
+        }
+        return mask
+    }
+
+    fn AlphaRows(self, pubValue Publication, f ImageFrame, &y0 f64, &step f64) cells.List<f64> {
+        y0 = f.base.Y()
+        step = 2.0
+        const inf = self.Info(pubValue, f)
+        if inf.IsNull() || inf.Surface().IsNull() return cells.NullList<f64>()
+        const pl = ImageStorePlace(f, inf)
+        const surf = self.ContourMask(pubValue, f, inf)
+        if surf.IsNull() return cells.NullList<f64>()
+        const data = PixelBytes(surf)
+        const stride = surf.Width() * 4
+        const aoff = 3 if 1234 == 1234 else 0
+        const rows = values.IntOfF64(numeric.Ceil(f.base.H() / step))
+        const list = cells.Reals()
+        const pxStep = numeric.MaxInt(1, inf.Width() / 400)
+        for r in range(0, rows, 1) {
+            const ly0 = f64.From(r) * step
+            const ly1 = ly0 + step
+            const vy0 = numeric.ClampInt(values.IntOfF64(numeric.Floor((ly0 - pl.Oy()) / pl.Sy())), 0, inf.Height() - 1)
+            const vy1 = numeric.ClampInt(values.IntOfF64(numeric.Ceil((ly1 - pl.Oy()) / pl.Sy())), 0, inf.Height() - 1)
+            var minx = 2147483647
+            var maxx = -1
+            if (ly1 - pl.Oy()) / pl.Sy() >= 0.0 && (ly0 - pl.Oy()) / pl.Sy() <= f64.From(inf.Height()) {
+                var vy = vy0
+                while vy <= vy1 {
+                    const row = vy * stride
+                    var x = 0
+                    while x < inf.Width() {
+                        if i32.From(data.At(row + x * 4 + aoff)) > 100 {
+                            minx = numeric.MinInt(minx, x)
+                            break
+                        }
+                        x += pxStep
+                    }
+                    var x2 = inf.Width() - 1
+                    while x2 >= 0 {
+                        if i32.From(data.At(row + x2 * 4 + aoff)) > 100 {
+                            maxx = numeric.MaxInt(maxx, x2)
+                            break
+                        }
+                        x2 -= pxStep
+                    }
+                    vy += numeric.MaxInt(1, (vy1 - vy0) / 3 + 1)
+                }
+            }
+            if maxx < 0 {
+                list.Add(0.0)
+                list.Add(0.0)
+            } else {
+                const lx0 = numeric.Clamp(pl.Ox() + f64.From(minx) * pl.Sx(), 0.0, f.base.W())
+                const lx1 = numeric.Clamp(pl.Ox() + f64.From(maxx + 1) * pl.Sx(), 0.0, f.base.W())
+                list.Add(f.base.X() + lx0)
+                list.Add(f.base.X() + lx1)
+            }
+        }
+        return list
+    }
+}
+
+fn NoImageStore() ImageStore { ImageStore { cell = cells.NullCell<imageStoreData>() } }
+
+fn imageStoreFields() imageStoreData {
+
+    imageStoreData {
+        cache = cells.TextMap<ImageInfo>(fn(value ImageInfo) ImageInfo { value.Clone() })
+        vectors = cells.TextMap<VectorArt>(fn(value VectorArt) VectorArt { value.Clone() })
+        masks = cells.TextMap<drawing.Picture>(fn(value drawing.Picture) drawing.Picture { value.Clone() })
+        pathCache = cells.TextMap<PhotoshopPaths>(fn(value PhotoshopPaths) PhotoshopPaths { value.Clone() })
+    }
+}
+
+fn freshImageStore() ImageStore {
+
+    ImageStore { cell = cells.NewCell(imageStoreFields()) }
+}
+
+fn NewImageStore() ImageStore {
+    const made = freshImageStore()
+    made
+}
+
+fn ImageStoreContourAuto() i32 { 0 }
+
+fn ImageStoreContourEdges() i32 { 1 }
+
+fn ImageStoreContourPath() i32 { 2 }
+
+fn ImageStoreContourFrame() i32 { 3 }
+
+@threadlocal
+var imageStoreInstanceKept ImageStore = NoImageStore()
+
+fn ImageStoreInstance() ImageStore { imageStoreInstanceKept.With(fn(value ImageStore) ImageStore { value.Clone() }) }
+
+fn SetImageStoreInstance(fresh ImageStore) void {
+    imageStoreInstanceKept.Edit(fn(&value ImageStore) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ImageStoreGetDefault() ImageStore {
+    if ImageStoreInstance().IsNull() {
+        SetImageStoreInstance(NewImageStore())
+    }
+    return ImageStoreInstance()
+}
+
+fn ImageStoreResolveLink(pubValue Publication, link String) String {
+    if link == "" return ""
+    if strings.StartsWith(link, "/") {
+        if values.FileExists(link) || pubValue.BaseDir() == "" return strings.Copy(link)
+        const alt = values.JoinPath([pubValue.BaseDir(), values.BaseName(link)])
+        if values.FileExists(alt) return alt
+        return strings.Copy(link)
+    }
+    if pubValue.BaseDir() != "" return values.JoinPath([pubValue.BaseDir(), strings.Copy(link)])
+    return strings.Copy(link)
+}
+
+fn ImageStoreStampFor(path String) String {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.QueryInfo(platform.FileForPath(path), true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const info = got.Clone()
+        return format.I64(info.GetSize()) + ":" + format.U64(info.GetAttributeUint64("time::modified"))
+    }
+    match failure {
+        Some(e): {
+            return ""
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn ImageStoreStatus(pubValue Publication, f ImageFrame) LinkStatus {
+    if f.Media() != "" && f.Link() == "" return LinkStatus.Embedded
+    if f.Link() == "" {
+        return LinkStatus.Embedded if f.Media() != "" else LinkStatus.Empty
+    }
+    const p = ImageStoreResolveLink(pubValue, f.Link())
+    if !values.IsRegularFile(p) {
+        return LinkStatus.Missing if f.Media() != "" else LinkStatus.Missing
+    }
+    if f.LinkStamp() != "" && ImageStoreStampFor(p) != f.LinkStamp() return LinkStatus.Modified
+    return LinkStatus.Ok
+}
+
+fn ImageStoreStatusLabel(s LinkStatus) String {
+    match s {
+        Embedded: {
+            return i18n.TrIn("singularity-publish", "Embedded")
+        }
+        Modified: {
+            return i18n.TrIn("singularity-publish", "Modified")
+        }
+        Missing: {
+            return i18n.TrIn("singularity-publish", "Missing")
+        }
+        Empty: {
+            return i18n.TrIn("singularity-publish", "Empty")
+        }
+        _: {
+            return i18n.TrIn("singularity-publish", "Linked")
+        }
+    }
+}
+
+fn ImageStoreJpegComponents(d values.Octets) i32 {
+    if d.Size() < 4 || i32.From(d.At(0)) != 0xFF || i32.From(d.At(1)) != 0xD8 return 0
+    var i = 2
+    while i + 9 < d.Size() {
+        if i32.From(d.At(i)) != 0xFF {
+            i += 1
+            continue
+        }
+        const m = d.At(i + 1)
+        if i32.From(m) == 0xD8 || i32.From(m) == 0x01 || i32.From(m) >= 0xD0 && i32.From(m) <= 0xD7 {
+            i += 2
+            continue
+        }
+        const len = (i32.From(d.At(i + 2)) << 8) | i32.From(d.At(i + 3))
+        if i32.From(m) >= 0xC0 && i32.From(m) <= 0xC3 || i32.From(m) >= 0xC5 && i32.From(m) <= 0xC7 || i32.From(m) >= 0xC9 && i32.From(m) <= 0xCB || i32.From(m) >= 0xCD && i32.From(m) <= 0xCF return i32.From(d.At(i + 9))
+        i += 2 + len
+    }
+    return 0
+}
+
+fn ImageStoreSniff(d values.Octets) String {
+    if d.Size() >= 8 && i32.From(d.At(0)) == 0x89 && i32.From(d.At(1)) == 80 && i32.From(d.At(2)) == 78 && i32.From(d.At(3)) == 71 return "png"
+    if d.Size() >= 3 && i32.From(d.At(0)) == 0xFF && i32.From(d.At(1)) == 0xD8 return "jpeg"
+    if d.Size() >= 6 && i32.From(d.At(0)) == 71 && i32.From(d.At(1)) == 73 && i32.From(d.At(2)) == 70 return "gif"
+    if d.Size() >= 12 && i32.From(d.At(0)) == 82 && i32.From(d.At(1)) == 73 && i32.From(d.At(2)) == 70 && i32.From(d.At(3)) == 70 && i32.From(d.At(8)) == 87 return "webp"
+    if d.Size() >= 2 && i32.From(d.At(0)) == 66 && i32.From(d.At(1)) == 77 return "bmp"
+    if d.Size() >= 4 && (i32.From(d.At(0)) == 73 && i32.From(d.At(1)) == 73 || i32.From(d.At(0)) == 77 && i32.From(d.At(1)) == 77) return "tiff"
+    if d.Size() >= 5 && i32.From(d.At(0)) == 37 && i32.From(d.At(1)) == 80 && i32.From(d.At(2)) == 68 && i32.From(d.At(3)) == 70 return "pdf"
+    const head = BinHead(d, 512)
+    if strings.Contains(head, "<svg") || strings.StartsWith(head, "<?xml") return "svg"
+    return ""
+}
+
+fn ImageStoreDecodeVector(data values.Octets, page i32) ImageInfo {
+    const v = VectorArtLoad(data)
+    if v.IsNull() return NoImageInfo()
+    const info = NewImageInfo()
+    info.SetFormat(v.Kind())
+    info.SetVector(true)
+    const scale = 300.0 / 72.0
+    info.SetSurface(v.Raster(page, scale))
+    info.SetWidth(info.Surface().Width())
+    info.SetHeight(info.Surface().Height())
+    info.SetDpi(300.0)
+    info.SetHasAlpha(v.Kind() != "pdf")
+    return info
+}
+
+fn ImageStoreDecode(data values.Octets, page i32) ImageInfo {
+    const kind = ImageStoreSniff(data)
+    if kind == "pdf" || kind == "" || kind == "svg" {
+        const drawn = ImageStoreDecodeVector(data, page)
+        if !drawn.IsNull() return drawn
+    }
+    const info = NewImageInfo()
+    info.SetFormat(kind)
+    info.SetVector(kind == "svg")
+    if kind == "jpeg" { info.SetComponents(ImageStoreJpegComponents(data)) }
+    const picture = drawing.DecodeUpright(data)
+    if picture.IsNull() return NoImageInfo()
+    const density = ImageDensity(data)
+    if density > 1 { info.SetDpi(f64.From(density)) }
+    info.SetWidth(picture.Width())
+    info.SetHeight(picture.Height())
+    info.SetHasAlpha(ImageHasAlpha(data))
+    info.SetSurface(ImageStoreToSurface(picture))
+    info
+}
+
+fn ImageStoreToSurface(pb drawing.Picture) drawing.Picture { pb.Copy() }
+
+fn ImageStorePlace(f ImageFrame, info ImageInfo) PublishPlacement {
+    const p = NewPublishPlacement()
+    const iw = numeric.Max(1.0, f64.From(info.Width()))
+    const ih = numeric.Max(1.0, f64.From(info.Height()))
+    const natural = 72.0 / (info.Dpi() if info.Dpi() > 1.0 else 72.0)
+    const subject = f.Fit()
+    match subject {
+        Fit: {
+            const s = numeric.Min(f.base.W() / iw, f.base.H() / ih)
+            p.SetSy(s)
+            p.SetSx(p.Sy())
+            p.SetOx((f.base.W() - iw * s) * f.FocusX())
+            p.SetOy((f.base.H() - ih * s) * f.FocusY())
+        }
+        Stretch: {
+            p.SetSx(f.base.W() / iw)
+            p.SetSy(f.base.H() / ih)
+            p.SetOx(0.0)
+            p.SetOy(0.0)
+        }
+        Manual: {
+            p.SetSy(natural * f.ImgScale())
+            p.SetSx(p.Sy())
+            p.SetOx(f.ImgX())
+            p.SetOy(f.ImgY())
+        }
+        _: {
+            const s = numeric.Max(f.base.W() / iw, f.base.H() / ih)
+            p.SetSy(s)
+            p.SetSx(p.Sy())
+            p.SetOx((f.base.W() - iw * s) * f.FocusX())
+            p.SetOy((f.base.H() - ih * s) * f.FocusY())
+        }
+    }
+    return p
+}
+
+fn ImageStoreToManual(f ImageFrame, info ImageInfo) void {
+    const p = ImageStorePlace(f, info)
+    const natural = 72.0 / (info.Dpi() if info.Dpi() > 1.0 else 72.0)
+    f.SetImgScale(p.Sx() / natural)
+    f.SetImgX(p.Ox())
+    f.SetImgY(p.Oy())
+    f.SetFit(FitMode.Manual)
+}
+
+fn ImageStoreDetectEdges(inf ImageInfo, threshold i32) drawing.Picture {
+    if inf.Surface().IsNull() || inf.Width() < 2 || inf.Height() < 2 return drawing.NoPicture()
+    const surf = inf.Surface()
+    const d = PixelBytes(surf)
+    const stride = surf.Width() * 4
+    const corners = cells.IntsOf([0, (inf.Width() - 1) * 4, (inf.Height() - 1) * stride, (inf.Height() - 1) * stride + (inf.Width() - 1) * 4])
+    var br = 0.0
+    var bg = 0.0
+    var bb = 0.0
+    var ba = 0.0
+    for c in corners.Items() {
+        bb = bb + f64.From(d.At(c))
+        bg = bg + f64.From(d.At(c + 1))
+        br = br + f64.From(d.At(c + 2))
+        ba = ba + f64.From(d.At(c + 3))
+    }
+    br = br / 4.0
+    bg = bg / 4.0
+    bb = bb / 4.0
+    ba = ba / 4.0
+    const mask = drawing.NewPicture(inf.Width(), inf.Height())
+    const m = PixelBytes(mask)
+    const ms = mask.Width() * 4
+    const aoff = 3 if 1234 == 1234 else 0
+    var y = 0
+    while y < inf.Height() {
+        var x = 0
+        while x < inf.Width() {
+            const i = y * stride + x * 4
+            const dist = numeric.Abs(f64.From(d.At(i)) - bb) + numeric.Abs(f64.From(d.At(i + 1)) - bg) + numeric.Abs(f64.From(d.At(i + 2)) - br) + numeric.Abs(f64.From(d.At(i + 3)) - ba)
+            m.Set(y * ms + x * 4 + aoff, 255 if dist > f64.From(threshold) else 0)
+            x += 1
+        }
+        y += 1
+    }
+    PixelsPut(mask, m)
+    return mask
+}

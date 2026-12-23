@@ -1,0 +1,460 @@
+package publish
+
+import sinty.cells
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+struct cellStyleData {
+    name String
+    basedOn String
+    fill String
+    valign i32
+    diagonal i32
+    paraStyle String
+}
+
+struct CellStyle implements cells.Handle<CellStyle> {
+    cell cells.Cell<cellStyleData>
+
+    fn Clone(self) CellStyle { CellStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other CellStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data cellStyleData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data cellStyleData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn BasedOn(self) String { cells.Read(self.cell, fn(data cellStyleData) String { strings.Copy(data.basedOn) }) }
+
+    fn SetBasedOn(self, value String) void { self.cell.Edit(fn(&data cellStyleData) void capture(value) { data.basedOn = strings.Copy(value) }) }
+
+    fn Fill(self) String { cells.Read(self.cell, fn(data cellStyleData) String { strings.Copy(data.fill) }) }
+
+    fn SetFill(self, value String) void { self.cell.Edit(fn(&data cellStyleData) void capture(value) { data.fill = strings.Copy(value) }) }
+
+    fn Valign(self) i32 { cells.Read(self.cell, fn(data cellStyleData) i32 { data.valign }) }
+
+    fn SetValign(self, value i32) void { self.cell.Edit(fn(&data cellStyleData) void capture(value) { data.valign = value }) }
+
+    fn Diagonal(self) i32 { cells.Read(self.cell, fn(data cellStyleData) i32 { data.diagonal }) }
+
+    fn SetDiagonal(self, value i32) void { self.cell.Edit(fn(&data cellStyleData) void capture(value) { data.diagonal = value }) }
+
+    fn ParaStyle(self) String { cells.Read(self.cell, fn(data cellStyleData) String { strings.Copy(data.paraStyle) }) }
+
+    fn SetParaStyle(self, value String) void { self.cell.Edit(fn(&data cellStyleData) void capture(value) { data.paraStyle = strings.Copy(value) }) }
+
+    fn Duplicate(self) CellStyle {
+        const c = NewCellStyle(self.Name())
+        c.SetBasedOn(self.BasedOn())
+        c.SetFill(self.Fill())
+        c.SetValign(self.Valign())
+        c.SetDiagonal(self.Diagonal())
+        c.SetParaStyle(self.ParaStyle())
+        return c
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("cell-style").A("name", self.Name()).A("based-on", self.BasedOn()).A("fill", self.Fill()).Ai("valign", i64.From(self.Valign())).Ai("diagonal", i64.From(self.Diagonal())).A("para-style", self.ParaStyle()).End()
+    }
+}
+
+fn NoCellStyle() CellStyle { CellStyle { cell = cells.NullCell<cellStyleData>() } }
+
+fn cellStyleFields() cellStyleData {
+
+    cellStyleData {
+        name = ""
+        basedOn = ""
+        fill = ""
+        valign = -1
+        diagonal = -1
+        paraStyle = ""
+    }
+}
+
+fn freshCellStyle() CellStyle {
+
+    CellStyle { cell = cells.NewCell(cellStyleFields()) }
+}
+
+fn NewCellStyle(name String) CellStyle {
+    const made = freshCellStyle()
+    made.SetName(strings.Copy(name))
+    made
+}
+
+fn CellStyleRead(n xmldoc.Node) CellStyle {
+    const c = NewCellStyle(cells.Or(XmlInAttr(n, "name"), ""))
+    c.SetBasedOn(cells.Or(XmlInAttr(n, "based-on"), ""))
+    c.SetFill(cells.Or(XmlInAttr(n, "fill"), ""))
+    c.SetValign(XmlInIntAttr(n, "valign", -1))
+    c.SetDiagonal(XmlInIntAttr(n, "diagonal", -1))
+    c.SetParaStyle(cells.Or(XmlInAttr(n, "para-style"), ""))
+    return c
+}
+
+struct tableStyleData {
+    name String
+    basedOn String
+    borderColor String
+    borderWidth f64
+    headerFill String
+    altFill String
+    cellInset f64
+    headerCell String
+    bodyCell String
+    firstColCell String
+    repeatHeader i32
+}
+
+struct TableStyle implements cells.Handle<TableStyle> {
+    cell cells.Cell<tableStyleData>
+
+    fn Clone(self) TableStyle { TableStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other TableStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data tableStyleData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn BasedOn(self) String { cells.Read(self.cell, fn(data tableStyleData) String { strings.Copy(data.basedOn) }) }
+
+    fn SetBasedOn(self, value String) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.basedOn = strings.Copy(value) }) }
+
+    fn BorderColor(self) String { cells.Read(self.cell, fn(data tableStyleData) String { strings.Copy(data.borderColor) }) }
+
+    fn SetBorderColor(self, value String) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.borderColor = strings.Copy(value) }) }
+
+    fn BorderWidth(self) f64 { cells.Read(self.cell, fn(data tableStyleData) f64 { data.borderWidth }) }
+
+    fn SetBorderWidth(self, value f64) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.borderWidth = value }) }
+
+    fn HeaderFill(self) String { cells.Read(self.cell, fn(data tableStyleData) String { strings.Copy(data.headerFill) }) }
+
+    fn SetHeaderFill(self, value String) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.headerFill = strings.Copy(value) }) }
+
+    fn AltFill(self) String { cells.Read(self.cell, fn(data tableStyleData) String { strings.Copy(data.altFill) }) }
+
+    fn SetAltFill(self, value String) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.altFill = strings.Copy(value) }) }
+
+    fn CellInset(self) f64 { cells.Read(self.cell, fn(data tableStyleData) f64 { data.cellInset }) }
+
+    fn SetCellInset(self, value f64) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.cellInset = value }) }
+
+    fn HeaderCell(self) String { cells.Read(self.cell, fn(data tableStyleData) String { strings.Copy(data.headerCell) }) }
+
+    fn SetHeaderCell(self, value String) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.headerCell = strings.Copy(value) }) }
+
+    fn BodyCell(self) String { cells.Read(self.cell, fn(data tableStyleData) String { strings.Copy(data.bodyCell) }) }
+
+    fn SetBodyCell(self, value String) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.bodyCell = strings.Copy(value) }) }
+
+    fn FirstColCell(self) String { cells.Read(self.cell, fn(data tableStyleData) String { strings.Copy(data.firstColCell) }) }
+
+    fn SetFirstColCell(self, value String) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.firstColCell = strings.Copy(value) }) }
+
+    fn RepeatHeader(self) i32 { cells.Read(self.cell, fn(data tableStyleData) i32 { data.repeatHeader }) }
+
+    fn SetRepeatHeader(self, value i32) void { self.cell.Edit(fn(&data tableStyleData) void capture(value) { data.repeatHeader = value }) }
+
+    fn Duplicate(self) TableStyle {
+        const t = NewTableStyle(self.Name())
+        t.SetBasedOn(self.BasedOn())
+        t.SetBorderColor(self.BorderColor())
+        t.SetBorderWidth(self.BorderWidth())
+        t.SetHeaderFill(self.HeaderFill())
+        t.SetAltFill(self.AltFill())
+        t.SetCellInset(self.CellInset())
+        t.SetHeaderCell(self.HeaderCell())
+        t.SetBodyCell(self.BodyCell())
+        t.SetFirstColCell(self.FirstColCell())
+        t.SetRepeatHeader(self.RepeatHeader())
+        return t
+    }
+
+    fn Write(self, x XmlOut) void {
+        discard x.Start("table-style").A("name", self.Name()).A("based-on", self.BasedOn()).A("border-color", self.BorderColor()).Ad("border-width", self.BorderWidth()).A("header-fill", self.HeaderFill()).A("alt-fill", self.AltFill())
+        discard x.Ad("inset", self.CellInset()).A("header-cell", self.HeaderCell()).A("body-cell", self.BodyCell()).A("first-col-cell", self.FirstColCell()).Ai("repeat-header", i64.From(self.RepeatHeader())).End()
+    }
+}
+
+fn NoTableStyle() TableStyle { TableStyle { cell = cells.NullCell<tableStyleData>() } }
+
+fn tableStyleFields() tableStyleData {
+
+    tableStyleData {
+        name = ""
+        basedOn = ""
+        borderColor = ""
+        borderWidth = -1.0
+        headerFill = ""
+        altFill = ""
+        cellInset = -1.0
+        headerCell = ""
+        bodyCell = ""
+        firstColCell = ""
+        repeatHeader = -1
+    }
+}
+
+fn freshTableStyle() TableStyle {
+
+    TableStyle { cell = cells.NewCell(tableStyleFields()) }
+}
+
+fn NewTableStyle(name String) TableStyle {
+    const made = freshTableStyle()
+    made.SetName(strings.Copy(name))
+    made
+}
+
+fn TableStyleRead(n xmldoc.Node) TableStyle {
+    const t = NewTableStyle(cells.Or(XmlInAttr(n, "name"), ""))
+    t.SetBasedOn(cells.Or(XmlInAttr(n, "based-on"), ""))
+    t.SetBorderColor(cells.Or(XmlInAttr(n, "border-color"), ""))
+    t.SetBorderWidth(XmlInDoubleAttr(n, "border-width", -1.0))
+    t.SetHeaderFill(cells.Or(XmlInAttr(n, "header-fill"), ""))
+    t.SetAltFill(cells.Or(XmlInAttr(n, "alt-fill"), ""))
+    t.SetCellInset(XmlInDoubleAttr(n, "inset", -1.0))
+    t.SetHeaderCell(cells.Or(XmlInAttr(n, "header-cell"), ""))
+    t.SetBodyCell(cells.Or(XmlInAttr(n, "body-cell"), ""))
+    t.SetFirstColCell(cells.Or(XmlInAttr(n, "first-col-cell"), ""))
+    t.SetRepeatHeader(XmlInIntAttr(n, "repeat-header", -1))
+    return t
+}
+
+struct tableStylesData {
+    made bool
+}
+
+struct TableStyles implements cells.Handle<TableStyles> {
+    cell cells.Cell<tableStylesData>
+
+    fn Clone(self) TableStyles { TableStyles { cell = self.cell.Clone() } }
+
+    fn Same(self, other TableStyles) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoTableStyles() TableStyles { TableStyles { cell = cells.NullCell<tableStylesData>() } }
+
+fn tableStylesFields() tableStylesData {
+
+    tableStylesData {
+        made = true
+    }
+}
+
+fn freshTableStyles() TableStyles {
+
+    TableStyles { cell = cells.NewCell(tableStylesFields()) }
+}
+
+fn NewTableStyles() TableStyles {
+    const made = freshTableStyles()
+    made
+}
+
+fn TableStylesFindTable(pubValue Publication, name String) TableStyle {
+    for t in pubValue.TableStyles().Items() {
+        if t.Name() == name return t.Clone()
+    }
+    return NoTableStyle()
+}
+
+fn TableStylesFindCell(pubValue Publication, name String) CellStyle {
+    for c in pubValue.CellStyles().Items() {
+        if c.Name() == name return c.Clone()
+    }
+    return NoCellStyle()
+}
+
+fn TableStylesResolveTable(pubValue Publication, name String) TableStyle {
+    const chain = cells.Handles<TableStyle>()
+    const seen = cells.TextSet()
+    var cur = strings.Copy(name)
+    while cur != "" && seen.Add(strings.Copy(cur)) {
+        const s = TableStylesFindTable(pubValue, cur)
+        if s.IsNull() break
+        chain.Insert(0, s.Clone())
+        cur = s.BasedOn()
+    }
+    const r = NewTableStyle(name)
+    for s in chain.Items() {
+        if s.BorderColor() != "" {
+            r.SetBorderColor(s.BorderColor())
+        }
+        if s.BorderWidth() >= 0.0 {
+            r.SetBorderWidth(s.BorderWidth())
+        }
+        if s.HeaderFill() != "" {
+            r.SetHeaderFill(s.HeaderFill())
+        }
+        if s.AltFill() != "" {
+            r.SetAltFill(s.AltFill())
+        }
+        if s.CellInset() >= 0.0 {
+            r.SetCellInset(s.CellInset())
+        }
+        if s.HeaderCell() != "" {
+            r.SetHeaderCell(s.HeaderCell())
+        }
+        if s.BodyCell() != "" {
+            r.SetBodyCell(s.BodyCell())
+        }
+        if s.FirstColCell() != "" {
+            r.SetFirstColCell(s.FirstColCell())
+        }
+        if s.RepeatHeader() >= 0 {
+            r.SetRepeatHeader(s.RepeatHeader())
+        }
+    }
+    return r
+}
+
+fn TableStylesResolveCell(pubValue Publication, name String) CellStyle {
+    const chain = cells.Handles<CellStyle>()
+    const seen = cells.TextSet()
+    var cur = strings.Copy(name)
+    while cur != "" && seen.Add(strings.Copy(cur)) {
+        const s = TableStylesFindCell(pubValue, cur)
+        if s.IsNull() break
+        chain.Insert(0, s.Clone())
+        cur = s.BasedOn()
+    }
+    const r = NewCellStyle(name)
+    for s in chain.Items() {
+        if s.Fill() != "" {
+            r.SetFill(s.Fill())
+        }
+        if s.Valign() >= 0 {
+            r.SetValign(s.Valign())
+        }
+        if s.Diagonal() >= 0 {
+            r.SetDiagonal(s.Diagonal())
+        }
+        if s.ParaStyle() != "" {
+            r.SetParaStyle(s.ParaStyle())
+        }
+    }
+    return r
+}
+
+fn TableStylesRegionStyle(pubValue Publication, t TableItem, row i32, colValue i32) String {
+    if t.TableStyle() == "" return ""
+    const ts = TableStylesResolveTable(pubValue, t.TableStyle())
+    if row < t.HeaderRows() && ts.HeaderCell() != "" return ts.HeaderCell()
+    if colValue == 0 && ts.FirstColCell() != "" return ts.FirstColCell()
+    return ts.BodyCell()
+}
+
+fn TableStylesEffectiveCell(pubValue Publication, t TableItem, row i32, colValue i32) CellStyle {
+    const cell = t.Cells().At(row).At(colValue)
+    const name = cell.CellStyle() if cell.CellStyle() != "" else TableStylesRegionStyle(pubValue, t, row, colValue)
+    if name == "" || TableStylesFindCell(pubValue, name).IsNull() return NoCellStyle()
+    return TableStylesResolveCell(pubValue, name)
+}
+
+fn TableStylesApplyTable(pubValue Publication, t TableItem, styleName String) void {
+    const name = strings.Copy(styleName)
+    t.SetTableStyle(strings.Copy(name))
+    if name == "" return
+    const ts = TableStylesResolveTable(pubValue, name)
+    if ts.BorderColor() != "" {
+        t.SetBorderColor(ts.BorderColor())
+    }
+    if ts.BorderWidth() >= 0.0 {
+        t.SetBorderWidth(ts.BorderWidth())
+    }
+    if ts.HeaderFill() != "" {
+        t.SetHeaderFill(ts.HeaderFill())
+    }
+    if ts.AltFill() != "" {
+        t.SetAltFill(ts.AltFill())
+    }
+    if ts.CellInset() >= 0.0 {
+        t.SetCellInset(ts.CellInset())
+    }
+    if ts.RepeatHeader() >= 0 {
+        t.SetRepeatHeader(ts.RepeatHeader() == 1)
+    }
+    var r = 0
+    while r < t.Rows() {
+        var c = 0
+        while c < t.Cols() {
+            const cell = t.Cells().At(r).At(c)
+            if cell.CellStyle() != "" {
+                c += 1
+                continue
+            }
+            const cs = TableStylesEffectiveCell(pubValue, t, r, c)
+            if !cs.IsNull() {
+                TableStylesApplyPara(pubValue, cell, cs)
+            }
+            c += 1
+        }
+        r += 1
+    }
+}
+
+fn TableStylesApplyCell(pubValue Publication, cell Cell, styleName String) void {
+    const name = strings.Copy(styleName)
+    cell.SetCellStyle(strings.Copy(name))
+    if name == "" return
+    TableStylesApplyPara(pubValue, cell, TableStylesResolveCell(pubValue, name))
+}
+
+fn TableStylesApplyPara(pubValue Publication, cell Cell, cs CellStyle) void {
+    if cs.ParaStyle() == "" || pubValue.Styles().FindParagraph(cs.ParaStyle()).IsNull() return
+    for p in cell.Story().Paras().Items() {
+        p.SetStyle(cs.ParaStyle())
+    }
+}
+
+fn TableStylesUpdateAll(pubValue Publication) i32 {
+    const n = values.NewIntVar(0)
+    const pubValue2 = pubValue.Clone()
+    const n2 = n.Clone()
+    pubValue.Walk(NewItemVisitor(fn(r ItemRef) bool capture($pubValue2, $n2) {
+        const t = r.Item().AsTableItem()
+        if t.IsNull() return true
+        if t.TableStyle() != "" {
+            TableStylesApplyTable(pubValue2, t, t.TableStyle())
+            n2.Set(n2.Get() + 1)
+        }
+        for row in t.Cells().Items() {
+            for c in row.Items() {
+                if c.CellStyle() != "" {
+                    TableStylesApplyCell(pubValue2, c, c.CellStyle())
+                }
+            }
+        }
+        return true
+    }))
+    return n.Get()
+}
+
+fn TableStylesFromTable(name String, t TableItem) TableStyle {
+    const s = NewTableStyle(name)
+    s.SetBorderColor(t.BorderColor())
+    s.SetBorderWidth(t.BorderWidth())
+    s.SetHeaderFill(t.HeaderFill())
+    s.SetAltFill(t.AltFill())
+    s.SetCellInset(t.CellInset())
+    s.SetRepeatHeader(1 if t.RepeatHeader() else 0)
+    return s
+}

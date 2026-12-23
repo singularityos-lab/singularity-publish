@@ -1,0 +1,453 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct runningLookupData {
+    run fn(String, bool, i32) Option<String>
+}
+
+struct RunningLookup implements cells.Handle<RunningLookup> {
+    cell cells.Cell<runningLookupData>
+
+    fn Clone(self) RunningLookup { RunningLookup { cell = self.cell.Clone() } }
+
+    fn Same(self, other RunningLookup) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, style String, last bool, pageIndex i32) Option<String> { cells.Read(self.cell, fn(data runningLookupData) Option<String> capture(style, last, pageIndex) { runRunningLookup(data.run, style, last, pageIndex) }) }
+}
+
+fn NoRunningLookup() RunningLookup { RunningLookup { cell = cells.NullCell<runningLookupData>() } }
+
+fn NewRunningLookup($run fn(String, bool, i32) Option<String>) RunningLookup { RunningLookup { cell = cells.NewCell<runningLookupData>(runningLookupData { run = run }) } }
+
+fn runRunningLookup(call fn(String, bool, i32) Option<String>, style String, last bool, pageIndex i32) Option<String> { call(style, last, pageIndex) }
+
+struct xrefLookupData {
+    run fn(String, &i32, &String, &String) bool
+}
+
+struct XrefLookup implements cells.Handle<XrefLookup> {
+    cell cells.Cell<xrefLookupData>
+
+    fn Clone(self) XrefLookup { XrefLookup { cell = self.cell.Clone() } }
+
+    fn Same(self, other XrefLookup) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, anchor String, &page i32, &number String, &text String) bool { cells.Read(self.cell, fn(data xrefLookupData) bool capture(anchor, &page, &number, &text) { runXrefLookup(data.run, anchor, &page, &number, &text) }) }
+}
+
+fn NoXrefLookup() XrefLookup { XrefLookup { cell = cells.NullCell<xrefLookupData>() } }
+
+fn NewXrefLookup($run fn(String, &i32, &String, &String) bool) XrefLookup { XrefLookup { cell = cells.NewCell<xrefLookupData>(xrefLookupData { run = run }) } }
+
+fn runXrefLookup(call fn(String, &i32, &String, &String) bool, anchor String, &page i32, &number String, &text String) bool { call(anchor, &page, &number, &text) }
+
+struct fieldsData {
+    made bool
+}
+
+struct Fields implements cells.Handle<Fields> {
+    cell cells.Cell<fieldsData>
+
+    fn Clone(self) Fields { Fields { cell = self.cell.Clone() } }
+
+    fn Same(self, other Fields) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFields() Fields { Fields { cell = cells.NullCell<fieldsData>() } }
+
+fn fieldsFields() fieldsData {
+
+    fieldsData {
+        made = true
+    }
+}
+
+fn freshFields() Fields {
+
+    Fields { cell = cells.NewCell(fieldsFields()) }
+}
+
+fn NewFields() Fields {
+    const made = freshFields()
+    made
+}
+
+fn FieldsPage() String { "page" }
+
+fn FieldsPages() String { "pages" }
+
+fn FieldsSection() String { "section" }
+
+fn FieldsDate() String { "date" }
+
+fn FieldsTitle() String { "title" }
+
+fn FieldsNextPage() String { "next-page" }
+
+fn FieldsPrevPage() String { "prev-page" }
+
+fn FieldsMergePrefix() String { "merge:" }
+
+fn FieldsBizPrefix() String { "biz:" }
+
+fn FieldsTime() String { "time" }
+
+fn FieldsVarPrefix() String { "var:" }
+
+fn FieldsXrefPrefix() String { "xref:" }
+
+fn FieldsXref(formatValue i32, anchor String) String {
+    return FieldsXrefPrefix() + format.I32(formatValue) + ":" + anchor
+}
+
+fn FieldsParseXref(field String, &formatValue i32, &anchor String) bool {
+    formatValue = 0
+    anchor = ""
+    if !strings.StartsWith(field, FieldsXrefPrefix()) return false
+    const rest = cells.Substring(field, cells.Length(FieldsXrefPrefix()), -1)
+    const c = cells.IndexOfChar(rest, 58, 0)
+    if c < 0 return false
+    formatValue = numeric.ParseInt(cells.Substring(rest, 0, c))
+    anchor = cells.Substring(rest, c + 1, -1)
+    return true
+}
+
+fn FieldsXrefFormats() cells.List<String> {
+    return cells.TextsOf([i18n.TrIn("singularity-publish", "Full Paragraph and Page Number"), i18n.TrIn("singularity-publish", "Full Paragraph"), i18n.TrIn("singularity-publish", "Page Number"), i18n.TrIn("singularity-publish", "Paragraph Number"), i18n.TrIn("singularity-publish", "Paragraph Text"), i18n.TrIn("singularity-publish", "Text Anchor Name"), i18n.TrIn("singularity-publish", "On Page Number")])
+}
+
+fn FieldsVariable(name String) String {
+    return FieldsVarPrefix() + name
+}
+
+fn FieldsLabel(field String) String {
+    if strings.StartsWith(field, FieldsMergePrefix()) return "«" + cells.Substring(field, cells.Length(FieldsMergePrefix()), -1) + "»"
+    if strings.StartsWith(field, FieldsBizPrefix()) return BusinessInfoLabel(cells.Substring(field, cells.Length(FieldsBizPrefix()), -1))
+    if strings.StartsWith(field, FieldsVarPrefix()) return "<" + cells.Substring(field, cells.Length(FieldsVarPrefix()), -1) + ">"
+    if strings.StartsWith(field, FieldsXrefPrefix()) return i18n.TrIn("singularity-publish", "Cross-Reference")
+    if strings.StartsWith(field, "idx:") return i18n.TrIn("singularity-publish", "Index Entry")
+    if field == FieldsTime() return i18n.TrIn("singularity-publish", "Time")
+    if field == FieldsPage() return i18n.TrIn("singularity-publish", "Page Number")
+    if field == FieldsPages() return i18n.TrIn("singularity-publish", "Page Count")
+    if field == FieldsSection() return i18n.TrIn("singularity-publish", "Section Name")
+    if field == FieldsDate() return i18n.TrIn("singularity-publish", "Date")
+    if field == FieldsTitle() return i18n.TrIn("singularity-publish", "Title")
+    if field == FieldsNextPage() return i18n.TrIn("singularity-publish", "Continued on Page")
+    if field == FieldsPrevPage() return i18n.TrIn("singularity-publish", "Continued from Page")
+    return strings.Copy(field)
+}
+
+fn FieldsMerge(name String) String {
+    return FieldsMergePrefix() + name
+}
+
+fn FieldsBiz(key String) String {
+    return FieldsBizPrefix() + key
+}
+
+fn FieldsIsMerge(field String) bool {
+    return strings.StartsWith(field, FieldsMergePrefix())
+}
+
+fn FieldsMergeName(field String) String {
+    return cells.Substring(field, cells.Length(FieldsMergePrefix()), -1) if strings.StartsWith(field, FieldsMergePrefix()) else ""
+}
+
+struct fieldContextData {
+    running RunningLookup
+    pubValue Publication
+    pageIndex i32
+    masterId String
+    record i32
+    nextPage i32
+    prevPage i32
+    now platform.DateTime
+    noteNumbers cells.Map<Story, i32>
+    xref XrefLookup
+    endnoteNumbers cells.Map<Story, i32>
+}
+
+struct FieldContext implements cells.Handle<FieldContext> {
+    cell cells.Cell<fieldContextData>
+
+    fn Clone(self) FieldContext { FieldContext { cell = self.cell.Clone() } }
+
+    fn Same(self, other FieldContext) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Running(self) RunningLookup { cells.Read(self.cell, fn(data fieldContextData) RunningLookup { data.running.Clone() }) }
+
+    fn SetRunning(self, value RunningLookup) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.running = value.Clone() }) }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data fieldContextData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn PageIndex(self) i32 { cells.Read(self.cell, fn(data fieldContextData) i32 { data.pageIndex }) }
+
+    fn SetPageIndex(self, value i32) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.pageIndex = value }) }
+
+    fn MasterId(self) String { cells.Read(self.cell, fn(data fieldContextData) String { strings.Copy(data.masterId) }) }
+
+    fn SetMasterId(self, value String) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.masterId = strings.Copy(value) }) }
+
+    fn Record(self) i32 { cells.Read(self.cell, fn(data fieldContextData) i32 { data.record }) }
+
+    fn SetRecord(self, value i32) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.record = value }) }
+
+    fn NextPage(self) i32 { cells.Read(self.cell, fn(data fieldContextData) i32 { data.nextPage }) }
+
+    fn SetNextPage(self, value i32) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.nextPage = value }) }
+
+    fn PrevPage(self) i32 { cells.Read(self.cell, fn(data fieldContextData) i32 { data.prevPage }) }
+
+    fn SetPrevPage(self, value i32) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.prevPage = value }) }
+
+    fn Now(self) platform.DateTime { cells.Read(self.cell, fn(data fieldContextData) platform.DateTime { data.now.Clone() }) }
+
+    fn SetNow(self, value platform.DateTime) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.now = value.Clone() }) }
+
+    fn NoteNumbers(self) cells.Map<Story, i32> { cells.Read(self.cell, fn(data fieldContextData) cells.Map<Story, i32> { data.noteNumbers.Clone() }) }
+
+    fn SetNoteNumbers(self, value cells.Map<Story, i32>) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.noteNumbers = value.Clone() }) }
+
+    fn Xref(self) XrefLookup { cells.Read(self.cell, fn(data fieldContextData) XrefLookup { data.xref.Clone() }) }
+
+    fn SetXref(self, value XrefLookup) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.xref = value.Clone() }) }
+
+    fn EndnoteNumbers(self) cells.Map<Story, i32> { cells.Read(self.cell, fn(data fieldContextData) cells.Map<Story, i32> { data.endnoteNumbers.Clone() }) }
+
+    fn SetEndnoteNumbers(self, value cells.Map<Story, i32>) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.endnoteNumbers = value.Clone() }) }
+
+    fn Copy(self) FieldContext {
+        const c = NewFieldContext(self.Pub())
+        c.SetPageIndex(self.PageIndex())
+        c.SetMasterId(self.MasterId())
+        c.SetRecord(self.Record())
+        c.SetNextPage(self.NextPage())
+        c.SetPrevPage(self.PrevPage())
+        c.SetNow(self.Now())
+        c.SetRunning(self.Running())
+        c.SetNoteNumbers(self.NoteNumbers())
+        c.SetXref(self.Xref())
+        return c
+    }
+
+    fn EndnoteNumber(self, note Story) i32 {
+        if self.EndnoteNumbers().IsNull() {
+            self.SetEndnoteNumbers(FootnotesNumberEndnotes(self.Pub()))
+        }
+        return values.ValueOr<i32>(self.EndnoteNumbers().Get(note), 0) if self.EndnoteNumbers().Has(note) else 1
+    }
+
+    fn NoteNumber(self, note Story) i32 {
+        if self.NoteNumbers().IsNull() {
+            self.SetNoteNumbers(FootnotesNumberAll(self.Pub(), cells.NullMap<Story, i32>()))
+        }
+        return values.ValueOr<i32>(self.NoteNumbers().Get(note), 0) if self.NoteNumbers().Has(note) else 1
+    }
+
+    fn XrefPage(self, field String) i32 {
+        var fmt = 0
+        var page = 0
+        var anchor Option<String> = .None
+        var number Option<String> = .None
+        var text Option<String> = .None
+        var result String = ""
+        const outcome = FieldsParseXref(field, &fmt, &result)
+        anchor = .Some(strings.Copy(result))
+        if !outcome || self.Xref().IsNull() return -1
+        var result2 String = ""
+        var result3 String = ""
+        const outcome2 = self.Xref().Call(cells.OrEmpty(anchor), &page, &result2, &result3)
+        number = .Some(strings.Copy(result2))
+        text = .Some(strings.Copy(result3))
+        if !outcome2 return -1
+        return page
+    }
+
+    fn ResolveXref(self, field String) String {
+        var fmt = 0
+        var page = -1
+        var anchor Option<String> = .None
+        var number Option<String> = .Some("")
+        var text Option<String> = .Some("")
+        var result String = ""
+        const outcome = FieldsParseXref(field, &fmt, &result)
+        anchor = .Some(strings.Copy(result))
+        var holds = !self.Xref().IsNull()
+        if holds {
+            var result2 String = ""
+            var result3 String = ""
+            const outcome2 = self.Xref().Call(cells.OrEmpty(anchor), &page, &result2, &result3)
+            number = .Some(strings.Copy(result2))
+            text = .Some(strings.Copy(result3))
+            holds = outcome2
+        }
+        const found = holds
+        if !found {
+            var exists = false
+            for st in self.Pub().Stories().Values().Items() {
+                for p in st.Paras().Items() {
+                    if cells.IsText(anchor, p.Anchor()) {
+                        exists = true
+                        if cells.IsText(text, "") {
+                            text = .Some(cells.Strip(values.Replaced(p.Text(), ObjStr(), "")))
+                        }
+                    }
+                }
+            }
+            if !exists return i18n.Fill1(i18n.TrIn("singularity-publish", "[missing: %s]"), cells.OrEmpty(anchor))
+        }
+        const pg = self.Pub().PageLabel(page) if page >= 0 else "#"
+        if fmt == 1 return cells.OrEmpty(text)
+        if fmt == 2 return pg
+        if fmt == 3 {
+            return cells.OrEmpty(cells.CopyOption(number) if !cells.IsText(number, "") else cells.CopyOption(text))
+        }
+        if fmt == 4 return cells.OrEmpty(text)
+        if fmt == 5 return cells.OrEmpty(anchor)
+        if fmt == 6 return i18n.Fill1(i18n.TrIn("singularity-publish", "on page %s"), pg)
+        return i18n.Fill2(i18n.TrIn("singularity-publish", "“%s” on page %s"), cells.OrEmpty(text), pg)
+    }
+
+    fn Resolve(self, field String) String {
+        if strings.StartsWith(field, FieldsXrefPrefix()) return self.ResolveXref(field)
+        if strings.StartsWith(field, IndexMarkerPrefix()) return ""
+        if FieldsIsMerge(field) {
+            const name = FieldsMergeName(field)
+            const rec = self.Record() if self.Record() >= 0 else self.Pub().Merge().Preview()
+            if rec < 0 || rec >= self.Pub().Merge().Records().Size() return "«" + name + "»"
+            return self.Pub().Merge().Value(rec, name)
+        }
+        if strings.StartsWith(field, FieldsVarPrefix()) return self.Variable(cells.Substring(field, cells.Length(FieldsVarPrefix()), -1))
+        if strings.StartsWith(field, FieldsBizPrefix()) {
+            const key = cells.Substring(field, cells.Length(FieldsBizPrefix()), -1)
+            const v = self.Pub().Business().Get(key)
+            return values.Replaced(values.Replaced(v, "\n", " "), "\r", "") if v != "" else ""
+        }
+        if field == FieldsTime() {
+            const found = self.Now()
+            const t = found.Clone() if !found.IsNull() else platform.DateTimeNowLocal()
+            return t.Format("%X")
+        }
+        if field == FieldsPage() {
+            if self.PageIndex() < 0 {
+                return self.MasterId() if self.MasterId() != "" else "#"
+            }
+            return self.Pub().PageLabel(self.PageIndex())
+        }
+        if field == FieldsPages() return format.I32(self.Pub().Pages().Size())
+        if field == FieldsSection() {
+            if self.PageIndex() < 0 return i18n.TrIn("singularity-publish", "Section")
+            return self.Pub().SectionFor(self.PageIndex()).Name()
+        }
+        if field == FieldsDate() {
+            const found = self.Now()
+            const d = found.Clone() if !found.IsNull() else platform.DateTimeNowLocal()
+            return d.Format("%x")
+        }
+        if field == FieldsTitle() return self.Pub().Meta().Title()
+        if field == FieldsNextPage() {
+            return self.Pub().PageLabel(self.NextPage()) if self.NextPage() >= 0 else "#"
+        }
+        if field == FieldsPrevPage() {
+            return self.Pub().PageLabel(self.PrevPage()) if self.PrevPage() >= 0 else "#"
+        }
+        return ""
+    }
+
+    fn Variable(self, name String) String {
+        const v = self.Pub().TextVar(name)
+        if v.IsNull() return ""
+        var body Option<String> = .None
+        const subject = v.Kind()
+        if subject == "running" {
+            if self.PageIndex() < 0 || self.Running().IsNull() {
+                body = .Some("<" + v.Style() + ">")
+            } else {
+                body = .Some(cells.Or(self.Running().Call(v.Style(), v.UseLast(), self.PageIndex()), ""))
+            }
+        }
+        if subject == "file" {
+            body = .Some(self.Pub().FileName()) if self.Pub().FileName() != "" else .Some(self.Pub().Meta().Title())
+        }
+        if subject == "modified" {
+            body = .Some(FieldContextDateOf(self.Pub().Meta().Modified()))
+        }
+        if subject == "created" {
+            body = .Some(FieldContextDateOf(self.Pub().Meta().Created()))
+        }
+        if subject == "output" {
+            const found = self.Now()
+            body = .Some((found.Clone() if !found.IsNull() else platform.DateTimeNowLocal()).Format("%x"))
+        }
+        if subject == "chapter" {
+            body = .Some(format.I32(self.Pub().ChapterNumber()))
+        }
+        if subject != "running" && subject != "file" && subject != "modified" && subject != "created" && subject != "output" && subject != "chapter" {
+            body = .Some(v.Text())
+        }
+        if cells.IsText(body, "") return ""
+        return v.Before() + cells.OrEmpty(body) + v.After()
+    }
+}
+
+fn NoFieldContext() FieldContext { FieldContext { cell = cells.NullCell<fieldContextData>() } }
+
+fn fieldContextFields() fieldContextData {
+
+    fieldContextData {
+        running = NoRunningLookup()
+        pubValue = NoPublication()
+        pageIndex = -1
+        masterId = ""
+        record = -1
+        nextPage = -1
+        prevPage = -1
+        now = platform.NoDateTime()
+        noteNumbers = cells.NullMap<Story, i32>()
+        xref = NoXrefLookup()
+        endnoteNumbers = cells.NullMap<Story, i32>()
+    }
+}
+
+fn freshFieldContext() FieldContext {
+
+    FieldContext { cell = cells.NewCell(fieldContextFields()) }
+}
+
+fn NewFieldContext(pubValue Publication) FieldContext {
+    const made = freshFieldContext()
+    made.SetPub(pubValue.Clone())
+    made
+}
+
+fn FieldContextDateOf(iso String) String {
+    if iso == "" return ""
+    const d = platform.DateTimeFromIso8601(iso, platform.TimeZoneUtc())
+    if d.IsNull() return strings.Copy(iso)
+    return d.ToLocal().Format("%x")
+}

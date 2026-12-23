@@ -1,0 +1,2900 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+struct pubBlockData {
+    id i32
+    typeValue i32
+    dataOff i32
+    end i32
+    data u32
+    varLen bool
+}
+
+struct PubBlock implements cells.Handle<PubBlock> {
+    cell cells.Cell<pubBlockData>
+
+    fn Clone(self) PubBlock { PubBlock { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubBlock) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data pubBlockData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data pubBlockData) void capture(value) { data.id = value }) }
+
+    fn Type(self) i32 { cells.Read(self.cell, fn(data pubBlockData) i32 { data.typeValue }) }
+
+    fn SetType(self, value i32) void { self.cell.Edit(fn(&data pubBlockData) void capture(value) { data.typeValue = value }) }
+
+    fn DataOff(self) i32 { cells.Read(self.cell, fn(data pubBlockData) i32 { data.dataOff }) }
+
+    fn SetDataOff(self, value i32) void { self.cell.Edit(fn(&data pubBlockData) void capture(value) { data.dataOff = value }) }
+
+    fn End(self) i32 { cells.Read(self.cell, fn(data pubBlockData) i32 { data.end }) }
+
+    fn SetEnd(self, value i32) void { self.cell.Edit(fn(&data pubBlockData) void capture(value) { data.end = value }) }
+
+    fn Data(self) u32 { cells.Read(self.cell, fn(data pubBlockData) u32 { data.data }) }
+
+    fn SetData(self, value u32) void { self.cell.Edit(fn(&data pubBlockData) void capture(value) { data.data = value }) }
+
+    fn VarLen(self) bool { cells.Read(self.cell, fn(data pubBlockData) bool { data.varLen }) }
+
+    fn SetVarLen(self, value bool) void { self.cell.Edit(fn(&data pubBlockData) void capture(value) { data.varLen = value }) }
+}
+
+fn NoPubBlock() PubBlock { PubBlock { cell = cells.NullCell<pubBlockData>() } }
+
+fn pubBlockFields() pubBlockData {
+
+    pubBlockData {
+        id = 0
+        typeValue = 0
+        dataOff = 0
+        end = 0
+        data = 0
+        varLen = false
+    }
+}
+
+fn freshPubBlock() PubBlock {
+
+    PubBlock { cell = cells.NewCell(pubBlockFields()) }
+}
+
+fn NewPubBlock() PubBlock {
+    const made = freshPubBlock()
+    made
+}
+
+struct pubCharStyleData {
+    bold i32
+    italic i32
+    underline i32
+    size f64
+    color i32
+    font i32
+    position i32
+    caps i32
+    outline bool
+    shadow bool
+    emboss bool
+}
+
+struct PubCharStyle implements cells.Handle<PubCharStyle> {
+    cell cells.Cell<pubCharStyleData>
+
+    fn Clone(self) PubCharStyle { PubCharStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubCharStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Bold(self) i32 { cells.Read(self.cell, fn(data pubCharStyleData) i32 { data.bold }) }
+
+    fn SetBold(self, value i32) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.bold = value }) }
+
+    fn Italic(self) i32 { cells.Read(self.cell, fn(data pubCharStyleData) i32 { data.italic }) }
+
+    fn SetItalic(self, value i32) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.italic = value }) }
+
+    fn Underline(self) i32 { cells.Read(self.cell, fn(data pubCharStyleData) i32 { data.underline }) }
+
+    fn SetUnderline(self, value i32) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.underline = value }) }
+
+    fn Size(self) f64 { cells.Read(self.cell, fn(data pubCharStyleData) f64 { data.size }) }
+
+    fn SetSize(self, value f64) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.size = value }) }
+
+    fn Color(self) i32 { cells.Read(self.cell, fn(data pubCharStyleData) i32 { data.color }) }
+
+    fn SetColor(self, value i32) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.color = value }) }
+
+    fn Font(self) i32 { cells.Read(self.cell, fn(data pubCharStyleData) i32 { data.font }) }
+
+    fn SetFont(self, value i32) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.font = value }) }
+
+    fn Position(self) i32 { cells.Read(self.cell, fn(data pubCharStyleData) i32 { data.position }) }
+
+    fn SetPosition(self, value i32) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.position = value }) }
+
+    fn Caps(self) i32 { cells.Read(self.cell, fn(data pubCharStyleData) i32 { data.caps }) }
+
+    fn SetCaps(self, value i32) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.caps = value }) }
+
+    fn Outline(self) bool { cells.Read(self.cell, fn(data pubCharStyleData) bool { data.outline }) }
+
+    fn SetOutline(self, value bool) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.outline = value }) }
+
+    fn Shadow(self) bool { cells.Read(self.cell, fn(data pubCharStyleData) bool { data.shadow }) }
+
+    fn SetShadow(self, value bool) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.shadow = value }) }
+
+    fn Emboss(self) bool { cells.Read(self.cell, fn(data pubCharStyleData) bool { data.emboss }) }
+
+    fn SetEmboss(self, value bool) void { self.cell.Edit(fn(&data pubCharStyleData) void capture(value) { data.emboss = value }) }
+}
+
+fn NoPubCharStyle() PubCharStyle { PubCharStyle { cell = cells.NullCell<pubCharStyleData>() } }
+
+fn pubCharStyleFields() pubCharStyleData {
+
+    pubCharStyleData {
+        bold = -1
+        italic = -1
+        underline = -1
+        size = values.Gap()
+        color = -1
+        font = -1
+        position = -1
+        caps = -1
+        outline = false
+        shadow = false
+        emboss = false
+    }
+}
+
+fn freshPubCharStyle() PubCharStyle {
+
+    PubCharStyle { cell = cells.NewCell(pubCharStyleFields()) }
+}
+
+fn NewPubCharStyle() PubCharStyle {
+    const made = freshPubCharStyle()
+    made
+}
+
+struct pubParaStyleData {
+    align i32
+    defaultChar i32
+    leadingPt f64
+    leadingMult f64
+    before f64
+    after f64
+    first f64
+    left f64
+    right f64
+    dropLines i32
+    dropLetters i32
+    list bool
+    bullet u32
+    numberStart i32
+    tabs cells.List<f64>
+}
+
+struct PubParaStyle implements cells.Handle<PubParaStyle> {
+    cell cells.Cell<pubParaStyleData>
+
+    fn Clone(self) PubParaStyle { PubParaStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubParaStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Align(self) i32 { cells.Read(self.cell, fn(data pubParaStyleData) i32 { data.align }) }
+
+    fn SetAlign(self, value i32) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.align = value }) }
+
+    fn DefaultChar(self) i32 { cells.Read(self.cell, fn(data pubParaStyleData) i32 { data.defaultChar }) }
+
+    fn SetDefaultChar(self, value i32) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.defaultChar = value }) }
+
+    fn LeadingPt(self) f64 { cells.Read(self.cell, fn(data pubParaStyleData) f64 { data.leadingPt }) }
+
+    fn SetLeadingPt(self, value f64) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.leadingPt = value }) }
+
+    fn LeadingMult(self) f64 { cells.Read(self.cell, fn(data pubParaStyleData) f64 { data.leadingMult }) }
+
+    fn SetLeadingMult(self, value f64) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.leadingMult = value }) }
+
+    fn Before(self) f64 { cells.Read(self.cell, fn(data pubParaStyleData) f64 { data.before }) }
+
+    fn SetBefore(self, value f64) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.before = value }) }
+
+    fn After(self) f64 { cells.Read(self.cell, fn(data pubParaStyleData) f64 { data.after }) }
+
+    fn SetAfter(self, value f64) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.after = value }) }
+
+    fn First(self) f64 { cells.Read(self.cell, fn(data pubParaStyleData) f64 { data.first }) }
+
+    fn SetFirst(self, value f64) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.first = value }) }
+
+    fn Left(self) f64 { cells.Read(self.cell, fn(data pubParaStyleData) f64 { data.left }) }
+
+    fn SetLeft(self, value f64) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.left = value }) }
+
+    fn Right(self) f64 { cells.Read(self.cell, fn(data pubParaStyleData) f64 { data.right }) }
+
+    fn SetRight(self, value f64) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.right = value }) }
+
+    fn DropLines(self) i32 { cells.Read(self.cell, fn(data pubParaStyleData) i32 { data.dropLines }) }
+
+    fn SetDropLines(self, value i32) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.dropLines = value }) }
+
+    fn DropLetters(self) i32 { cells.Read(self.cell, fn(data pubParaStyleData) i32 { data.dropLetters }) }
+
+    fn SetDropLetters(self, value i32) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.dropLetters = value }) }
+
+    fn List(self) bool { cells.Read(self.cell, fn(data pubParaStyleData) bool { data.list }) }
+
+    fn SetList(self, value bool) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.list = value }) }
+
+    fn Bullet(self) u32 { cells.Read(self.cell, fn(data pubParaStyleData) u32 { data.bullet }) }
+
+    fn SetBullet(self, value u32) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.bullet = value }) }
+
+    fn NumberStart(self) i32 { cells.Read(self.cell, fn(data pubParaStyleData) i32 { data.numberStart }) }
+
+    fn SetNumberStart(self, value i32) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.numberStart = value }) }
+
+    fn Tabs(self) cells.List<f64> { cells.Read(self.cell, fn(data pubParaStyleData) cells.List<f64> { data.tabs.Clone() }) }
+
+    fn SetTabs(self, value cells.List<f64>) void { self.cell.Edit(fn(&data pubParaStyleData) void capture(value) { data.tabs = value.Clone() }) }
+}
+
+fn NoPubParaStyle() PubParaStyle { PubParaStyle { cell = cells.NullCell<pubParaStyleData>() } }
+
+fn pubParaStyleFields() pubParaStyleData {
+
+    pubParaStyleData {
+        align = -1
+        defaultChar = -1
+        leadingPt = values.Gap()
+        leadingMult = values.Gap()
+        before = values.Gap()
+        after = values.Gap()
+        first = values.Gap()
+        left = values.Gap()
+        right = values.Gap()
+        dropLines = -1
+        dropLetters = -1
+        list = false
+        bullet = 0
+        numberStart = -1
+        tabs = cells.Reals()
+    }
+}
+
+fn freshPubParaStyle() PubParaStyle {
+
+    PubParaStyle { cell = cells.NewCell(pubParaStyleFields()) }
+}
+
+fn NewPubParaStyle() PubParaStyle {
+    const made = freshPubParaStyle()
+    made
+}
+
+struct pubSpanData {
+    text String
+    style PubCharStyle
+}
+
+struct PubSpan implements cells.Handle<PubSpan> {
+    cell cells.Cell<pubSpanData>
+
+    fn Clone(self) PubSpan { PubSpan { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubSpan) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data pubSpanData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data pubSpanData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Style(self) PubCharStyle { cells.Read(self.cell, fn(data pubSpanData) PubCharStyle { data.style.Clone() }) }
+
+    fn SetStyle(self, value PubCharStyle) void { self.cell.Edit(fn(&data pubSpanData) void capture(value) { data.style = value.Clone() }) }
+}
+
+fn NoPubSpan() PubSpan { PubSpan { cell = cells.NullCell<pubSpanData>() } }
+
+fn pubSpanFields() pubSpanData {
+
+    pubSpanData {
+        text = ""
+        style = NoPubCharStyle()
+    }
+}
+
+fn freshPubSpan() PubSpan {
+
+    PubSpan { cell = cells.NewCell(pubSpanFields()) }
+}
+
+fn NewPubSpan(text String, style PubCharStyle) PubSpan {
+    const made = freshPubSpan()
+    made.SetText(strings.Copy(text))
+    made.SetStyle(style.Clone())
+    made
+}
+
+struct pubParaData {
+    spans cells.List<PubSpan>
+    style PubParaStyle
+}
+
+struct PubPara implements cells.Handle<PubPara> {
+    cell cells.Cell<pubParaData>
+
+    fn Clone(self) PubPara { PubPara { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubPara) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Spans(self) cells.List<PubSpan> { cells.Read(self.cell, fn(data pubParaData) cells.List<PubSpan> { data.spans.Clone() }) }
+
+    fn SetSpans(self, value cells.List<PubSpan>) void { self.cell.Edit(fn(&data pubParaData) void capture(value) { data.spans = value.Clone() }) }
+
+    fn Style(self) PubParaStyle { cells.Read(self.cell, fn(data pubParaData) PubParaStyle { data.style.Clone() }) }
+
+    fn SetStyle(self, value PubParaStyle) void { self.cell.Edit(fn(&data pubParaData) void capture(value) { data.style = value.Clone() }) }
+}
+
+fn NoPubPara() PubPara { PubPara { cell = cells.NullCell<pubParaData>() } }
+
+fn pubParaFields() pubParaData {
+
+    pubParaData {
+        spans = cells.Handles<PubSpan>()
+        style = NoPubParaStyle()
+    }
+}
+
+fn freshPubPara() PubPara {
+
+    PubPara { cell = cells.NewCell(pubParaFields()) }
+}
+
+fn NewPubPara(style PubParaStyle) PubPara {
+    const made = freshPubPara()
+    made.SetStyle(style.Clone())
+    made
+}
+
+struct pubCellInfoData {
+    r0 i32
+    r1 i32
+    c0 i32
+    c1 i32
+}
+
+struct PubCellInfo implements cells.Handle<PubCellInfo> {
+    cell cells.Cell<pubCellInfoData>
+
+    fn Clone(self) PubCellInfo { PubCellInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubCellInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn R0(self) i32 { cells.Read(self.cell, fn(data pubCellInfoData) i32 { data.r0 }) }
+
+    fn SetR0(self, value i32) void { self.cell.Edit(fn(&data pubCellInfoData) void capture(value) { data.r0 = value }) }
+
+    fn R1(self) i32 { cells.Read(self.cell, fn(data pubCellInfoData) i32 { data.r1 }) }
+
+    fn SetR1(self, value i32) void { self.cell.Edit(fn(&data pubCellInfoData) void capture(value) { data.r1 = value }) }
+
+    fn C0(self) i32 { cells.Read(self.cell, fn(data pubCellInfoData) i32 { data.c0 }) }
+
+    fn SetC0(self, value i32) void { self.cell.Edit(fn(&data pubCellInfoData) void capture(value) { data.c0 = value }) }
+
+    fn C1(self) i32 { cells.Read(self.cell, fn(data pubCellInfoData) i32 { data.c1 }) }
+
+    fn SetC1(self, value i32) void { self.cell.Edit(fn(&data pubCellInfoData) void capture(value) { data.c1 = value }) }
+}
+
+fn NoPubCellInfo() PubCellInfo { PubCellInfo { cell = cells.NullCell<pubCellInfoData>() } }
+
+fn pubCellInfoFields() pubCellInfoData {
+
+    pubCellInfoData {
+        r0 = 0
+        r1 = 0
+        c0 = 0
+        c1 = 0
+    }
+}
+
+fn freshPubCellInfo() PubCellInfo {
+
+    PubCellInfo { cell = cells.NewCell(pubCellInfoFields()) }
+}
+
+fn NewPubCellInfo() PubCellInfo {
+    const made = freshPubCellInfo()
+    made
+}
+
+struct pubShapeInfoData {
+    seq u32
+    chunkType i32
+    textId i32
+    valign i32
+    page u32
+    rows i32
+    cols i32
+    cellsSeq u32
+    rowcolOff i32
+    colW cells.List<f64>
+    rowH cells.List<f64>
+    cells cells.List<PubCellInfo>
+}
+
+struct PubShapeInfo implements cells.Handle<PubShapeInfo> {
+    cell cells.Cell<pubShapeInfoData>
+
+    fn Clone(self) PubShapeInfo { PubShapeInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubShapeInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Seq(self) u32 { cells.Read(self.cell, fn(data pubShapeInfoData) u32 { data.seq }) }
+
+    fn SetSeq(self, value u32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.seq = value }) }
+
+    fn ChunkType(self) i32 { cells.Read(self.cell, fn(data pubShapeInfoData) i32 { data.chunkType }) }
+
+    fn SetChunkType(self, value i32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.chunkType = value }) }
+
+    fn TextId(self) i32 { cells.Read(self.cell, fn(data pubShapeInfoData) i32 { data.textId }) }
+
+    fn SetTextId(self, value i32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.textId = value }) }
+
+    fn Valign(self) i32 { cells.Read(self.cell, fn(data pubShapeInfoData) i32 { data.valign }) }
+
+    fn SetValign(self, value i32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.valign = value }) }
+
+    fn Page(self) u32 { cells.Read(self.cell, fn(data pubShapeInfoData) u32 { data.page }) }
+
+    fn SetPage(self, value u32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.page = value }) }
+
+    fn Rows(self) i32 { cells.Read(self.cell, fn(data pubShapeInfoData) i32 { data.rows }) }
+
+    fn SetRows(self, value i32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.rows = value }) }
+
+    fn Cols(self) i32 { cells.Read(self.cell, fn(data pubShapeInfoData) i32 { data.cols }) }
+
+    fn SetCols(self, value i32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.cols = value }) }
+
+    fn CellsSeq(self) u32 { cells.Read(self.cell, fn(data pubShapeInfoData) u32 { data.cellsSeq }) }
+
+    fn SetCellsSeq(self, value u32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.cellsSeq = value }) }
+
+    fn RowcolOff(self) i32 { cells.Read(self.cell, fn(data pubShapeInfoData) i32 { data.rowcolOff }) }
+
+    fn SetRowcolOff(self, value i32) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.rowcolOff = value }) }
+
+    fn ColW(self) cells.List<f64> { cells.Read(self.cell, fn(data pubShapeInfoData) cells.List<f64> { data.colW.Clone() }) }
+
+    fn SetColW(self, value cells.List<f64>) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.colW = value.Clone() }) }
+
+    fn RowH(self) cells.List<f64> { cells.Read(self.cell, fn(data pubShapeInfoData) cells.List<f64> { data.rowH.Clone() }) }
+
+    fn SetRowH(self, value cells.List<f64>) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.rowH = value.Clone() }) }
+
+    fn Cells(self) cells.List<PubCellInfo> { cells.Read(self.cell, fn(data pubShapeInfoData) cells.List<PubCellInfo> { data.cells.Clone() }) }
+
+    fn SetCells(self, value cells.List<PubCellInfo>) void { self.cell.Edit(fn(&data pubShapeInfoData) void capture(value) { data.cells = value.Clone() }) }
+}
+
+fn NoPubShapeInfo() PubShapeInfo { PubShapeInfo { cell = cells.NullCell<pubShapeInfoData>() } }
+
+fn pubShapeInfoFields() pubShapeInfoData {
+
+    pubShapeInfoData {
+        seq = 0
+        chunkType = 0
+        textId = -1
+        valign = -1
+        page = 0
+        rows = 0
+        cols = 0
+        cellsSeq = 0
+        rowcolOff = -1
+        colW = cells.Reals()
+        rowH = cells.Reals()
+        cells = cells.Handles<PubCellInfo>()
+    }
+}
+
+fn freshPubShapeInfo() PubShapeInfo {
+
+    PubShapeInfo { cell = cells.NewCell(pubShapeInfoFields()) }
+}
+
+fn NewPubShapeInfo() PubShapeInfo {
+    const made = freshPubShapeInfo()
+    made
+}
+
+struct pubPageInfoData {
+    seq u32
+    master bool
+    applied u32
+    bg u32
+    shapes cells.List<u32>
+}
+
+struct PubPageInfo implements cells.Handle<PubPageInfo> {
+    cell cells.Cell<pubPageInfoData>
+
+    fn Clone(self) PubPageInfo { PubPageInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubPageInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Seq(self) u32 { cells.Read(self.cell, fn(data pubPageInfoData) u32 { data.seq }) }
+
+    fn SetSeq(self, value u32) void { self.cell.Edit(fn(&data pubPageInfoData) void capture(value) { data.seq = value }) }
+
+    fn Master(self) bool { cells.Read(self.cell, fn(data pubPageInfoData) bool { data.master }) }
+
+    fn SetMaster(self, value bool) void { self.cell.Edit(fn(&data pubPageInfoData) void capture(value) { data.master = value }) }
+
+    fn Applied(self) u32 { cells.Read(self.cell, fn(data pubPageInfoData) u32 { data.applied }) }
+
+    fn SetApplied(self, value u32) void { self.cell.Edit(fn(&data pubPageInfoData) void capture(value) { data.applied = value }) }
+
+    fn Bg(self) u32 { cells.Read(self.cell, fn(data pubPageInfoData) u32 { data.bg }) }
+
+    fn SetBg(self, value u32) void { self.cell.Edit(fn(&data pubPageInfoData) void capture(value) { data.bg = value }) }
+
+    fn Shapes(self) cells.List<u32> { cells.Read(self.cell, fn(data pubPageInfoData) cells.List<u32> { data.shapes.Clone() }) }
+
+    fn SetShapes(self, value cells.List<u32>) void { self.cell.Edit(fn(&data pubPageInfoData) void capture(value) { data.shapes = value.Clone() }) }
+}
+
+fn NoPubPageInfo() PubPageInfo { PubPageInfo { cell = cells.NullCell<pubPageInfoData>() } }
+
+fn pubPageInfoFields() pubPageInfoData {
+
+    pubPageInfoData {
+        seq = 0
+        master = false
+        applied = 0
+        bg = 0
+        shapes = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    }
+}
+
+fn freshPubPageInfo() PubPageInfo {
+
+    PubPageInfo { cell = cells.NewCell(pubPageInfoFields()) }
+}
+
+fn NewPubPageInfo() PubPageInfo {
+    const made = freshPubPageInfo()
+    made
+}
+
+struct pubChunkRefData {
+    seq u32
+    typeValue i32
+    offset i32
+    parent u32
+}
+
+struct PubChunkRef implements cells.Handle<PubChunkRef> {
+    cell cells.Cell<pubChunkRefData>
+
+    fn Clone(self) PubChunkRef { PubChunkRef { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubChunkRef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Seq(self) u32 { cells.Read(self.cell, fn(data pubChunkRefData) u32 { data.seq }) }
+
+    fn SetSeq(self, value u32) void { self.cell.Edit(fn(&data pubChunkRefData) void capture(value) { data.seq = value }) }
+
+    fn Type(self) i32 { cells.Read(self.cell, fn(data pubChunkRefData) i32 { data.typeValue }) }
+
+    fn SetType(self, value i32) void { self.cell.Edit(fn(&data pubChunkRefData) void capture(value) { data.typeValue = value }) }
+
+    fn Offset(self) i32 { cells.Read(self.cell, fn(data pubChunkRefData) i32 { data.offset }) }
+
+    fn SetOffset(self, value i32) void { self.cell.Edit(fn(&data pubChunkRefData) void capture(value) { data.offset = value }) }
+
+    fn Parent(self) u32 { cells.Read(self.cell, fn(data pubChunkRefData) u32 { data.parent }) }
+
+    fn SetParent(self, value u32) void { self.cell.Edit(fn(&data pubChunkRefData) void capture(value) { data.parent = value }) }
+}
+
+fn NoPubChunkRef() PubChunkRef { PubChunkRef { cell = cells.NullCell<pubChunkRefData>() } }
+
+fn pubChunkRefFields() pubChunkRefData {
+
+    pubChunkRefData {
+        seq = 0
+        typeValue = 0
+        offset = 0
+        parent = 0
+    }
+}
+
+fn freshPubChunkRef() PubChunkRef {
+
+    PubChunkRef { cell = cells.NewCell(pubChunkRefFields()) }
+}
+
+fn NewPubChunkRef() PubChunkRef {
+    const made = freshPubChunkRef()
+    made
+}
+
+struct Coord {
+    Xs i64
+    Ys i64
+    Xe i64
+    Ye i64
+
+}
+
+fn ZeroCoord() Coord {
+    Coord { Xs = 0 Ys = 0 Xe = 0 Ye = 0 }
+}
+
+fn valueCoord(from Option<Coord>) Coord {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+struct qRefData {
+    name String
+    id i32
+    offset i32
+    length i32
+}
+
+struct QRef implements cells.Handle<QRef> {
+    cell cells.Cell<qRefData>
+
+    fn Clone(self) QRef { QRef { cell = self.cell.Clone() } }
+
+    fn Same(self, other QRef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data qRefData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data qRefData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data qRefData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data qRefData) void capture(value) { data.id = value }) }
+
+    fn Offset(self) i32 { cells.Read(self.cell, fn(data qRefData) i32 { data.offset }) }
+
+    fn SetOffset(self, value i32) void { self.cell.Edit(fn(&data qRefData) void capture(value) { data.offset = value }) }
+
+    fn Length(self) i32 { cells.Read(self.cell, fn(data qRefData) i32 { data.length }) }
+
+    fn SetLength(self, value i32) void { self.cell.Edit(fn(&data qRefData) void capture(value) { data.length = value }) }
+}
+
+fn NoQRef() QRef { QRef { cell = cells.NullCell<qRefData>() } }
+
+fn qRefFields() qRefData {
+
+    qRefData {
+        name = ""
+        id = 0
+        offset = 0
+        length = 0
+    }
+}
+
+fn freshQRef() QRef {
+
+    QRef { cell = cells.NewCell(qRefFields()) }
+}
+
+fn NewQRef() QRef {
+    const made = freshQRef()
+    made
+}
+
+struct escherRecData {
+    ver i32
+    inst i32
+    typeValue i32
+    body i32
+    len i32
+    next i32
+}
+
+struct EscherRec implements cells.Handle<EscherRec> {
+    cell cells.Cell<escherRecData>
+
+    fn Clone(self) EscherRec { EscherRec { cell = self.cell.Clone() } }
+
+    fn Same(self, other EscherRec) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ver(self) i32 { cells.Read(self.cell, fn(data escherRecData) i32 { data.ver }) }
+
+    fn SetVer(self, value i32) void { self.cell.Edit(fn(&data escherRecData) void capture(value) { data.ver = value }) }
+
+    fn Inst(self) i32 { cells.Read(self.cell, fn(data escherRecData) i32 { data.inst }) }
+
+    fn SetInst(self, value i32) void { self.cell.Edit(fn(&data escherRecData) void capture(value) { data.inst = value }) }
+
+    fn Type(self) i32 { cells.Read(self.cell, fn(data escherRecData) i32 { data.typeValue }) }
+
+    fn SetType(self, value i32) void { self.cell.Edit(fn(&data escherRecData) void capture(value) { data.typeValue = value }) }
+
+    fn Body(self) i32 { cells.Read(self.cell, fn(data escherRecData) i32 { data.body }) }
+
+    fn SetBody(self, value i32) void { self.cell.Edit(fn(&data escherRecData) void capture(value) { data.body = value }) }
+
+    fn Len(self) i32 { cells.Read(self.cell, fn(data escherRecData) i32 { data.len }) }
+
+    fn SetLen(self, value i32) void { self.cell.Edit(fn(&data escherRecData) void capture(value) { data.len = value }) }
+
+    fn Next(self) i32 { cells.Read(self.cell, fn(data escherRecData) i32 { data.next }) }
+
+    fn SetNext(self, value i32) void { self.cell.Edit(fn(&data escherRecData) void capture(value) { data.next = value }) }
+}
+
+fn NoEscherRec() EscherRec { EscherRec { cell = cells.NullCell<escherRecData>() } }
+
+fn escherRecFields() escherRecData {
+
+    escherRecData {
+        ver = 0
+        inst = 0
+        typeValue = 0
+        body = 0
+        len = 0
+        next = 0
+    }
+}
+
+fn freshEscherRec() EscherRec {
+
+    EscherRec { cell = cells.NewCell(escherRecFields()) }
+}
+
+fn NewEscherRec() EscherRec {
+    const made = freshEscherRec()
+    made
+}
+
+struct pubLayoutData {
+    warnings cells.List<String>
+    width f64
+    height f64
+    placedText i32
+    placedImages i32
+    placedShapes i32
+    placedTables i32
+    pageCount i32
+    fontList String
+    contents values.Octets
+    quill values.Octets
+    escher values.Octets
+    delay values.Octets
+    chunks cells.List<PubChunkRef>
+    pageOrder cells.List<u32>
+    pages cells.Map<u32, PubPageInfo>
+    shapes cells.Map<u32, PubShapeInfo>
+    shapePage cells.Map<u32, u32>
+    palette cells.List<u32>
+    textColors cells.List<u32>
+    fonts cells.List<String>
+    defaultChars cells.List<PubCharStyle>
+    defaultParas cells.List<PubParaStyle>
+    texts cells.Map<u32, cells.List<PubPara>>
+    cellEnds cells.Map<u32, cells.List<i32>>
+    blips cells.List<values.Octets>
+    blipExt cells.List<String>
+    mediaIds cells.Map<i32, String>
+    usedText cells.Set<u32>
+    metafiles i32
+    customPaths i32
+    pubValue Publication
+}
+
+struct PubLayout implements cells.Handle<PubLayout> {
+    cell cells.Cell<pubLayoutData>
+
+    fn Clone(self) PubLayout { PubLayout { cell = self.cell.Clone() } }
+
+    fn Same(self, other PubLayout) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Warnings(self) cells.List<String> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<String> { data.warnings.Clone() }) }
+
+    fn SetWarnings(self, value cells.List<String>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.warnings = value.Clone() }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data pubLayoutData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.width = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data pubLayoutData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.height = value }) }
+
+    fn PlacedText(self) i32 { cells.Read(self.cell, fn(data pubLayoutData) i32 { data.placedText }) }
+
+    fn SetPlacedText(self, value i32) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.placedText = value }) }
+
+    fn PlacedImages(self) i32 { cells.Read(self.cell, fn(data pubLayoutData) i32 { data.placedImages }) }
+
+    fn SetPlacedImages(self, value i32) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.placedImages = value }) }
+
+    fn PlacedShapes(self) i32 { cells.Read(self.cell, fn(data pubLayoutData) i32 { data.placedShapes }) }
+
+    fn SetPlacedShapes(self, value i32) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.placedShapes = value }) }
+
+    fn PlacedTables(self) i32 { cells.Read(self.cell, fn(data pubLayoutData) i32 { data.placedTables }) }
+
+    fn SetPlacedTables(self, value i32) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.placedTables = value }) }
+
+    fn PageCount(self) i32 { cells.Read(self.cell, fn(data pubLayoutData) i32 { data.pageCount }) }
+
+    fn SetPageCount(self, value i32) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.pageCount = value }) }
+
+    fn FontList(self) String { cells.Read(self.cell, fn(data pubLayoutData) String { strings.Copy(data.fontList) }) }
+
+    fn SetFontList(self, value String) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.fontList = strings.Copy(value) }) }
+
+    fn Contents(self) values.Octets { cells.Read(self.cell, fn(data pubLayoutData) values.Octets { data.contents.Clone() }) }
+
+    fn SetContents(self, value values.Octets) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.contents = value.Clone() }) }
+
+    fn Quill(self) values.Octets { cells.Read(self.cell, fn(data pubLayoutData) values.Octets { data.quill.Clone() }) }
+
+    fn SetQuill(self, value values.Octets) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.quill = value.Clone() }) }
+
+    fn Escher(self) values.Octets { cells.Read(self.cell, fn(data pubLayoutData) values.Octets { data.escher.Clone() }) }
+
+    fn SetEscher(self, value values.Octets) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.escher = value.Clone() }) }
+
+    fn Delay(self) values.Octets { cells.Read(self.cell, fn(data pubLayoutData) values.Octets { data.delay.Clone() }) }
+
+    fn SetDelay(self, value values.Octets) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.delay = value.Clone() }) }
+
+    fn Chunks(self) cells.List<PubChunkRef> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<PubChunkRef> { data.chunks.Clone() }) }
+
+    fn SetChunks(self, value cells.List<PubChunkRef>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.chunks = value.Clone() }) }
+
+    fn PageOrder(self) cells.List<u32> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<u32> { data.pageOrder.Clone() }) }
+
+    fn SetPageOrder(self, value cells.List<u32>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.pageOrder = value.Clone() }) }
+
+    fn Pages(self) cells.Map<u32, PubPageInfo> { cells.Read(self.cell, fn(data pubLayoutData) cells.Map<u32, PubPageInfo> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.Map<u32, PubPageInfo>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn Shapes(self) cells.Map<u32, PubShapeInfo> { cells.Read(self.cell, fn(data pubLayoutData) cells.Map<u32, PubShapeInfo> { data.shapes.Clone() }) }
+
+    fn SetShapes(self, value cells.Map<u32, PubShapeInfo>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.shapes = value.Clone() }) }
+
+    fn ShapePage(self) cells.Map<u32, u32> { cells.Read(self.cell, fn(data pubLayoutData) cells.Map<u32, u32> { data.shapePage.Clone() }) }
+
+    fn SetShapePage(self, value cells.Map<u32, u32>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.shapePage = value.Clone() }) }
+
+    fn Palette(self) cells.List<u32> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<u32> { data.palette.Clone() }) }
+
+    fn SetPalette(self, value cells.List<u32>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.palette = value.Clone() }) }
+
+    fn TextColors(self) cells.List<u32> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<u32> { data.textColors.Clone() }) }
+
+    fn SetTextColors(self, value cells.List<u32>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.textColors = value.Clone() }) }
+
+    fn Fonts(self) cells.List<String> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<String> { data.fonts.Clone() }) }
+
+    fn SetFonts(self, value cells.List<String>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.fonts = value.Clone() }) }
+
+    fn DefaultChars(self) cells.List<PubCharStyle> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<PubCharStyle> { data.defaultChars.Clone() }) }
+
+    fn SetDefaultChars(self, value cells.List<PubCharStyle>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.defaultChars = value.Clone() }) }
+
+    fn DefaultParas(self) cells.List<PubParaStyle> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<PubParaStyle> { data.defaultParas.Clone() }) }
+
+    fn SetDefaultParas(self, value cells.List<PubParaStyle>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.defaultParas = value.Clone() }) }
+
+    fn Texts(self) cells.Map<u32, cells.List<PubPara>> { cells.Read(self.cell, fn(data pubLayoutData) cells.Map<u32, cells.List<PubPara>> { data.texts.Clone() }) }
+
+    fn SetTexts(self, value cells.Map<u32, cells.List<PubPara>>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.texts = value.Clone() }) }
+
+    fn CellEnds(self) cells.Map<u32, cells.List<i32>> { cells.Read(self.cell, fn(data pubLayoutData) cells.Map<u32, cells.List<i32>> { data.cellEnds.Clone() }) }
+
+    fn SetCellEnds(self, value cells.Map<u32, cells.List<i32>>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.cellEnds = value.Clone() }) }
+
+    fn Blips(self) cells.List<values.Octets> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<values.Octets> { data.blips.Clone() }) }
+
+    fn SetBlips(self, value cells.List<values.Octets>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.blips = value.Clone() }) }
+
+    fn BlipExt(self) cells.List<String> { cells.Read(self.cell, fn(data pubLayoutData) cells.List<String> { data.blipExt.Clone() }) }
+
+    fn SetBlipExt(self, value cells.List<String>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.blipExt = value.Clone() }) }
+
+    fn MediaIds(self) cells.Map<i32, String> { cells.Read(self.cell, fn(data pubLayoutData) cells.Map<i32, String> { data.mediaIds.Clone() }) }
+
+    fn SetMediaIds(self, value cells.Map<i32, String>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.mediaIds = value.Clone() }) }
+
+    fn UsedText(self) cells.Set<u32> { cells.Read(self.cell, fn(data pubLayoutData) cells.Set<u32> { data.usedText.Clone() }) }
+
+    fn SetUsedText(self, value cells.Set<u32>) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.usedText = value.Clone() }) }
+
+    fn Metafiles(self) i32 { cells.Read(self.cell, fn(data pubLayoutData) i32 { data.metafiles }) }
+
+    fn SetMetafiles(self, value i32) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.metafiles = value }) }
+
+    fn CustomPaths(self) i32 { cells.Read(self.cell, fn(data pubLayoutData) i32 { data.customPaths }) }
+
+    fn SetCustomPaths(self, value i32) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.customPaths = value }) }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data pubLayoutData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data pubLayoutData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn ApplyEscher(self, escher values.Octets, delay values.Octets) void {
+        self.SetEscher(escher.Copy())
+        self.SetDelay(delay.Copy())
+    }
+
+    fn Parse(self) bool {
+        if !self.ParseContents() return false
+        self.ParseQuill()
+        self.ParseEscherStore()
+        return self.Width() > 0.0 && self.Height() > 0.0
+    }
+
+    fn ParseContents(self) bool {
+        const c = self.Contents().Copy()
+        if c.Size() < 0x20 return false
+        const trailer = values.IntOfU32(PubLayoutR32(c, 0x1A))
+        if trailer <= 0 || trailer + 4 > c.Size() return false
+        var p = trailer + 4
+        var seq i64 = -1
+        var part = 0
+        while part < 3 && p + 2 < c.Size() {
+            const b = PubLayoutBlock(c, p)
+            if b.Type() == 0x90 {
+                var q = b.DataOff() + 4
+                while q + 2 <= b.End() && q + 2 <= c.Size() {
+                    const bb = PubLayoutBlock(c, q)
+                    seq = seq + 1
+                    if bb.Type() == 0x88 {
+                        var typeValue = -1
+                        var off = -1
+                        var parent u32 = 0
+                        for s in PubLayoutChildren(c, bb).Items() {
+                            if s.IdValue() == 0x02 {
+                                typeValue = values.IntOfU32(s.Data())
+                            } else {
+                                if s.IdValue() == 0x04 {
+                                    off = values.IntOfU32(s.Data())
+                                } else {
+                                    if s.IdValue() == 0x05 {
+                                        parent = s.Data()
+                                    }
+                                }
+                            }
+                        }
+                        if typeValue >= 0 && off > 0 && off + 4 <= c.Size() {
+                            const r = NewPubChunkRef()
+                            r.SetSeq(values.UintOfI64(seq))
+                            r.SetType(typeValue)
+                            r.SetOffset(off)
+                            r.SetParent(parent)
+                            self.Chunks().Add(r.Clone())
+                        }
+                    }
+                    if bb.End() <= q break
+                    q = bb.End()
+                }
+            }
+            if b.End() <= p break
+            p = b.End()
+            part += 1
+        }
+        var doc = false
+        for r in self.Chunks().Items() {
+            const subject = r.Type()
+            if subject == 0x44 {
+                doc = self.ParseDocument(r) || doc
+            }
+            if subject == 0x43 {
+                self.ParsePage(r)
+            }
+            if subject == 0x5C {
+                self.ParsePalette(r)
+            }
+            if subject == 0x01 || subject == 0x20 || subject == 0x30 || subject == 0x31 || subject == 0x10 {
+                self.ParseShape(r)
+            }
+        }
+        for s in self.Shapes().Values().Items() {
+            if s.ChunkType() != 0x10 || s.CellsSeq() == 0 continue
+            for r2 in self.Chunks().Items() {
+                if r2.Type() == 0x63 && r2.Seq() == s.CellsSeq() {
+                    self.ParseCells(r2, s)
+                }
+            }
+        }
+        return doc
+    }
+
+    fn ParseDocument(self, r PubChunkRef) bool {
+        const c = self.Contents().Copy()
+        const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
+        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+            if b.IdValue() == 0x12 && b.VarLen() {
+                for s in PubLayoutChildren(c, b).Items() {
+                    if s.IdValue() == 0x01 {
+                        self.SetWidth(f64.From(s.Data()) / PubLayoutEmuPt())
+                    } else {
+                        if s.IdValue() == 0x02 {
+                            self.SetHeight(f64.From(s.Data()) / PubLayoutEmuPt())
+                        }
+                    }
+                }
+            } else {
+                if b.IdValue() == 0x02 && b.VarLen() {
+                    for s in PubLayoutChildren(c, b).Items() {
+                        if s.IdValue() == 0x00 {
+                            self.PageOrder().Add(s.Data())
+                        }
+                    }
+                }
+            }
+        }
+        return self.Width() > 0.0 && self.Height() > 0.0
+    }
+
+    fn ParsePage(self, r PubChunkRef) void {
+        const c = self.Contents().Copy()
+        const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
+        const pg = NewPubPageInfo()
+        pg.SetSeq(r.Seq())
+        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+            if b.IdValue() == 0x02 && b.VarLen() {
+                for s in PubLayoutChildren(c, b).Items() {
+                    if s.Type() == 0x70 {
+                        pg.Shapes().Add(s.Data())
+                        self.ShapePage().Set(s.Data(), r.Seq())
+                    }
+                }
+            } else {
+                if b.IdValue() == 0x0E && b.Type() == 0xC0 {
+                    var i = b.DataOff() + 4
+                    while i < b.End() && i < c.Size() {
+                        if i32.From(c.At(i)) != 0 {
+                            pg.SetMaster(true)
+                        }
+                        i += 1
+                    }
+                } else {
+                    if b.IdValue() == 0x0D && !b.VarLen() {
+                        pg.SetApplied(b.Data())
+                    } else {
+                        if b.IdValue() == 0x0A && !b.VarLen() {
+                            pg.SetBg(b.Data())
+                            self.ShapePage().Set(b.Data(), r.Seq())
+                        }
+                    }
+                }
+            }
+        }
+        self.Pages().Set(r.Seq(), pg.Clone())
+    }
+
+    fn ParsePalette(self, r PubChunkRef) void {
+        const c = self.Contents().Copy()
+        const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
+        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+            if b.Type() != 0xA0 continue
+            for s in PubLayoutChildren(c, b).Items() {
+                if s.Type() == 0x88 {
+                    var v u32 = 0
+                    for t in PubLayoutChildren(c, s).Items() {
+                        if t.IdValue() == 0x01 {
+                            v = t.Data()
+                        }
+                    }
+                    self.Palette().Add(v & 0xFFFFFF)
+                } else {
+                    if s.Type() == 0x78 {
+                        self.Palette().Add(0)
+                    }
+                }
+            }
+        }
+    }
+
+    fn ParseShape(self, r PubChunkRef) void {
+        const c = self.Contents().Copy()
+        const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
+        const s = NewPubShapeInfo()
+        s.SetSeq(r.Seq())
+        s.SetChunkType(r.Type())
+        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+            const subject = b.IdValue()
+            if subject == 0x27 {
+                s.SetTextId(values.IntOfU32(b.Data()))
+            }
+            if subject == 0x35 {
+                if r.Type() != 0x10 {
+                    s.SetValign(values.IntOfU32(b.Data()))
+                }
+            }
+            if subject == 0x66 {
+                if r.Type() == 0x10 {
+                    s.SetRows(values.IntOfU32(b.Data()))
+                }
+            }
+            if subject == 0x67 {
+                if r.Type() == 0x10 {
+                    s.SetCols(values.IntOfU32(b.Data()))
+                }
+            }
+            if subject == 0x6B {
+                if r.Type() == 0x10 {
+                    s.SetCellsSeq(b.Data())
+                }
+            }
+            if subject == 0x6D {
+                if r.Type() == 0x10 {
+                    s.SetRowcolOff(b.DataOff())
+                }
+            }
+        }
+        if s.ChunkType() == 0x10 && s.RowcolOff() > 0 && s.Rows() > 0 && s.Cols() > 0 && s.Rows() < 1000 && s.Cols() < 1000 {
+            const alen = values.IntOfU32(PubLayoutR32(c, s.RowcolOff()))
+            for b2 in PubLayoutBlocks(c, s.RowcolOff() + 4, s.RowcolOff() + alen).Items() {
+                if b2.IdValue() != 0 || !b2.VarLen() continue
+                for sb in PubLayoutChildren(c, b2).Items() {
+                    if sb.IdValue() != 0x02 continue
+                    if s.ColW().Size() < s.Cols() {
+                        s.ColW().Add(f64.From(sb.Data()) / PubLayoutEmuPt())
+                    } else {
+                        if s.RowH().Size() < s.Rows() {
+                            s.RowH().Add(f64.From(sb.Data()) / PubLayoutEmuPt())
+                        }
+                    }
+                }
+            }
+        }
+        self.Shapes().Set(r.Seq(), s.Clone())
+    }
+
+    fn ParseCells(self, r PubChunkRef, s PubShapeInfo) void {
+        const c = self.Contents().Copy()
+        const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
+        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+            if b.IdValue() != 0x02 || !b.VarLen() continue
+            for item in PubLayoutChildren(c, b).Items() {
+                if item.IdValue() != 0 || !item.VarLen() continue
+                const ci = NewPubCellInfo()
+                for sb in PubLayoutChildren(c, item).Items() {
+                    if sb.IdValue() == 1 {
+                        ci.SetR0(values.IntOfU32(sb.Data()))
+                    } else {
+                        if sb.IdValue() == 2 {
+                            ci.SetR1(values.IntOfU32(sb.Data()))
+                        } else {
+                            if sb.IdValue() == 3 {
+                                ci.SetC0(values.IntOfU32(sb.Data()))
+                            } else {
+                                if sb.IdValue() == 4 {
+                                    ci.SetC1(values.IntOfU32(sb.Data()))
+                                }
+                            }
+                        }
+                    }
+                }
+                s.Cells().Add(ci.Clone())
+            }
+        }
+    }
+
+    fn CharStyle(self, d values.Octets, p i32) PubCharStyle {
+        const st = NewPubCharStyle()
+        const len = values.IntOfU32(PubLayoutR32(d, p))
+        for b in PubLayoutBlocks(d, p + 4, p + len).Items() {
+            const subject = b.IdValue()
+            if subject == 0x02 {
+                st.SetBold(1)
+            }
+            if subject == 0x03 {
+                st.SetItalic(1)
+            }
+            if subject == 0x1E {
+                st.SetUnderline(1 if (b.Data() & 0xFF) != 0 else 0)
+            }
+            if subject == 0x0C {
+                if !b.VarLen() && b.Data() > 0 {
+                    st.SetSize(f64.From(b.Data()) / PubLayoutEmuPt())
+                }
+            }
+            if subject == 0x2E {
+                if !b.VarLen() {
+                    st.SetColor(values.IntOfU32(b.Data()))
+                }
+            }
+            if subject == 0x44 {
+                if b.VarLen() {
+                    for s in PubLayoutChildren(d, b).Items() {
+                        if s.IdValue() == 0 {
+                            st.SetColor(values.IntOfU32(s.Data()))
+                            break
+                        }
+                    }
+                }
+            }
+            if subject == 0x24 {
+                if b.VarLen() {
+                    for s in PubLayoutChildren(d, b).Items() {
+                        if s.Type() == 0x88 {
+                            const ss = PubLayoutBlock(d, s.DataOff() + 4)
+                            if ss.DataOff() < s.End() {
+                                st.SetFont(values.IntOfU32(ss.Data()))
+                            }
+                            break
+                        }
+                    }
+                }
+            }
+            if subject == 0x0F {
+                if !b.VarLen() {
+                    st.SetPosition(1 if b.Data() == 1 else (2 if b.Data() == 2 else 0))
+                }
+            }
+            if subject == 0x13 {
+                st.SetCaps(2)
+            }
+            if subject == 0x14 {
+                st.SetCaps(1)
+            }
+            if subject == 0x04 {
+                st.SetOutline(true)
+            }
+            if subject == 0x05 {
+                st.SetShadow(true)
+            }
+            if subject == 0x16 || subject == 0x17 {
+                st.SetEmboss(true)
+            }
+        }
+        return st
+    }
+
+    fn ParaStyle(self, d values.Octets, p i32) PubParaStyle {
+        const st = NewPubParaStyle()
+        const len = values.IntOfU32(PubLayoutR32(d, p))
+        for b in PubLayoutBlocks(d, p + 4, p + len).Items() {
+            const subject = b.IdValue()
+            if subject == 0x04 {
+                while true {
+                    if b.VarLen() break
+                    const subject2 = b.Data() & 0xFF
+                    if subject2 == 1 {
+                        st.SetAlign(2)
+                    }
+                    if subject2 == 2 {
+                        st.SetAlign(1)
+                    }
+                    if subject2 == 6 {
+                        st.SetAlign(3)
+                    }
+                    if subject2 != 1 && subject2 != 2 && subject2 != 6 {
+                        st.SetAlign(0)
+                    }
+                    break
+                }
+            }
+            if subject == 0x19 {
+                if !b.VarLen() {
+                    st.SetDefaultChar(values.IntOfU32(b.Data()))
+                }
+            }
+            if subject == 0x34 {
+                while true {
+                    if b.VarLen() break
+                    if (b.Data() & 1) != 0 {
+                        st.SetLeadingPt(f64.From(values.SubU32(b.Data(), 1)) / 8.0 / PubLayoutEmuPt())
+                    } else {
+                        if (b.Data() & 2) != 0 {
+                            st.SetLeadingMult(f64.From(values.SubU32(b.Data(), 2)) / 914400.0 * 72.0 / 96.0)
+                        }
+                    }
+                    break
+                }
+            }
+            if subject == 0x12 {
+                if !b.VarLen() {
+                    st.SetBefore(f64.From(b.Data()) / PubLayoutEmuPt())
+                }
+            }
+            if subject == 0x13 {
+                if !b.VarLen() {
+                    st.SetAfter(f64.From(b.Data()) / PubLayoutEmuPt())
+                }
+            }
+            if subject == 0x0C {
+                if !b.VarLen() {
+                    st.SetFirst(f64.From(values.IntOfU32(b.Data())) / PubLayoutEmuPt())
+                }
+            }
+            if subject == 0x0D {
+                if !b.VarLen() {
+                    st.SetLeft(f64.From(values.IntOfU32(b.Data())) / PubLayoutEmuPt())
+                }
+            }
+            if subject == 0x0E {
+                if !b.VarLen() {
+                    st.SetRight(f64.From(values.IntOfU32(b.Data())) / PubLayoutEmuPt())
+                }
+            }
+            if subject == 0x08 {
+                if !b.VarLen() {
+                    st.SetDropLines(values.IntOfU32(b.Data()))
+                }
+            }
+            if subject == 0x2D {
+                if !b.VarLen() {
+                    st.SetDropLetters(values.IntOfU32(b.Data()))
+                }
+            }
+            if subject == 0x15 {
+                if !b.VarLen() {
+                    st.SetNumberStart(values.IntOfU32(b.Data()))
+                }
+            }
+            if subject == 0x57 {
+                st.SetList(true)
+                if b.VarLen() {
+                    for s in PubLayoutChildren(d, b).Items() {
+                        if s.IdValue() == 0x01 && !s.VarLen() {
+                            st.SetBullet(s.Data())
+                        }
+                    }
+                }
+            }
+            if subject == 0x32 {
+                if b.VarLen() {
+                    for arr in PubLayoutChildren(d, b).Items() {
+                        if arr.IdValue() != 0x28 || !arr.VarLen() continue
+                        for e in PubLayoutChildren(d, arr).Items() {
+                            if e.Type() != 0x88 continue
+                            const t = PubLayoutBlock(d, e.DataOff() + 4)
+                            if t.IdValue() == 0 {
+                                st.Tabs().Add(f64.From(values.IntOfU32(t.Data())) / PubLayoutEmuPt())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return st
+    }
+
+    fn ParseQuill(self) void {
+        const q = self.Quill().Copy()
+        const refs = cells.Handles<QRef>()
+        const seen = cells.IntSet()
+        var lo = 0x18
+        while lo >= 0 && lo + 8 <= q.Size() && !seen.Has(lo) && refs.Size() < 10000 {
+            discard seen.Add(lo)
+            const n = i32.From(PubLayoutR16(q, lo + 2))
+            const next = PubLayoutR32(q, lo + 4)
+            var p = lo + 8
+            var i = 0
+            while i < n && p + 24 <= q.Size() {
+                const r = NewQRef()
+                const sb = cells.NewWriter()
+                for k in range(0, 4, 1) {
+                    sb.Append(values.ByteText(q.At(p + 2 + k)))
+                }
+                r.SetName(sb.Text())
+                r.SetIdValue(i32.From(PubLayoutR16(q, p + 6)))
+                r.SetOffset(values.IntOfU32(PubLayoutR32(q, p + 16)))
+                r.SetLength(values.IntOfU32(PubLayoutR32(q, p + 20)))
+                if r.Offset() >= 0 && r.Offset() <= q.Size() && r.Length() >= 0 && r.Length() <= q.Size() - r.Offset() {
+                    refs.Add(r.Clone())
+                }
+                p += 24
+                i += 1
+            }
+            if next == 0xFFFFFFFF break
+            lo = values.IntOfU32(next)
+        }
+        const lengths = cells.Ints()
+        const ids = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        const spanEnds = cells.Ints()
+        const spanStyles = cells.Handles<PubCharStyle>()
+        const paraEnds = cells.Ints()
+        const paraStyles = cells.Handles<PubParaStyle>()
+        var text = NoQRef()
+        var stsh = 0
+        const tcd = cells.IntMap<cells.List<i32>>(fn(value cells.List<i32>) cells.List<i32> { value.Clone() })
+        for r in refs.Items() {
+            const o = r.Offset()
+            const name = r.Name()
+            if name == "TEXT" { text = r.Clone() }
+            if name == "STRS" {
+                const n = PubLayoutR32(q, o)
+                var s = o + 4 + values.IntOfU32(PubLayoutR32(q, o + 4))
+                var j u32 = 0
+                while j < n && s + 4 <= q.Size() && j < 100000 {
+                    lengths.Add(values.IntOfU32(PubLayoutR32(q, s)))
+                    s += 4
+                    j += 1
+                }
+            }
+            if name == "SYID" {
+                const n = PubLayoutR32(q, o + 4)
+                var j = 0
+                while values.UintOfI32(j) < n && o + 8 + 4 * j + 4 <= q.Size() && j < 100000 {
+                    ids.Add(PubLayoutR32(q, o + 8 + 4 * j))
+                    j += 1
+                }
+            }
+            if name == "PL  " {
+                const n = PubLayoutR32(q, o)
+                var s = o + 12
+                var j u32 = 0
+                while j < n && s + 4 <= q.Size() && j < 10000 {
+                    const l = values.IntOfU32(PubLayoutR32(q, s))
+                    var v u32 = 0
+                    for b in PubLayoutBlocks(q, s + 4, s + l).Items() {
+                        if b.IdValue() == 1 { v = b.Data() }
+                    }
+                    self.TextColors().Add(v)
+                    if l <= 0 break
+                    s += l
+                    j += 1
+                }
+            }
+            if name == "FDPC" || name == "FDPP" {
+                const n = i32.From(PubLayoutR16(q, o))
+                var j = 0
+                while j < n && o + 8 + 4 * n + 2 * j + 2 <= q.Size() {
+                    const end = values.IntOfU32(PubLayoutR32(q, o + 8 + 4 * j))
+                    const co = i32.From(PubLayoutR16(q, o + 8 + 4 * n + 2 * j))
+                    if name == "FDPC" {
+                        spanEnds.Add(end)
+                        spanStyles.Add(self.CharStyle(q, o + co))
+                    } else {
+                        paraEnds.Add(end)
+                        paraStyles.Add(self.ParaStyle(q, o + co))
+                    }
+                    j += 1
+                }
+            }
+            if name == "STSH" {
+                stsh += 1
+                if stsh == 2 {
+                    const n = tableSize(PubLayoutR32(q, o + 4))
+                    for j in range(0, n, 1) {
+                        const so = o + 20 + values.IntOfU32(PubLayoutR32(q, o + 20 + 4 * j)) + 2
+                        if so < 0 || so >= q.Size() continue
+                        if j % 2 == 0 {
+                            self.DefaultChars().Add(self.CharStyle(q, so))
+                        } else {
+                            self.DefaultParas().Add(self.ParaStyle(q, so))
+                        }
+                    }
+                }
+            }
+            if name == "FONT" {
+                const n = tableSize(PubLayoutR32(q, o + 4))
+                var s = o + 8 + 12 + 4 * n
+                var j = 0
+                while j < n && s + 2 <= q.Size() {
+                    const nl = i32.From(PubLayoutR16(q, s))
+                    s += 2
+                    self.Fonts().Add(PubReaderDecodeUtf16(q, values.UintOfI32(s), values.UintOfI32(nl * 2)) if nl > 0 else "")
+                    s += nl * 2 + 4
+                    j += 1
+                }
+            }
+            if name == "TCD " {
+                const n = values.AddU32(PubLayoutR32(q, o), 1)
+                const ends = cells.Ints()
+                var j = 0
+                while values.UintOfI32(j) < n && o + 12 + 4 * j + 4 <= q.Size() && j < 100000 {
+                    var v = values.IntOfU32(PubLayoutR32(q, o + 12 + 4 * j))
+                    if values.UintOfI32(j) != values.SubU32(n, 1) { v += 2 }
+                    ends.Add(v)
+                    j += 1
+                }
+                tcd.Set(r.IdValue(), $ends)
+            }
+        }
+        if text.IsNull() return
+        var pos = text.Offset()
+        var bytes = 0
+        var si = 0
+        var pi = 0
+        var j = 0
+        while j < ids.Size() && j < lengths.Size() {
+            const paras = cells.Handles<PubPara>()
+            const cur = cells.NewWriter()
+            var spans = cells.Handles<PubSpan>()
+            var k = 0
+            while k < lengths.At(j) && pos + 2 <= q.Size() {
+                const u = u32.From(q.At(pos)) | (u32.From(q.At(pos + 1)) << 8)
+                pos += 2
+                bytes += 2
+                PubLayoutAppendChar(cur, u)
+                if si < spanEnds.Size() && bytes >= spanEnds.At(si) - text.Offset() {
+                    if cur.Len() > 0 {
+                        spans.Add(NewPubSpan(cur.Text(), spanStyles.At(si)))
+                    }
+                    cur.Truncate(0)
+                    si += 1
+                }
+                if pi < paraEnds.Size() && bytes >= paraEnds.At(pi) - text.Offset() {
+                    if cur.Len() > 0 {
+                        spans.Add(NewPubSpan(cur.Text(), spanStyles.At(si) if si < spanStyles.Size() else NewPubCharStyle()))
+                    }
+                    cur.Truncate(0)
+                    const para = NewPubPara(paraStyles.At(pi))
+                    para.Spans().AddAll(spans)
+                    paras.Add(para.Clone())
+                    spans = cells.Handles<PubSpan>()
+                    pi += 1
+                }
+                k += 1
+            }
+            if cur.Len() > 0 {
+                spans.Add(NewPubSpan(cur.Text(), spanStyles.At(si) if si < spanStyles.Size() else NewPubCharStyle()))
+            }
+            if spans.Size() > 0 {
+                const para = NewPubPara(paraStyles.At(pi) if pi < paraStyles.Size() else NewPubParaStyle())
+                para.Spans().AddAll(spans)
+                paras.Add(para.Clone())
+            }
+            self.Texts().Set(ids.At(j), paras.Clone())
+            if tcd.Has(j) {
+                self.CellEnds().Set(ids.At(j), values.ValueOr<cells.List<i32>>(tcd.Get(j), cells.NullList<i32>()))
+            }
+            j += 1
+        }
+        self.SetFontList(cells.Join(", ", self.Fonts().Copy()))
+    }
+
+    fn ParseEscherStore(self) void {
+        const e = self.Escher().Copy()
+        var p = 0
+        while p + 8 <= e.Size() {
+            const t = PubLayoutR16(e, p + 2)
+            const len = PubLayoutR32(e, p + 4)
+            if i32.From(t) < 0xF000 || len > values.UintOfI32(e.Size() - p - 8) return
+            if i32.From(t) == 0xF000 {
+                var q = p + 8
+                const end = p + 8 + values.IntOfU32(len)
+                while q + 8 <= end {
+                    const tt = PubLayoutR16(e, q + 2)
+                    const ll = PubLayoutR32(e, q + 4)
+                    if ll > values.UintOfI32(end - q - 8) break
+                    if i32.From(tt) == 0xF001 {
+                        self.ReadBstore(q + 8, q + 8 + values.IntOfU32(ll))
+                    }
+                    q += 8 + values.IntOfU32(ll)
+                }
+                return
+            }
+            p += 8 + values.IntOfU32(len) + (4 if i32.From(t) == 0xF002 else 0)
+        }
+    }
+
+    fn ReadBstore(self, start i32, end i32) void {
+        const e = self.Escher().Copy()
+        var p = start
+        var seqDelay = 0
+        while p + 8 <= end {
+            const t = PubLayoutR16(e, p + 2)
+            const len = PubLayoutR32(e, p + 4)
+            if len > values.UintOfI32(end - p - 8) break
+            const body = p + 8
+            var data = values.NoOctets()
+            var ext Option<String> = .Some("")
+            if i32.From(t) == 0xF007 && len >= 36 {
+                const size = PubLayoutR32(e, body + 20)
+                const fo = PubLayoutR32(e, body + 28)
+                const nameLen = i32.From(e.At(body + 33))
+                var hasUid = false
+                for k in range(2, 18, 1) {
+                    if i32.From(e.At(body + k)) != 0 {
+                        hasUid = true
+                    }
+                }
+                const emb = body + 36 + nameLen
+                if len > values.UintOfI32(36 + nameLen) && emb + 8 <= body + values.IntOfU32(len) {
+                    var result String = ""
+                    const outcome = self.BlipAt(e, emb, &result)
+                    ext = .Some(strings.Copy(result))
+                    data = outcome.Clone()
+                } else {
+                    if size > 0 && fo < values.UintOfI32(self.Delay().Size()) {
+                        var result String = ""
+                        const outcome = self.BlipAt(self.Delay(), values.IntOfU32(fo), &result)
+                        ext = .Some(strings.Copy(result))
+                        data = outcome.Clone()
+                    } else {
+                        if hasUid {
+                            var result String = ""
+                            const outcome = self.SequentialDelay(seqDelay, &result)
+                            ext = .Some(strings.Copy(result))
+                            data = outcome.Clone()
+                        }
+                    }
+                }
+                if hasUid {
+                    seqDelay += 1
+                }
+            }
+            self.Blips().Add(data.Copy() if !data.IsNull() else values.NoOctets())
+            self.BlipExt().Add(cells.OrEmpty(ext))
+            p = body + values.IntOfU32(len)
+        }
+    }
+
+    fn SequentialDelay(self, index i32, &ext String) values.Octets {
+        ext = ""
+        var p = 0
+        var i = 0
+        while p + 8 <= self.Delay().Size() {
+            const len = PubLayoutR32(self.Delay(), p + 4)
+            if len > values.UintOfI32(self.Delay().Size() - p - 8) return values.NoOctets()
+            if i == index return self.BlipAt(self.Delay(), p, &ext)
+            i += 1
+            p += 8 + values.IntOfU32(len)
+        }
+        return values.NoOctets()
+    }
+
+    fn BlipAt(self, d values.Octets, p i32, &ext String) values.Octets {
+        ext = ""
+        if p + 8 > d.Size() return values.NoOctets()
+        const inst = PubLayoutR16(d, p) >> 4
+        const t = PubLayoutR16(d, p + 2)
+        const len = PubLayoutR32(d, p + 4)
+        if len > values.UintOfI32(d.Size() - p - 8) return values.NoOctets()
+        const body = p + 8
+        const header = 33 if (i32.From(inst) & 1) == 1 else 17
+        if i32.From(t) == 0xF01A || i32.From(t) == 0xF01B || i32.From(t) == 0xF01C {
+            self.SetMetafiles(self.Metafiles() + 1)
+            return values.NoOctets()
+        }
+        if len <= values.UintOfI32(header) return values.NoOctets()
+        const payload = d.Slice(body + header, body + values.IntOfU32(len))
+        if t == 0xF01D || t == 0xF02A {
+            ext = "jpg"
+            return payload.Copy()
+        }
+        if t == 0xF01E {
+            ext = "png"
+            return payload.Copy()
+        }
+        if t == 0xF029 {
+            ext = "tiff"
+            return payload.Copy()
+        }
+        if t == 0xF01F {
+            const bmp = PubReaderDibToBmp(payload)
+            if bmp.Size() == 0 return values.NoOctets()
+            ext = "bmp"
+            return bmp.Copy()
+        }
+        return values.NoOctets()
+    }
+
+    fn MediaFor(self, pxid i32) Option<String> {
+        if pxid <= 0 || pxid > self.Blips().Size() return .None
+        if self.MediaIds().Has(pxid) return self.MediaIds().Get(pxid)
+        const d = self.Blips().At(pxid - 1)
+        if d.IsNull() return .None
+        const id = self.Pub().AddMedia(d, "picture." + self.BlipExt().At(pxid - 1))
+        self.MediaIds().Set(pxid, strings.Copy(id))
+        return .Some(strings.Copy(id))
+    }
+
+    fn ColorRef(self, v u32) String {
+        const typeValue = (v >> 24) & 0xFF
+        var rgb u32 = 0
+        if typeValue == 0x08 {
+            const idx = v & 0xFFFFFF
+            rgb = self.Palette().At(values.IntOfU32(idx)) if idx < values.UintOfI32(self.Palette().Size()) else 0
+        } else {
+            rgb = v & 0xFFFFFF
+        }
+        return "#" + values.Hex(u64.From(rgb & 0xFF), 2) + values.Hex(u64.From((rgb >> 8) & 0xFF), 2) + values.Hex(u64.From((rgb >> 16) & 0xFF), 2)
+    }
+
+    fn TextColor(self, index i32) String {
+        if index >= 0 && index < self.TextColors().Size() return self.ColorRef(self.TextColors().At(index))
+        return ColorRefBlack()
+    }
+
+    fn Records(self, start i32, end i32) cells.List<EscherRec> {
+        const list = cells.Handles<EscherRec>()
+        const e = self.Escher().Copy()
+        var p = start
+        while p + 8 <= end && p + 8 <= e.Size() {
+            const r = NewEscherRec()
+            const vi = PubLayoutR16(e, p)
+            r.SetVer(i32.From(vi) & 0xF)
+            r.SetInst(i32.From(vi >> 4))
+            r.SetType(i32.From(PubLayoutR16(e, p + 2)))
+            r.SetLen(values.IntOfU32(PubLayoutR32(e, p + 4)))
+            r.SetBody(p + 8)
+            if r.Len() < 0 || r.Len() > e.Size() - r.Body() break
+            r.SetNext(r.Body() + r.Len() + (4 if r.Type() == 0xF000 || r.Type() == 0xF002 else 0))
+            list.Add(r.Clone())
+            p = r.Next()
+        }
+        return list
+    }
+
+    fn Values(self, r EscherRec, skip i32) cells.Map<i32, u32> {
+        const m = cells.IntMap<u32>(fn(value u32) u32 { value })
+        var p = r.Body() + skip
+        while p + 6 <= r.Body() + r.Len() {
+            m.Set(i32.From(PubLayoutR16(self.Escher(), p)), PubLayoutR32(self.Escher(), p + 2))
+            p += 6
+        }
+        return m
+    }
+
+    fn Fopt(self, r EscherRec, complexAt cells.Map<i32, i32>) cells.Map<i32, u32> {
+        const m = cells.IntMap<u32>(fn(value u32) u32 { value })
+        var p = r.Body()
+        const cids = cells.Ints()
+        var i = 0
+        while i < r.Inst() && p + 6 <= r.Body() + r.Len() {
+            const id = i32.From(PubLayoutR16(self.Escher(), p))
+            m.Set(id, PubLayoutR32(self.Escher(), p + 2))
+            if (id & 0x8000) != 0 {
+                cids.Add(id)
+            }
+            p += 6
+            i += 1
+        }
+        if !complexAt.IsNull() {
+            for id in cids.Items() {
+                const l = values.ValueOr<u32>(m.Get(id), 0)
+                if l == 0 continue
+                if p + 6 > r.Body() + r.Len() break
+                complexAt.Set(id, p)
+                p += values.IntOfU32(l)
+            }
+        }
+        return m
+    }
+
+    fn Build(self, s DocSettings) Publication {
+        self.SetPub(PublicationCreate(s, 0))
+        const master = self.Pub().Masters().At(0)
+        const ordered = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        for seq in self.PageOrder().Items() {
+            if self.Pages().Has(seq) && !ordered.Contains(seq) {
+                ordered.Add(seq)
+            }
+        }
+        for seq2 in self.Pages().Keys().Items() {
+            if !ordered.Contains(seq2) {
+                ordered.Add(seq2)
+            }
+        }
+        const pageMap = cells.UintMap<Page>(fn(value Page) Page { value.Clone() })
+        var masterSeq u32 = 0
+        for seq3 in ordered.Items() {
+            const info = values.ValueOr<PubPageInfo>(self.Pages().Get(seq3), NoPubPageInfo())
+            if info.Master() {
+                if masterSeq == 0 {
+                    masterSeq = seq3
+                }
+                continue
+            }
+            if seq3 == 0x10d || seq3 == 0x110 || seq3 == 0x113 || seq3 == 0x117 {
+                if info.Shapes().Size() == 0 continue
+            }
+            pageMap.Set(seq3, self.Pub().AddPage(-1, "A"))
+        }
+        if pageMap.Size() == 0 {
+            pageMap.Set(0, self.Pub().AddPage(-1, "A"))
+        }
+        self.SetPageCount(self.Pub().Pages().Size())
+        const placed = cells.UintMap<Item>(fn(value Item) Item { value.Clone() })
+        const targets = cells.UintMap<cells.List<Item>>(fn(value cells.List<Item>) cells.List<Item> { value.Clone() })
+        for key in pageMap.Keys().Items() {
+            const entry = pageMap.At(key)
+            targets.Set(key, entry.Items())
+        }
+        if masterSeq != 0 {
+            targets.Set(masterSeq, master.Items())
+        }
+        for r in self.Records(0, self.Escher().Size()).Items() {
+            if r.Type() != 0xF002 continue
+            for g in self.Records(r.Body(), r.Body() + r.Len()).Items() {
+                if g.Type() != 0xF003 continue
+                const parentSys = ZeroCoord()
+                const parentAbs = ZeroCoord()
+                self.WalkGroup(g, parentSys, parentAbs, targets, placed, 0)
+            }
+        }
+        const table = self.Shapes()
+        for key2 in table.Keys().Items() {
+            const entry2 = table.At(key2)
+            const si = entry2.Clone()
+            if placed.Has(si.Seq()) || !self.ShapePage().Has(si.Seq()) continue
+            if si.TextId() >= 0 && self.Texts().Has(values.UintOfI32(si.TextId())) && !self.UsedText().Has(values.UintOfI32(si.TextId())) {
+                const pseq = values.ValueOr<u32>(self.ShapePage().Get(si.Seq()), 0)
+                if !targets.Has(pseq) continue
+                const mr = self.Pub().MarginRect(0)
+                const t = self.MakeText(si, mr.X, mr.Y, mr.W, mr.H)
+                values.ValueOr<cells.List<Item>>(targets.Get(pseq), cells.NullList<Item>()).Add(t.base.Clone())
+            }
+        }
+        const table2 = self.Texts()
+        for key3 in table2.Keys().Items() {
+            const entry3 = table2.At(key3)
+            if self.UsedText().Has(key3) continue
+            var empty = true
+            for p in entry3.Items() {
+                for sp in p.Spans().Items() {
+                    if cells.Strip(sp.Text()) != "" && sp.Text() != "\r" {
+                        empty = false
+                    }
+                }
+            }
+            if !empty {
+                self.Warnings().Add(i18n.TrIn("singularity-publish", "Some text stories are not placed on a page in the Publisher file and were left out."))
+            }
+            if !empty break
+        }
+        if self.Metafiles() > 0 {
+            self.Warnings().Add(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d picture is a Windows metafile (EMF, WMF or PICT) and cannot be shown", "%d pictures are Windows metafiles (EMF, WMF or PICT) and cannot be shown", self.Metafiles()), format.I32(self.Metafiles())))
+        }
+        if self.CustomPaths() > 0 {
+            self.Warnings().Add(i18n.TrIn("singularity-publish", "Freeform shapes are imported from their points; curved segments become straight lines."))
+        }
+        return self.Pub()
+    }
+
+    fn WalkGroup(self, spgr EscherRec, parentSys Coord, parentAbs Coord, targets cells.Map<u32, cells.List<Item>>, placed cells.Map<u32, Item>, depth i32) void {
+        var sys = parentSys
+        var abs = parentAbs
+        const kids = cells.Handles<Item>()
+        const kidSeqs = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        for r in self.Records(spgr.Body(), spgr.Body() + spgr.Len()).Items() {
+            if r.Type() == 0xF003 {
+                self.WalkGroupInto(r, sys, abs, targets, placed, depth + 1, kids, kidSeqs)
+            } else {
+                if r.Type() == 0xF004 {
+                    var seq u32 = 0
+                    var leader = false
+                    const it = self.ReadShape(r, &sys, &abs, &seq, &leader)
+                    if !it.IsNull() {
+                        kids.Add(it.Clone())
+                        kidSeqs.Add(seq)
+                        placed.Set(seq, it.Clone())
+                    }
+                }
+            }
+        }
+        self.Emit(kids, kidSeqs, targets)
+    }
+
+    fn WalkGroupInto(self, spgr EscherRec, parentSys Coord, parentAbs Coord, targets cells.Map<u32, cells.List<Item>>, placed cells.Map<u32, Item>, depth i32, outItems cells.List<Item>, outSeqs cells.List<u32>) void {
+        if depth > 32 return
+        const recs = self.Records(spgr.Body(), spgr.Body() + spgr.Len())
+        var groupSeq u32 = 0
+        var sys = parentSys
+        var abs = parentAbs
+        const kids = cells.Handles<Item>()
+        const kidSeqs = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        var first = true
+        for r in recs.Items() {
+            if r.Type() == 0xF003 {
+                self.WalkGroupInto(r, sys, abs, targets, placed, depth + 1, kids, kidSeqs)
+            } else {
+                if r.Type() == 0xF004 {
+                    var seq u32 = 0
+                    var leader = false
+                    const it = self.ReadShape(r, &sys, &abs, &seq, &leader)
+                    if leader && first {
+                        groupSeq = seq
+                        first = false
+                        continue
+                    }
+                    first = false
+                    if !it.IsNull() {
+                        kids.Add(it.Clone())
+                        kidSeqs.Add(seq)
+                        placed.Set(seq, it.Clone())
+                    }
+                }
+            }
+        }
+        if kids.Size() == 0 return
+        if kids.Size() == 1 {
+            outItems.Add(kids.At(0))
+            outSeqs.Add(groupSeq if groupSeq != 0 else kidSeqs.At(0))
+            return
+        }
+        const g = NewGroupItem()
+        g.base.SetIdValue(self.Pub().NextId())
+        g.base.SetLayer(self.Pub().DefaultLayer().IdValue())
+        g.base.SetFill(NewFill())
+        g.base.SetStroke(NewStroke())
+        g.Children().AddAll(kids)
+        g.FitChildren()
+        outItems.Add(g.base.Clone())
+        outSeqs.Add(groupSeq if groupSeq != 0 else kidSeqs.At(0))
+    }
+
+    fn Emit(self, items cells.List<Item>, seqs cells.List<u32>, targets cells.Map<u32, cells.List<Item>>) void {
+        for i in range(0, items.Size(), 1) {
+            const seq = seqs.At(i)
+            if !self.ShapePage().Has(seq) continue
+            const pseq = values.ValueOr<u32>(self.ShapePage().Get(seq), 0)
+            if !targets.Has(pseq) continue
+            var isBg = false
+            if self.Pages().Has(pseq) && values.ValueOr<PubPageInfo>(self.Pages().Get(pseq), NoPubPageInfo()).Bg() == seq {
+                isBg = true
+            }
+            if isBg {
+                values.ValueOr<cells.List<Item>>(targets.Get(pseq), cells.NullList<Item>()).Insert(0, items.At(i))
+            } else {
+                values.ValueOr<cells.List<Item>>(targets.Get(pseq), cells.NullList<Item>()).Add(items.At(i))
+            }
+        }
+    }
+
+    fn ReadShape(self, sp EscherRec, &sys Coord, &abs Coord, &seq u32, &leader bool) Item {
+        seq = 0
+        leader = false
+        var mso = 1
+        var flags u32 = 0
+        var anchor = NoEscherRec()
+        var data = NoEscherRec()
+        var opt = NoEscherRec()
+        var tert = NoEscherRec()
+        var defines = false
+        const thisSys = Coord { Xs = sys.Xs Ys = sys.Ys Xe = sys.Xe Ye = sys.Ye }
+        for r in self.Records(sp.Body(), sp.Body() + sp.Len()).Items() {
+            const subject = r.Type()
+            if subject == 0xF009 {
+                sys.Xs = i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), r.Body())))
+                sys.Ys = i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), r.Body() + 4)))
+                sys.Xe = i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), r.Body() + 8)))
+                sys.Ye = i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), r.Body() + 12)))
+                if sys.Xs > sys.Xe {
+                    const t = sys.Xs
+                    sys.Xs = sys.Xe
+                    sys.Xe = t
+                }
+                if sys.Ys > sys.Ye {
+                    const t = sys.Ys
+                    sys.Ys = sys.Ye
+                    sys.Ye = t
+                }
+                defines = true
+            }
+            if subject == 0xF00A {
+                mso = r.Inst()
+                flags = PubLayoutR32(self.Escher(), r.Body() + 4)
+                leader = (flags & 0x1) != 0
+            }
+            if subject == 0xF010 || subject == 0xF00F {
+                anchor = r.Clone()
+            }
+            if subject == 0xF011 {
+                data = r.Clone()
+            }
+            if subject == 0xF00B {
+                opt = r.Clone()
+            }
+            if subject == 0xF122 {
+                tert = r.Clone()
+            }
+        }
+        if data.IsNull() return NoItem()
+        const dv = self.Values(data, 4)
+        if !dv.Has(0x6801) return NoItem()
+        seq = values.ValueOr<u32>(dv.Get(0x6801), 0)
+        if anchor.IsNull() && !leader return NoItem()
+        const complex = cells.IntMap<i32>(fn(value i32) i32 { value })
+        const fo = self.Fopt(opt, complex) if !opt.IsNull() else cells.IntMap<u32>(fn(value u32) u32 { value })
+        const tv = self.Fopt(tert, cells.NullMap<i32, i32>()) if !tert.IsNull() else cells.IntMap<u32>(fn(value u32) u32 { value })
+        var rotation = 0.0
+        var rot90 = false
+        if fo.Has(0x0004) {
+            rotation = f64.From(values.IntOfU32(values.ValueOr<u32>(fo.Get(0x0004), 0))) / 65536.0
+            rotation = rotation - 360.0 * numeric.Floor(rotation / 360.0)
+            rot90 = rotation >= 45.0 && rotation < 135.0 || rotation >= 225.0 && rotation < 315.0
+        }
+        if anchor.IsNull() return NoItem()
+        var a = ZeroCoord()
+        if anchor.Type() == 0xF010 {
+            const av = self.Values(anchor, 4)
+            a.Xs = i64.From(values.IntOfU32(values.ValueOr<u32>(av.Get(0x2001), 0))) if av.Has(0x2001) else 0
+            a.Ys = i64.From(values.IntOfU32(values.ValueOr<u32>(av.Get(0x2002), 0))) if av.Has(0x2002) else 0
+            a.Xe = i64.From(values.IntOfU32(values.ValueOr<u32>(av.Get(0x2003), 0))) if av.Has(0x2003) else 0
+            a.Ye = i64.From(values.IntOfU32(values.ValueOr<u32>(av.Get(0x2004), 0))) if av.Has(0x2004) else 0
+        } else {
+            var cw = thisSys.Xe - thisSys.Xs
+            var ch = thisSys.Ye - thisSys.Ys
+            if cw == 0 {
+                cw = 1
+            }
+            if ch == 0 {
+                ch = 1
+            }
+            const sx = values.RealOfI64(abs.Xe - abs.Xs) / values.RealOfI64(cw)
+            const sy = values.RealOfI64(abs.Ye - abs.Ys) / values.RealOfI64(ch)
+            a.Xs = values.LongOfF64(values.RealOfI64(i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), anchor.Body()))) - thisSys.Xs) * sx + values.RealOfI64(abs.Xs))
+            a.Ys = values.LongOfF64(values.RealOfI64(i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), anchor.Body() + 4))) - thisSys.Ys) * sy + values.RealOfI64(abs.Ys))
+            a.Xe = values.LongOfF64(values.RealOfI64(i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), anchor.Body() + 8))) - thisSys.Xs) * sx + values.RealOfI64(abs.Xs))
+            a.Ye = values.LongOfF64(values.RealOfI64(i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), anchor.Body() + 12))) - thisSys.Ys) * sy + values.RealOfI64(abs.Ys))
+        }
+        if rot90 {
+            const w0 = a.Xe - a.Xs
+            const h0 = a.Ye - a.Ys
+            const cx = a.Xs + w0 / 2
+            const cy = a.Ys + h0 / 2
+            a.Xs = cx - h0 / 2
+            a.Ys = cy - w0 / 2
+            a.Xe = a.Xs + h0
+            a.Ye = a.Ys + w0
+        }
+        if defines {
+            abs = a
+        }
+        if leader return NoItem()
+        var x = values.RealOfI64(a.Xs) / PubLayoutEmuPt() + self.Width() / 2.0
+        var y = values.RealOfI64(a.Ys) / PubLayoutEmuPt() + self.Height() / 2.0
+        var w = values.RealOfI64(a.Xe - a.Xs) / PubLayoutEmuPt()
+        var h = values.RealOfI64(a.Ye - a.Ys) / PubLayoutEmuPt()
+        if w < 0.0 {
+            x += w
+            w = -w
+        }
+        if h < 0.0 {
+            y += h
+            h = -h
+        }
+        const si = values.ValueOr<PubShapeInfo>(self.Shapes().Get(seq), NoPubShapeInfo()) if self.Shapes().Has(seq) else NoPubShapeInfo()
+        var item = NoItem()
+        const pxid = values.IntOfU32(values.ValueOr<u32>(fo.Get(0x4104), 0)) if fo.Has(0x4104) else 0
+        if !si.IsNull() && si.ChunkType() == 0x10 && si.Rows() > 0 && si.Cols() > 0 {
+            item = self.MakeTable(si, x, y, w, h).base.Clone()
+        } else {
+            if !si.IsNull() && si.TextId() >= 0 && self.Texts().Has(values.UintOfI32(si.TextId())) && !self.UsedText().Has(values.UintOfI32(si.TextId())) {
+                const t = self.MakeText(si, x, y, w, h)
+                if fo.Has(0x0081) {
+                    t.SetInsetLeft(f64.From(values.ValueOr<u32>(fo.Get(0x0081), 0)) / PubLayoutEmuPt())
+                }
+                if fo.Has(0x0082) {
+                    t.SetInsetTop(f64.From(values.ValueOr<u32>(fo.Get(0x0082), 0)) / PubLayoutEmuPt())
+                }
+                if fo.Has(0x0083) {
+                    t.SetInsetRight(f64.From(values.ValueOr<u32>(fo.Get(0x0083), 0)) / PubLayoutEmuPt())
+                }
+                if fo.Has(0x0084) {
+                    t.SetInsetBottom(f64.From(values.ValueOr<u32>(fo.Get(0x0084), 0)) / PubLayoutEmuPt())
+                }
+                if tv.Has(0x008C) && values.ValueOr<u32>(tv.Get(0x008C), 0) > 1 && values.ValueOr<u32>(tv.Get(0x008C), 0) < 64 {
+                    t.SetColumns(values.IntOfU32(values.ValueOr<u32>(tv.Get(0x008C), 0)))
+                }
+                if tv.Has(0x008D) {
+                    t.SetGutter(f64.From(values.ValueOr<u32>(tv.Get(0x008D), 0)) / PubLayoutEmuPt())
+                }
+                item = t.base.Clone()
+            } else {
+                if pxid > 0 {
+                    const im = NewImageFrame()
+                    im.base.SetIdValue(self.Pub().NextId())
+                    im.SetFit(FitMode.Stretch)
+                    const mid = self.MediaFor(pxid)
+                    if !mid.IsNone() {
+                        im.SetMedia(cells.OrEmpty(mid))
+                        self.SetPlacedImages(self.PlacedImages() + 1)
+                    }
+                    if fo.Has(0x0109) {
+                        im.SetBrightness(numeric.Clamp(f64.From(values.IntOfU32(values.ValueOr<u32>(fo.Get(0x0109), 0))) / 32768.0, -1.0, 1.0))
+                    }
+                    if fo.Has(0x0108) {
+                        const cv = f64.From(values.ValueOr<u32>(fo.Get(0x0108), 0)) / 65536.0
+                        im.SetContrast(numeric.Clamp(1.0 - 1.0 / cv if cv >= 1.0 else cv - 1.0, -1.0, 1.0))
+                    }
+                    item = im.base.Clone()
+                } else {
+                    item = self.MakeShape(mso, fo, complex, w, h).base.Clone()
+                    self.SetPlacedShapes(self.PlacedShapes() + 1)
+                }
+            }
+        }
+        item.SetX(x)
+        item.SetY(y)
+        item.SetW(numeric.Max(w, 0.01))
+        item.SetH(numeric.Max(h, 0.01))
+        if item.IdValue() == 0 {
+            item.SetIdValue(self.Pub().NextId())
+        }
+        item.SetLayer(self.Pub().DefaultLayer().IdValue())
+        item.SetRotation(0.0 if numeric.Abs(rotation) < 1e-6 else rotation)
+        if !(item.IsShapeItem() && item.AsShapeItem().Shape() == ShapeKind.Line) {
+            item.SetFlipH((flags & 0x40) != 0)
+            item.SetFlipV((flags & 0x80) != 0)
+        }
+        if !item.IsTableItem() {
+            self.ApplyFillLine(item, fo, tv)
+        }
+        self.ApplyShadow(item, fo)
+        return item
+    }
+
+    fn ApplyFillLine(self, it Item, fo cells.Map<i32, u32>, tv cells.Map<i32, u32>) void {
+        const fillType u32 = values.ValueOr<u32>(fo.Get(0x0180), 0) if fo.Has(0x0180) else 0
+        var filled = true
+        if fo.Has(0x01BF) && (values.ValueOr<u32>(fo.Get(0x01BF), 0) & 0xF0) == 0 && fillType == 0 {
+            filled = false
+        }
+        if !fo.Has(0x0181) && fillType == 0 {
+            filled = false
+        }
+        if filled && fillType == 0 {
+            it.SetFill(NewFillSolid(self.ColorRef(values.ValueOr<u32>(fo.Get(0x0181), 0))))
+            if fo.Has(0x0182) {
+                const op = f64.From(values.ValueOr<u32>(fo.Get(0x0182), 0)) / 65536.0
+                if op < 0.999 {
+                    it.SetOpacity(numeric.Clamp(op, 0.0, 1.0))
+                }
+            }
+        } else {
+            if filled && fillType >= 4 && fillType <= 8 {
+                const c1 = self.ColorRef(values.ValueOr<u32>(fo.Get(0x0181), 0)) if fo.Has(0x0181) else "#ffffff"
+                const c2 = self.ColorRef(values.ValueOr<u32>(fo.Get(0x0183), 0)) if fo.Has(0x0183) else "#ffffff"
+                const angle = values.IntOfU32(values.ValueOr<u32>(fo.Get(0x018B), 0)) >> 16 if fo.Has(0x018B) else 0
+                const focus = i32.From(values.ShortOfU32(values.ValueOr<u32>(fo.Get(0x018C), 0) & 0xFFFF)) if fo.Has(0x018C) else 0
+                const f = NewFillLinear(strings.Copy(c2) if focus == 100 else strings.Copy(c1), strings.Copy(c1) if focus == 100 else strings.Copy(c2), f64.From(90 + angle))
+                if fillType == 5 || fillType == 6 {
+                    f.SetKind(FillKind.Radial)
+                }
+                it.SetFill(f.Clone())
+            } else {
+                if filled && (fillType == 2 || fillType == 3) && fo.Has(0x4186) {
+                    const mid = self.MediaFor(values.IntOfU32(values.ValueOr<u32>(fo.Get(0x4186), 0)))
+                    if !mid.IsNone() {
+                        const f = NewFill()
+                        f.SetKind(FillKind.Picture)
+                        f.SetMedia(cells.OrEmpty(mid))
+                        f.SetTile(fillType == 2)
+                        it.SetFill(f.Clone())
+                    } else {
+                        it.SetFill(NewFill())
+                    }
+                } else {
+                    if filled && fillType == 1 {
+                        it.SetFill(NewFillSolid(self.ColorRef(values.ValueOr<u32>(fo.Get(0x0181), 0)) if fo.Has(0x0181) else ColorRefPaper()))
+                    } else {
+                        it.SetFill(NewFill())
+                    }
+                }
+            }
+        }
+        var line = false
+        if fo.Has(0x01FF) {
+            const lf = values.ValueOr<u32>(fo.Get(0x01FF), 0)
+            line = !((lf & values.UintOfI32(1 << 19)) != 0 && (lf & values.UintOfI32(1 << 3)) == 0)
+            if fo.Has(0x017F) {
+                const gf = values.ValueOr<u32>(fo.Get(0x017F), 0)
+                if (gf & values.UintOfI32(1 << 12)) != 0 && (gf & values.UintOfI32(1 << 28)) == 0 {
+                    line = false
+                }
+            }
+        }
+        const s = NewStroke()
+        if line && fo.Has(0x01C0) {
+            s.SetColor(self.ColorRef(values.ValueOr<u32>(fo.Get(0x01C0), 0)))
+            s.SetWidth(f64.From(values.ValueOr<u32>(fo.Get(0x01CB), 0) if fo.Has(0x01CB) else 9525) / PubLayoutEmuPt())
+        } else {
+            if line && tv.Has(0x01FF) {
+                const tl = values.ValueOr<u32>(tv.Get(0x01FF), 0)
+                const any = !((tl & values.UintOfI32(1 << 19)) != 0 && (tl & values.UintOfI32(1 << 3)) == 0)
+                if any {
+                    const colors = cells.IntsOf([0x0580, 0x05C0, 0x0600, 0x0540])
+                    const widths = cells.IntsOf([0x058B, 0x05CB, 0x060B, 0x054B])
+                    const bools = cells.IntsOf([0x05BF, 0x05FF, 0x063F, 0x057F])
+                    for k in range(0, 4, 1) {
+                        if !tv.Has(colors.At(k)) continue
+                        if tv.Has(bools.At(k)) {
+                            const bf = values.ValueOr<u32>(tv.Get(bools.At(k)), 0)
+                            if (bf & values.UintOfI32(1 << 19)) != 0 && (bf & values.UintOfI32(1 << 3)) == 0 continue
+                        }
+                        s.SetColor(self.ColorRef(values.ValueOr<u32>(tv.Get(colors.At(k)), 0)))
+                        s.SetWidth(f64.From(values.ValueOr<u32>(tv.Get(widths.At(k)), 0) if tv.Has(widths.At(k)) else 9525) / PubLayoutEmuPt())
+                        break
+                    }
+                }
+            }
+        }
+        if s.Color() != ColorRefNone() && s.Width() <= 0.0 {
+            s.SetWidth(0.75)
+        }
+        if fo.Has(0x01CE) {
+            const subject = values.ValueOr<u32>(fo.Get(0x01CE), 0)
+            if subject == 0 {
+                s.SetDash(DashKind.Solid)
+            }
+            if subject == 2 || subject == 5 {
+                s.SetDash(DashKind.Dot)
+            }
+            if subject == 3 || subject == 4 || subject == 8 || subject == 9 || subject == 10 {
+                s.SetDash(DashKind.DashDot)
+            }
+            if subject != 0 && subject != 2 && subject != 5 && subject != 3 && subject != 4 && subject != 8 && subject != 9 && subject != 10 {
+                s.SetDash(DashKind.Dash)
+            }
+        }
+        if fo.Has(0x01D0) && values.ValueOr<u32>(fo.Get(0x01D0), 0) != 0 {
+            s.SetArrowStart(1)
+        }
+        if fo.Has(0x01D1) && values.ValueOr<u32>(fo.Get(0x01D1), 0) != 0 {
+            s.SetArrowEnd(1)
+        }
+        it.SetStroke(s.Clone())
+    }
+
+    fn ApplyShadow(self, it Item, fo cells.Map<i32, u32>) void {
+        if !fo.Has(0x023F) return
+        const f = values.ValueOr<u32>(fo.Get(0x023F), 0)
+        if (f & values.UintOfI32(1 << 17)) == 0 || (f & values.UintOfI32(1 << 1)) == 0 return
+        it.Shadow().SetEnabled(true)
+        it.Shadow().SetDx(f64.From(values.IntOfU32(values.ValueOr<u32>(fo.Get(0x0205), 0)) if fo.Has(0x0205) else 0x6338) / PubLayoutEmuPt())
+        it.Shadow().SetDy(f64.From(values.IntOfU32(values.ValueOr<u32>(fo.Get(0x0206), 0)) if fo.Has(0x0206) else 0x6338) / PubLayoutEmuPt())
+        it.Shadow().SetBlur(0.0)
+        it.Shadow().SetColor(self.ColorRef(values.ValueOr<u32>(fo.Get(0x0201), 0)) if fo.Has(0x0201) else "#808080")
+        it.Shadow().SetOpacity(numeric.Clamp(f64.From(values.ValueOr<u32>(fo.Get(0x0204), 0)) / 65536.0, 0.0, 1.0) if fo.Has(0x0204) else 1.0)
+    }
+
+    fn MakeShape(self, mso i32, fo cells.Map<i32, u32>, complex cells.Map<i32, i32>, w f64, h f64) ShapeItem {
+        var s = NoShapeItem()
+        if mso == 20 || mso == 32 || mso == 33 || mso == 34 || mso == 38 {
+            s = NewShapeItem(ShapeKind.Line)
+            return s
+        }
+        if mso == 3 return NewShapeItem(ShapeKind.Ellipse)
+        if mso == 2 {
+            s = NewShapeItem(ShapeKind.Rect)
+            const adj = f64.From(values.IntOfU32(values.ValueOr<u32>(fo.Get(0x0147), 0))) / 21600.0 if fo.Has(0x0147) else 3600.0 / 21600.0
+            s.base.SetCorner(CornerKind.Rounded)
+            s.base.SetCornerRadius(numeric.Min(w, h) * numeric.Clamp(adj, 0.0, 0.5))
+            return s
+        }
+        const preset = PubLayoutPresetFor(mso)
+        if !preset.IsNone() {
+            s = NewShapeItem(ShapeKind.Path)
+            s.SetClosed(true)
+            s.Points().AddAll(ShapeLibPoints(cells.OrEmpty(preset)))
+            return s
+        }
+        if complex.Has(0xC145) {
+            const pts = self.Vertices(values.ValueOr<i32>(complex.Get(0xC145), 0), values.IntOfU32(values.ValueOr<u32>(fo.Get(0x0142), 0)) if fo.Has(0x0142) else 21600, values.IntOfU32(values.ValueOr<u32>(fo.Get(0x0143), 0)) if fo.Has(0x0143) else 21600)
+            if pts.Size() >= 2 {
+                s = NewShapeItem(ShapeKind.Path)
+                s.SetClosed(fo.Has(0x0180) || fo.Has(0x01BF) && (values.ValueOr<u32>(fo.Get(0x01BF), 0) & 0x10) != 0)
+                s.Points().AddAll(pts)
+                self.SetCustomPaths(self.CustomPaths() + 1)
+                return s
+            }
+        }
+        return NewShapeItem(ShapeKind.Rect)
+    }
+
+    fn Vertices(self, p i32, gr i32, gb i32) cells.List<Point> {
+        var gr2 = gr
+        var gb2 = gb
+        const list = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        const n = i32.From(PubLayoutR16(self.Escher(), p))
+        var es = i32.From(PubLayoutR16(self.Escher(), p + 4))
+        if es == 0xFFF0 {
+            es = 4
+        }
+        if es != 4 && es != 8 return list
+        if gr2 <= 0 {
+            gr2 = 21600
+        }
+        if gb2 <= 0 {
+            gb2 = 21600
+        }
+        var q = p + 6
+        var i = 0
+        while i < n && q + es <= self.Escher().Size() && i < 10000 {
+            var vx = 0.0
+            var vy = 0.0
+            if es == 4 {
+                vx = f64.From(values.ShortOfU16(PubLayoutR16(self.Escher(), q)))
+                vy = f64.From(values.ShortOfU16(PubLayoutR16(self.Escher(), q + 2)))
+            } else {
+                vx = f64.From(values.IntOfU32(PubLayoutR32(self.Escher(), q)))
+                vy = f64.From(values.IntOfU32(PubLayoutR32(self.Escher(), q + 4)))
+            }
+            list.Add(NewPoint(numeric.Clamp(vx / f64.From(gr2), -1.0, 2.0), numeric.Clamp(vy / f64.From(gb2), -1.0, 2.0)))
+            q += es
+            i += 1
+        }
+        return list
+    }
+
+    fn CharFormat(self, st PubCharStyle, baseStyle PubCharStyle) CharFormat {
+        const f = NewCharFormat()
+        var chosen cells.List<PubCharStyle> = cells.NullList<PubCharStyle>()
+        if !baseStyle.IsNull() {
+            const items = cells.Handles<PubCharStyle>()
+            items.Add(baseStyle.Clone())
+            items.Add(st.Clone())
+            chosen = items.Clone()
+        } else {
+            const items2 = cells.Handles<PubCharStyle>()
+            items2.Add(st.Clone())
+            chosen = items2.Clone()
+        }
+        const layers = chosen.Clone()
+        for l in layers.Items() {
+            if l.Bold() >= 0 {
+                f.SetBold(l.Bold())
+            }
+            if l.Italic() >= 0 {
+                f.SetItalic(l.Italic())
+            }
+            if l.Underline() >= 0 {
+                f.SetUnderline(l.Underline())
+            }
+            if !numeric.IsNaN(l.Size()) {
+                f.SetSize(l.Size())
+            }
+            if l.Color() >= 0 {
+                f.SetColor(.Some(self.TextColor(l.Color())))
+            }
+            if l.Font() >= 0 && l.Font() < self.Fonts().Size() && self.Fonts().At(l.Font()) != "" {
+                f.SetFont(.Some(self.Fonts().At(l.Font())))
+            }
+            if l.Position() >= 0 {
+                f.SetPosition(l.Position())
+            }
+            if l.Caps() >= 0 {
+                f.SetCaps(l.Caps())
+            }
+            if l.Outline() {
+                f.SetOutlineColor(.Some(ColorRefBlack()))
+                f.SetOutlineWidth(0.5)
+            }
+            if l.Shadow() {
+                f.SetTextShadow(1)
+            }
+            if l.Emboss() {
+                f.SetEmboss(1)
+            }
+        }
+        if f.Bold() < 0 {
+            f.SetBold(0)
+        }
+        if f.Italic() < 0 {
+            f.SetItalic(0)
+        }
+        if f.Color().IsNone() {
+            f.SetColor(.Some(ColorRefBlack()))
+        }
+        return f
+    }
+
+    fn ParaFormat(self, st PubParaStyle, size f64) ParaFormat {
+        const f = NewParaFormat()
+        var chosen cells.List<PubParaStyle> = cells.NullList<PubParaStyle>()
+        if self.DefaultParas().Size() > 0 {
+            const items = cells.Handles<PubParaStyle>()
+            items.Add(self.DefaultParas().At(0))
+            items.Add(st.Clone())
+            chosen = items.Clone()
+        } else {
+            const items2 = cells.Handles<PubParaStyle>()
+            items2.Add(st.Clone())
+            chosen = items2.Clone()
+        }
+        const layers = chosen.Clone()
+        for l in layers.Items() {
+            if l.Align() >= 0 {
+                f.SetAlign(l.Align())
+            }
+            if !numeric.IsNaN(l.LeadingPt()) {
+                f.SetLeading(l.LeadingPt())
+            } else {
+                if !numeric.IsNaN(l.LeadingMult()) {
+                    f.SetLeading(0.0 if numeric.Abs(l.LeadingMult() - 1.0) < 0.01 else l.LeadingMult() * 1.2 * size)
+                }
+            }
+            if !numeric.IsNaN(l.Before()) {
+                f.SetSpaceBefore(l.Before())
+            }
+            if !numeric.IsNaN(l.After()) {
+                f.SetSpaceAfter(l.After())
+            }
+            if !numeric.IsNaN(l.Left()) {
+                f.SetLeftIndent(l.Left())
+            }
+            if !numeric.IsNaN(l.Right()) {
+                f.SetRightIndent(l.Right())
+            }
+            if !numeric.IsNaN(l.First()) {
+                f.SetFirstIndent(l.First())
+            }
+            if l.DropLines() > 1 {
+                f.SetDropLines(l.DropLines())
+                f.SetDropChars(numeric.MaxInt(1, l.DropLetters()))
+            }
+            if l.List() {
+                if l.Bullet() != 0 {
+                    f.SetListType(1)
+                    f.SetBullet(.Some(format.U32(l.Bullet())))
+                } else {
+                    f.SetListType(2)
+                    if l.NumberStart() > 0 {
+                        f.SetNumberStart(l.NumberStart())
+                    }
+                }
+            }
+            if l.Tabs().Size() > 0 {
+                const ts = cells.Handles<TabStop>()
+                for t in l.Tabs().Items() {
+                    ts.Add(NewTabStop(t, TabKind.Left, ""))
+                }
+                f.SetTabs(.Some(TabStopSerialize(ts)))
+            }
+        }
+        return f
+    }
+
+    fn FillStory(self, story Story, paras cells.List<PubPara>) void {
+        story.Paras().Clear()
+        for pp in paras.Items() {
+            const para = NewParagraph(StyleSheetBasic())
+            var baseStyle = NoPubCharStyle()
+            const dc = pp.Style().DefaultChar()
+            if dc >= 0 && dc < self.DefaultChars().Size() {
+                baseStyle = self.DefaultChars().At(dc)
+            } else {
+                if self.DefaultChars().Size() > 0 {
+                    baseStyle = self.DefaultChars().At(0)
+                }
+            }
+            var size = 10.0
+            const cur = cells.Handles<Run>()
+            for sp in pp.Spans().Items() {
+                const t = values.Replaced(sp.Text(), "\r", "")
+                if t == "" continue
+                const run = NewRun(t)
+                run.SetFmt(self.CharFormat(sp.Style(), baseStyle))
+                if !numeric.IsNaN(run.Fmt().Size()) {
+                    size = run.Fmt().Size()
+                }
+                cur.Add(run.Clone())
+            }
+            para.SetFmt(self.ParaFormat(pp.Style(), size))
+            para.Runs().Clear()
+            para.Runs().AddAll(cur)
+            if para.Runs().Size() == 0 {
+                const r = NewRun("")
+                r.SetFmt(self.CharFormat(NewPubCharStyle(), baseStyle))
+                para.Runs().Add(r.Clone())
+            }
+            story.Paras().Add(para.Clone())
+        }
+        if story.Paras().Size() == 0 {
+            story.Paras().Add(NewParagraphWithText("", StyleSheetBasic()))
+        }
+    }
+
+    fn MakeText(self, si PubShapeInfo, x f64, y f64, w f64, h f64) TextFrame {
+        const story = self.Pub().NewStory()
+        self.FillStory(story, values.ValueOr<cells.List<PubPara>>(self.Texts().Get(values.UintOfI32(si.TextId())), cells.NullList<PubPara>()))
+        discard self.UsedText().Add(values.UintOfI32(si.TextId()))
+        const t = self.Pub().AddTextFrame(cells.Handles<Item>(), x, y, w, h, story)
+        t.SetInsetLeft(2.88)
+        t.SetInsetRight(2.88)
+        t.SetInsetTop(2.88)
+        t.SetInsetBottom(2.88)
+        if si.Valign() == 1 {
+            t.SetValign(1)
+        } else {
+            if si.Valign() == 2 {
+                t.SetValign(2)
+            }
+        }
+        self.SetPlacedText(self.PlacedText() + 1)
+        return t
+    }
+
+    fn MakeTable(self, si PubShapeInfo, x f64, y f64, w f64, h f64) TableItem {
+        const tb = NewTableItem(si.Rows(), si.Cols())
+        tb.base.SetIdValue(self.Pub().NextId())
+        tb.base.SetX(x)
+        tb.base.SetY(y)
+        tb.base.SetW(w)
+        tb.base.SetH(h)
+        tb.Cells().Clear()
+        var r = 0
+        while r < si.Rows() {
+            const row = cells.Handles<Cell>()
+            var c = 0
+            while c < si.Cols() {
+                row.Add(NewCell(self.Pub().NextId()))
+                c += 1
+            }
+            tb.Cells().Add(row.Clone())
+            r += 1
+        }
+        var sw = 0.0
+        var sh = 0.0
+        for v in si.ColW().Items() {
+            sw += v
+        }
+        for v2 in si.RowH().Items() {
+            sh += v2
+        }
+        var c = 0
+        while c < si.Cols() {
+            tb.ColW().Add(si.ColW().At(c) * w / sw if c < si.ColW().Size() && sw > 0.0 else w / f64.From(si.Cols()))
+            c += 1
+        }
+        var r2 = 0
+        while r2 < si.Rows() {
+            tb.RowH().Add(si.RowH().At(r2) * h / sh if r2 < si.RowH().Size() && sh > 0.0 else h / f64.From(si.Rows()))
+            r2 += 1
+        }
+        tb.SetHeaderRows(0)
+        tb.SetBorderColor(ColorRefBlack())
+        tb.SetBorderWidth(0.5)
+        const cellsValue = cells.Handles<PubCellInfo>()
+        if si.Cells().Size() > 0 {
+            cellsValue.AddAll(si.Cells())
+        } else {
+            var r3 = 0
+            while r3 < si.Rows() {
+                var c2 = 0
+                while c2 < si.Cols() {
+                    const ci = NewPubCellInfo()
+                    ci.SetR1(r3)
+                    ci.SetR0(ci.R1())
+                    ci.SetC1(c2)
+                    ci.SetC0(ci.C1())
+                    cellsValue.Add(ci.Clone())
+                    c2 += 1
+                }
+                r3 += 1
+            }
+        }
+        for ci in cellsValue.Items() {
+            if ci.R0() < 0 || ci.C0() < 0 || ci.R0() >= si.Rows() || ci.C0() >= si.Cols() continue
+            const rs = numeric.MaxInt(1, numeric.MinInt(si.Rows(), ci.R1() + 1) - ci.R0())
+            const cs = numeric.MaxInt(1, numeric.MinInt(si.Cols(), ci.C1() + 1) - ci.C0())
+            if rs > 1 || cs > 1 {
+                tb.Cells().At(ci.R0()).At(ci.C0()).SetRowSpan(rs)
+                tb.Cells().At(ci.R0()).At(ci.C0()).SetColSpan(cs)
+                var r3 = ci.R0()
+                while r3 < ci.R0() + rs {
+                    var c2 = ci.C0()
+                    while c2 < ci.C0() + cs {
+                        if r3 != ci.R0() || c2 != ci.C0() {
+                            tb.Cells().At(r3).At(c2).SetCovered(true)
+                        }
+                        c2 += 1
+                    }
+                    r3 += 1
+                }
+            }
+        }
+        if si.TextId() >= 0 && self.Texts().Has(values.UintOfI32(si.TextId())) {
+            const paras = values.ValueOr<cells.List<PubPara>>(self.Texts().Get(values.UintOfI32(si.TextId())), cells.NullList<PubPara>())
+            discard self.UsedText().Add(values.UintOfI32(si.TextId()))
+            const ends = values.ValueOr<cells.List<i32>>(self.CellEnds().Get(values.UintOfI32(si.TextId())), cells.NullList<i32>()) if self.CellEnds().Has(values.UintOfI32(si.TextId())) else cells.Ints()
+            var cell = 0
+            var first = 0
+            var offset = 1
+            for p in range(0, paras.Size(), 1) {
+                for sp in paras.At(p).Spans().Items() {
+                    offset += cells.CharCount(sp.Text())
+                }
+                const close = cell < ends.Size() && offset >= ends.At(cell) if ends.Size() > 0 else true
+                if close || p == paras.Size() - 1 {
+                    if cell < cellsValue.Size() {
+                        const ci2 = cellsValue.At(cell)
+                        if ci2.R0() < si.Rows() && ci2.C0() < si.Cols() && ci2.R0() >= 0 && ci2.C0() >= 0 {
+                            self.FillStory(tb.Cells().At(ci2.R0()).At(ci2.C0()).Story(), paras.Slice(first, p + 1))
+                        }
+                    }
+                    cell += 1
+                    first = p + 1
+                }
+            }
+        }
+        self.SetPlacedTables(self.PlacedTables() + 1)
+        return tb
+    }
+}
+
+fn NoPubLayout() PubLayout { PubLayout { cell = cells.NullCell<pubLayoutData>() } }
+
+fn pubLayoutFields() pubLayoutData {
+
+    pubLayoutData {
+        warnings = cells.Texts()
+        width = 0.0
+        height = 0.0
+        placedText = 0
+        placedImages = 0
+        placedShapes = 0
+        placedTables = 0
+        pageCount = 0
+        fontList = ""
+        contents = values.NoOctets()
+        quill = values.NoOctets()
+        escher = values.NewOctets(0)
+        delay = values.NewOctets(0)
+        chunks = cells.Handles<PubChunkRef>()
+        pageOrder = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        pages = cells.UintMap<PubPageInfo>(fn(value PubPageInfo) PubPageInfo { value.Clone() })
+        shapes = cells.UintMap<PubShapeInfo>(fn(value PubShapeInfo) PubShapeInfo { value.Clone() })
+        shapePage = cells.UintMap<u32>(fn(value u32) u32 { value })
+        palette = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        textColors = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        fonts = cells.Texts()
+        defaultChars = cells.Handles<PubCharStyle>()
+        defaultParas = cells.Handles<PubParaStyle>()
+        texts = cells.UintMap<cells.List<PubPara>>(fn(value cells.List<PubPara>) cells.List<PubPara> { value.Clone() })
+        cellEnds = cells.UintMap<cells.List<i32>>(fn(value cells.List<i32>) cells.List<i32> { value.Clone() })
+        blips = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+        blipExt = cells.Texts()
+        mediaIds = cells.IntMap<String>(fn(value String) String { strings.Copy(value) })
+        usedText = cells.UintSet()
+        metafiles = 0
+        customPaths = 0
+        pubValue = NoPublication()
+    }
+}
+
+fn freshPubLayout() PubLayout {
+
+    PubLayout { cell = cells.NewCell(pubLayoutFields()) }
+}
+
+fn NewPubLayout(contents values.Octets, quill values.Octets) PubLayout {
+    const made = freshPubLayout()
+    made.SetContents(contents.Copy())
+    made.SetQuill(quill.Copy())
+    made
+}
+
+fn PubLayoutEmuPt() f64 { 12700.0 }
+
+fn PubLayoutR16(d values.Octets, o i32) u16 {
+    if o < 0 || o + 2 > d.Size() return 0
+    return values.UshortOfU32(u32.From(d.At(o)) | (u32.From(d.At(o + 1)) << 8))
+}
+
+fn PubLayoutR32(d values.Octets, o i32) u32 {
+    if o < 0 || o + 4 > d.Size() return 0
+    return ((u32.From(d.At(o)) | (u32.From(d.At(o + 1)) << 8)) | (u32.From(d.At(o + 2)) << 16)) | (u32.From(d.At(o + 3)) << 24)
+}
+
+fn PubLayoutBlockLength(typeValue i32) i32 {
+    if typeValue == 0x78 || typeValue == 0x05 || typeValue == 0x08 || typeValue == 0x0A return 0
+    if typeValue == 0x10 || typeValue == 0x12 || typeValue == 0x18 || typeValue == 0x1A || typeValue == 0x07 {
+        return 2
+    }
+    if typeValue == 0x20 || typeValue == 0x22 || typeValue == 0x58 || typeValue == 0x68 || typeValue == 0x70 || typeValue == 0xB8 {
+        return 4
+    }
+    if typeValue == 0x28 return 8
+    if typeValue == 0x38 return 16
+    if typeValue == 0x48 return 24
+    if typeValue == 0xC0 || typeValue == 0x80 || typeValue == 0x82 || typeValue == 0x88 || typeValue == 0x8A || typeValue == 0x90 || typeValue == 0x98 || typeValue == 0xA0 {
+        return -1
+    }
+    return 0
+}
+
+fn PubLayoutBlock(d values.Octets, p i32) PubBlock {
+    const b = NewPubBlock()
+    b.SetIdValue(i32.From(d.At(p)) if p < d.Size() else 0)
+    b.SetType(i32.From(d.At(p + 1)) if p + 1 < d.Size() else 0)
+    b.SetDataOff(p + 2)
+    const len = PubLayoutBlockLength(b.Type())
+    if len < 0 {
+        b.SetVarLen(true)
+        var l = PubLayoutR32(d, b.DataOff())
+        if l < 4 || l > values.UintOfI32(d.Size() - b.DataOff()) {
+            l = values.MaxUint(4, values.UintOfI32(numeric.MaxInt(0, d.Size() - b.DataOff())))
+        }
+        b.SetEnd(b.DataOff() + values.IntOfU32(l))
+        b.SetData(0)
+    } else {
+        b.SetEnd(b.DataOff() + len)
+        if len == 2 {
+            b.SetData(u32.From(PubLayoutR16(d, b.DataOff())))
+        } else {
+            if len == 4 {
+                b.SetData(PubLayoutR32(d, b.DataOff()))
+            } else {
+                if len == 1 {
+                    b.SetData(u32.From(d.At(b.DataOff())) if b.DataOff() < d.Size() else 0)
+                }
+            }
+        }
+    }
+    return b
+}
+
+fn PubLayoutBlocks(d values.Octets, start i32, end i32) cells.List<PubBlock> {
+    const list = cells.Handles<PubBlock>()
+    var p = start
+    const lim = numeric.MinInt(end, d.Size())
+    while p + 2 <= lim && list.Size() < 100000 {
+        const b = PubLayoutBlock(d, p)
+        list.Add(b.Clone())
+        if b.End() <= p break
+        p = b.End()
+    }
+    return list
+}
+
+fn PubLayoutChildren(d values.Octets, b PubBlock) cells.List<PubBlock> {
+    return PubLayoutBlocks(d, b.DataOff() + 4, b.End())
+}
+
+fn PubLayoutAppendChar(sb cells.Writer, u u32) void {
+    if u == 0x0D {
+        sb.AppendChar(13)
+    } else {
+        if u == 0x0B || u == 0x0A {
+            sb.AppendChar(0x2028)
+        } else {
+            if u == 0x09 {
+                sb.AppendChar(9)
+            } else {
+                if u == 0x1E {
+                    sb.AppendChar(0x2011)
+                } else {
+                    if u == 0x1F {
+                        sb.AppendChar(0x00AD)
+                    } else {
+                        if u < 0x20 || u >= 0xD800 && u <= 0xDFFF || u == 0xFFFE || u == 0xFFFF {
+                            return
+                        } else {
+                            sb.AppendChar(u)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn PubLayoutPresetFor(mso i32) Option<String> {
+    if mso == 4 return .Some("diamond")
+    if mso == 5 return .Some("triangle")
+    if mso == 6 return .Some("right-triangle")
+    if mso == 7 return .Some("parallelogram")
+    if mso == 8 return .Some("trapezoid")
+    if mso == 9 return .Some("hexagon")
+    if mso == 10 return .Some("octagon")
+    if mso == 11 return .Some("cross")
+    if mso == 12 return .Some("star-5")
+    if mso == 13 return .Some("arrow-right")
+    if mso == 15 return .Some("home-plate")
+    if mso == 16 return .Some("cube")
+    if mso == 22 return .Some("can")
+    if mso == 55 return .Some("chevron")
+    if mso == 56 return .Some("pentagon")
+    if mso == 58 return .Some("star-8")
+    if mso == 59 return .Some("star-16")
+    if mso == 60 return .Some("star-32")
+    if mso == 61 return .Some("callout-rect")
+    if mso == 62 return .Some("callout-rounded")
+    if mso == 63 return .Some("callout-oval")
+    if mso == 64 return .Some("wave")
+    if mso == 66 return .Some("arrow-left")
+    if mso == 67 return .Some("arrow-down")
+    if mso == 68 return .Some("arrow-up")
+    if mso == 69 return .Some("arrow-left-right")
+    if mso == 70 return .Some("arrow-up-down")
+    if mso == 71 return .Some("explosion-1")
+    if mso == 72 return .Some("explosion-2")
+    if mso == 73 return .Some("lightning")
+    if mso == 74 return .Some("heart")
+    if mso == 76 return .Some("arrow-quad")
+    if mso == 92 return .Some("star-24")
+    if mso == 94 return .Some("arrow-notched")
+    if mso == 109 return .Some("flow-process")
+    if mso == 110 return .Some("flow-decision")
+    if mso == 111 return .Some("flow-data")
+    if mso == 114 return .Some("flow-document")
+    if mso == 116 return .Some("flow-terminator")
+    if mso == 117 return .Some("flow-preparation")
+    if mso == 118 return .Some("flow-manual-input")
+    if mso == 119 return .Some("flow-manual-operation")
+    if mso == 120 return .Some("flow-connector")
+    if mso == 121 return .Some("flow-card")
+    if mso == 127 return .Some("flow-extract")
+    if mso == 128 return .Some("flow-merge")
+    if mso == 134 return .Some("flow-display")
+    if mso == 135 return .Some("flow-delay")
+    if mso == 177 return .Some("flow-off-page")
+    if mso == 183 return .Some("sun")
+    if mso == 184 return .Some("moon")
+    if mso == 187 return .Some("star-4")
+    if mso == 188 return .Some("double-wave")
+    return .None
+}
+
+fn tableSize(count u32) i32 { 10000 if count > 10000 else values.IntOfU32(count) }

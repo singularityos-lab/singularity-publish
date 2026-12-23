@@ -1,0 +1,532 @@
+package publish
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct sourceFuncData {
+    run fn() bool
+}
+
+struct SourceFunc implements cells.Handle<SourceFunc> {
+    cell cells.Cell<sourceFuncData>
+
+    fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other SourceFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+}
+
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
+
+fn runSourceFunc(call fn() bool) bool { call() }
+
+struct mailOutcomeData {
+    to String
+    subject String
+    sent bool
+    error String
+}
+
+struct MailOutcome implements cells.Handle<MailOutcome> {
+    cell cells.Cell<mailOutcomeData>
+
+    fn Clone(self) MailOutcome { MailOutcome { cell = self.cell.Clone() } }
+
+    fn Same(self, other MailOutcome) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn To(self) String { cells.Read(self.cell, fn(data mailOutcomeData) String { strings.Copy(data.to) }) }
+
+    fn SetTo(self, value String) void { self.cell.Edit(fn(&data mailOutcomeData) void capture(value) { data.to = strings.Copy(value) }) }
+
+    fn Subject(self) String { cells.Read(self.cell, fn(data mailOutcomeData) String { strings.Copy(data.subject) }) }
+
+    fn SetSubject(self, value String) void { self.cell.Edit(fn(&data mailOutcomeData) void capture(value) { data.subject = strings.Copy(value) }) }
+
+    fn Sent(self) bool { cells.Read(self.cell, fn(data mailOutcomeData) bool { data.sent }) }
+
+    fn SetSent(self, value bool) void { self.cell.Edit(fn(&data mailOutcomeData) void capture(value) { data.sent = value }) }
+
+    fn Error(self) String { cells.Read(self.cell, fn(data mailOutcomeData) String { strings.Copy(data.error) }) }
+
+    fn SetError(self, value String) void { self.cell.Edit(fn(&data mailOutcomeData) void capture(value) { data.error = strings.Copy(value) }) }
+}
+
+fn NoMailOutcome() MailOutcome { MailOutcome { cell = cells.NullCell<mailOutcomeData>() } }
+
+fn mailOutcomeFields() mailOutcomeData {
+
+    mailOutcomeData {
+        to = ""
+        subject = ""
+        sent = false
+        error = ""
+    }
+}
+
+fn freshMailOutcome() MailOutcome {
+
+    MailOutcome { cell = cells.NewCell(mailOutcomeFields()) }
+}
+
+fn NewMailOutcome(to String, subject String, sent bool, error String) MailOutcome {
+    const made = freshMailOutcome()
+    made.SetTo(strings.Copy(to))
+    made.SetSubject(strings.Copy(subject))
+    made.SetSent(sent)
+    made.SetError(strings.Copy(error))
+    made
+}
+
+struct mailStopData {
+    stopped bool
+    requestedEvent cells.Signal<bool>
+}
+
+struct MailStop implements cells.Handle<MailStop> {
+    cell cells.Cell<mailStopData>
+
+    fn Clone(self) MailStop { MailStop { cell = self.cell.Clone() } }
+
+    fn Same(self, other MailStop) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Stopped(self) bool { cells.Read(self.cell, fn(data mailStopData) bool { data.stopped }) }
+
+    fn SetStopped(self, value bool) void { self.cell.Edit(fn(&data mailStopData) void capture(value) { data.stopped = value }) }
+
+    fn OnRequested(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data mailStopData) cells.Signal<bool> { data.requestedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitRequested(self) void { cells.Read(self.cell, fn(data mailStopData) cells.Signal<bool> { data.requestedEvent.Clone() }).Emit(true) }
+
+    fn ForgetRequested(self, id u64) void { cells.Read(self.cell, fn(data mailStopData) cells.Signal<bool> { data.requestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data mailStopData) cells.Signal<bool> { data.requestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Stop(self) void {
+        if self.Stopped() return
+        self.SetStopped(true)
+        self.EmitRequested()
+    }
+}
+
+fn NoMailStop() MailStop { MailStop { cell = cells.NullCell<mailStopData>() } }
+
+fn mailStopFields() mailStopData {
+
+    mailStopData {
+        stopped = false
+        requestedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshMailStop() MailStop {
+
+    MailStop { cell = cells.NewCell(mailStopFields()) }
+}
+
+fn NewMailStop() MailStop {
+    const made = freshMailStop()
+    made
+}
+
+struct progressData {
+    run fn(i32, i32, MailOutcome) void
+}
+
+struct Progress implements cells.Handle<Progress> {
+    cell cells.Cell<progressData>
+
+    fn Clone(self) Progress { Progress { cell = self.cell.Clone() } }
+
+    fn Same(self, other Progress) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, done i32, total i32, last MailOutcome) void { self.cell.With(fn(data progressData) void capture(done, total, last) { runProgress(data.run, done, total, last) }) }
+}
+
+fn NoProgress() Progress { Progress { cell = cells.NullCell<progressData>() } }
+
+fn NewProgress($run fn(i32, i32, MailOutcome) void) Progress { Progress { cell = cells.NewCell<progressData>(progressData { run = run }) } }
+
+fn runProgress(call fn(i32, i32, MailOutcome) void, done i32, total i32, last MailOutcome) void { call(done, total, last) }
+
+struct lettereMailData {
+    made bool
+}
+
+struct LettereMail implements cells.Handle<LettereMail> {
+    cell cells.Cell<lettereMailData>
+
+    fn Clone(self) LettereMail { LettereMail { cell = self.cell.Clone() } }
+
+    fn Same(self, other LettereMail) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoLettereMail() LettereMail { LettereMail { cell = cells.NullCell<lettereMailData>() } }
+
+fn lettereMailFields() lettereMailData {
+
+    lettereMailData {
+        made = true
+    }
+}
+
+fn freshLettereMail() LettereMail {
+
+    LettereMail { cell = cells.NewCell(lettereMailFields()) }
+}
+
+fn NewLettereMail() LettereMail {
+    const made = freshLettereMail()
+    made
+}
+
+fn LettereMailBusName() String { "dev.sinty.lettere" }
+
+fn LettereMailObjectPath() String { "/dev/sinty/lettere" }
+
+fn LettereMailInterface() String { "dev.sinty.Lettere.Mail" }
+
+fn LettereMailForSending(message values.Octets) values.Octets {
+    var end = message.Size()
+    var i = 0
+    while i + 1 < message.Size() {
+        if i32.From(message.At(i)) == 10 && (i32.From(message.At(i + 1)) == 10 || i32.From(message.At(i + 1)) == 13 && i + 2 < message.Size() && i32.From(message.At(i + 2)) == 10) {
+            end = i + 1
+            break
+        }
+        i += 1
+    }
+    const b = values.NewOctets(0)
+    var start = 0
+    var skipping = false
+    while start < end {
+        var stop = start
+        while stop < end && i32.From(message.At(stop)) != 10 {
+            stop += 1
+        }
+        const next = numeric.MinInt(stop + 1, end)
+        const cont = i32.From(message.At(start)) == 32 || i32.From(message.At(start)) == 9
+        if !cont {
+            const sb = cells.NewWriter()
+            var k = start
+            while k < stop && k < start + 9 {
+                sb.Append(values.ByteText(values.ByteOfU32(values.LowerChar(u32.From(message.At(k))))))
+                k += 1
+            }
+            skipping = strings.StartsWith(sb.Text(), "x-unsent:")
+        }
+        if !skipping {
+            b.AddAll(message.Slice(start, next))
+        }
+        start = next
+    }
+    if end < message.Size() {
+        b.AddAll(message.Slice(end, message.Size()))
+    }
+    return b.Clone()
+}
+
+fn LettereMailTranslate(e values.Fault) values.Fault {
+    const remote = sinty.RemoteErrorName(e.Message)
+    if cells.IsText(remote, "dev.sinty.Lettere.Mail.Error.Denied") return values.NewFault("Singularity.Apps.Publish.LettereError.DENIED", i18n.TrIn("singularity-publish", "Sending was not allowed in Lettere"))
+    if cells.IsText(remote, "dev.sinty.Lettere.Mail.Error.NoAccount") return values.NewFault("Singularity.Apps.Publish.LettereError.NO_ACCOUNT", i18n.TrIn("singularity-publish", "Lettere has no mail account that can send. Add one in Lettere first."))
+    if cells.IsText(remote, "dev.sinty.Lettere.Mail.Error.Invalid") return values.NewFault("Singularity.Apps.Publish.LettereError.INVALID", sinty.StripRemoteError(e.Message))
+    for name in ["ServiceUnknown", "NameHasNoOwner", "UnknownMethod", "UnknownInterface", "UnknownObject", "Spawn.ServiceNotFound"] {
+        if cells.IsText(remote, "org.freedesktop.DBus.Error." + name) return values.NewFault("Singularity.Apps.Publish.LettereError.UNAVAILABLE", i18n.TrIn("singularity-publish", "Sending messages requires Lettere"))
+    }
+    if remote.IsSome() return values.NewFault("Singularity.Apps.Publish.LettereError.UNAVAILABLE", sinty.StripRemoteError(e.Message))
+    e.Clone()
+}
+
+fn LettereMailAvailable(bus Option<sinty.Bus>) bool {
+    const conn = lettereBus(bus) else { return false }
+    const owned = lettereCall(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", sinty.VariantTuple1(sinty.VariantText(LettereMailBusName())), 5000) else { return false }
+    if owned.At(0).Bool() return true
+    const names = lettereCall(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListActivatableNames", sinty.VariantTuple0(), 5000) else { return false }
+    names.At(0).Strings().Contains(LettereMailBusName())
+}
+
+fn LettereMailSendAll(messages cells.List<EmailMessage>, account String, progress Progress, cancel MailStop, bus Option<sinty.Bus>) Result<cells.List<MailOutcome>, values.Fault> {
+    const conn = lettereBus(bus) else fault { return .Err(LettereMailTranslate(fault)) }
+    const results = cells.LongMap<MailOutcome>(fn(value MailOutcome) MailOutcome { value.Clone() })
+    const index = cells.LongMap<i32>(fn(value i32) i32 { value })
+    const dropped = cells.LongSet()
+    const ids = values.NewVar<cells.List<i64>>(cells.NewList<i64>(fn(value i64) i64 { value }, fn(left i64, right i64) bool { left == right }), fn(value cells.List<i64>) cells.List<i64> { value.Clone() })
+    const done = values.NewIntVar(0)
+    const waiting = values.NewFlagVar(false)
+    var poll u32 = 0
+    var stop u64 = 0
+    const toCancel = cells.NewList<i64>(fn(value i64) i64 { value }, fn(left i64, right i64) bool { left == right })
+    const waiting2 = fibers.Current()
+    const resume = NewSourceFunc(fn() bool capture($waiting2) {
+        waiting2.Resume()
+        false
+    })
+    const waiting3 = waiting.Clone()
+    const results2 = results.Clone()
+    const dropped2 = dropped.Clone()
+    const ids2 = ids.Clone()
+    const resume2 = resume.Clone()
+    const settle = NewSourceFunc(fn() bool capture($waiting3, $results2, $dropped2, $ids2, $resume2) {
+        if waiting3.Get() && results2.Size() + dropped2.Size() >= ids2.Get().Size() {
+            waiting3.Set(false)
+            const resume2 = resume2.Clone()
+            discard sit.AddIdle(200, fn() bool capture($resume2) { resume2.Call() })
+        }
+        return false
+    })
+    const index4 = index.Clone()
+    const results5 = results.Clone()
+    const dropped5 = dropped.Clone()
+    const messages3 = messages.Clone()
+    const toCancel3 = toCancel.Clone()
+    const done3 = done.Clone()
+    const progress3 = progress.Clone()
+    const ids5 = ids.Clone()
+    const settle4 = settle.Clone()
+    const sub = conn.SubscribeSignal("", LettereMailInterface(), "", LettereMailObjectPath(), "", 0, fn(origin sinty.BusSignal, parameters sinty.Variant) void capture($index4, $results5, $dropped5, $messages3, $toCancel3, $done3, $progress3, $ids5, $settle4) {
+        if origin.Member != "MessageSent" && origin.Member != "MessageFailed" return
+        const id = parameters.At(0).Int64()
+        if !index4.Has(id) || results5.Has(id) || dropped5.Has(id) return
+        const m = messages3.At(values.ValueOr<i32>(index4.Get(id), 0))
+        const sent = origin.Member == "MessageSent"
+        const o = NewMailOutcome(m.To(), m.Subject(), sent, "" if sent else parameters.At(1).Text())
+        if !sent { toCancel3.Add(id) }
+        results5.Set(id, o.Clone())
+        done3.Set(done3.Get() + 1)
+        if !progress3.IsNull() { progress3.Call(done3.Get(), ids5.Get().Size(), o) }
+        discard settle4.Call()
+    })
+    var list = sinty.NewVariantBuilder("aay")
+    for m in messages.Items() { list.Add(sinty.VariantByteString(LettereMailForSending(m.Data()).ToBytes())) }
+    var opts = sinty.NewVariantBuilder("a{sv}")
+    opts.AddEntry("app-name", sinty.VariantText("Publish"))
+    const queued = lettereCall(conn, LettereMailBusName(), LettereMailObjectPath(), LettereMailInterface(), "QueueMessages", sinty.VariantTuple3(sinty.VariantText(account), list.End(), opts.End()), 0) else fault {
+        conn.Unsubscribe(sub)
+        return .Err(LettereMailTranslate(fault))
+    }
+    const arr = queued.At(0)
+    for i in range(0, arr.Len(), 1) {
+        const id = arr.At(i).Int64()
+        ids.Get().Add(id)
+        index.Set(id, i)
+    }
+    const ids3 = ids.Clone()
+    const results3 = results.Clone()
+    const dropped3 = dropped.Clone()
+    const conn2 = conn.Share()
+    const index2 = index.Clone()
+    const messages2 = messages.Clone()
+    const toCancel2 = toCancel.Clone()
+    const done2 = done.Clone()
+    const progress2 = progress.Clone()
+    const settle2 = settle.Clone()
+    poll = sit.AddTimeout(0, 1000, fn() bool capture($ids3, $results3, $dropped3, $conn2, $index2, $messages2, $toCancel2, $done2, $progress2, $settle2) {
+        const open = values.NewVar<cells.List<i64>>(cells.NewList<i64>(fn(value i64) i64 { value }, fn(left i64, right i64) bool { left == right }), fn(value cells.List<i64>) cells.List<i64> { value.Clone() })
+        for id in ids3.Get().Items() {
+            if !results3.Has(id) && !dropped3.Has(id) {
+                open.Get().Add(id)
+            }
+        }
+        if open.Get().Size() == 0 return true
+        const conn2Now = conn2.Share()
+        const index2Now = index2.Clone()
+        const results3Now = results3.Clone()
+        const dropped3Now = dropped3.Clone()
+        const messages2Now = messages2.Clone()
+        const toCancel2Now = toCancel2.Clone()
+        const done2Now = done2.Clone()
+        const progress2Now = progress2.Clone()
+        const ids3Now = ids3.Clone()
+        const settle2Now = settle2.Clone()
+        const openNow = open.Clone()
+        fibers.Start(fn() void capture($openNow, $conn2Now, $index2Now, $results3Now, $dropped3Now, $messages2Now, $toCancel2Now, $done2Now, $progress2Now, $ids3Now, $settle2Now) {
+            const answer = lettereCall(conn2Now, LettereMailBusName(), LettereMailObjectPath(), LettereMailInterface(), "Status", sinty.VariantTuple1(LettereMailInts(openNow.Get())), 5000) else { return }
+            const st = answer.At(0)
+            for i in range(0, st.Len(), 1) {
+                const id2 = st.At(i).At(0).Int64()
+                const stateValue = st.At(i).At(1).Text()
+                const error = st.At(i).At(2).Text()
+                if !index2Now.Has(id2) || results3Now.Has(id2) || dropped3Now.Has(id2) continue
+                const m2 = messages2Now.At(values.ValueOr<i32>(index2Now.Get(id2), 0))
+                var o = NoMailOutcome()
+                if stateValue == "sent" { o = NewMailOutcome(m2.To(), m2.Subject(), true, "") }
+                if stateValue == "retrying" {
+                    o = NewMailOutcome(m2.To(), m2.Subject(), false, error)
+                    toCancel2Now.Add(id2)
+                }
+                if stateValue == "unknown" { discard dropped3Now.Add(id2) }
+                if !o.IsNull() {
+                    results3Now.Set(id2, o.Clone())
+                    done2Now.Set(done2Now.Get() + 1)
+                    if !progress2Now.IsNull() { progress2Now.Call(done2Now.Get(), ids3Now.Get().Size(), o) }
+                }
+            }
+            for id2 in toCancel2Now.Items() {
+                const conn4 = conn2Now.Share()
+                fibers.Start(fn() void capture($conn4, id2) { LettereMailWithdraw(conn4, id2) })
+            }
+            toCancel2Now.Clear()
+            discard settle2Now.Call()
+        })
+        return true
+    })
+    if !cancel.IsNull() {
+        const ids4 = ids.Clone()
+        const results4 = results.Clone()
+        const dropped4 = dropped.Clone()
+        const conn3 = conn.Share()
+        const settle3 = settle.Clone()
+        stop = cancel.OnRequested(fn() void capture($ids4, $results4, $dropped4, $conn3, $settle3) {
+            const ids4Idle = ids4.Clone()
+            const results4Idle = results4.Clone()
+            const dropped4Idle = dropped4.Clone()
+            const conn3Idle = conn3.Share()
+            const settle3Idle = settle3.Clone()
+            discard sit.AddIdle(200, fn() bool capture($ids4Idle, $results4Idle, $dropped4Idle, $conn3Idle, $settle3Idle) {
+                const open = values.NewVar<cells.List<i64>>(cells.NewList<i64>(fn(value i64) i64 { value }, fn(left i64, right i64) bool { left == right }), fn(value cells.List<i64>) cells.List<i64> { value.Clone() })
+                for id in ids4Idle.Get().Items() {
+                    if !results4Idle.Has(id) && !dropped4Idle.Has(id) {
+                        open.Get().Add(id)
+                    }
+                }
+                if open.Get().Size() == 0 return false
+                const conn3Now = conn3Idle.Share()
+                const dropped4Now = dropped4Idle.Clone()
+                const settle3Now = settle3Idle.Clone()
+                const openNow = open.Clone()
+                fibers.Start(fn() void capture($openNow, $conn3Now, $dropped4Now, $settle3Now) {
+                    const answer = lettereCall(conn3Now, LettereMailBusName(), LettereMailObjectPath(), LettereMailInterface(), "Cancel", sinty.VariantTuple1(LettereMailInts(openNow.Get())), 5000)
+                    match answer {
+                        Ok(found): {
+                            const gone = found.At(0)
+                            for i in range(0, gone.Len(), 1) { discard dropped4Now.Add(gone.At(i).Int64()) }
+                        }
+                        Err(_problem): {}
+                    }
+                    discard settle3Now.Call()
+                })
+                return false
+            })
+        })
+    }
+    if ids.Get().Size() > 0 && results.Size() + dropped.Size() < ids.Get().Size() {
+        waiting.Set(true)
+        fibers.Pause()
+    }
+    for id in toCancel.Items() {
+        LettereMailWithdraw(conn, id)
+    }
+    if poll != 0 {
+        discard sit.RemoveSource(poll)
+    }
+    conn.Unsubscribe(sub)
+    if !cancel.IsNull() && stop != 0 {
+        cancel.DisconnectHandler(stop)
+    }
+    const collected = cells.Handles<MailOutcome>()
+    for id2 in ids.Get().Items() {
+        if results.Has(id2) {
+            collected.Add(values.ValueOr<MailOutcome>(results.Get(id2), NoMailOutcome()))
+        }
+    }
+    return .Ok(collected)
+}
+
+fn LettereMailInts(list cells.List<i64>) sinty.Variant {
+    var made = sinty.NewVariantBuilder("ax")
+    for x in list.Items() { made.Add(sinty.VariantInt64(x)) }
+    made.End()
+}
+
+fn LettereMailWithdraw(conn sinty.Bus, id i64) void {
+    const open = cells.NewList<i64>(fn(value i64) i64 { value }, fn(left i64, right i64) bool { left == right })
+    open.Add(id)
+    discard lettereCall(conn, LettereMailBusName(), LettereMailObjectPath(), LettereMailInterface(), "Cancel", sinty.VariantTuple1(LettereMailInts(open)), 5000)
+}
+
+fn LettereMailReport(outcomes cells.List<MailOutcome>) String {
+    const sb = cells.NewWriter()
+    var ok = 0
+    for o in outcomes.Items() {
+        if o.Sent() {
+            ok += 1
+        }
+    }
+    sb.Append(i18n.Fill2(i18n.TrIn("singularity-publish", "Sent %d of %d messages"), format.I32(ok), format.I32(outcomes.Size())) + "\n\n")
+    for o2 in outcomes.Items() {
+        sb.Append((i18n.TrIn("singularity-publish", "sent") if o2.Sent() else i18n.TrIn("singularity-publish", "failed")) + "\t" + o2.To() + "\t" + (o2.Subject() if o2.Sent() else o2.Error()) + "\n")
+    }
+    return sb.Text()
+}
+
+fn lettereBus(given Option<sinty.Bus>) Result<sinty.Bus, values.Fault> {
+    match given {
+        Some(found): .Ok(found.Share())
+        None: {
+            const session = sinty.SessionBusResult() else problem { return .Err(values.NewFault("GLib.IOError.FAILED", problem)) }
+            .Ok(session)
+        }
+    }
+}
+
+/// Calls a method and pauses the running work until the reply is there. A limit of 0 waits without end.
+fn lettereCall(bus sinty.Bus, name String, path String, interface String, method String, parameters sinty.Variant, limit i32) Result<sinty.Variant, values.Fault> {
+    const answer = cells.NewCell<lettereAnswer>(lettereAnswer { value = .None problem = "" })
+    const kept = answer.Clone()
+    const waiting = fibers.Current()
+    bus.CallWith(name, path, interface, method, parameters, 0, limit if limit > 0 else 2147483647, fn(value Option<sinty.Variant>, problem String) void capture($kept, $waiting) {
+        kept.Edit(fn(&held lettereAnswer) void capture(value, problem) {
+            held.value = .None
+            match value {
+                Some(found): { held.value = .Some(found.Copy()) }
+                None: {}
+            }
+            held.problem = strings.Copy(problem)
+        })
+        waiting.Resume()
+    })
+    fibers.Pause()
+    cells.Change<lettereAnswer, Result<sinty.Variant, values.Fault>>(answer, fn(&held lettereAnswer) Result<sinty.Variant, values.Fault> {
+        const value = replace held.value with .None
+        const found = value else { return .Err(values.NewFault("GLib.DBusError.FAILED", held.problem)) }
+        .Ok(found)
+    })
+}
+
+struct lettereAnswer {
+    value Option<sinty.Variant>
+    problem String
+}

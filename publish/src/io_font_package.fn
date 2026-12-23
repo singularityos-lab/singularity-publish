@@ -1,0 +1,238 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.typeset
+import sinty.values
+import std.text as strings
+
+enum FontLicence {
+    Installable
+    Editable
+    PrintPreview
+    Restricted
+    Unknown
+}
+
+methods FontLicence {
+    fn Value(self) i32 {
+        match self {
+            Installable: 0
+            Editable: 1
+            PrintPreview: 2
+            Restricted: 3
+            Unknown: 4
+        }
+    }
+
+    fn MayCopy(self) bool {
+        return self.Value() != FontLicence.Restricted.Value()
+    }
+
+    fn Label(self) String {
+        match self {
+            Installable: {
+                return i18n.TrIn("singularity-publish", "installable")
+            }
+            Editable: {
+                return i18n.TrIn("singularity-publish", "editable embedding")
+            }
+            PrintPreview: {
+                return i18n.TrIn("singularity-publish", "print and preview embedding")
+            }
+            Restricted: {
+                return i18n.TrIn("singularity-publish", "restricted licence, not copied")
+            }
+            _: {
+                return i18n.TrIn("singularity-publish", "licence not stated")
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn FontLicenceOf(value i32) FontLicence {
+    if value == 1 return FontLicence.Editable
+    if value == 2 return FontLicence.PrintPreview
+    if value == 3 return FontLicence.Restricted
+    if value == 4 return FontLicence.Unknown
+    FontLicence.Installable
+}
+
+struct packagedFontData {
+    family String
+    file String
+    licence FontLicence
+    copied bool
+}
+
+struct PackagedFont implements cells.Handle<PackagedFont> {
+    cell cells.Cell<packagedFontData>
+
+    fn Clone(self) PackagedFont { PackagedFont { cell = self.cell.Clone() } }
+
+    fn Same(self, other PackagedFont) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Family(self) String { cells.Read(self.cell, fn(data packagedFontData) String { strings.Copy(data.family) }) }
+
+    fn SetFamily(self, value String) void { self.cell.Edit(fn(&data packagedFontData) void capture(value) { data.family = strings.Copy(value) }) }
+
+    fn File(self) String { cells.Read(self.cell, fn(data packagedFontData) String { strings.Copy(data.file) }) }
+
+    fn SetFile(self, value String) void { self.cell.Edit(fn(&data packagedFontData) void capture(value) { data.file = strings.Copy(value) }) }
+
+    fn Licence(self) FontLicence { cells.Read(self.cell, fn(data packagedFontData) FontLicence { data.licence }) }
+
+    fn SetLicence(self, value FontLicence) void { self.cell.Edit(fn(&data packagedFontData) void capture(value) { data.licence = value }) }
+
+    fn Copied(self) bool { cells.Read(self.cell, fn(data packagedFontData) bool { data.copied }) }
+
+    fn SetCopied(self, value bool) void { self.cell.Edit(fn(&data packagedFontData) void capture(value) { data.copied = value }) }
+}
+
+fn NoPackagedFont() PackagedFont { PackagedFont { cell = cells.NullCell<packagedFontData>() } }
+
+fn packagedFontFields() packagedFontData {
+
+    packagedFontData {
+        family = ""
+        file = ""
+        licence = FontLicence.Installable
+        copied = false
+    }
+}
+
+fn freshPackagedFont() PackagedFont {
+
+    PackagedFont { cell = cells.NewCell(packagedFontFields()) }
+}
+
+fn NewPackagedFont(family String, file String, licence FontLicence) PackagedFont {
+    const made = freshPackagedFont()
+    made.SetFamily(strings.Copy(family))
+    made.SetFile(strings.Copy(file))
+    made.SetLicence(licence)
+    made
+}
+
+struct fontPackagerData {
+    made bool
+}
+
+struct FontPackager implements cells.Handle<FontPackager> {
+    cell cells.Cell<fontPackagerData>
+
+    fn Clone(self) FontPackager { FontPackager { cell = self.cell.Clone() } }
+
+    fn Same(self, other FontPackager) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFontPackager() FontPackager { FontPackager { cell = cells.NullCell<fontPackagerData>() } }
+
+fn fontPackagerFields() fontPackagerData {
+
+    fontPackagerData {
+        made = true
+    }
+}
+
+fn freshFontPackager() FontPackager {
+
+    FontPackager { cell = cells.NewCell(fontPackagerFields()) }
+}
+
+fn NewFontPackager() FontPackager {
+    const made = freshFontPackager()
+    made
+}
+
+fn FontPackagerBe16(d values.Octets, o i32) u16 {
+    if o < 0 || o + 2 > d.Size() return 0
+    return values.UshortOfU32((u32.From(d.At(o)) << 8) | u32.From(d.At(o + 1)))
+}
+
+fn FontPackagerBe32(d values.Octets, o i32) u32 {
+    if o < 0 || o + 4 > d.Size() return 0
+    return (((u32.From(d.At(o)) << 24) | (u32.From(d.At(o + 1)) << 16)) | (u32.From(d.At(o + 2)) << 8)) | u32.From(d.At(o + 3))
+}
+
+fn FontPackagerLicenceOf(d values.Octets) FontLicence {
+    if d.Size() < 12 return FontLicence.Unknown
+    var start = 0
+    if i32.From(d.At(0)) == 116 && i32.From(d.At(1)) == 116 && i32.From(d.At(2)) == 99 && i32.From(d.At(3)) == 102 {
+        start = values.IntOfU32(FontPackagerBe32(d, 12))
+    }
+    const n = i32.From(FontPackagerBe16(d, start + 4))
+    var i = 0
+    while i < n && i < 512 {
+        const rec = start + 12 + i * 16
+        if rec + 16 > d.Size() break
+        if i32.From(d.At(rec)) == 79 && i32.From(d.At(rec + 1)) == 83 && i32.From(d.At(rec + 2)) == 47 && i32.From(d.At(rec + 3)) == 50 {
+            const off = values.IntOfU32(FontPackagerBe32(d, rec + 8))
+            if off + 10 > d.Size() return FontLicence.Unknown
+            const fs = FontPackagerBe16(d, off + 8)
+            if (i32.From(fs) & 0x0008) != 0 return FontLicence.Editable
+            if (i32.From(fs) & 0x0004) != 0 return FontLicence.PrintPreview
+            if (i32.From(fs) & 0x0002) != 0 return FontLicence.Restricted
+            return FontLicence.Installable
+        }
+        i += 1
+    }
+    return FontLicence.Unknown
+}
+
+fn FontPackagerFilesFor(family String) cells.List<String> { typeset.FamilyFiles(family) }
+
+fn FontPackagerCollect(families cells.List<String>, destDir String) cells.List<PackagedFont> {
+    const result = cells.Handles<PackagedFont>()
+    discard values.MakeDirectories(destDir)
+    for fam in families.Items() {
+        for file in FontPackagerFilesFor(fam).Items() {
+            var data = values.NoOctets()
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = values.ReadFile(file) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                data = got.Clone()
+                break
+            }
+            match failure {
+                Some(e): {
+                    continue
+                }
+                None: {}
+            }
+            const pf = NewPackagedFont(fam, file, FontPackagerLicenceOf(data))
+            if pf.Licence().MayCopy() {
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    const done = values.WriteFile(values.JoinPath([strings.Copy(destDir), values.BaseName(file)]), data) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    discard done
+                    pf.SetCopied(true)
+                    break
+                }
+                match failure2 {
+                    Some(e): {
+                        pf.SetCopied(false)
+                    }
+                    None: {}
+                }
+            }
+            result.Add(pf.Clone())
+        }
+    }
+    return result
+}

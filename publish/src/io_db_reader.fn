@@ -1,0 +1,177 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.sqlite
+import sinty.values
+import std.format
+import std.text as strings
+
+struct dbReaderData {
+    made bool
+}
+
+struct DbReader implements cells.Handle<DbReader> {
+    cell cells.Cell<dbReaderData>
+
+    fn Clone(self) DbReader { DbReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other DbReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoDbReader() DbReader { DbReader { cell = cells.NullCell<dbReaderData>() } }
+
+fn dbReaderFields() dbReaderData {
+
+    dbReaderData {
+        made = true
+    }
+}
+
+fn freshDbReader() DbReader {
+
+    DbReader { cell = cells.NewCell(dbReaderFields()) }
+}
+
+fn NewDbReader() DbReader {
+    const made = freshDbReader()
+    made
+}
+
+fn DbReaderAvailable() bool {
+    return true
+}
+
+fn DbReaderIsReadOnlyQuery(sql String) bool {
+    var s = values.Down(cells.Strip(sql))
+    while strings.EndsWith(s, ";") {
+        s = cells.Strip(cells.Substring(s, 0, cells.Length(s) - 1))
+    }
+    if strings.Contains(s, ";") return false
+    if !strings.StartsWith(s, "select") && !strings.StartsWith(s, "with") return false
+    for bad in cells.TextsOf(["insert ", "update ", "delete ", "drop ", "alter ", "create ", "attach ", "detach ", "pragma ", "replace ", "vacuum"]).Items() {
+        if strings.Contains(s, bad) return false
+    }
+    return true
+}
+
+fn DbReaderOpenRo(path String) Result<sqlite.Database, values.Fault> {
+    if !values.IsRegularFile(path) {
+        return .Err(values.NewFault("GLib.FileError.NOENT", i18n.Fill1(i18n.TrIn("singularity-publish", "The database \"%s\" does not exist."), path)))
+    }
+    var db = sqlite.NilDatabase()
+    var made = sqlite.NilDatabase()
+    const code = sqlite.OpenV2(path, &made, sqlite.OpenReadOnly(), "")
+    db = made.Clone()
+    const rc = code
+    if rc != sqlite.Ok() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "The database could not be opened: %s"), (db.Errmsg() if !db.IsNil() else format.I32(rc)))))
+    }
+    discard db.BusyTimeout(2000)
+    return .Ok(db)
+}
+
+fn DbReaderCell(st sqlite.Statement, i i32) String {
+    const subject = st.ColumnType(i)
+    if subject == sqlite.Null() return ""
+    if subject == sqlite.Integer() return format.I64(st.ColumnInt64(i))
+    if subject == sqlite.Float() {
+        const v = st.ColumnDouble(i)
+        return values.Fixed(v, 0) if v == numeric.Floor(v) && numeric.Abs(v) < 1e15 else values.General(v, 10)
+    }
+    if subject == sqlite.Blob() return i18n.TrIn("singularity-publish", "(binary data)")
+    return cells.Or(st.ColumnText(i), "")
+}
+
+fn DbReaderRun(db sqlite.Database, sql String) Result<DataTable, values.Fault> {
+    var st = sqlite.NilStatement()
+    var made = sqlite.NilStatement()
+    const code = db.PrepareV2(sql, &made)
+    st = made.Clone()
+    var rc = code
+    if rc != sqlite.Ok() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "The query failed: %s"), db.Errmsg())))
+    }
+    const t = NewDataTable()
+    const n = st.ColumnCount()
+    for i in range(0, n, 1) {
+        const found = st.ColumnName(i)
+        const name = strings.Copy(found) if !false else i18n.Fill1(i18n.TrIn("singularity-publish", "Field %d"), format.I32(i + 1))
+        var unique = strings.Copy(name)
+        var k = 2
+        while t.Fields().Contains(unique) {
+            const before = k
+            k += 1
+            unique = name + " " + format.I32(before)
+        }
+        t.Fields().Add(strings.Copy(unique))
+    }
+    var guard = 0
+    while true {
+        rc = st.Step()
+        var holds = rc == sqlite.Row()
+        if holds {
+            const before = guard
+            guard += 1
+            holds = before < 200000
+        }
+        if !holds break
+        const rec = cells.Texts()
+        for i in range(0, n, 1) {
+            rec.Add(DbReaderCell(st, i))
+        }
+        t.Records().Add(rec.Clone())
+    }
+    if rc != sqlite.Done() && rc != sqlite.Row() {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "The query failed: %s"), db.Errmsg())))
+    }
+    return .Ok(t)
+}
+
+fn DbReaderQuoteIdent(name String) String {
+    return "\"" + values.Replaced(name, "\"", "\"\"") + "\""
+}
+
+fn DbReaderTables(path String) Result<cells.List<String>, values.Fault> {
+    const l = cells.Texts()
+    const got = DbReaderOpenRo(path) else fault { return .Err(fault) }
+    const db = got.Clone()
+    const got2 = DbReaderRun(db, "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name") else fault { return .Err(fault) }
+    const t = got2.Clone()
+    for rec in t.Records().Items() {
+        l.Add(rec.At(0))
+    }
+    return .Ok(l)
+}
+
+fn DbReaderReadTable(path String, table String) Result<DataTable, values.Fault> {
+    const got = DbReaderOpenRo(path) else fault { return .Err(fault) }
+    const db = got.Clone()
+    var found = false
+    const got2 = DbReaderTables(path) else fault { return .Err(fault) }
+    for n in got2.Items() {
+        if n == table {
+            found = true
+        }
+    }
+    if !found {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "There is no table named \"%s\"."), table)))
+    }
+    const got3 = DbReaderRun(db, "SELECT * FROM " + DbReaderQuoteIdent(table)) else fault { return .Err(fault) }
+    return .Ok(got3.Clone())
+}
+
+fn DbReaderQuery(path String, sql String) Result<DataTable, values.Fault> {
+    if !DbReaderIsReadOnlyQuery(sql) {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "Only a single SELECT query is allowed.")))
+    }
+    const got = DbReaderOpenRo(path) else fault { return .Err(fault) }
+    const db = got.Clone()
+    const got2 = DbReaderRun(db, sql) else fault { return .Err(fault) }
+    return .Ok(got2.Clone())
+}

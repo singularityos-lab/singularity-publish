@@ -1,0 +1,244 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+struct inddPreviewData {
+    title String
+    creatorTool String
+    pages i32
+    width f64
+    height f64
+    thumbnails cells.List<values.Octets>
+}
+
+struct InddPreview implements cells.Handle<InddPreview> {
+    cell cells.Cell<inddPreviewData>
+
+    fn Clone(self) InddPreview { InddPreview { cell = self.cell.Clone() } }
+
+    fn Same(self, other InddPreview) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data inddPreviewData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data inddPreviewData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn CreatorTool(self) String { cells.Read(self.cell, fn(data inddPreviewData) String { strings.Copy(data.creatorTool) }) }
+
+    fn SetCreatorTool(self, value String) void { self.cell.Edit(fn(&data inddPreviewData) void capture(value) { data.creatorTool = strings.Copy(value) }) }
+
+    fn Pages(self) i32 { cells.Read(self.cell, fn(data inddPreviewData) i32 { data.pages }) }
+
+    fn SetPages(self, value i32) void { self.cell.Edit(fn(&data inddPreviewData) void capture(value) { data.pages = value }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data inddPreviewData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data inddPreviewData) void capture(value) { data.width = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data inddPreviewData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data inddPreviewData) void capture(value) { data.height = value }) }
+
+    fn Thumbnails(self) cells.List<values.Octets> { cells.Read(self.cell, fn(data inddPreviewData) cells.List<values.Octets> { data.thumbnails.Clone() }) }
+
+    fn SetThumbnails(self, value cells.List<values.Octets>) void { self.cell.Edit(fn(&data inddPreviewData) void capture(value) { data.thumbnails = value.Clone() }) }
+
+    fn ToPublication(self) Publication {
+        const s = NewDocSettings()
+        if self.Width() > 0.0 && self.Height() > 0.0 {
+            s.SetWidth(self.Width())
+            s.SetHeight(self.Height())
+        }
+        s.SetMargins(0.0)
+        const n = numeric.MaxInt(1, numeric.MaxInt(self.Pages(), self.Thumbnails().Size() - 1 if self.Thumbnails().Size() > 1 else self.Thumbnails().Size()))
+        const p = PublicationCreate(s, n)
+        p.Meta().SetTitle(self.Title())
+        const layer = p.Layers().At(0)
+        layer.SetName(i18n.TrIn("singularity-publish", "InDesign Preview"))
+        const pagethumbs = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+        if self.Thumbnails().Size() > 1 {
+            for i in range(1, self.Thumbnails().Size(), 1) {
+                pagethumbs.Add(self.Thumbnails().At(i))
+            }
+        } else {
+            pagethumbs.AddAll(self.Thumbnails())
+        }
+        var i = 0
+        while i < n && i < pagethumbs.Size() {
+            const im = NewImageFrame()
+            im.base.SetIdValue(p.NextId())
+            im.SetMedia(p.AddMedia(pagethumbs.At(i), "indd-page-" + format.I32(i + 1) + ".jpg"))
+            im.base.SetX(0.0)
+            im.base.SetY(0.0)
+            im.base.SetW(s.Width())
+            im.base.SetH(s.Height())
+            im.SetFit(FitMode.Fit)
+            im.base.SetLocked(true)
+            im.base.SetLayer(layer.IdValue())
+            im.base.SetAltText(i18n.Fill1(i18n.TrIn("singularity-publish", "Preview of page %d of the InDesign document"), format.I32(i + 1)))
+            p.Pages().At(i).Items().Add(im.base.Clone())
+            i += 1
+        }
+        return p
+    }
+
+    fn Note(self) String {
+        return i18n.TrIn("singularity-publish", "InDesign documents (.indd) use a closed format. Publish shows the page previews stored inside the file. To edit the layout, open the document in InDesign and choose File, Save a Copy, InDesign Markup (IDML), then open the .idml file here.")
+    }
+}
+
+fn NoInddPreview() InddPreview { InddPreview { cell = cells.NullCell<inddPreviewData>() } }
+
+fn inddPreviewFields() inddPreviewData {
+
+    inddPreviewData {
+        title = ""
+        creatorTool = ""
+        pages = 0
+        width = 0.0
+        height = 0.0
+        thumbnails = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    }
+}
+
+fn freshInddPreview() InddPreview {
+
+    InddPreview { cell = cells.NewCell(inddPreviewFields()) }
+}
+
+fn NewInddPreview() InddPreview {
+    const made = freshInddPreview()
+    made
+}
+
+@threadlocal
+var inddPreviewSignatureKept values.Octets = values.OctetsOfInts([0x06, 0x06, 0xED, 0xF5, 0xD8, 0x1D, 0x46, 0xE5, 0xBD, 0x31, 0xEF, 0xE7, 0xFE, 0x74, 0xB7, 0x1D])
+
+fn InddPreviewSignature() values.Octets { inddPreviewSignatureKept.With(fn(value values.Octets) values.Octets { value.Clone() }) }
+
+fn InddPreviewIsIndd(d values.Octets) bool {
+    if d.Size() < InddPreviewSignature().Size() return false
+    for i in range(0, InddPreviewSignature().Size(), 1) {
+        if i32.From(d.At(i)) != i32.From(InddPreviewSignature().At(i)) return false
+    }
+    return true
+}
+
+fn InddPreviewFind(d values.Octets, needle String, from i32) i32 {
+    const n = values.OctetsOfText(needle)
+    var i = numeric.MaxInt(0, from)
+    while i + n.Size() <= d.Size() {
+        if i32.From(d.At(i)) != i32.From(n.At(0)) {
+            i += 1
+            continue
+        }
+        var ok = true
+        for k in range(1, n.Size(), 1) {
+            if i32.From(d.At(i + k)) != i32.From(n.At(k)) {
+                ok = false
+                break
+            }
+        }
+        if ok return i
+        i += 1
+    }
+    return -1
+}
+
+fn InddPreviewTagText(xml String, tag String) Option<String> {
+    const a = cells.IndexOf(xml, "<" + tag, 0)
+    if a < 0 return .None
+    const s = cells.IndexOf(xml, ">", a)
+    const e = cells.IndexOf(xml, "</" + tag + ">", s)
+    if s < 0 || e < 0 return .None
+    var inner = cells.Substring(xml, s + 1, e - s - 1)
+    const li = cells.IndexOf(inner, "<rdf:li", 0)
+    if li >= 0 {
+        const ls = cells.IndexOf(inner, ">", li)
+        const le = cells.IndexOf(inner, "</rdf:li>", ls)
+        if ls >= 0 && le > ls {
+            inner = cells.Substring(inner, ls + 1, le - ls - 1)
+        }
+    }
+    return .Some(cells.Strip(inner))
+}
+
+fn InddPreviewUnescape(s String) String {
+    return values.Replaced(values.Replaced(values.Replaced(values.Replaced(values.Replaced(values.Replaced(values.Replaced(s, "&#xA;", ""), "&#xa;", ""), "&#10;", ""), "&amp;", "&"), "&lt;", "<"), "&gt;", ">"), "&quot;", "\"")
+}
+
+fn InddPreviewRead(d values.Octets) Result<InddPreview, values.Fault> {
+    if !InddPreviewIsIndd(d) {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not an InDesign document.")))
+    }
+    const r = NewInddPreview()
+    var a = InddPreviewFind(d, "<x:xmpmeta", 0)
+    while a >= 0 {
+        const e = InddPreviewFind(d, "</x:xmpmeta>", a)
+        if e < 0 break
+        const sb = cells.NewWriter()
+        sb.Append(cells.Substring(d.Slice(a, e + 12).Text(), 0, e + 12 - a))
+        const xml = values.ValidText(sb.Text())
+        if r.Title() == "" {
+            r.SetTitle(InddPreviewUnescape(cells.Or(InddPreviewTagText(xml, "dc:title"), "")))
+        }
+        if r.CreatorTool() == "" {
+            r.SetCreatorTool(InddPreviewUnescape(cells.Or(InddPreviewTagText(xml, "xmp:CreatorTool"), "")))
+        }
+        const np = InddPreviewTagText(xml, "xmpTPg:NPages")
+        if !np.IsNone() && r.Pages() == 0 {
+            r.SetPages(numeric.ParseInt(cells.OrEmpty(np)))
+        }
+        const ms = cells.IndexOf(xml, "<xmpTPg:MaxPageSize", 0)
+        if ms >= 0 && r.Width() == 0.0 {
+            const blk = cells.Substring(xml, ms, -1)
+            const w = UnitsParseNum(.Some(cells.Or(InddPreviewTagText(blk, "stDim:w"), "0")), 0.0)
+            const h = UnitsParseNum(.Some(cells.Or(InddPreviewTagText(blk, "stDim:h"), "0")), 0.0)
+            const unit = values.Down(cells.Or(InddPreviewTagText(blk, "stDim:unit"), "Points"))
+            const f = UnitsPtPerMm() if strings.StartsWith(unit, "mil") else f64.From(72 if strings.StartsWith(unit, "inch") else 1)
+            r.SetWidth(w * f)
+            r.SetHeight(h * f)
+        }
+        var k = 0
+        while true {
+            k = cells.IndexOf(xml, "<xmpGImg:image>", k)
+            if !(k >= 0) break
+            const ke = cells.IndexOf(xml, "</xmpGImg:image>", k)
+            if ke < 0 break
+            const b64 = cells.Strip(values.Replaced(values.Replaced(InddPreviewUnescape(cells.Substring(xml, k + 15, ke - k - 15)), "\n", ""), "\r", ""))
+            const img = values.DecodeBase64(b64)
+            if img.Size() > 4 && i32.From(img.At(0)) == 0xFF && i32.From(img.At(1)) == 0xD8 {
+                r.Thumbnails().Add(img.Copy())
+            }
+            k = ke
+        }
+        a = InddPreviewFind(d, "<x:xmpmeta", e)
+    }
+    return .Ok(r)
+}
+
+fn InddPreviewSynthesize(title String, pages i32, wPt f64, hPt f64, jpegs cells.List<values.Octets>) values.Octets {
+    const b = values.NewOctets(0)
+    b.AddAll(InddPreviewSignature())
+    b.AddAll(values.NewOctets(256))
+    const x = cells.NewWriter()
+    x.Append("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF><rdf:Description>")
+    x.Append("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + cells.EscapeMarkup(title) + "</rdf:li></rdf:Alt></dc:title>")
+    x.Append("<xmp:CreatorTool>Adobe InDesign 19.0</xmp:CreatorTool><xmpTPg:NPages>" + format.I32(pages) + "</xmpTPg:NPages>")
+    x.Append("<xmpTPg:MaxPageSize><stDim:w>" + values.General(wPt, 6) + "</stDim:w><stDim:h>" + values.General(hPt, 6) + "</stDim:h><stDim:unit>Points</stDim:unit></xmpTPg:MaxPageSize>")
+    for j in jpegs.Items() {
+        x.Append("<xmpGImg:image>" + values.Replaced(values.EncodeBase64(j), "\n", "&#xA;") + "</xmpGImg:image>")
+    }
+    x.Append("</rdf:Description></rdf:RDF></x:xmpmeta>")
+    b.AddAll(values.OctetsOfText(x.Text()))
+    b.AddAll(values.NewOctets(128))
+    return b.Clone()
+}

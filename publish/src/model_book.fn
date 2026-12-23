@@ -1,0 +1,516 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import std.format
+import std.text as strings
+
+struct bookEntryData {
+    path String
+    include bool
+}
+
+struct BookEntry implements cells.Handle<BookEntry> {
+    cell cells.Cell<bookEntryData>
+
+    fn Clone(self) BookEntry { BookEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other BookEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data bookEntryData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data bookEntryData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Include(self) bool { cells.Read(self.cell, fn(data bookEntryData) bool { data.include }) }
+
+    fn SetInclude(self, value bool) void { self.cell.Edit(fn(&data bookEntryData) void capture(value) { data.include = value }) }
+}
+
+fn NoBookEntry() BookEntry { BookEntry { cell = cells.NullCell<bookEntryData>() } }
+
+fn bookEntryFields() bookEntryData {
+
+    bookEntryData {
+        path = ""
+        include = true
+    }
+}
+
+fn freshBookEntry() BookEntry {
+
+    BookEntry { cell = cells.NewCell(bookEntryFields()) }
+}
+
+fn NewBookEntry(path String) BookEntry {
+    const made = freshBookEntry()
+    made.SetPath(strings.Copy(path))
+    made
+}
+
+struct bookData {
+    path String
+    name String
+    docs cells.List<BookEntry>
+    styleSource i32
+    continuous bool
+}
+
+struct Book implements cells.Handle<Book> {
+    cell cells.Cell<bookData>
+
+    fn Clone(self) Book { Book { cell = self.cell.Clone() } }
+
+    fn Same(self, other Book) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data bookData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data bookData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data bookData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data bookData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Docs(self) cells.List<BookEntry> { cells.Read(self.cell, fn(data bookData) cells.List<BookEntry> { data.docs.Clone() }) }
+
+    fn SetDocs(self, value cells.List<BookEntry>) void { self.cell.Edit(fn(&data bookData) void capture(value) { data.docs = value.Clone() }) }
+
+    fn StyleSource(self) i32 { cells.Read(self.cell, fn(data bookData) i32 { data.styleSource }) }
+
+    fn SetStyleSource(self, value i32) void { self.cell.Edit(fn(&data bookData) void capture(value) { data.styleSource = value }) }
+
+    fn Continuous(self) bool { cells.Read(self.cell, fn(data bookData) bool { data.continuous }) }
+
+    fn SetContinuous(self, value bool) void { self.cell.Edit(fn(&data bookData) void capture(value) { data.continuous = value }) }
+
+    fn Relative(self, docPath String) String {
+        const dir = values.DirectoryName(self.Path())
+        if dir != "" && strings.StartsWith(docPath, dir + "/") return cells.Substring(docPath, cells.Length(dir) + 1, -1)
+        return strings.Copy(docPath)
+    }
+
+    fn Save(self) Result<bool, values.Fault> {
+        const x = NewXmlOut(true)
+        discard x.Start("book").A("name", self.Name()).Ai("style-source", i64.From(self.StyleSource())).Ai("continuous", 1 if self.Continuous() else 0)
+        for e in self.Docs().Items() {
+            discard x.Start("document").A("path", self.Relative(e.Path())).Ai("include", 1 if e.Include() else 0).End()
+        }
+        discard x.End()
+        const done = values.WriteFile(self.Path(), values.OctetsOfText(x.Finish())) else fault { return .Err(fault) }
+        discard done
+        .Ok(true)
+    }
+
+    fn OpenDoc(self, i i32) Result<Publication, values.Fault> {
+        var data = values.NoOctets()
+        const got = values.ReadFile(self.Docs().At(i).Path()) else fault { return .Err(fault) }
+        data = got.Clone()
+        const got2 = NativeFormatRead(data) else fault { return .Err(fault) }
+        const p = got2.Clone()
+        p.SetBaseDir(values.DirectoryName(self.Docs().At(i).Path()))
+        return .Ok(p)
+    }
+
+    fn SaveDoc(self, i i32, p Publication) Result<bool, values.Fault> {
+        const got = NativeFormatWrite(p, true) else fault { return .Err(fault) }
+        const done = values.WriteFile(self.Docs().At(i).Path(), got) else fault { return .Err(fault) }
+        discard done
+        .Ok(true)
+    }
+
+    fn Included(self) cells.List<i32> {
+        const l = cells.Ints()
+        for i in range(0, self.Docs().Size(), 1) {
+            if self.Docs().At(i).Include() {
+                l.Add(i)
+            }
+        }
+        return l
+    }
+
+    fn Paginate(self) Result<i32, values.Fault> {
+        var next = 1
+        for i in self.Included().Items() {
+            const got = self.OpenDoc(i) else fault { return .Err(fault) }
+            const p = got.Clone()
+            if p.Sections().Size() == 0 {
+                p.Sections().Add(NewSection(0))
+            }
+            const first = p.Sections().At(0)
+            if self.Continuous() {
+                first.SetStartNumber(next)
+                first.SetContinueNumbering(false)
+            }
+            const done = self.SaveDoc(i, p) else fault { return .Err(fault) }
+            discard done
+            next = (next if self.Continuous() else 1) + p.Pages().Size()
+        }
+        return .Ok(next - 1)
+    }
+
+    fn SyncStyles(self) Result<i32, values.Fault> {
+        if self.StyleSource() < 0 || self.StyleSource() >= self.Docs().Size() return .Ok(0)
+        const got = self.OpenDoc(self.StyleSource()) else fault { return .Err(fault) }
+        const src = got.Clone()
+        var done = 0
+        var i = 0
+        while i < self.Docs().Size() {
+            if i == self.StyleSource() || !self.Docs().At(i).Include() {
+                i += 1
+                continue
+            }
+            const got2 = self.OpenDoc(i) else fault { return .Err(fault) }
+            const p = got2.Clone()
+            discard BookCopyStyles(src, p)
+            discard TableStylesUpdateAll(p)
+            const done2 = self.SaveDoc(i, p) else fault { return .Err(fault) }
+            discard done2
+            done += 1
+            i += 1
+        }
+        return .Ok(done)
+    }
+
+    fn Combine(self) Result<Publication, values.Fault> {
+        const list = self.Included()
+        if list.Size() == 0 {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The book has no documents to include.")))
+        }
+        const got = self.OpenDoc(list.At(0)) else fault { return .Err(fault) }
+        const first = got.Clone()
+        const all = first.Duplicate()
+        all.SetBaseDir(first.BaseDir())
+        for k in range(1, list.Size(), 1) {
+            const got2 = self.OpenDoc(list.At(k)) else fault { return .Err(fault) }
+            const p = got2.Clone()
+            BookFixLinks(p)
+            BookAppend(all, p, "B" + format.I32(k) + ".")
+        }
+        all.Sections().Sort(fn(a Section, b Section) i32 {
+            a.StartPage() - b.StartPage()
+        })
+        if self.Name() != "" {
+            all.Meta().SetTitle(self.Name())
+        }
+        return .Ok(all)
+    }
+
+    fn GenerateToc(self, target i32, s TocSettings) Result<i32, values.Fault> {
+        const got = self.Combine() else fault { return .Err(fault) }
+        const all = got.Clone()
+        const cache = NewLayoutCache(all, -1)
+        const probe = s.Duplicate()
+        probe.SetStory(-1)
+        const entries = TocCollect(all, probe, cache)
+        const got2 = self.OpenDoc(target) else fault { return .Err(fault) }
+        const p = got2.Clone()
+        if s.Story() == 0 || !p.Stories().Has(s.Story()) || p.ThreadFrames(s.Story()).Size() == 0 {
+            const pg = p.AddPage(0, p.Pages().At(0).Master() if p.Pages().Size() > 0 else "")
+            const m = p.MarginRect(0)
+            const frame = p.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
+            frame.base.SetName(i18n.TrIn("singularity-publish", "Contents"))
+            s.SetStory(frame.Story())
+        }
+        const frame = TocFrameOf(p, s.Story())
+        const width = frame.base.W() - frame.InsetLeft() - frame.InsetRight() if !frame.IsNull() else 300.0
+        const labels = cells.Handles<TocEntry>()
+        for e in entries.Items() {
+            labels.Add(e.Clone())
+        }
+        TocFillStory(all, s, p.Story(s.Story()), labels, width)
+        BookCopyMissingStyles(all, p)
+        p.SetToc(s.Clone())
+        const done = self.SaveDoc(target, p) else fault { return .Err(fault) }
+        discard done
+        return .Ok(entries.Size())
+    }
+
+    fn GenerateIndex(self, target i32, s IndexSettings) Result<i32, values.Fault> {
+        const got = self.Combine() else fault { return .Err(fault) }
+        const all = got.Clone()
+        const cache = NewLayoutCache(all, -1)
+        const root = IndexBuilderCollect(all, cache, -1)
+        const got2 = self.OpenDoc(target) else fault { return .Err(fault) }
+        const p = got2.Clone()
+        if s.Story() == 0 || !p.Stories().Has(s.Story()) || p.ThreadFrames(s.Story()).Size() == 0 {
+            const pg = p.AddPage(-1, p.Pages().At(p.Pages().Size() - 1).Master() if p.Pages().Size() > 0 else "")
+            const pi = p.Pages().IndexOf(pg)
+            const m = p.MarginRect(pi)
+            const frame = p.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
+            frame.SetColumns(2)
+            frame.base.SetName(i18n.TrIn("singularity-publish", "Index"))
+            s.SetStory(frame.Story())
+        }
+        IndexBuilderFill(all, s, p.Story(s.Story()), root)
+        BookCopyMissingStyles(all, p)
+        p.SetIndex(s.Clone())
+        const done = self.SaveDoc(target, p) else fault { return .Err(fault) }
+        discard done
+        return .Ok(root.Children().Size())
+    }
+
+    fn ExportPdf(self, outPath String, opts ExportOptions) Result<i32, values.Fault> {
+        const got = self.Combine() else fault { return .Err(fault) }
+        const all = got.Clone()
+        const got2 = NewExporter(all, opts).ExportPdf(outPath) else fault { return .Err(fault) }
+        return .Ok(got2)
+    }
+}
+
+fn NoBook() Book { Book { cell = cells.NullCell<bookData>() } }
+
+fn bookFields() bookData {
+
+    bookData {
+        path = ""
+        name = ""
+        docs = cells.Handles<BookEntry>()
+        styleSource = 0
+        continuous = true
+    }
+}
+
+fn freshBook() Book {
+
+    Book { cell = cells.NewCell(bookFields()) }
+}
+
+fn NewBook() Book {
+    const made = freshBook()
+    made
+}
+
+fn BookExtension() String { "spbook" }
+
+fn BookLoad(path String) Result<Book, values.Fault> {
+    var text Option<String> = .None
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    text = .Some(got.Text())
+    const got2 = XmlInParse(cells.OrEmpty(text)) else fault { return .Err(fault) }
+    const doc = got2.Clone()
+    const b = NewBook()
+    b.SetPath(strings.Copy(path))
+    const root = doc.Root()
+    if root.Name() != "book" {
+        return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "This is not a Publish book.")))
+    }
+    b.SetName(cells.Or(XmlInAttr(root, "name"), ""))
+    b.SetStyleSource(XmlInIntAttr(root, "style-source", 0))
+    b.SetContinuous(XmlInIntAttr(root, "continuous", 1) == 1)
+    for dn in XmlInElements(root, .Some("document")).Items() {
+        const rel = cells.Or(XmlInAttr(dn, "path"), "")
+        if rel == "" continue
+        const e = NewBookEntry(strings.Copy(rel) if strings.StartsWith(rel, "/") else values.JoinPath([values.DirectoryName(path), strings.Copy(rel)]))
+        e.SetInclude(XmlInIntAttr(dn, "include", 1) == 1)
+        b.Docs().Add(e.Clone())
+    }
+    return .Ok(b)
+}
+
+fn BookCopyStyles(src Publication, dst Publication) i32 {
+    var n = 0
+    for ps in src.Styles().Paragraph().Items() {
+        const old = dst.Styles().FindParagraph(ps.Name())
+        if !old.IsNull() {
+            dst.Styles().Paragraph().Set(dst.Styles().Paragraph().IndexOf(old), ps.Duplicate())
+        } else {
+            dst.Styles().Paragraph().Add(ps.Duplicate())
+        }
+        n += 1
+    }
+    for cs in src.Styles().Character().Items() {
+        const old = dst.Styles().FindCharacter(cs.Name())
+        if !old.IsNull() {
+            dst.Styles().Character().Set(dst.Styles().Character().IndexOf(old), cs.Duplicate())
+        } else {
+            dst.Styles().Character().Add(cs.Duplicate())
+        }
+        n += 1
+    }
+    for sw in src.Swatches().Items() {
+        const old = dst.Swatch(sw.Name())
+        if !old.IsNull() {
+            dst.Swatches().Set(dst.Swatches().IndexOf(old), sw.Duplicate())
+        } else {
+            dst.Swatches().Add(sw.Duplicate())
+        }
+        n += 1
+    }
+    for os in src.ObjectStyles().Items() {
+        const old = dst.ObjectStyle(os.Name())
+        if !old.IsNull() {
+            dst.ObjectStyles().Set(dst.ObjectStyles().IndexOf(old), os.Duplicate())
+        } else {
+            dst.ObjectStyles().Add(os.Duplicate())
+        }
+        n += 1
+    }
+    for cs2 in src.CellStyles().Items() {
+        const old = TableStylesFindCell(dst, cs2.Name())
+        if !old.IsNull() {
+            dst.CellStyles().Set(dst.CellStyles().IndexOf(old), cs2.Duplicate())
+        } else {
+            dst.CellStyles().Add(cs2.Duplicate())
+        }
+        n += 1
+    }
+    for ts in src.TableStyles().Items() {
+        const old = TableStylesFindTable(dst, ts.Name())
+        if !old.IsNull() {
+            dst.TableStyles().Set(dst.TableStyles().IndexOf(old), ts.Duplicate())
+        } else {
+            dst.TableStyles().Add(ts.Duplicate())
+        }
+        n += 1
+    }
+    return n
+}
+
+fn BookRemap(src Publication, dst Publication, it Item, ids cells.Map<i32, i32>, storyIds cells.Map<i32, i32>) void {
+    const old = it.IdValue()
+    it.SetIdValue(dst.NextId())
+    ids.Set(old, it.IdValue())
+    const t = it.AsTextFrame()
+    if !t.IsNull() {
+        if !storyIds.Has(t.Story()) {
+            storyIds.Set(t.Story(), dst.NextId())
+        }
+        t.SetStory(values.ValueOr<i32>(storyIds.Get(t.Story()), 0))
+    }
+    const tb = it.AsTableItem()
+    if !tb.IsNull() {
+        for row in tb.Cells().Items() {
+            for c in row.Items() {
+                c.Story().SetIdValue(dst.NextId())
+            }
+        }
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            BookRemap(src, dst, c, ids, storyIds)
+        }
+    }
+}
+
+fn BookAppend(dst Publication, src Publication, masterPrefix String) void {
+    const ids = cells.IntMap<i32>(fn(value i32) i32 { value })
+    const storyIds = cells.IntMap<i32>(fn(value i32) i32 { value })
+    const masters = cells.TextTable()
+    for m in src.Masters().Items() {
+        const nm = m.Duplicate()
+        nm.SetIdValue(masterPrefix + m.IdValue())
+        masters.Set(m.IdValue(), nm.IdValue())
+        for it in nm.Items().Items() {
+            BookRemap(src, dst, it, ids, storyIds)
+        }
+        for it2 in nm.LeftItems().Items() {
+            BookRemap(src, dst, it2, ids, storyIds)
+        }
+        dst.Masters().Add(nm.Clone())
+    }
+    for nm in dst.Masters().Items() {
+        if masters.Has(nm.BasedOn()) && strings.StartsWith(nm.IdValue(), masterPrefix) {
+            nm.SetBasedOn(cells.OrEmpty(masters.Get(nm.BasedOn())))
+        }
+    }
+    const offset = dst.Pages().Size()
+    for pg in src.Pages().Items() {
+        const np = pg.Duplicate()
+        np.SetIdValue(dst.NextId())
+        np.SetMaster(cells.OrEmpty(masters.Get(pg.Master()) if masters.Has(pg.Master()) else .Some("")))
+        np.Overridden().Clear()
+        for it in np.Items().Items() {
+            BookRemap(src, dst, it, ids, storyIds)
+        }
+        dst.Pages().Add(np.Clone())
+    }
+    for key in storyIds.Keys().Items() {
+        const entry = storyIds.At(key)
+        if !src.Stories().Has(key) continue
+        const st = values.ValueOr<Story>(src.Stories().Get(key), NoStory()).Duplicate()
+        st.SetIdValue(entry)
+        const frames = cells.Ints()
+        for f in st.Frames().Items() {
+            if ids.Has(f) {
+                frames.Add(values.ValueOr<i32>(ids.Get(f), 0))
+            }
+        }
+        st.SetFrames(frames.Clone())
+        dst.Stories().Set(st.IdValue(), st.Clone())
+    }
+    for sec in src.Sections().Items() {
+        const ns = sec.Duplicate()
+        ns.SetStartPage(sec.StartPage() + offset)
+        if offset > 0 && sec.StartPage() == 0 {
+            for old in dst.Sections().Items() {
+                if old.StartPage() == ns.StartPage() {
+                    discard dst.Sections().Remove(old)
+                    break
+                }
+            }
+        }
+        dst.Sections().Add(ns.Clone())
+    }
+    BookCopyMissingStyles(src, dst)
+    const table = src.Media()
+    for key2 in table.Keys().Items() {
+        const entry2 = table.At(key2)
+        if !dst.Media().Has(key2) {
+            dst.Media().Set(strings.Copy(key2), entry2.Clone())
+        }
+    }
+}
+
+fn BookCopyMissingStyles(src Publication, dst Publication) void {
+    for ps in src.Styles().Paragraph().Items() {
+        if dst.Styles().FindParagraph(ps.Name()).IsNull() {
+            dst.Styles().Paragraph().Add(ps.Duplicate())
+        }
+    }
+    for cs in src.Styles().Character().Items() {
+        if dst.Styles().FindCharacter(cs.Name()).IsNull() {
+            dst.Styles().Character().Add(cs.Duplicate())
+        }
+    }
+    for sw in src.Swatches().Items() {
+        if dst.Swatch(sw.Name()).IsNull() {
+            dst.Swatches().Add(sw.Duplicate())
+        }
+    }
+    for os in src.ObjectStyles().Items() {
+        if dst.ObjectStyle(os.Name()).IsNull() {
+            dst.ObjectStyles().Add(os.Duplicate())
+        }
+    }
+    for cs2 in src.CellStyles().Items() {
+        if TableStylesFindCell(dst, cs2.Name()).IsNull() {
+            dst.CellStyles().Add(cs2.Duplicate())
+        }
+    }
+    for ts in src.TableStyles().Items() {
+        if TableStylesFindTable(dst, ts.Name()).IsNull() {
+            dst.TableStyles().Add(ts.Duplicate())
+        }
+    }
+}
+
+fn BookFixLinks(p Publication) void {
+    if p.BaseDir() == "" return
+    const p2 = p.Clone()
+    p.Walk(NewItemVisitor(fn(r ItemRef) bool capture($p2) {
+        const im = r.Item().AsImageFrame()
+        if !im.IsNull() && im.Link() != "" && !strings.StartsWith(im.Link(), "/") {
+            im.SetLink(values.JoinPath([p2.BaseDir(), im.Link()]))
+        }
+        return true
+    }))
+}

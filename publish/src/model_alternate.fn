@@ -1,0 +1,299 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.text as strings
+
+enum LiquidMode {
+    Scale
+    Recenter
+    Object
+    Fixed
+}
+
+methods LiquidMode {
+    fn Value(self) i32 {
+        match self {
+            Scale: 0
+            Recenter: 1
+            Object: 2
+            Fixed: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn LiquidModeOf(value i32) LiquidMode {
+    if value == 1 return LiquidMode.Recenter
+    if value == 2 return LiquidMode.Object
+    if value == 3 return LiquidMode.Fixed
+    LiquidMode.Scale
+}
+
+fn LiquidModeLabels() cells.List<String> {
+    return cells.TextsOf([i18n.TrIn("singularity-publish", "Scale"), i18n.TrIn("singularity-publish", "Re-center"), i18n.TrIn("singularity-publish", "Object Based"), i18n.TrIn("singularity-publish", "Keep Position")])
+}
+
+struct liquidData {
+    made bool
+}
+
+struct Liquid implements cells.Handle<Liquid> {
+    cell cells.Cell<liquidData>
+
+    fn Clone(self) Liquid { Liquid { cell = self.cell.Clone() } }
+
+    fn Same(self, other Liquid) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoLiquid() Liquid { Liquid { cell = cells.NullCell<liquidData>() } }
+
+fn liquidFields() liquidData {
+
+    liquidData {
+        made = true
+    }
+}
+
+fn freshLiquid() Liquid {
+
+    Liquid { cell = cells.NewCell(liquidFields()) }
+}
+
+fn NewLiquid() Liquid {
+    const made = freshLiquid()
+    made
+}
+
+fn LiquidPinLeft() i32 { 1 }
+
+fn LiquidPinRight() i32 { 2 }
+
+fn LiquidPinTop() i32 { 4 }
+
+fn LiquidPinBottom() i32 { 8 }
+
+fn LiquidFlexW() i32 { 16 }
+
+fn LiquidFlexH() i32 { 32 }
+
+fn LiquidApply(it Item, ow f64, oh f64, nw f64, nh f64) void {
+    const dw = nw - ow
+    const dh = nh - oh
+    const subject = LiquidModeOf(it.LiquidMode())
+    match subject {
+        Scale: {
+            const sx = nw / ow
+            const sy = nh / oh
+            it.SetX(it.X() * sx)
+            it.SetY(it.Y() * sy)
+            it.SetW(it.W() * sx)
+            it.SetH(it.H() * sy)
+        }
+        Recenter: {
+            it.SetX(it.X() + dw / 2.0)
+            it.SetY(it.Y() + dh / 2.0)
+        }
+        Object: {
+            const p = it.LiquidPins()
+            const l = (p & LiquidPinLeft()) != 0
+            const r = (p & LiquidPinRight()) != 0
+            const t = (p & LiquidPinTop()) != 0
+            const b = (p & LiquidPinBottom()) != 0
+            if (p & LiquidFlexW()) != 0 && l && r {
+                it.SetW(it.W() + dw)
+            } else {
+                if (p & LiquidFlexW()) != 0 {
+                    const nwid = it.W() * nw / ow
+                    if r && !l {
+                        it.SetX(it.X() + (dw + it.W() - nwid))
+                    } else {
+                        if !l {
+                            it.SetX((it.X() + it.W() / 2.0) * nw / ow - nwid / 2.0)
+                        }
+                    }
+                    it.SetW(nwid)
+                } else {
+                    if r && !l {
+                        it.SetX(it.X() + dw)
+                    } else {
+                        if !l {
+                            it.SetX(it.X() + dw / 2.0)
+                        }
+                    }
+                }
+            }
+            if (p & LiquidFlexH()) != 0 && t && b {
+                it.SetH(it.H() + dh)
+            } else {
+                if (p & LiquidFlexH()) != 0 {
+                    const nhei = it.H() * nh / oh
+                    if b && !t {
+                        it.SetY(it.Y() + (dh + it.H() - nhei))
+                    } else {
+                        if !t {
+                            it.SetY((it.Y() + it.H() / 2.0) * nh / oh - nhei / 2.0)
+                        }
+                    }
+                    it.SetH(nhei)
+                } else {
+                    if b && !t {
+                        it.SetY(it.Y() + dh)
+                    } else {
+                        if !t {
+                            it.SetY(it.Y() + dh / 2.0)
+                        }
+                    }
+                }
+            }
+        }
+        _: {
+        }
+    }
+    it.SetW(numeric.Max(1.0, it.W()))
+    it.SetH(numeric.Max(1.0, it.H()))
+}
+
+struct alternateLayoutsData {
+    made bool
+}
+
+struct AlternateLayouts implements cells.Handle<AlternateLayouts> {
+    cell cells.Cell<alternateLayoutsData>
+
+    fn Clone(self) AlternateLayouts { AlternateLayouts { cell = self.cell.Clone() } }
+
+    fn Same(self, other AlternateLayouts) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoAlternateLayouts() AlternateLayouts { AlternateLayouts { cell = cells.NullCell<alternateLayoutsData>() } }
+
+fn alternateLayoutsFields() alternateLayoutsData {
+
+    alternateLayoutsData {
+        made = true
+    }
+}
+
+fn freshAlternateLayouts() AlternateLayouts {
+
+    AlternateLayouts { cell = cells.NewCell(alternateLayoutsFields()) }
+}
+
+fn NewAlternateLayouts() AlternateLayouts {
+    const made = freshAlternateLayouts()
+    made
+}
+
+fn AlternateLayoutsNames(pubValue Publication) cells.List<String> {
+    const list = cells.Texts()
+    for pg in pubValue.Pages().Items() {
+        const n = pg.LayoutName() if pg.LayoutName() != "" else ""
+        if !list.Contains(n) {
+            list.Add(strings.Copy(n))
+        }
+    }
+    return list
+}
+
+fn AlternateLayoutsCreate(pubValue Publication, source String, name String, nw f64, nh f64) i32 {
+    const srcPages = cells.Ints()
+    for i in range(0, pubValue.Pages().Size(), 1) {
+        if pubValue.Pages().At(i).LayoutName() == source {
+            srcPages.Add(i)
+        }
+    }
+    if srcPages.Size() == 0 return -1
+    const first = pubValue.Pages().Size()
+    const storyMap = cells.IntMap<i32>(fn(value i32) i32 { value })
+    for pi in srcPages.Items() {
+        const sp = pubValue.Pages().At(pi)
+        const ow = pubValue.PageW(pi)
+        const oh = pubValue.PageH(pi)
+        const np = pubValue.AddPage(-1, sp.Master())
+        np.SetLayoutName(strings.Copy(name))
+        np.SetWidth(nw)
+        np.SetHeight(nh)
+        np.SetHideMaster(sp.HideMaster())
+        for it in sp.Items().Items() {
+            const c = it.Duplicate()
+            AlternateLayoutsRemap(pubValue, c, storyMap)
+            LiquidApply(c, ow, oh, nw, nh)
+            np.Items().Add(c.Clone())
+        }
+    }
+    const sec = NewSection(first)
+    sec.SetName(strings.Copy(name))
+    sec.SetStartNumber(1)
+    pubValue.Sections().Add(sec.Clone())
+    return first
+}
+
+fn AlternateLayoutsRemap(pubValue Publication, it Item, storyMap cells.Map<i32, i32>) void {
+    const oldId = it.IdValue()
+    it.SetIdValue(pubValue.NextId())
+    const t = it.AsTextFrame()
+    if !t.IsNull() {
+        const old = t.Story()
+        if !storyMap.Has(old) {
+            const st = pubValue.Story(old).Duplicate()
+            st.SetIdValue(pubValue.NextId())
+            st.Frames().Clear()
+            st.SetSourceStory(old)
+            st.SetLinkPath("")
+            pubValue.Stories().Set(st.IdValue(), st.Clone())
+            storyMap.Set(old, st.IdValue())
+        }
+        const ns = pubValue.Story(values.ValueOr<i32>(storyMap.Get(old), 0))
+        const src = pubValue.Story(old)
+        const at = src.Frames().IndexOf(oldId)
+        while ns.Frames().Size() <= at {
+            ns.Frames().Add(0)
+        }
+        if at >= 0 {
+            ns.Frames().Set(at, t.base.IdValue())
+        } else {
+            ns.Frames().Add(t.base.IdValue())
+        }
+        ns.Frames().RemoveAll(cells.IntsOf([0]))
+        t.SetStory(ns.IdValue())
+    }
+    const tb = it.AsTableItem()
+    if !tb.IsNull() {
+        for row in tb.Cells().Items() {
+            for c in row.Items() {
+                c.Story().SetIdValue(pubValue.NextId())
+            }
+        }
+    }
+    const g = it.AsGroupItem()
+    if !g.IsNull() {
+        for c in g.Children().Items() {
+            AlternateLayoutsRemap(pubValue, c, storyMap)
+        }
+    }
+}
+
+fn AlternateLayoutsUpdate(pubValue Publication) i32 {
+    var n = 0
+    for st in pubValue.Stories().Values().Items() {
+        if st.SourceStory() == 0 || !pubValue.Stories().Has(st.SourceStory()) continue
+        const src = values.ValueOr<Story>(pubValue.Stories().Get(st.SourceStory()), NoStory())
+        st.Paras().Clear()
+        for p in src.Paras().Items() {
+            st.Paras().Add(p.Duplicate())
+        }
+        n += 1
+    }
+    return n
+}

@@ -1,0 +1,2449 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+struct IdmlMatrix {
+    A f64
+    B f64
+    C f64
+    D f64
+    Tx f64
+    Ty f64
+
+    fn Mul(self, o IdmlMatrix) IdmlMatrix {
+        const r = IdmlMatrix { A = self.A * o.A + self.C * o.B B = self.B * o.A + self.D * o.B C = self.A * o.C + self.C * o.D D = self.B * o.C + self.D * o.D Tx = self.A * o.Tx + self.C * o.Ty + self.Tx Ty = self.B * o.Tx + self.D * o.Ty + self.Ty }
+        return r
+    }
+
+    fn Apply(self, x f64, y f64) Point {
+        return NewPoint(self.A * x + self.C * y + self.Tx, self.B * x + self.D * y + self.Ty)
+    }
+
+    fn Invert(self) IdmlMatrix {
+        const det = self.A * self.D - self.B * self.C
+        if numeric.Abs(det) < 1e-12 return IdmlMatrixIdent()
+        const r = IdmlMatrix { A = self.D / det B = -self.B / det C = -self.C / det D = self.A / det Tx = (self.C * self.Ty - self.D * self.Tx) / det Ty = (self.B * self.Tx - self.A * self.Ty) / det }
+        return r
+    }
+}
+
+fn ZeroIdmlMatrix() IdmlMatrix {
+    IdmlMatrix { A = 0.0 B = 0.0 C = 0.0 D = 0.0 Tx = 0.0 Ty = 0.0 }
+}
+
+fn valueIdmlMatrix(from Option<IdmlMatrix>) IdmlMatrix {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+fn IdmlMatrixIdent() IdmlMatrix {
+    const m = IdmlMatrix { A = 1.0 B = 0.0 C = 0.0 D = 1.0 Tx = 0.0 Ty = 0.0 }
+    return m
+}
+
+fn IdmlMatrixTranslate(x f64, y f64) IdmlMatrix {
+    const m = IdmlMatrix { A = 1.0 B = 0.0 C = 0.0 D = 1.0 Tx = x Ty = y }
+    return m
+}
+
+fn IdmlMatrixParse(s Option<String>) IdmlMatrix {
+    var m = IdmlMatrixIdent()
+    if s.IsNone() return m
+    const v = cells.Reals()
+    for p in values.SplitSet(cells.Strip(cells.OrEmpty(s)), " \t\n").Items() {
+        if p == "" continue
+        v.Add(UnitsParseNum(.Some(strings.Copy(p)), 0.0))
+    }
+    if v.Size() != 6 return m
+    m.A = v.At(0)
+    m.B = v.At(1)
+    m.C = v.At(2)
+    m.D = v.At(3)
+    m.Tx = v.At(4)
+    m.Ty = v.At(5)
+    return m
+}
+
+struct frameLinkData {
+    frame TextFrame
+    selfValue String
+    story String
+    prev String
+    next String
+}
+
+struct FrameLink implements cells.Handle<FrameLink> {
+    cell cells.Cell<frameLinkData>
+
+    fn Clone(self) FrameLink { FrameLink { cell = self.cell.Clone() } }
+
+    fn Same(self, other FrameLink) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Frame(self) TextFrame { cells.Read(self.cell, fn(data frameLinkData) TextFrame { data.frame.Clone() }) }
+
+    fn SetFrame(self, value TextFrame) void { self.cell.Edit(fn(&data frameLinkData) void capture(value) { data.frame = value.Clone() }) }
+
+    fn Self(self) String { cells.Read(self.cell, fn(data frameLinkData) String { strings.Copy(data.selfValue) }) }
+
+    fn SetSelf(self, value String) void { self.cell.Edit(fn(&data frameLinkData) void capture(value) { data.selfValue = strings.Copy(value) }) }
+
+    fn Story(self) String { cells.Read(self.cell, fn(data frameLinkData) String { strings.Copy(data.story) }) }
+
+    fn SetStory(self, value String) void { self.cell.Edit(fn(&data frameLinkData) void capture(value) { data.story = strings.Copy(value) }) }
+
+    fn Prev(self) String { cells.Read(self.cell, fn(data frameLinkData) String { strings.Copy(data.prev) }) }
+
+    fn SetPrev(self, value String) void { self.cell.Edit(fn(&data frameLinkData) void capture(value) { data.prev = strings.Copy(value) }) }
+
+    fn Next(self) String { cells.Read(self.cell, fn(data frameLinkData) String { strings.Copy(data.next) }) }
+
+    fn SetNext(self, value String) void { self.cell.Edit(fn(&data frameLinkData) void capture(value) { data.next = strings.Copy(value) }) }
+}
+
+fn NoFrameLink() FrameLink { FrameLink { cell = cells.NullCell<frameLinkData>() } }
+
+fn frameLinkFields() frameLinkData {
+
+    frameLinkData {
+        frame = NoTextFrame()
+        selfValue = ""
+        story = ""
+        prev = ""
+        next = ""
+    }
+}
+
+fn freshFrameLink() FrameLink {
+
+    FrameLink { cell = cells.NewCell(frameLinkFields()) }
+}
+
+fn NewFrameLink() FrameLink {
+    const made = freshFrameLink()
+    made
+}
+
+struct pendingTableData {
+    story String
+    table TableItem
+}
+
+struct PendingTable implements cells.Handle<PendingTable> {
+    cell cells.Cell<pendingTableData>
+
+    fn Clone(self) PendingTable { PendingTable { cell = self.cell.Clone() } }
+
+    fn Same(self, other PendingTable) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Story(self) String { cells.Read(self.cell, fn(data pendingTableData) String { strings.Copy(data.story) }) }
+
+    fn SetStory(self, value String) void { self.cell.Edit(fn(&data pendingTableData) void capture(value) { data.story = strings.Copy(value) }) }
+
+    fn Table(self) TableItem { cells.Read(self.cell, fn(data pendingTableData) TableItem { data.table.Clone() }) }
+
+    fn SetTable(self, value TableItem) void { self.cell.Edit(fn(&data pendingTableData) void capture(value) { data.table = value.Clone() }) }
+}
+
+fn NoPendingTable() PendingTable { PendingTable { cell = cells.NullCell<pendingTableData>() } }
+
+fn pendingTableFields() pendingTableData {
+
+    pendingTableData {
+        story = ""
+        table = NoTableItem()
+    }
+}
+
+fn freshPendingTable() PendingTable {
+
+    PendingTable { cell = cells.NewCell(pendingTableFields()) }
+}
+
+fn NewPendingTable() PendingTable {
+    const made = freshPendingTable()
+    made
+}
+
+struct pageGeomData {
+    toPage IdmlMatrix
+    spreadRect Rect
+    page Page
+    master MasterPage
+    left bool
+}
+
+struct PageGeom implements cells.Handle<PageGeom> {
+    cell cells.Cell<pageGeomData>
+
+    fn Clone(self) PageGeom { PageGeom { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageGeom) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn ToPage(self) IdmlMatrix { cells.Read(self.cell, fn(data pageGeomData) IdmlMatrix { data.toPage }) }
+
+    fn SetToPage(self, value IdmlMatrix) void { self.cell.Edit(fn(&data pageGeomData) void capture(value) { data.toPage = value }) }
+
+    fn SpreadRect(self) Rect { cells.Read(self.cell, fn(data pageGeomData) Rect { data.spreadRect }) }
+
+    fn SetSpreadRect(self, value Rect) void { self.cell.Edit(fn(&data pageGeomData) void capture(value) { data.spreadRect = value }) }
+
+    fn Page(self) Page { cells.Read(self.cell, fn(data pageGeomData) Page { data.page.Clone() }) }
+
+    fn SetPage(self, value Page) void { self.cell.Edit(fn(&data pageGeomData) void capture(value) { data.page = value.Clone() }) }
+
+    fn Master(self) MasterPage { cells.Read(self.cell, fn(data pageGeomData) MasterPage { data.master.Clone() }) }
+
+    fn SetMaster(self, value MasterPage) void { self.cell.Edit(fn(&data pageGeomData) void capture(value) { data.master = value.Clone() }) }
+
+    fn Left(self) bool { cells.Read(self.cell, fn(data pageGeomData) bool { data.left }) }
+
+    fn SetLeft(self, value bool) void { self.cell.Edit(fn(&data pageGeomData) void capture(value) { data.left = value }) }
+}
+
+fn NoPageGeom() PageGeom { PageGeom { cell = cells.NullCell<pageGeomData>() } }
+
+fn pageGeomFields() pageGeomData {
+
+    pageGeomData {
+        toPage = ZeroIdmlMatrix()
+        spreadRect = ZeroRect()
+        page = NoPage()
+        master = NoMasterPage()
+        left = false
+    }
+}
+
+fn freshPageGeom() PageGeom {
+
+    PageGeom { cell = cells.NewCell(pageGeomFields()) }
+}
+
+fn NewPageGeom() PageGeom {
+    const made = freshPageGeom()
+    made
+}
+
+struct textStateData {
+    cur Paragraph
+    pstyle String
+    pfmt ParaFormat
+    pchar CharFormat
+    fresh bool
+}
+
+struct TextState implements cells.Handle<TextState> {
+    cell cells.Cell<textStateData>
+
+    fn Clone(self) TextState { TextState { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextState) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cur(self) Paragraph { cells.Read(self.cell, fn(data textStateData) Paragraph { data.cur.Clone() }) }
+
+    fn SetCur(self, value Paragraph) void { self.cell.Edit(fn(&data textStateData) void capture(value) { data.cur = value.Clone() }) }
+
+    fn Pstyle(self) String { cells.Read(self.cell, fn(data textStateData) String { strings.Copy(data.pstyle) }) }
+
+    fn SetPstyle(self, value String) void { self.cell.Edit(fn(&data textStateData) void capture(value) { data.pstyle = strings.Copy(value) }) }
+
+    fn Pfmt(self) ParaFormat { cells.Read(self.cell, fn(data textStateData) ParaFormat { data.pfmt.Clone() }) }
+
+    fn SetPfmt(self, value ParaFormat) void { self.cell.Edit(fn(&data textStateData) void capture(value) { data.pfmt = value.Clone() }) }
+
+    fn Pchar(self) CharFormat { cells.Read(self.cell, fn(data textStateData) CharFormat { data.pchar.Clone() }) }
+
+    fn SetPchar(self, value CharFormat) void { self.cell.Edit(fn(&data textStateData) void capture(value) { data.pchar = value.Clone() }) }
+
+    fn Fresh(self) bool { cells.Read(self.cell, fn(data textStateData) bool { data.fresh }) }
+
+    fn SetFresh(self, value bool) void { self.cell.Edit(fn(&data textStateData) void capture(value) { data.fresh = value }) }
+}
+
+fn NoTextState() TextState { TextState { cell = cells.NullCell<textStateData>() } }
+
+fn textStateFields() textStateData {
+
+    textStateData {
+        cur = NoParagraph()
+        pstyle = StyleSheetBasic()
+        pfmt = NewParaFormat()
+        pchar = NewCharFormat()
+        fresh = true
+    }
+}
+
+fn freshTextState() TextState {
+
+    TextState { cell = cells.NewCell(textStateFields()) }
+}
+
+fn NewTextState() TextState {
+    const made = freshTextState()
+    made
+}
+
+struct idmlReaderData {
+    warnings cells.List<String>
+    pubValue Publication
+    zip ZipReader
+    colors cells.Map<String, String>
+    gradients cells.Map<String, Fill>
+    pstyles cells.Map<String, String>
+    cstyles cells.Map<String, String>
+    ostyles cells.Map<String, String>
+    tstyles cells.Map<String, String>
+    cellstyles cells.Map<String, String>
+    layers cells.Map<String, i32>
+    masters cells.Map<String, MasterPage>
+    stories cells.Map<String, Story>
+    pageIds cells.Map<String, Page>
+    links cells.List<FrameLink>
+    tables cells.List<PendingTable>
+    warned cells.Set<String>
+    currentStory String
+    singleMasters cells.List<MasterPage>
+    basesDone bool
+}
+
+struct IdmlReader implements cells.Handle<IdmlReader> {
+    cell cells.Cell<idmlReaderData>
+
+    fn Clone(self) IdmlReader { IdmlReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other IdmlReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Warnings(self) cells.List<String> { cells.Read(self.cell, fn(data idmlReaderData) cells.List<String> { data.warnings.Clone() }) }
+
+    fn SetWarnings(self, value cells.List<String>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.warnings = value.Clone() }) }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data idmlReaderData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Zip(self) ZipReader { cells.Read(self.cell, fn(data idmlReaderData) ZipReader { data.zip.Clone() }) }
+
+    fn SetZip(self, value ZipReader) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.zip = value.Clone() }) }
+
+    fn Colors(self) cells.Map<String, String> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, String> { data.colors.Clone() }) }
+
+    fn SetColors(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.colors = value.Clone() }) }
+
+    fn Gradients(self) cells.Map<String, Fill> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, Fill> { data.gradients.Clone() }) }
+
+    fn SetGradients(self, value cells.Map<String, Fill>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.gradients = value.Clone() }) }
+
+    fn Pstyles(self) cells.Map<String, String> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, String> { data.pstyles.Clone() }) }
+
+    fn SetPstyles(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.pstyles = value.Clone() }) }
+
+    fn Cstyles(self) cells.Map<String, String> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, String> { data.cstyles.Clone() }) }
+
+    fn SetCstyles(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.cstyles = value.Clone() }) }
+
+    fn Ostyles(self) cells.Map<String, String> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, String> { data.ostyles.Clone() }) }
+
+    fn SetOstyles(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.ostyles = value.Clone() }) }
+
+    fn Tstyles(self) cells.Map<String, String> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, String> { data.tstyles.Clone() }) }
+
+    fn SetTstyles(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.tstyles = value.Clone() }) }
+
+    fn Cellstyles(self) cells.Map<String, String> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, String> { data.cellstyles.Clone() }) }
+
+    fn SetCellstyles(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.cellstyles = value.Clone() }) }
+
+    fn Layers(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, i32> { data.layers.Clone() }) }
+
+    fn SetLayers(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.layers = value.Clone() }) }
+
+    fn Masters(self) cells.Map<String, MasterPage> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, MasterPage> { data.masters.Clone() }) }
+
+    fn SetMasters(self, value cells.Map<String, MasterPage>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.masters = value.Clone() }) }
+
+    fn Stories(self) cells.Map<String, Story> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, Story> { data.stories.Clone() }) }
+
+    fn SetStories(self, value cells.Map<String, Story>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.stories = value.Clone() }) }
+
+    fn PageIds(self) cells.Map<String, Page> { cells.Read(self.cell, fn(data idmlReaderData) cells.Map<String, Page> { data.pageIds.Clone() }) }
+
+    fn SetPageIds(self, value cells.Map<String, Page>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.pageIds = value.Clone() }) }
+
+    fn Links(self) cells.List<FrameLink> { cells.Read(self.cell, fn(data idmlReaderData) cells.List<FrameLink> { data.links.Clone() }) }
+
+    fn SetLinks(self, value cells.List<FrameLink>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.links = value.Clone() }) }
+
+    fn Tables(self) cells.List<PendingTable> { cells.Read(self.cell, fn(data idmlReaderData) cells.List<PendingTable> { data.tables.Clone() }) }
+
+    fn SetTables(self, value cells.List<PendingTable>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.tables = value.Clone() }) }
+
+    fn Warned(self) cells.Set<String> { cells.Read(self.cell, fn(data idmlReaderData) cells.Set<String> { data.warned.Clone() }) }
+
+    fn SetWarned(self, value cells.Set<String>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.warned = value.Clone() }) }
+
+    fn CurrentStory(self) String { cells.Read(self.cell, fn(data idmlReaderData) String { strings.Copy(data.currentStory) }) }
+
+    fn SetCurrentStory(self, value String) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.currentStory = strings.Copy(value) }) }
+
+    fn SingleMasters(self) cells.List<MasterPage> { cells.Read(self.cell, fn(data idmlReaderData) cells.List<MasterPage> { data.singleMasters.Clone() }) }
+
+    fn SetSingleMasters(self, value cells.List<MasterPage>) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.singleMasters = value.Clone() }) }
+
+    fn BasesDone(self) bool { cells.Read(self.cell, fn(data idmlReaderData) bool { data.basesDone }) }
+
+    fn SetBasesDone(self, value bool) void { self.cell.Edit(fn(&data idmlReaderData) void capture(value) { data.basesDone = value }) }
+
+    fn Warn(self, key String, message String) void {
+        if self.Warned().Has(key) return
+        discard self.Warned().Add(strings.Copy(key))
+        self.Warnings().Add(strings.Copy(message))
+    }
+
+    fn Notes(self) String {
+        return cells.Join("\n", self.Warnings().Copy())
+    }
+
+    fn Load(self, name String, keepSpace bool) Result<xmldoc.Document, values.Fault> {
+        const got = self.Zip().ReadText(name) else fault { return .Err(fault) }
+        const text = cells.CopyOption(got)
+        if text.IsNone() {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.Fill1(i18n.TrIn("singularity-publish", "The InDesign package is missing \"%s\"."), name)))
+        }
+        var chosen xmldoc.Document = xmldoc.NoDocument()
+        if keepSpace {
+            const got2 = NativeFormatParseKeepSpace(cells.OrEmpty(text)) else fault { return .Err(fault) }
+            chosen = got2.Clone()
+        } else {
+            const got3 = XmlInParse(cells.OrEmpty(text)) else fault { return .Err(fault) }
+            chosen = got3.Clone()
+        }
+        return .Ok(chosen.Clone())
+    }
+
+    fn Read(self, data values.Octets) Result<Publication, values.Fault> {
+        const got = NewZipReader(data) else fault { return .Err(fault) }
+        self.SetZip(got.Clone())
+        if !self.Zip().Has("designmap.xml") {
+            return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The file is not an InDesign Markup (IDML) package.")))
+        }
+        self.SetPub(NewPublication())
+        self.Pub().Swatches().AddAll(PublicationStandardSwatches())
+        const got2 = self.Load("designmap.xml", false) else fault { return .Err(fault) }
+        const dm = got2.Clone()
+        const root = dm.Root()
+        var graphic = "Resources/Graphic.xml"
+        var styles = "Resources/Styles.xml"
+        var prefs = "Resources/Preferences.xml"
+        const spreads = cells.Texts()
+        const masterFiles = cells.Texts()
+        const storyFiles = cells.Texts()
+        const layerNodes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        const sectionNodes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        for c in XmlInElements(root, .None).Items() {
+            const src = cells.Or(XmlInAttr(c, "src"), "")
+            const subject = c.Name()
+            if subject == "Graphic" {
+                graphic = strings.Copy(src)
+            }
+            if subject == "Styles" {
+                styles = strings.Copy(src)
+            }
+            if subject == "Preferences" {
+                prefs = strings.Copy(src)
+            }
+            if subject == "Spread" {
+                spreads.Add(strings.Copy(src))
+            }
+            if subject == "MasterSpread" {
+                masterFiles.Add(strings.Copy(src))
+            }
+            if subject == "Story" {
+                storyFiles.Add(strings.Copy(src))
+            }
+            if subject == "Layer" {
+                layerNodes.Add(c)
+            }
+            if subject == "Section" {
+                sectionNodes.Add(c)
+            }
+            if subject == "Tags" {
+            }
+            if subject == "BackingStory" {
+            }
+        }
+        self.ReadMetadata()
+        self.ReadLayers(layerNodes)
+        if self.Zip().Has(prefs) {
+            const done = self.ReadPreferences(prefs) else fault { return .Err(fault) }
+            discard done
+        }
+        if self.Zip().Has(graphic) {
+            const done = self.ReadGraphic(graphic) else fault { return .Err(fault) }
+            discard done
+        } else {
+            self.Warn("graphic", i18n.TrIn("singularity-publish", "The package has no colour definitions; colours fall back to black."))
+        }
+        if self.Zip().Has(styles) {
+            const done = self.ReadStyles(styles) else fault { return .Err(fault) }
+            discard done
+        }
+        for f in masterFiles.Items() {
+            const done = self.ReadMaster(f) else fault { return .Err(fault) }
+            discard done
+        }
+        for f2 in spreads.Items() {
+            const done = self.ReadSpread(f2) else fault { return .Err(fault) }
+            discard done
+        }
+        for f3 in storyFiles.Items() {
+            const done = self.ReadStoryFile(f3) else fault { return .Err(fault) }
+            discard done
+        }
+        self.LinkFrames()
+        self.PlaceTables()
+        for m in self.SingleMasters().Items() {
+            for it in m.Items().Items() {
+                const copy = it.Duplicate()
+                self.Pub().Reassign(copy)
+                m.LeftItems().Add(copy.Clone())
+            }
+        }
+        self.ReadSections(sectionNodes)
+        if self.Pub().Masters().Size() == 0 {
+            for pg in self.Pub().Pages().Items() {
+                pg.SetMaster("")
+            }
+        }
+        if self.Pub().Pages().Size() == 0 {
+            discard self.Pub().AddPage(-1, self.Pub().Masters().At(0).IdValue() if self.Pub().Masters().Size() > 0 else "")
+        }
+        var hasFirst = false
+        for sec in self.Pub().Sections().Items() {
+            if sec.StartPage() == 0 {
+                hasFirst = true
+            }
+        }
+        if !hasFirst {
+            self.Pub().Sections().Insert(0, NewSection(0))
+        }
+        for s in self.Pub().Stories().Values().Items() {
+            for p in s.Paras().Items() {
+                p.Normalize()
+            }
+        }
+        self.Pub().PruneStories()
+        return .Ok(self.Pub())
+    }
+
+    fn ReadMetadata(self) void {
+        if !self.Zip().Has("META-INF/metadata.xml") return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Load("META-INF/metadata.xml", false) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const doc = got.Clone()
+            const t = IdmlReaderFindDesc(doc.Root(), "title")
+            if !t.IsNull() {
+                const li = IdmlReaderFindDesc(t, "li")
+                const found = li
+                self.Pub().Meta().SetTitle(cells.Strip(XmlInText(found if !found.IsNull() else t)))
+            }
+            const cr = IdmlReaderFindDesc(doc.Root(), "creator")
+            if !cr.IsNull() {
+                const li = IdmlReaderFindDesc(cr, "li")
+                const found = li
+                self.Pub().Meta().SetAuthor(cells.Strip(XmlInText(found if !found.IsNull() else cr)))
+            }
+            break
+        }
+    }
+
+    fn ReadLayers(self, nodes cells.List<xmldoc.Node>) void {
+        for i in range(nodes.Size() - 1, 0 - 1, -1) {
+            const n = nodes.At(i)
+            const l = NewLayer(self.Pub().NextId(), IdmlReaderCleanName(XmlInAttr(n, "Name"), i18n.Fill1(i18n.TrIn("singularity-publish", "Layer %d"), format.I32(nodes.Size() - i))))
+            l.SetVisible(!cells.IsText(XmlInAttr(n, "Visible"), "false"))
+            l.SetLocked(IdmlReaderTruthy(XmlInAttr(n, "Locked")))
+            l.SetPrintable(!cells.IsText(XmlInAttr(n, "Printable"), "false"))
+            self.Pub().Layers().Add(l.Clone())
+            self.Layers().Set(cells.Or(XmlInAttr(n, "Self"), ""), l.IdValue())
+        }
+        if self.Pub().Layers().Size() == 0 {
+            self.Pub().Layers().Add(NewLayer(self.Pub().NextId(), i18n.TrIn("singularity-publish", "Layer 1")))
+        }
+    }
+
+    fn ReadPreferences(self, file String) Result<bool, values.Fault> {
+        const got = self.Load(file, false) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const root = doc.Root()
+        const s = self.Pub().Settings()
+        s.SetUnits("pt")
+        const dp = IdmlReaderFindDesc(root, "DocumentPreference")
+        if !dp.IsNull() {
+            s.SetWidth(IdmlReaderNum(XmlInAttr(dp, "PageWidth"), s.Width()))
+            s.SetHeight(IdmlReaderNum(XmlInAttr(dp, "PageHeight"), s.Height()))
+            s.SetFacing(IdmlReaderTruthy(XmlInAttr(dp, "FacingPages")))
+            s.SetBleedTop(IdmlReaderNum(XmlInAttr(dp, "DocumentBleedTopOffset"), 0.0))
+            s.SetBleedBottom(IdmlReaderNum(XmlInAttr(dp, "DocumentBleedBottomOffset"), 0.0))
+            s.SetBleedInside(IdmlReaderNum(XmlInAttr(dp, "DocumentBleedInsideOrLeftOffset"), 0.0))
+            s.SetBleedOutside(IdmlReaderNum(XmlInAttr(dp, "DocumentBleedOutsideOrRightOffset"), 0.0))
+            s.SetSlug(numeric.Max(IdmlReaderNum(XmlInAttr(dp, "SlugTopOffset"), 0.0), IdmlReaderNum(XmlInAttr(dp, "SlugBottomOffset"), 0.0)))
+            const matchValue = PageSizeMatch(s.Width(), s.Height())
+            s.SetPageSize(matchValue.IdValue() if !matchValue.IsNull() else "custom")
+        }
+        const mp = IdmlReaderFindDesc(root, "MarginPreference")
+        if !mp.IsNull() {
+            self.ApplyMargins(mp)
+        }
+        const gp = IdmlReaderFindDesc(root, "GridPreference")
+        if !gp.IsNull() {
+            s.SetBaselineStart(IdmlReaderNum(XmlInAttr(gp, "BaselineStart"), s.BaselineStart()))
+            s.SetBaselineStep(IdmlReaderNum(XmlInAttr(gp, "BaselineDivision"), s.BaselineStep()))
+        }
+        .Ok(true)
+    }
+
+    fn ApplyMargins(self, mp xmldoc.Node) void {
+        const s = self.Pub().Settings()
+        s.SetMarginTop(IdmlReaderNum(XmlInAttr(mp, "Top"), s.MarginTop()))
+        s.SetMarginBottom(IdmlReaderNum(XmlInAttr(mp, "Bottom"), s.MarginBottom()))
+        s.SetMarginInside(IdmlReaderNum(XmlInAttr(mp, "Left"), s.MarginInside()))
+        s.SetMarginOutside(IdmlReaderNum(XmlInAttr(mp, "Right"), s.MarginOutside()))
+        s.SetColumns(values.IntOfF64(IdmlReaderNum(XmlInAttr(mp, "ColumnCount"), f64.From(s.Columns()))))
+        s.SetGutter(IdmlReaderNum(XmlInAttr(mp, "ColumnGutter"), s.Gutter()))
+    }
+
+    fn ReadGraphic(self, file String) Result<bool, values.Fault> {
+        const got = self.Load(file, false) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const root = doc.Root()
+        self.Colors().Set("Swatch/None", ColorRefNone())
+        for c in XmlInElements(root, .Some("Color")).Items() {
+            const selfValue = cells.Or(XmlInAttr(c, "Self"), "")
+            const raw = cells.Or(XmlInAttr(c, "Name"), "")
+            const name = IdmlReaderCleanName(.Some(strings.Copy(raw)), cells.Substring(selfValue, 6, -1) if strings.StartsWith(selfValue, "Color/") else strings.Copy(selfValue))
+            if name == "Paper" || name == "Black" || name == "Registration" {
+                self.Colors().Set(strings.Copy(selfValue), ColorRefSwatch(name, 100.0))
+                continue
+            }
+            const space = cells.Or(XmlInAttr(c, "Space"), "CMYK")
+            const v = IdmlReaderValues(XmlInAttr(c, "ColorValue"))
+            const spot = cells.IsText(XmlInAttr(c, "Model"), "Spot")
+            var sw = NoSwatch()
+            if space == "RGB" && v.Size() >= 3 {
+                sw = NewSwatchRgb(name, v.At(0) / 255.0, v.At(1) / 255.0, v.At(2) / 255.0)
+                sw.SetSpot(spot)
+            } else {
+                if space == "LAB" && v.Size() >= 3 {
+                    const rgb = IdmlReaderLabToRgb(v.At(0), v.At(1), v.At(2))
+                    sw = NewSwatchRgb(name, rgb.R, rgb.G, rgb.B)
+                    sw.SetSpot(spot)
+                    self.Warn("lab", i18n.TrIn("singularity-publish", "Lab colours were converted to RGB approximations."))
+                } else {
+                    if v.Size() >= 4 {
+                        sw = NewSwatchCmyk(name, v.At(0) / 100.0, v.At(1) / 100.0, v.At(2) / 100.0, v.At(3) / 100.0, spot)
+                    } else {
+                        sw = NewSwatchCmyk(name, 0.0, 0.0, 0.0, 1.0, spot)
+                        self.Warn("colorvalue", i18n.TrIn("singularity-publish", "Some colours had no readable values and were set to black."))
+                    }
+                }
+            }
+            const existing = self.Pub().Swatch(name)
+            if !existing.IsNull() {
+                self.Pub().Swatches().Set(self.Pub().Swatches().IndexOf(existing), sw.Clone())
+            } else {
+                self.Pub().Swatches().Add(sw.Clone())
+            }
+            self.Colors().Set(strings.Copy(selfValue), ColorRefSwatch(name, 100.0))
+        }
+        for t in XmlInElements(root, .Some("Tint")).Items() {
+            const selfValue = cells.Or(XmlInAttr(t, "Self"), "")
+            const baseRef = cells.Or(self.Colors().Get(cells.Or(XmlInAttr(t, "BaseColor"), "")), ColorRefBlack())
+            const tint = IdmlReaderNum(XmlInAttr(t, "TintValue"), 100.0)
+            self.Colors().Set(strings.Copy(selfValue), ColorRefWithTint(baseRef, tint))
+        }
+        for g in XmlInElements(root, .Some("Gradient")).Items() {
+            const f = NewFill()
+            f.SetKind(FillKind.Radial if cells.IsText(XmlInAttr(g, "Type"), "Radial") else FillKind.Linear)
+            f.SetAngle(0.0)
+            for st in XmlInElements(g, .Some("GradientStop")).Items() {
+                var colValue = cells.Or(self.Colors().Get(cells.Or(XmlInAttr(st, "StopColor"), "")), ColorRefBlack())
+                if colValue == ColorRefNone() {
+                    colValue = ColorRefPaper()
+                }
+                f.Stops().Add(NewGradientStop(IdmlReaderNum(XmlInAttr(st, "Location"), 0.0) / 100.0, colValue, 1.0))
+            }
+            if f.Stops().Size() > 0 {
+                f.SetColor(f.Stops().At(0).Color())
+            }
+            self.Gradients().Set(cells.Or(XmlInAttr(g, "Self"), ""), f.Clone())
+        }
+        if XmlInElements(root, .Some("MixedInk")).Size() > 0 {
+            self.Warn("mixedink", i18n.TrIn("singularity-publish", "Mixed ink swatches are not supported and were skipped."))
+        }
+        .Ok(true)
+    }
+
+    fn ColorRef(self, r Option<String>, tint f64) String {
+        if r.IsNone() return ColorRefNone()
+        var spec Option<String> = .None
+        if self.Colors().Has(cells.OrEmpty(r)) {
+            spec = self.Colors().Get(cells.OrEmpty(r))
+        } else {
+            if strings.StartsWith(cells.OrEmpty(r), "Color/") {
+                spec = .Some(ColorRefSwatch(IdmlReaderCleanName(.Some(cells.Substring(cells.OrEmpty(r), 6, -1)), "Black"), 100.0))
+            } else {
+                return ColorRefNone()
+            }
+        }
+        if tint >= 0.0 && tint < 100.0 && !cells.IsText(spec, ColorRefNone()) {
+            spec = .Some(ColorRefWithTint(cells.OrEmpty(spec), ColorRefTintOf(cells.OrEmpty(spec)) * tint / 100.0))
+        }
+        return cells.OrEmpty(spec)
+    }
+
+    fn FillFor(self, n xmldoc.Node) Fill {
+        const r = XmlInAttr(n, "FillColor")
+        if r.IsNone() || cells.IsText(r, "Swatch/None") return NewFill()
+        if self.Gradients().Has(cells.OrEmpty(r)) {
+            const f = values.ValueOr<Fill>(self.Gradients().Get(cells.OrEmpty(r)), NoFill()).Duplicate()
+            f.SetAngle(IdmlReaderNum(XmlInAttr(n, "GradientFillAngle"), 0.0))
+            return f
+        }
+        const spec = self.ColorRef(r, IdmlReaderNum(XmlInAttr(n, "FillTint"), -1.0))
+        return NewFillSolid(spec)
+    }
+
+    fn Language(self, v Option<String>) String {
+        if v.IsNone() return ""
+        const l = values.Down(cells.OrEmpty(v))
+        if strings.Contains(l, "english") {
+            return "en-GB" if strings.Contains(l, "uk") else "en"
+        }
+        if strings.Contains(l, "german") return "de"
+        if strings.Contains(l, "italian") return "it"
+        if strings.Contains(l, "french") return "fr"
+        if strings.Contains(l, "spanish") return "es"
+        if strings.Contains(l, "portuguese") return "pt"
+        if strings.Contains(l, "dutch") return "nl"
+        if strings.Contains(l, "swedish") return "sv"
+        if strings.Contains(l, "danish") return "da"
+        if strings.Contains(l, "norwegian") return "nb"
+        if strings.Contains(l, "finnish") return "fi"
+        if strings.Contains(l, "polish") return "pl"
+        if strings.Contains(l, "no_language") || strings.Contains(l, "[no language]") return ""
+        return ""
+    }
+
+    fn CharFrom(self, n xmldoc.Node) CharFormat {
+        const f = NewCharFormat()
+        const font = IdmlReaderProp(n, "AppliedFont")
+        if !font.IsNone() && !cells.IsText(font, "") {
+            f.SetFont(.Some(cells.Split(cells.OrEmpty(font), "\t", 0).At(0)))
+        }
+        const style = XmlInAttr(n, "FontStyle")
+        if !style.IsNone() {
+            const s = values.Down(cells.OrEmpty(style))
+            f.SetBold(1 if strings.Contains(s, "bold") || strings.Contains(s, "black") || strings.Contains(s, "heavy") || strings.Contains(s, "semibold") else 0)
+            f.SetItalic(1 if strings.Contains(s, "italic") || strings.Contains(s, "oblique") else 0)
+        }
+        const size = XmlInAttr(n, "PointSize")
+        if !size.IsNone() {
+            f.SetSize(IdmlReaderNum(size, 12.0))
+        }
+        const fill = XmlInAttr(n, "FillColor")
+        if !fill.IsNone() {
+            const spec = self.ColorRef(fill, IdmlReaderNum(XmlInAttr(n, "FillTint"), -1.0))
+            f.SetColor(.Some(ColorRefPaper()) if spec == ColorRefNone() else .Some(strings.Copy(spec)))
+        }
+        const tr = XmlInAttr(n, "Tracking")
+        if !tr.IsNone() {
+            f.SetTracking(IdmlReaderNum(tr, 0.0))
+        }
+        const bs = XmlInAttr(n, "BaselineShift")
+        if !bs.IsNone() {
+            f.SetBaselineShift(IdmlReaderNum(bs, 0.0))
+        }
+        const caps = XmlInAttr(n, "Capitalization")
+        if !caps.IsNone() {
+            f.SetCaps(1 if cells.IsText(caps, "AllCaps") else (2 if cells.IsText(caps, "SmallCaps") || cells.IsText(caps, "CapToSmallCap") else 0))
+        }
+        const pos = XmlInAttr(n, "Position")
+        if !pos.IsNone() {
+            f.SetPosition(1 if strings.EndsWith(cells.OrEmpty(pos), "Superscript") else (2 if strings.EndsWith(cells.OrEmpty(pos), "Subscript") else 0))
+        }
+        const ul = XmlInAttr(n, "Underline")
+        if !ul.IsNone() {
+            f.SetUnderline(1 if IdmlReaderTruthy(ul) else 0)
+        }
+        const st = XmlInAttr(n, "StrikeThru")
+        if !st.IsNone() {
+            f.SetStrike(1 if IdmlReaderTruthy(st) else 0)
+        }
+        const lig = XmlInAttr(n, "Ligatures")
+        if !lig.IsNone() {
+            f.SetLigatures(1 if IdmlReaderTruthy(lig) else 0)
+        }
+        const kern = XmlInAttr(n, "KerningMethod")
+        if !kern.IsNone() {
+            f.SetKerning(0 if strings.EndsWith(cells.OrEmpty(kern), "None") else 1)
+        }
+        const lang = IdmlReaderProp(n, "AppliedLanguage")
+        if !lang.IsNone() {
+            const l = self.Language(lang)
+            if l != "" {
+                f.SetLang(.Some(strings.Copy(l)))
+            }
+        }
+        const feats = cells.Texts()
+        const fig = XmlInAttr(n, "OTFFigureStyle")
+        if !fig.IsNone() {
+            if strings.Contains(cells.OrEmpty(fig), "Oldstyle") {
+                feats.Add("onum=1")
+            }
+            if strings.StartsWith(cells.OrEmpty(fig), "Tabular") {
+                feats.Add("tnum=1")
+            }
+            if strings.StartsWith(cells.OrEmpty(fig), "Proportional") {
+                feats.Add("pnum=1")
+            }
+        }
+        if IdmlReaderTruthy(XmlInAttr(n, "OTFDiscretionaryLigature")) {
+            feats.Add("dlig=1")
+        }
+        if IdmlReaderTruthy(XmlInAttr(n, "OTFSwash")) {
+            feats.Add("swsh=1")
+        }
+        if IdmlReaderTruthy(XmlInAttr(n, "OTFOrdinal")) {
+            feats.Add("ordn=1")
+        }
+        if IdmlReaderTruthy(XmlInAttr(n, "OTFFraction")) {
+            feats.Add("frac=1")
+        }
+        if IdmlReaderTruthy(XmlInAttr(n, "OTFSlashedZero")) {
+            feats.Add("zero=1")
+        }
+        if feats.Size() > 0 {
+            f.SetFeatures(.Some(cells.Join(", ", feats.Copy())))
+        }
+        return f
+    }
+
+    fn ParaFrom(self, n xmldoc.Node) ParaFormat {
+        const f = NewParaFormat()
+        const j = XmlInAttr(n, "Justification")
+        if !j.IsNone() {
+            if cells.IsText(j, "CenterAlign") {
+                f.SetAlign(TextAlign.Center.Value())
+            }
+            if cells.IsText(j, "RightAlign") {
+                f.SetAlign(TextAlign.Right.Value())
+            }
+            if cells.IsText(j, "AwayFromBindingSide") {
+                f.SetAlign(TextAlign.Right.Value())
+            }
+            if cells.IsText(j, "FullyJustified") {
+                f.SetAlign(TextAlign.JustifyAll.Value())
+            }
+            if cells.IsText(j, "LeftJustified") || cells.IsText(j, "CenterJustified") || cells.IsText(j, "RightJustified") {
+                f.SetAlign(TextAlign.Justify.Value())
+            }
+            if !cells.IsText(j, "CenterAlign") && !cells.IsText(j, "RightAlign") && !cells.IsText(j, "AwayFromBindingSide") && !cells.IsText(j, "FullyJustified") && !cells.IsText(j, "LeftJustified") && !cells.IsText(j, "CenterJustified") && !cells.IsText(j, "RightJustified") {
+                f.SetAlign(TextAlign.Left.Value())
+            }
+        }
+        var v Option<String> = .None
+        v = XmlInAttr(n, "FirstLineIndent")
+        if !v.IsNone() {
+            f.SetFirstIndent(IdmlReaderNum(v, 0.0))
+        }
+        v = XmlInAttr(n, "LeftIndent")
+        if !v.IsNone() {
+            f.SetLeftIndent(IdmlReaderNum(v, 0.0))
+        }
+        v = XmlInAttr(n, "RightIndent")
+        if !v.IsNone() {
+            f.SetRightIndent(IdmlReaderNum(v, 0.0))
+        }
+        v = XmlInAttr(n, "SpaceBefore")
+        if !v.IsNone() {
+            f.SetSpaceBefore(IdmlReaderNum(v, 0.0))
+        }
+        v = XmlInAttr(n, "SpaceAfter")
+        if !v.IsNone() {
+            f.SetSpaceAfter(IdmlReaderNum(v, 0.0))
+        }
+        v = IdmlReaderProp(n, "Leading")
+        if !v.IsNone() {
+            f.SetLeading(0.0 if cells.IsText(v, "Auto") else IdmlReaderNum(v, 0.0))
+        }
+        v = XmlInAttr(n, "DropCapLines")
+        if !v.IsNone() {
+            f.SetDropLines(values.IntOfF64(IdmlReaderNum(v, 0.0)))
+        }
+        v = XmlInAttr(n, "DropCapCharacters")
+        if !v.IsNone() {
+            f.SetDropChars(values.IntOfF64(IdmlReaderNum(v, 0.0)))
+        }
+        v = XmlInAttr(n, "Hyphenation")
+        if !v.IsNone() {
+            f.SetHyphenate(1 if IdmlReaderTruthy(v) else 0)
+        }
+        v = XmlInAttr(n, "GridAlignment")
+        if !v.IsNone() {
+            f.SetAlignGrid(0 if cells.IsText(v, "None") else 1)
+        }
+        v = XmlInAttr(n, "KeepWithNext")
+        if !v.IsNone() {
+            f.SetKeepNext(1 if IdmlReaderNum(v, 0.0) > 0.0 else 0)
+        }
+        v = XmlInAttr(n, "KeepAllLinesTogether")
+        if !v.IsNone() {
+            f.SetKeepLines(1 if IdmlReaderTruthy(v) else 0)
+        }
+        v = XmlInAttr(n, "BulletsAndNumberingListType")
+        if !v.IsNone() {
+            f.SetListType(1 if cells.IsText(v, "BulletList") else (2 if cells.IsText(v, "NumberedList") else 0))
+        }
+        const props = XmlInChild(n, "Properties")
+        const bc = XmlInChild(props, "BulletChar")
+        if !bc.IsNull() {
+            const cv = values.IntOfF64(IdmlReaderNum(XmlInAttr(bc, "BulletCharacterValue"), 8226.0))
+            if cv > 0 {
+                f.SetBullet(.Some(cells.CharText(values.UintOfI32(cv))))
+            }
+        }
+        v = IdmlReaderProp(n, "NumberingFormat")
+        if !v.IsNone() {
+            if strings.StartsWith(cells.OrEmpty(v), "a") {
+                f.SetNumberFormat(2)
+            } else {
+                if strings.StartsWith(cells.OrEmpty(v), "A") {
+                    f.SetNumberFormat(3)
+                } else {
+                    if strings.StartsWith(cells.OrEmpty(v), "i") {
+                        f.SetNumberFormat(4)
+                    } else {
+                        if strings.StartsWith(cells.OrEmpty(v), "I") {
+                            f.SetNumberFormat(5)
+                        } else {
+                            f.SetNumberFormat(0)
+                        }
+                    }
+                }
+            }
+        }
+        v = XmlInAttr(n, "NumberingStartAt")
+        if !v.IsNone() {
+            f.SetNumberStart(values.IntOfF64(IdmlReaderNum(v, 1.0)))
+        }
+        v = XmlInAttr(n, "RuleAbove")
+        if !v.IsNone() {
+            f.SetRuleAbove(.Some(XmlOutNum(IdmlReaderNum(XmlInAttr(n, "RuleAboveLineWeight"), 1.0)) + ";" + self.ColorRef(.Some(cells.Or(XmlInAttr(n, "RuleAboveColor"), "Color/Black")), -1.0) + ";" + XmlOutNum(IdmlReaderNum(XmlInAttr(n, "RuleAboveOffset"), 0.0))) if IdmlReaderTruthy(v) else .Some(""))
+        }
+        v = XmlInAttr(n, "RuleBelow")
+        if !v.IsNone() {
+            f.SetRuleBelow(.Some(XmlOutNum(IdmlReaderNum(XmlInAttr(n, "RuleBelowLineWeight"), 1.0)) + ";" + self.ColorRef(.Some(cells.Or(XmlInAttr(n, "RuleBelowColor"), "Color/Black")), -1.0) + ";" + XmlOutNum(IdmlReaderNum(XmlInAttr(n, "RuleBelowOffset"), 0.0))) if IdmlReaderTruthy(v) else .Some(""))
+        }
+        const tl = XmlInChild(props, "TabList")
+        if !tl.IsNull() {
+            const tabs = cells.Handles<TabStop>()
+            for li in XmlInElements(tl, .Some("ListItem")).Items() {
+                const p = IdmlReaderNum(.Some(XmlInText(XmlInChild(li, "Position"))), -1.0)
+                if p < 0.0 continue
+                const al = cells.Strip(XmlInText(XmlInChild(li, "Alignment")))
+                var k = TabKind.Left
+                if al == "RightAlign" {
+                    k = TabKind.Right
+                } else {
+                    if al == "CenterAlign" {
+                        k = TabKind.Center
+                    } else {
+                        if al == "CharacterAlign" {
+                            k = TabKind.Decimal
+                        }
+                    }
+                }
+                const leader = cells.Strip(XmlInText(XmlInChild(li, "Leader")))
+                tabs.Add(NewTabStop(p, k, leader))
+            }
+            f.SetTabs(.Some(TabStopSerialize(tabs)))
+        }
+        return f
+    }
+
+    fn StyleRefName(self, selfValue Option<String>, paragraph bool) String {
+        if selfValue.IsNone() || cells.IsText(selfValue, "") {
+            return StyleSheetBasic() if paragraph else ""
+        }
+        const map = self.Pstyles() if paragraph else self.Cstyles()
+        if map.Has(cells.OrEmpty(selfValue)) return cells.OrEmpty(map.Get(cells.OrEmpty(selfValue)))
+        if strings.Contains(cells.OrEmpty(selfValue), "[No paragraph style]") || strings.Contains(cells.OrEmpty(selfValue), "NormalParagraphStyle") return StyleSheetBasic()
+        if strings.Contains(cells.OrEmpty(selfValue), "[No character style]") return ""
+        return StyleSheetBasic() if paragraph else ""
+    }
+
+    fn ReadStyles(self, file String) Result<bool, values.Fault> {
+        const got = self.Load(file, false) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const root = doc.Root()
+        const pnodes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        const cnodes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        IdmlReaderAllDesc(root, "ParagraphStyle", pnodes)
+        IdmlReaderAllDesc(root, "CharacterStyle", cnodes)
+        for n in pnodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n, "Self"), "")
+            const raw = cells.Or(XmlInAttr(n, "Name"), "")
+            var name Option<String> = .None
+            if strings.Contains(raw, "NormalParagraphStyle") || strings.EndsWith(selfValue, "NormalParagraphStyle") {
+                name = .Some(StyleSheetBasic())
+            } else {
+                if strings.Contains(raw, "[No paragraph style]") {
+                    name = .Some("")
+                } else {
+                    name = .Some(IdmlReaderCleanName(.Some(strings.Copy(raw)), selfValue))
+                }
+            }
+            self.Pstyles().Set(strings.Copy(selfValue), cells.OrEmpty(.Some(StyleSheetBasic()) if cells.IsText(name, "") else cells.CopyOption(name)))
+        }
+        for n2 in cnodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n2, "Self"), "")
+            const raw = cells.Or(XmlInAttr(n2, "Name"), "")
+            self.Cstyles().Set(strings.Copy(selfValue), "" if strings.Contains(raw, "[No character style]") else IdmlReaderCleanName(.Some(strings.Copy(raw)), selfValue))
+        }
+        for n3 in pnodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n3, "Self"), "")
+            const raw = cells.Or(XmlInAttr(n3, "Name"), "")
+            if strings.Contains(raw, "[No paragraph style]") continue
+            const name = self.Pstyles().Get(selfValue)
+            var ps = self.Pub().Styles().FindParagraph(cells.OrEmpty(name))
+            if ps.IsNull() {
+                ps = NewParagraphStyle(cells.OrEmpty(name), "")
+                self.Pub().Styles().Paragraph().Add(ps.Clone())
+            }
+            const based = IdmlReaderProp(n3, "BasedOn")
+            var bname = self.StyleRefName(based, true) if !based.IsNone() && !strings.Contains(cells.OrEmpty(based), "[No paragraph style]") else ""
+            if cells.IsText(name, bname) {
+                bname = ""
+            }
+            if !cells.IsText(name, StyleSheetBasic()) && bname == "" {
+                bname = ""
+            }
+            ps.SetBasedOn(strings.Copy(bname))
+            if !self.Pub().Styles().WouldCycle(cells.OrEmpty(name), bname) {
+                ps.SetBasedOn(strings.Copy(bname))
+            } else {
+                ps.SetBasedOn("")
+            }
+            const next = IdmlReaderProp(n3, "NextStyle")
+            ps.SetNext(self.StyleRefName(next, true) if !next.IsNone() else "")
+            if cells.IsText(name, ps.Next()) {
+                ps.SetNext("")
+            }
+            const pf = self.ParaFrom(n3)
+            const cf = self.CharFrom(n3)
+            if cells.IsText(name, StyleSheetBasic()) {
+                ps.Para().Apply(pf)
+                ps.Chars().Apply(cf)
+            } else {
+                ps.SetPara(pf.Clone())
+                ps.SetChars(cf.Clone())
+            }
+            const props = XmlInChild(n3, "Properties")
+            ps.Nested().Clear()
+            ps.Grep().Clear()
+            const nested = XmlInChild(props, "AllNestedStyles")
+            if !nested.IsNull() {
+                for li in XmlInElements(nested, .Some("ListItem")).Items() {
+                    const ns = self.NestedFrom(li)
+                    if !ns.IsNull() {
+                        ps.Nested().Add(ns.Clone())
+                    }
+                }
+            }
+            const grep = XmlInChild(props, "AllGREPStyles")
+            if !grep.IsNull() {
+                for li in XmlInElements(grep, .Some("ListItem")).Items() {
+                    const cs = self.StyleRefName(IdmlReaderRecordValue(li, "AppliedCharacterStyle"), false)
+                    const expr = cells.Or(IdmlReaderRecordValue(li, "GrepExpression"), "")
+                    if cs != "" && expr != "" {
+                        ps.Grep().Add(NewGrepStyle(cs, expr))
+                    }
+                }
+            }
+            const lines = XmlInChild(props, "AllLineStyles")
+            if !lines.IsNull() && XmlInElements(lines, .None).Size() > 0 {
+                self.Warn("linestyles", i18n.TrIn("singularity-publish", "Line styles are not supported; their formatting was not applied."))
+            }
+        }
+        for n4 in cnodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n4, "Self"), "")
+            const name = self.Cstyles().Get(selfValue)
+            if cells.IsText(name, "") continue
+            var cs = self.Pub().Styles().FindCharacter(cells.OrEmpty(name))
+            if cs.IsNull() {
+                cs = NewCharacterStyle(cells.OrEmpty(name), "")
+                self.Pub().Styles().Character().Add(cs.Clone())
+            }
+            const based = IdmlReaderProp(n4, "BasedOn")
+            const bname = self.StyleRefName(based, false) if !based.IsNone() else ""
+            cs.SetBasedOn("" if cells.IsText(name, bname) else strings.Copy(bname))
+            cs.SetChars(self.CharFrom(n4))
+        }
+        self.ReadObjectStyles(root)
+        self.ReadTableStyles(root)
+        .Ok(true)
+    }
+
+    fn NestedFrom(self, li xmldoc.Node) NestedStyle {
+        const cs = self.StyleRefName(IdmlReaderRecordValue(li, "AppliedCharacterStyle"), false)
+        if cs == "" return NoNestedStyle()
+        const ns = NewNestedStyle(cs)
+        ns.SetThrough(cells.Or(IdmlReaderRecordValue(li, "Inclusive"), "true") != "false")
+        ns.SetCount(numeric.MaxInt(1, values.IntOfF64(IdmlReaderNum(IdmlReaderRecordValue(li, "Repetition"), 1.0))))
+        const dn = XmlInChild(li, "Delimiter")
+        const d = cells.Strip(XmlInText(dn)) if !dn.IsNull() else "AnyWord"
+        const kind = cells.Or(XmlInAttr(dn, "type"), "enumeration") if !dn.IsNull() else "enumeration"
+        if kind == "string" {
+            ns.SetUnit(NestedUnit.Character)
+            ns.SetCharacter(strings.Copy(d))
+            return ns
+        }
+        if d == "AnyCharacter" {
+            ns.SetUnit(NestedUnit.Characters)
+        }
+        if d == "Sentence" {
+            ns.SetUnit(NestedUnit.Sentences)
+        }
+        if d == "Tabs" {
+            ns.SetUnit(NestedUnit.Tabs)
+        }
+        if d == "Digits" {
+            ns.SetUnit(NestedUnit.Digits)
+        }
+        if d == "Letters" {
+            ns.SetUnit(NestedUnit.Letters)
+        }
+        if d == "EmSpace" {
+            ns.SetUnit(NestedUnit.Character)
+            ns.SetCharacter(" ")
+        }
+        if d == "EnSpace" {
+            ns.SetUnit(NestedUnit.Character)
+            ns.SetCharacter(" ")
+        }
+        if d == "Repeat" return NoNestedStyle()
+        if d != "AnyCharacter" && d != "Sentence" && d != "Tabs" && d != "Digits" && d != "Letters" && d != "EmSpace" && d != "EnSpace" && d != "Repeat" {
+            ns.SetUnit(NestedUnit.Words)
+        }
+        return ns
+    }
+
+    fn ReadObjectStyles(self, root xmldoc.Node) void {
+        const nodes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        IdmlReaderAllDesc(root, "ObjectStyle", nodes)
+        for n in nodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n, "Self"), "")
+            const raw = IdmlReaderCleanName(XmlInAttr(n, "Name"), selfValue)
+            if raw == "[None]" continue
+            self.Ostyles().Set(strings.Copy(selfValue), cells.Substring(raw, 1, cells.Length(raw) - 2) if strings.StartsWith(raw, "[") && strings.EndsWith(raw, "]") else strings.Copy(raw))
+        }
+        for n2 in nodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n2, "Self"), "")
+            if !self.Ostyles().Has(selfValue) continue
+            const os = NewObjectStyle(cells.OrEmpty(self.Ostyles().Get(selfValue)))
+            const proto = NewTextFrame()
+            self.Common(proto.base, n2)
+            os.SetProto(proto.Clone())
+            const based = IdmlReaderProp(n2, "BasedOn")
+            if !based.IsNone() && self.Ostyles().Has(cells.OrEmpty(based)) && !cells.IsText(self.Ostyles().Get(cells.OrEmpty(based)), os.Name()) {
+                os.SetBasedOn(cells.OrEmpty(self.Ostyles().Get(cells.OrEmpty(based))))
+            }
+            const ap = XmlInAttr(n2, "AppliedParagraphStyle")
+            if !ap.IsNone() && !cells.IsText(ap, "") {
+                os.SetUsePara(true)
+                os.SetParaStyle(self.StyleRefName(ap, true))
+            }
+            self.Pub().ObjectStyles().Add(os.Clone())
+        }
+    }
+
+    fn ReadTableStyles(self, root xmldoc.Node) void {
+        const cnodes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        IdmlReaderAllDesc(root, "CellStyle", cnodes)
+        for n in cnodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n, "Self"), "")
+            const raw = IdmlReaderCleanName(XmlInAttr(n, "Name"), selfValue)
+            if raw == "[None]" continue
+            self.Cellstyles().Set(strings.Copy(selfValue), strings.Copy(raw))
+        }
+        for n2 in cnodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n2, "Self"), "")
+            if !self.Cellstyles().Has(selfValue) continue
+            const cs = NewCellStyle(cells.OrEmpty(self.Cellstyles().Get(selfValue)))
+            const fc = XmlInAttr(n2, "FillColor")
+            if !fc.IsNone() && !cells.IsText(fc, "") {
+                cs.SetFill(self.ColorRef(fc, IdmlReaderNum(XmlInAttr(n2, "FillTint"), -1.0)))
+            }
+            const va = XmlInAttr(n2, "VerticalJustification")
+            if !va.IsNone() {
+                cs.SetValign(1 if cells.IsText(va, "CenterAlign") else (2 if cells.IsText(va, "BottomAlign") else 0))
+            }
+            const ap = XmlInAttr(n2, "AppliedParagraphStyle")
+            if !ap.IsNone() && !cells.IsText(ap, "") {
+                cs.SetParaStyle(self.StyleRefName(ap, true))
+            }
+            const based = IdmlReaderProp(n2, "BasedOn")
+            if !based.IsNone() && self.Cellstyles().Has(cells.OrEmpty(based)) && !cells.IsText(self.Cellstyles().Get(cells.OrEmpty(based)), cs.Name()) {
+                cs.SetBasedOn(cells.OrEmpty(self.Cellstyles().Get(cells.OrEmpty(based))))
+            }
+            if IdmlReaderNum(XmlInAttr(n2, "LeftToRightDiagonalLineStrokeWeight"), 0.0) > 0.0 {
+                cs.SetDiagonal(1)
+            }
+            self.Pub().CellStyles().Add(cs.Clone())
+        }
+        const tnodes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        IdmlReaderAllDesc(root, "TableStyle", tnodes)
+        for n3 in tnodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n3, "Self"), "")
+            const raw = IdmlReaderCleanName(XmlInAttr(n3, "Name"), selfValue)
+            if raw == "[No Table Style]" continue
+            self.Tstyles().Set(strings.Copy(selfValue), cells.Substring(raw, 1, cells.Length(raw) - 2) if strings.StartsWith(raw, "[") && strings.EndsWith(raw, "]") else strings.Copy(raw))
+        }
+        for n4 in tnodes.Items() {
+            const selfValue = cells.Or(XmlInAttr(n4, "Self"), "")
+            if !self.Tstyles().Has(selfValue) continue
+            const ts = NewTableStyle(cells.OrEmpty(self.Tstyles().Get(selfValue)))
+            const hc = cells.Or(XmlInAttr(n4, "HeaderRegionCellStyle"), "")
+            const bc = cells.Or(XmlInAttr(n4, "BodyRegionCellStyle"), "")
+            const lc = cells.Or(XmlInAttr(n4, "LeftColumnRegionCellStyle"), "")
+            if self.Cellstyles().Has(hc) {
+                ts.SetHeaderCell(cells.OrEmpty(self.Cellstyles().Get(hc)))
+            }
+            if self.Cellstyles().Has(bc) {
+                ts.SetBodyCell(cells.OrEmpty(self.Cellstyles().Get(bc)))
+            }
+            if self.Cellstyles().Has(lc) {
+                ts.SetFirstColCell(cells.OrEmpty(self.Cellstyles().Get(lc)))
+            }
+            const alt = XmlInAttr(n4, "EndRowFillColor")
+            if !alt.IsNone() && !cells.IsText(alt, "") && !strings.EndsWith(cells.OrEmpty(alt), "None") {
+                ts.SetAltFill(self.ColorRef(alt, IdmlReaderNum(XmlInAttr(n4, "EndRowFillTint"), -1.0)))
+            }
+            const bcol = XmlInAttr(n4, "TopBorderStrokeColor")
+            if !bcol.IsNone() && !cells.IsText(bcol, "") {
+                ts.SetBorderColor(self.ColorRef(bcol, -1.0))
+            }
+            const bw = XmlInAttr(n4, "TopBorderStrokeWeight")
+            if !bw.IsNone() {
+                ts.SetBorderWidth(IdmlReaderNum(bw, 0.5))
+            }
+            const based = IdmlReaderProp(n4, "BasedOn")
+            if !based.IsNone() && self.Tstyles().Has(cells.OrEmpty(based)) && !cells.IsText(self.Tstyles().Get(cells.OrEmpty(based)), ts.Name()) {
+                ts.SetBasedOn(cells.OrEmpty(self.Tstyles().Get(cells.OrEmpty(based))))
+            }
+            self.Pub().TableStyles().Add(ts.Clone())
+        }
+    }
+
+    fn PageGeom(self, pn xmldoc.Node, spreadT IdmlMatrix) PageGeom {
+        const g = NewPageGeom()
+        const pt = spreadT.Mul(IdmlMatrixParse(XmlInAttr(pn, "ItemTransform")))
+        const gb = IdmlReaderValues(XmlInAttr(pn, "GeometricBounds"))
+        var top = 0.0
+        var left = 0.0
+        var bottom = self.Pub().Settings().Height()
+        var right = self.Pub().Settings().Width()
+        if gb.Size() == 4 {
+            top = gb.At(0)
+            left = gb.At(1)
+            bottom = gb.At(2)
+            right = gb.At(3)
+        }
+        g.SetToPage(IdmlMatrixTranslate(-left, -top).Mul(pt.Invert()))
+        const p0 = pt.Apply(left, top)
+        const p1 = pt.Apply(right, bottom)
+        g.SetSpreadRect(NewRect(numeric.Min(p0.X, p1.X), numeric.Min(p0.Y, p1.Y), numeric.Abs(p1.X - p0.X), numeric.Abs(p1.Y - p0.Y)))
+        return g
+    }
+
+    fn ReadMaster(self, file String) Result<bool, values.Fault> {
+        const got = self.Load(file, false) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const ms = IdmlReaderFindInner(doc.Root(), "MasterSpread")
+        if ms.IsNull() return .Ok(true)
+        const selfValue = cells.Or(XmlInAttr(ms, "Self"), "")
+        var prefix = cells.Or(XmlInAttr(ms, "NamePrefix"), self.Pub().NextMasterId())
+        if !self.Pub().Master(prefix).IsNull() {
+            prefix = self.Pub().NextMasterId()
+        }
+        const m = NewMasterPage(prefix, IdmlReaderCleanName(XmlInAttr(ms, "BaseName"), i18n.TrIn("singularity-publish", "Master")))
+        self.Pub().Masters().Add(m.Clone())
+        self.Masters().Set(strings.Copy(selfValue), m.Clone())
+        const geoms = cells.Handles<PageGeom>()
+        const pnodes = XmlInElements(ms, .Some("Page"))
+        for i in range(0, pnodes.Size(), 1) {
+            const g = self.PageGeom(pnodes.At(i), IdmlMatrixIdent())
+            g.SetMaster(m.Clone())
+            g.SetLeft(self.Pub().Settings().Facing() && pnodes.Size() > 1 && i == 0)
+            geoms.Add(g.Clone())
+            const applied = XmlInAttr(pnodes.At(i), "AppliedMaster")
+            if !applied.IsNone() && !cells.IsText(applied, "n") {
+                m.SetBasedOn(cells.OrEmpty(applied))
+            }
+        }
+        for c in XmlInElements(ms, .None).Items() {
+            var used = NoPageGeom()
+            const it = self.Convert(c, IdmlMatrixIdent(), geoms, NoPageGeom(), &used)
+            if it.IsNull() || used.IsNull() continue
+            m.ItemsFor(used.Left()).Add(it.Clone())
+        }
+        if self.Pub().Settings().Facing() && pnodes.Size() == 1 {
+            self.SingleMasters().Add(m.Clone())
+        }
+        .Ok(true)
+    }
+
+    fn ResolveMasterBases(self) void {
+        for m in self.Pub().Masters().Items() {
+            if m.BasedOn() == "" continue
+            const b = values.ValueOr<MasterPage>(self.Masters().Get(m.BasedOn()), NoMasterPage()) if self.Masters().Has(m.BasedOn()) else NoMasterPage()
+            m.SetBasedOn(b.IdValue() if !b.IsNull() && !b.Same(m) else "")
+        }
+    }
+
+    fn ReadSpread(self, file String) Result<bool, values.Fault> {
+        self.ResolveMasterBasesOnce()
+        const got = self.Load(file, false) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const sp = IdmlReaderFindInner(doc.Root(), "Spread")
+        if sp.IsNull() return .Ok(true)
+        const geoms = cells.Handles<PageGeom>()
+        const pnodes = XmlInElements(sp, .Some("Page"))
+        if self.Pub().Pages().Size() == 0 && self.Pub().Settings().Facing() && pnodes.Size() > 1 {
+            self.Pub().Settings().SetStartLeft(true)
+        }
+        for pn in pnodes.Items() {
+            const g = self.PageGeom(pn, IdmlMatrixIdent())
+            const applied = cells.Or(XmlInAttr(pn, "AppliedMaster"), "n")
+            const pg = self.Pub().AddPage(-1, values.ValueOr<MasterPage>(self.Masters().Get(applied), NoMasterPage()).IdValue() if self.Masters().Has(applied) else "")
+            g.SetPage(pg.Clone())
+            self.PageIds().Set(cells.Or(XmlInAttr(pn, "Self"), ""), pg.Clone())
+            geoms.Add(g.Clone())
+            if self.Pub().Pages().Size() == 1 {
+                const mp = XmlInChild(pn, "MarginPreference")
+                if !mp.IsNull() {
+                    self.ApplyMargins(mp)
+                    if self.Pub().Settings().Facing() && self.Pub().IsLeftPage(0) {
+                        const t = self.Pub().Settings().MarginInside()
+                        self.Pub().Settings().SetMarginInside(self.Pub().Settings().MarginOutside())
+                        self.Pub().Settings().SetMarginOutside(t)
+                    }
+                }
+            }
+        }
+        if geoms.Size() == 0 return .Ok(true)
+        for c in XmlInElements(sp, .None).Items() {
+            var used = NoPageGeom()
+            const it = self.Convert(c, IdmlMatrixIdent(), geoms, NoPageGeom(), &used)
+            if it.IsNull() || used.IsNull() || used.Page().IsNull() continue
+            used.Page().Items().Add(it.Clone())
+        }
+        .Ok(true)
+    }
+
+    fn ResolveMasterBasesOnce(self) void {
+        if self.BasesDone() return
+        self.SetBasesDone(true)
+        self.ResolveMasterBases()
+    }
+
+    fn SpreadBounds(self, n xmldoc.Node, parent IdmlMatrix, &x0 f64, &y0 f64, &x1 f64, &y1 f64) void {
+        const m = parent.Mul(IdmlMatrixParse(XmlInAttr(n, "ItemTransform")))
+        if n.Name() == "Group" {
+            for c in XmlInElements(n, .None).Items() {
+                if IdmlReaderIsItem(c.Name()) {
+                    self.SpreadBounds(c, m, &x0, &y0, &x1, &y1)
+                }
+            }
+            return
+        }
+        const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        var paths = 0
+        IdmlReaderAnchors(n, pts, &paths)
+        for p in pts.Items() {
+            const q = m.Apply(p.X, p.Y)
+            x0 = numeric.Min(x0, q.X)
+            y0 = numeric.Min(y0, q.Y)
+            x1 = numeric.Max(x1, q.X)
+            y1 = numeric.Max(y1, q.Y)
+        }
+    }
+
+    fn Pick(self, geoms cells.List<PageGeom>, cx f64, cy f64) PageGeom {
+        var best = geoms.At(0)
+        var bd = numeric.MaxReal()
+        for g in geoms.Items() {
+            const r = g.SpreadRect()
+            if r.Contains(cx, cy) return g.Clone()
+            const dx = r.X - cx if cx < r.X else (cx - r.X2() if cx > r.X2() else 0.0)
+            const dy = r.Y - cy if cy < r.Y else (cy - r.Y2() if cy > r.Y2() else 0.0)
+            const d = dx * dx + dy * dy
+            if d < bd {
+                bd = d
+                best = g.Clone()
+            }
+        }
+        return best
+    }
+
+    fn Geometry(self, it Item, m IdmlMatrix, r Rect) void {
+        const sx = numeric.Sqrt(m.A * m.A + m.B * m.B)
+        const det = m.A * m.D - m.B * m.C
+        const sy = det / sx if sx > 1e-12 else 1.0
+        var rot = numeric.Atan2(m.B, m.A) * 180.0 / numeric.Pi()
+        if numeric.Abs(rot) < 1e-6 {
+            rot = 0.0
+        }
+        if sy < 0.0 {
+            it.SetFlipV(true)
+        }
+        const w = r.W * sx
+        const h = r.H * numeric.Abs(sy)
+        const c = m.Apply(r.X + r.W / 2.0, r.Y + r.H / 2.0)
+        it.SetW(numeric.Max(w, 0.01))
+        it.SetH(numeric.Max(h, 0.01))
+        it.SetX(c.X - it.W() / 2.0)
+        it.SetY(c.Y - it.H() / 2.0)
+        it.SetRotation(rot)
+        const shear = m.A * m.C + m.B * m.D
+        if numeric.Abs(shear) > 1e-6 * sx * sx {
+            self.Warn("skew", i18n.TrIn("singularity-publish", "Skewed objects were imported without their skew."))
+        }
+    }
+
+    fn Convert(self, n xmldoc.Node, parent IdmlMatrix, geoms cells.List<PageGeom>, forced PageGeom, &used PageGeom) Item {
+        used = NoPageGeom()
+        const name = n.Name()
+        if !IdmlReaderIsItem(name) {
+            if name == "Page" || name == "Properties" || name == "FlattenerPreference" || name == "Guide" {
+                if name == "Guide" {
+                    self.ReadGuide(n, parent, geoms)
+                }
+                return NoItem()
+            }
+            if name == "TextPath" {
+                self.Warn("textpath", i18n.TrIn("singularity-publish", "Text on a path is not supported and was skipped."))
+                return NoItem()
+            }
+            if name == "Button" || name == "FormField" || name == "MultiStateObject" || name == "CheckBox" || name == "RadioButton" || name == "TextBox" || name == "ListBox" || name == "ComboBox" {
+                self.Warn("interactive", i18n.TrIn("singularity-publish", "Interactive objects such as buttons and form fields were skipped."))
+                return NoItem()
+            }
+            if name == "EPSText" || name == "HtmlItem" || name == "Sound" || name == "Movie" {
+                self.Warn("media", i18n.TrIn("singularity-publish", "Placed media, HTML items and EPS text were skipped."))
+                return NoItem()
+            }
+            return NoItem()
+        }
+        const ms = parent.Mul(IdmlMatrixParse(XmlInAttr(n, "ItemTransform")))
+        if name == "Group" {
+            var x0 = numeric.MaxReal()
+            var y0 = numeric.MaxReal()
+            var x1 = -numeric.MaxReal()
+            var y1 = -numeric.MaxReal()
+            self.SpreadBounds(n, parent, &x0, &y0, &x1, &y1)
+            if x0 > x1 return NoItem()
+            const found = forced.Clone()
+            const g = found.Clone() if !found.IsNull() else self.Pick(geoms, (x0 + x1) / 2.0, (y0 + y1) / 2.0)
+            const grp = NewGroupItem()
+            grp.base.SetIdValue(self.Pub().NextId())
+            for c in XmlInElements(n, .None).Items() {
+                var cu = NoPageGeom()
+                const ci = self.Convert(c, ms, geoms, g, &cu)
+                if !ci.IsNull() {
+                    grp.Children().Add(ci.Clone())
+                }
+            }
+            if grp.Children().Size() == 0 return NoItem()
+            grp.FitChildren()
+            self.Common(grp.base, n)
+            used = g.Clone()
+            return grp.base.Clone()
+        }
+        const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+        var paths = 0
+        IdmlReaderAnchors(n, pts, &paths)
+        if pts.Size() == 0 return NoItem()
+        if paths > 1 {
+            self.Warn("compound", i18n.TrIn("singularity-publish", "Compound paths were imported as their first sub-path only."))
+        }
+        var sx0 = numeric.MaxReal()
+        var sy0 = numeric.MaxReal()
+        var sx1 = -numeric.MaxReal()
+        var sy1 = -numeric.MaxReal()
+        var ix0 = numeric.MaxReal()
+        var iy0 = numeric.MaxReal()
+        var ix1 = -numeric.MaxReal()
+        var iy1 = -numeric.MaxReal()
+        for p in pts.Items() {
+            const q = ms.Apply(p.X, p.Y)
+            sx0 = numeric.Min(sx0, q.X)
+            sy0 = numeric.Min(sy0, q.Y)
+            sx1 = numeric.Max(sx1, q.X)
+            sy1 = numeric.Max(sy1, q.Y)
+            ix0 = numeric.Min(ix0, p.X)
+            iy0 = numeric.Min(iy0, p.Y)
+            ix1 = numeric.Max(ix1, p.X)
+            iy1 = numeric.Max(iy1, p.Y)
+        }
+        const found = forced.Clone()
+        const geom = found.Clone() if !found.IsNull() else self.Pick(geoms, (sx0 + sx1) / 2.0, (sy0 + sy1) / 2.0)
+        used = geom.Clone()
+        const m = geom.ToPage().Mul(ms)
+        const inner = NewRect(ix0, iy0, ix1 - ix0, iy1 - iy0)
+        var it = NoItem()
+        if name == "TextFrame" {
+            it = self.TextFrame(n, m, inner).base.Clone()
+        }
+        if name == "GraphicLine" {
+            const a = m.Apply(pts.At(0).X, pts.At(0).Y)
+            const b = m.Apply(pts.At(pts.Size() - 1).X, pts.At(pts.Size() - 1).Y)
+            const line = NewShapeItem(ShapeKind.Line)
+            line.base.SetX(numeric.Min(a.X, b.X))
+            line.base.SetY(numeric.Min(a.Y, b.Y))
+            line.base.SetW(numeric.Max(numeric.Abs(b.X - a.X), 0.01))
+            line.base.SetH(numeric.Max(numeric.Abs(b.Y - a.Y), 0.01))
+            line.SetLineReverse((b.X - a.X) * (b.Y - a.Y) < 0.0)
+            it = line.base.Clone()
+        }
+        if name != "TextFrame" && name != "GraphicLine" {
+            const img = IdmlReaderFindImage(n)
+            if !img.IsNull() {
+                const fr = NewImageFrame()
+                self.Geometry(fr.base, m, inner)
+                fr.base.SetShapeEllipse(name == "Oval")
+                self.ImageContent(fr, img, m, inner)
+                it = fr.base.Clone()
+            } else {
+                if name == "Oval" {
+                    const s = NewShapeItem(ShapeKind.Ellipse)
+                    self.Geometry(s.base, m, inner)
+                    it = s.base.Clone()
+                } else {
+                    if name == "Polygon" || pts.Size() != 4 && name == "Rectangle" {
+                        const s = NewShapeItem(ShapeKind.Path)
+                        self.Geometry(s.base, m, inner)
+                        s.SetClosed(!IdmlReaderPathOpen(n))
+                        for p2 in pts.Items() {
+                            s.Points().Add(NewPoint((p2.X - inner.X) / inner.W if inner.W > 0.0 else 0.0, (p2.Y - inner.Y) / inner.H if inner.H > 0.0 else 0.0))
+                        }
+                        it = s.base.Clone()
+                    } else {
+                        const s = NewShapeItem(ShapeKind.Rect)
+                        self.Geometry(s.base, m, inner)
+                        it = s.base.Clone()
+                    }
+                }
+            }
+        }
+        if it.IdValue() == 0 {
+            it.SetIdValue(self.Pub().NextId())
+        }
+        self.Common(it, n)
+        return it
+    }
+
+    fn ReadGuide(self, n xmldoc.Node, parent IdmlMatrix, geoms cells.List<PageGeom>) void {
+        const orient = cells.Or(XmlInAttr(n, "Orientation"), "Horizontal")
+        const loc = IdmlReaderNum(XmlInAttr(n, "Location"), 0.0)
+        var g = geoms.At(0)
+        if geoms.Size() > 1 && orient == "Vertical" {
+            g = self.Pick(geoms, loc, geoms.At(0).SpreadRect().Y + 1.0)
+        }
+        const vertical = orient == "Vertical"
+        if !g.Page().IsNull() {
+            g.Page().Guides().Add(NewGuide(vertical, loc))
+        } else {
+            if !g.Master().IsNull() {
+                g.Master().Guides().Add(NewGuide(vertical, loc))
+            }
+        }
+    }
+
+    fn TextFrame(self, n xmldoc.Node, m IdmlMatrix, inner Rect) TextFrame {
+        const t = NewTextFrame()
+        t.base.SetIdValue(self.Pub().NextId())
+        self.Geometry(t.base, m, inner)
+        const tp = IdmlReaderFindDesc(n, "TextFramePreference")
+        if !tp.IsNull() {
+            t.SetColumns(numeric.MaxInt(1, values.IntOfF64(IdmlReaderNum(XmlInAttr(tp, "TextColumnCount"), 1.0))))
+            t.SetGutter(IdmlReaderNum(XmlInAttr(tp, "TextColumnGutter"), 12.0))
+            const vj = cells.Or(XmlInAttr(tp, "VerticalJustification"), "TopAlign")
+            t.SetValign(1 if vj == "CenterAlign" else (2 if vj == "BottomAlign" else (3 if vj == "JustifyAlign" else 0)))
+            t.SetIgnoreWrap(IdmlReaderTruthy(XmlInAttr(tp, "IgnoreWrap")))
+            const inset = IdmlReaderProp(tp, "InsetSpacing")
+            var iv = cells.Reals()
+            const props = XmlInChild(tp, "Properties")
+            const isn = XmlInChild(props, "InsetSpacing")
+            if !isn.IsNull() {
+                for li in XmlInElements(isn, .Some("ListItem")).Items() {
+                    iv.Add(IdmlReaderNum(.Some(XmlInText(li)), 0.0))
+                }
+            } else {
+                if !inset.IsNone() {
+                    iv = IdmlReaderValues(inset)
+                }
+            }
+            if iv.Size() == 1 {
+                t.SetInsetRight(iv.At(0))
+                t.SetInsetBottom(t.InsetRight())
+                t.SetInsetLeft(t.InsetBottom())
+                t.SetInsetTop(t.InsetLeft())
+            } else {
+                if iv.Size() >= 4 {
+                    t.SetInsetTop(iv.At(0))
+                    t.SetInsetLeft(iv.At(1))
+                    t.SetInsetBottom(iv.At(2))
+                    t.SetInsetRight(iv.At(3))
+                }
+            }
+            const auto = XmlInAttr(tp, "AutoSizingType")
+            if !auto.IsNone() && !cells.IsText(auto, "Off") {
+                t.SetAutoHeight(strings.Contains(cells.OrEmpty(auto), "Height"))
+            }
+        }
+        const link = NewFrameLink()
+        link.SetFrame(t.Clone())
+        link.SetSelf(cells.Or(XmlInAttr(n, "Self"), ""))
+        link.SetStory(cells.Or(XmlInAttr(n, "ParentStory"), ""))
+        link.SetPrev(cells.Or(XmlInAttr(n, "PreviousTextFrame"), "n"))
+        link.SetNext(cells.Or(XmlInAttr(n, "NextTextFrame"), "n"))
+        self.Links().Add(link.Clone())
+        return t
+    }
+
+    fn ImageContent(self, fr ImageFrame, img xmldoc.Node, m IdmlMatrix, inner Rect) void {
+        if img.Name() != "Image" {
+            self.Warn("vectorplaced", i18n.TrIn("singularity-publish", "Placed PDF, EPS and other vector files are linked but cannot be previewed or printed by Publish."))
+        }
+        const it = IdmlMatrixParse(XmlInAttr(img, "ItemTransform"))
+        var gl = 0.0
+        var gt = 0.0
+        const gb = IdmlReaderFindDesc(img, "GraphicBounds")
+        if !gb.IsNull() {
+            gl = IdmlReaderNum(XmlInAttr(gb, "Left"), 0.0)
+            gt = IdmlReaderNum(XmlInAttr(gb, "Top"), 0.0)
+        }
+        const sx = numeric.Sqrt(m.A * m.A + m.B * m.B)
+        const det = m.A * m.D - m.B * m.C
+        const sy = numeric.Abs(det / sx) if sx > 1e-12 else 1.0
+        const o = it.Apply(gl, gt)
+        fr.SetFit(FitMode.Manual)
+        fr.SetImgX((o.X - inner.X) * sx)
+        fr.SetImgY((o.Y - inner.Y) * sy)
+        fr.SetImgScale(numeric.Sqrt(it.A * it.A + it.B * it.B) * sx)
+        if numeric.Abs(it.B) > 1e-6 || numeric.Abs(it.C) > 1e-6 {
+            self.Warn("imgrot", i18n.TrIn("singularity-publish", "Rotated images inside frames were imported without their rotation."))
+        }
+        const ln = XmlInChild(img, "Link")
+        if !ln.IsNull() {
+            const uri = cells.Or(XmlInAttr(ln, "LinkResourceURI"), "")
+            fr.SetLink(IdmlReaderUriToPath(uri))
+        }
+        const props = XmlInChild(img, "Properties")
+        const contents = XmlInChild(props, "Contents")
+        if !contents.IsNull() {
+            const data = values.DecodeBase64(cells.Strip(XmlInText(contents)))
+            if data.Size() > 0 {
+                const ext = ImageStoreSniff(data)
+                fr.SetMedia(self.Pub().AddMedia(data, "image." + ("bin" if ext == "" else strings.Copy(ext))))
+                fr.SetLink("")
+            }
+        }
+    }
+
+    fn Common(self, it Item, n xmldoc.Node) void {
+        const nm = XmlInAttr(n, "Name")
+        if !nm.IsNone() && !strings.StartsWith(cells.OrEmpty(nm), "$ID/") {
+            it.SetName(cells.OrEmpty(nm))
+        }
+        const layer = XmlInAttr(n, "ItemLayer")
+        it.SetLayer(values.ValueOr<i32>(self.Layers().Get(cells.OrEmpty(layer)), 0) if !layer.IsNone() && self.Layers().Has(cells.OrEmpty(layer)) else self.Pub().Layers().At(self.Pub().Layers().Size() - 1).IdValue())
+        it.SetLocked(IdmlReaderTruthy(XmlInAttr(n, "Locked")))
+        it.SetHidden(cells.IsText(XmlInAttr(n, "Visible"), "false"))
+        it.SetNonprinting(IdmlReaderTruthy(XmlInAttr(n, "Nonprinting")))
+        const aos = XmlInAttr(n, "AppliedObjectStyle")
+        if !aos.IsNone() && self.Ostyles().Has(cells.OrEmpty(aos)) {
+            it.SetObjectStyle(cells.OrEmpty(self.Ostyles().Get(cells.OrEmpty(aos))))
+        }
+        if !it.IsGroupItem() {
+            it.SetFill(self.FillFor(n))
+            const sc = self.ColorRef(XmlInAttr(n, "StrokeColor"), IdmlReaderNum(XmlInAttr(n, "StrokeTint"), -1.0))
+            const sw = IdmlReaderNum(XmlInAttr(n, "StrokeWeight"), 1.0)
+            if sc != ColorRefNone() && sw > 0.0 {
+                const s = NewStrokeWith(sc, sw)
+                const st = cells.Or(XmlInAttr(n, "StrokeType"), "")
+                if strings.Contains(st, "Dashed") {
+                    s.SetDash(DashKind.Dash)
+                } else {
+                    if strings.Contains(st, "Dotted") {
+                        s.SetDash(DashKind.Dot)
+                    } else {
+                        if st != "" && !strings.Contains(st, "Solid") {
+                            self.Warn("stroketype", i18n.TrIn("singularity-publish", "Striped and custom stroke types were imported as solid strokes."))
+                        }
+                    }
+                }
+                s.SetArrowStart(IdmlReaderArrow(XmlInAttr(n, "LeftLineEnd")))
+                s.SetArrowEnd(IdmlReaderArrow(XmlInAttr(n, "RightLineEnd")))
+                const cap = cells.Or(XmlInAttr(n, "EndCap"), "")
+                s.SetCap(1 if cap == "RoundEndCap" else (2 if cap == "ProjectingEndCap" else 0))
+                const join = cells.Or(XmlInAttr(n, "EndJoin"), "")
+                s.SetJoin(1 if join == "RoundEndJoin" else (2 if join == "BevelEndJoin" else 0))
+                it.SetStroke(s.Clone())
+            }
+            const corner = cells.Or(XmlInAttr(n, "CornerOption"), cells.Or(XmlInAttr(n, "TopLeftCornerOption"), "None"))
+            const radius = IdmlReaderNum(values.EitherText(XmlInAttr(n, "CornerRadius"), XmlInAttr(n, "TopLeftCornerRadius")), 0.0)
+            const subject = strings.Copy(corner)
+            if subject == "RoundedCorner" {
+                it.SetCorner(CornerKind.Rounded)
+            }
+            if subject == "BevelCorner" {
+                it.SetCorner(CornerKind.Bevel)
+            }
+            if subject == "InsetCorner" {
+                it.SetCorner(CornerKind.Inset)
+            }
+            if subject == "InverseRoundedCorner" {
+                it.SetCorner(CornerKind.InverseRounded)
+            }
+            if subject == "FancyCorner" {
+                it.SetCorner(CornerKind.Rounded)
+                self.Warn("fancy", i18n.TrIn("singularity-publish", "Fancy corners were imported as rounded corners."))
+            }
+            if it.Corner() != CornerKind.None {
+                it.SetCornerRadius(radius)
+            }
+        }
+        const tr = XmlInChild(n, "TransparencySetting")
+        if !tr.IsNull() {
+            const bl = XmlInChild(tr, "BlendingSetting")
+            if !bl.IsNull() {
+                it.SetOpacity(IdmlReaderNum(XmlInAttr(bl, "Opacity"), 100.0) / 100.0)
+                const mode = cells.Or(XmlInAttr(bl, "BlendMode"), "Normal")
+                if mode != "Normal" {
+                    self.Warn("blend", i18n.TrIn("singularity-publish", "Blending modes other than Normal are not supported."))
+                }
+            }
+            const ds = XmlInChild(tr, "DropShadowSetting")
+            if !ds.IsNull() && cells.Or(XmlInAttr(ds, "Mode"), "None") != "None" {
+                it.Shadow().SetEnabled(true)
+                it.Shadow().SetDx(IdmlReaderNum(XmlInAttr(ds, "XOffset"), 7.0))
+                it.Shadow().SetDy(IdmlReaderNum(XmlInAttr(ds, "YOffset"), 7.0))
+                it.Shadow().SetBlur(IdmlReaderNum(XmlInAttr(ds, "Size"), 5.0))
+                it.Shadow().SetOpacity(IdmlReaderNum(XmlInAttr(ds, "Opacity"), 75.0) / 100.0)
+                const ec = self.ColorRef(.Some(cells.Or(XmlInAttr(ds, "EffectColor"), "Color/Black")), -1.0)
+                it.Shadow().SetColor(ColorRefBlack() if ec == ColorRefNone() else strings.Copy(ec))
+            }
+            for e in XmlInElements(tr, .None).Items() {
+                if e.Name() == "BlendingSetting" || e.Name() == "DropShadowSetting" continue
+                const applied = XmlInAttr(e, "Applied")
+                const mode = XmlInAttr(e, "Mode")
+                if IdmlReaderTruthy(applied) || !mode.IsNone() && !cells.IsText(mode, "None") {
+                    self.Warn("effects", i18n.TrIn("singularity-publish", "Effects other than drop shadows (glows, bevels, feathering) were not imported."))
+                }
+            }
+        }
+        const wp = XmlInChild(n, "TextWrapPreference")
+        if !wp.IsNull() {
+            const mode = cells.Or(XmlInAttr(wp, "TextWrapMode"), "None")
+            if mode == "BoundingBoxTextWrap" {
+                it.SetWrap(WrapMode.BoundingBox)
+            }
+            if mode == "Contour" {
+                it.SetWrap(WrapMode.Contour)
+            }
+            if mode == "JumpObjectTextWrap" {
+                it.SetWrap(WrapMode.Jump)
+            }
+            if mode == "NextColumnTextWrap" {
+                it.SetWrap(WrapMode.Jump)
+                self.Warn("nextcol", i18n.TrIn("singularity-publish", "Jump to next column wrap was imported as jump object wrap."))
+            }
+            if mode != "BoundingBoxTextWrap" && mode != "Contour" && mode != "JumpObjectTextWrap" && mode != "NextColumnTextWrap" {
+                it.SetWrap(WrapMode.None)
+            }
+            const side = cells.Or(XmlInAttr(wp, "TextWrapSide"), "BothSides")
+            if side == "LeftSide" {
+                it.SetWrapSide(WrapSide.Left)
+            }
+            if side == "RightSide" {
+                it.SetWrapSide(WrapSide.Right)
+            }
+            if side == "LargestArea" {
+                it.SetWrapSide(WrapSide.Largest)
+            }
+            if side != "LeftSide" && side != "RightSide" && side != "LargestArea" {
+                it.SetWrapSide(WrapSide.Both)
+            }
+            const off = IdmlReaderFindDesc(wp, "TextWrapOffset")
+            if !off.IsNull() {
+                var o = 0.0
+                for k in cells.TextsOf(["Top", "Left", "Bottom", "Right"]).Items() {
+                    o = numeric.Max(o, IdmlReaderNum(XmlInAttr(off, k), 0.0))
+                }
+                it.SetWrapOffset(o)
+            } else {
+                it.SetWrapOffset(0.0)
+            }
+            if IdmlReaderTruthy(XmlInAttr(wp, "Inverse")) {
+                self.Warn("inverse", i18n.TrIn("singularity-publish", "Inverted text wrap is not supported."))
+            }
+        }
+    }
+
+    fn ReadStoryFile(self, file String) Result<bool, values.Fault> {
+        const got = self.Load(file, true) else fault { return .Err(fault) }
+        const doc = got.Clone()
+        const sn = IdmlReaderFindInner(doc.Root(), "Story")
+        if sn.IsNull() return .Ok(true)
+        const selfValue = cells.Or(XmlInAttr(sn, "Self"), file)
+        const st = NewStory(self.Pub().NextId())
+        self.SetCurrentStory(strings.Copy(selfValue))
+        self.ParseText(sn, st)
+        self.Pub().Stories().Set(st.IdValue(), st.Clone())
+        self.Stories().Set(strings.Copy(selfValue), st.Clone())
+        .Ok(true)
+    }
+
+    fn ParseText(self, container xmldoc.Node, st Story) void {
+        st.Paras().Clear()
+        const s = NewTextState()
+        s.SetCur(NewParagraph(StyleSheetBasic()))
+        st.Paras().Add(s.Cur())
+        self.WalkText(container, st, s, "", NewCharFormat())
+        for p in st.Paras().Items() {
+            if p.Runs().Size() == 0 {
+                p.Runs().Add(NewRun(""))
+            }
+            p.Normalize()
+        }
+    }
+
+    fn AddRun(self, s TextState, text String, field String, cstyle String, cf CharFormat) void {
+        const r = NewRunFieldRun(field) if field != "" else NewRun(text)
+        r.SetCstyle(strings.Copy(cstyle))
+        const f = s.Pchar().Duplicate()
+        f.Apply(cf)
+        r.SetFmt(f.Clone())
+        s.Cur().Runs().Add(r.Clone())
+        s.SetFresh(false)
+    }
+
+    fn NewParagraph(self, st Story, s TextState) void {
+        s.SetCur(NewParagraph(s.Pstyle()))
+        s.Cur().SetFmt(s.Pfmt().Duplicate())
+        st.Paras().Add(s.Cur())
+        s.SetFresh(true)
+    }
+
+    fn WalkText(self, node xmldoc.Node, st Story, s TextState, cstyle String, cf CharFormat) void {
+        var c = node.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            const subject = c.Name()
+            if subject == "ParagraphStyleRange" {
+                const savedStyle = s.Pstyle()
+                const savedFmt = s.Pfmt()
+                const savedChar = s.Pchar()
+                s.SetPstyle(self.StyleRefName(XmlInAttr(c, "AppliedParagraphStyle"), true))
+                s.SetPfmt(self.ParaFrom(c))
+                s.SetPchar(self.CharFrom(c))
+                if s.Fresh() {
+                    s.Cur().SetStyle(s.Pstyle())
+                    s.Cur().SetFmt(s.Pfmt().Duplicate())
+                }
+                self.WalkText(c, st, s, "", NewCharFormat())
+                s.SetPstyle(strings.Copy(savedStyle))
+                s.SetPfmt(savedFmt.Clone())
+                s.SetPchar(savedChar.Clone())
+            }
+            if subject == "CharacterStyleRange" {
+                const cs = self.StyleRefName(XmlInAttr(c, "AppliedCharacterStyle"), false)
+                const f = cf.Duplicate()
+                f.Apply(self.CharFrom(c))
+                const cond = XmlInAttr(c, "AppliedConditions")
+                if !cond.IsNone() && !cells.IsText(cond, "") {
+                    self.Warn("conditions", i18n.TrIn("singularity-publish", "Conditional text was imported as regular text."))
+                }
+                self.WalkText(c, st, s, cs, f)
+            }
+            if subject == "Content" {
+                var t = c.Children()
+                while !t.IsNull() {
+                    if t.Kind() == xmldoc.TextNode() || t.Kind() == xmldoc.CDataNode() {
+                        const text = cells.Or(t.Text(), "")
+                        const parts = cells.Split(text, " ", 0)
+                        for i in range(0, parts.Size(), 1) {
+                            if i > 0 {
+                                self.NewParagraph(st, s)
+                            }
+                            if parts.At(i) != "" {
+                                self.AddRun(s, parts.At(i), "", cstyle, cf)
+                            }
+                        }
+                    } else {
+                        if t.Kind() == 7 {
+                            const code = cells.Strip(cells.Or(t.Text(), ""))
+                            if code == "18" {
+                                self.AddRun(s, "", FieldsPage(), cstyle, cf)
+                            }
+                            if code == "19" {
+                                self.AddRun(s, "", FieldsSection(), cstyle, cf)
+                            }
+                            if code == "3" {
+                                self.AddRun(s, "\t", "", cstyle, cf)
+                            }
+                            if code == "4" {
+                            }
+                            if code != "18" && code != "19" && code != "3" && code != "4" {
+                                self.Warn("special", i18n.TrIn("singularity-publish", "Some special characters (markers and indent-to-here) were dropped."))
+                            }
+                        }
+                    }
+                    t = t.Next()
+                }
+            }
+            if subject == "Br" {
+                self.NewParagraph(st, s)
+            }
+            if subject == "TextVariableInstance" {
+                const varName = values.Down(cells.Or(XmlInAttr(c, "AssociatedTextVariable"), ""))
+                if strings.Contains(varName, "page") && strings.Contains(varName, "count") {
+                    self.AddRun(s, "", FieldsPages(), cstyle, cf)
+                } else {
+                    self.AddRun(s, cells.Or(XmlInAttr(c, "ResultText"), ""), "", cstyle, cf)
+                }
+            }
+            if subject == "Table" {
+                self.ReadTable(c)
+                self.Warn("tables", i18n.TrIn("singularity-publish", "Tables anchored in text were placed as table objects at the top of their text frame, with text wrapping around them."))
+            }
+            if subject == "Footnote" {
+                const note = NewStory(0)
+                self.ParseText(c, note)
+                for np in note.Paras().Items() {
+                    if np.Style() == StyleSheetBasic() {
+                        np.SetStyle(self.Pub().Footnotes().ParaStyle())
+                    }
+                    if np.Runs().Size() > 0 && strings.StartsWith(np.Runs().At(0).Text(), "\t") {
+                        np.Runs().At(0).SetText(cells.Substring(np.Runs().At(0).Text(), 1, -1))
+                    }
+                }
+                FootnotesEnsureStyle(self.Pub())
+                const fr = NewRunFieldRun(FootnoteOptionsField())
+                fr.SetNote(note.Clone())
+                fr.SetCstyle(strings.Copy(cstyle))
+                s.Cur().Runs().Add(fr.Clone())
+                s.SetFresh(false)
+            }
+            if subject == "Note" {
+                self.Warn("notes", i18n.TrIn("singularity-publish", "Editorial notes were left out."))
+            }
+            if subject == "XMLElement" {
+                self.Warn("xml", i18n.TrIn("singularity-publish", "XML tags were dropped; their tagged text was kept."))
+                self.WalkText(c, st, s, cstyle, cf)
+            }
+            if subject == "HyperlinkTextSource" || subject == "HyperlinkTextDestination" || subject == "CrossReferenceSource" || subject == "Change" {
+                while true {
+                    if c.Name() == "Change" && cells.IsText(XmlInAttr(c, "ChangeType"), "DeletedText") break
+                    if c.Name() == "Change" {
+                        self.Warn("changes", i18n.TrIn("singularity-publish", "Tracked changes were accepted during import."))
+                    }
+                    self.WalkText(c, st, s, cstyle, cf)
+                    break
+                }
+            }
+            if subject == "TextFrame" || subject == "Rectangle" || subject == "Oval" || subject == "Polygon" || subject == "GraphicLine" || subject == "Group" {
+                const anchored = self.AnchoredItem(c)
+                if !anchored.IsNull() {
+                    const ar = NewRunAnchored(anchored, self.AnchorSpecOf(c))
+                    ar.SetCstyle(strings.Copy(cstyle))
+                    s.Cur().Runs().Add(ar.Clone())
+                    s.SetFresh(false)
+                } else {
+                    self.Warn("anchored", i18n.TrIn("singularity-publish", "Some anchored objects could not be read and were left out."))
+                }
+            }
+            c = c.Next()
+        }
+    }
+
+    fn AnchoredItem(self, n xmldoc.Node) Item {
+        const geom = NewPageGeom()
+        geom.SetToPage(IdmlMatrixIdent())
+        geom.SetSpreadRect(NewRect(-100000.0, -100000.0, 200000.0, 200000.0))
+        geom.SetPage(NoPage())
+        geom.SetMaster(NoMasterPage())
+        const geoms = cells.Handles<PageGeom>()
+        geoms.Add(geom.Clone())
+        var used = NoPageGeom()
+        const ownValue = IdmlMatrixParse(XmlInAttr(n, "ItemTransform"))
+        const it = self.Convert(n, ownValue.Invert(), geoms, geom, &used)
+        if it.IsNull() return NoItem()
+        const b = it.Bounds()
+        if it.IsGroupItem() {
+            it.AsGroupItem().MoveBy(-b.X, -b.Y)
+        } else {
+            it.SetX(it.X() - b.X)
+            it.SetY(it.Y() - b.Y)
+        }
+        return it
+    }
+
+    fn AnchorSpecOf(self, n xmldoc.Node) AnchorSpec {
+        const spec = NewAnchorSpec()
+        var props = XmlInChild(n, "AnchoredObjectSetting")
+        if props.IsNull() {
+            props = XmlInChild(XmlInChild(n, "Properties"), "AnchoredObjectSetting")
+        }
+        if props.IsNull() return spec
+        const pos = cells.Or(XmlInAttr(props, "AnchoredPosition"), "InlinePosition")
+        if pos == "Anchored" {
+            spec.SetMode(1)
+            spec.SetXRef(1 if cells.Or(XmlInAttr(props, "HorizontalReferencePoint"), "") == "TextFrame" else 0)
+            spec.SetXOffset(IdmlReaderNum(XmlInAttr(props, "AnchorXoffset"), 0.0))
+            spec.SetYOffset(IdmlReaderNum(XmlInAttr(props, "AnchorYoffset"), 0.0))
+        } else {
+            spec.SetYOffset(-IdmlReaderNum(XmlInAttr(props, "AnchorYoffset"), 0.0))
+        }
+        return spec
+    }
+
+    fn ReadTable(self, n xmldoc.Node) void {
+        const rows = XmlInElements(n, .Some("Row"))
+        const cols = XmlInElements(n, .Some("Column"))
+        var nr = numeric.MaxInt(1, values.IntOfF64(IdmlReaderNum(XmlInAttr(n, "HeaderRowCount"), 0.0)) + values.IntOfF64(IdmlReaderNum(XmlInAttr(n, "BodyRowCount"), 0.0)) + values.IntOfF64(IdmlReaderNum(XmlInAttr(n, "FooterRowCount"), 0.0)))
+        var nc = numeric.MaxInt(1, values.IntOfF64(IdmlReaderNum(XmlInAttr(n, "ColumnCount"), 0.0)))
+        nr = numeric.MaxInt(nr, rows.Size())
+        nc = numeric.MaxInt(nc, cols.Size())
+        const t = NewTableItem(nr, nc)
+        t.base.SetIdValue(self.Pub().NextId())
+        t.base.SetLayer(self.Pub().Layers().At(self.Pub().Layers().Size() - 1).IdValue())
+        t.SetHeaderRows(values.IntOfF64(IdmlReaderNum(XmlInAttr(n, "HeaderRowCount"), 0.0)))
+        const ats = cells.Or(XmlInAttr(n, "AppliedTableStyle"), "")
+        for c in range(0, nc, 1) {
+            t.ColW().Add(IdmlReaderNum(XmlInAttr(cols.At(c), "SingleColumnWidth"), 72.0) if c < cols.Size() else 72.0)
+        }
+        for r in range(0, nr, 1) {
+            var h = 20.0
+            if r < rows.Size() {
+                h = IdmlReaderNum(values.EitherText(XmlInAttr(rows.At(r), "SingleRowHeight"), XmlInAttr(rows.At(r), "MinimumHeight")), 20.0)
+            }
+            t.RowH().Add(h)
+        }
+        for r in range(0, nr, 1) {
+            const row = cells.Handles<Cell>()
+            for c in range(0, nc, 1) {
+                row.Add(NewCell(self.Pub().NextId()))
+            }
+            t.Cells().Add(row.Clone())
+        }
+        var w = 0.0
+        var h = 0.0
+        for v in t.ColW().Items() {
+            w += v
+        }
+        for v2 in t.RowH().Items() {
+            h += v2
+        }
+        t.base.SetW(w)
+        t.base.SetH(h)
+        for cn in XmlInElements(n, .Some("Cell")).Items() {
+            const parts = cells.Split(cells.Or(XmlInAttr(cn, "Name"), "0:0"), ":", 0)
+            if parts.Size() != 2 continue
+            const c = numeric.ParseInt(parts.At(0))
+            const r = numeric.ParseInt(parts.At(1))
+            if r < 0 || r >= nr || c < 0 || c >= nc continue
+            const cell = t.Cells().At(r).At(c)
+            cell.SetRowSpan(numeric.MaxInt(1, values.IntOfF64(IdmlReaderNum(XmlInAttr(cn, "RowSpan"), 1.0))))
+            cell.SetColSpan(numeric.MaxInt(1, values.IntOfF64(IdmlReaderNum(XmlInAttr(cn, "ColumnSpan"), 1.0))))
+            const fc = self.ColorRef(XmlInAttr(cn, "FillColor"), IdmlReaderNum(XmlInAttr(cn, "FillTint"), -1.0))
+            cell.SetFill(strings.Copy(fc))
+            const va = cells.Or(XmlInAttr(cn, "VerticalJustification"), "TopAlign")
+            cell.SetValign(1 if va == "CenterAlign" else (2 if va == "BottomAlign" else 0))
+            const acs = cells.Or(XmlInAttr(cn, "AppliedCellStyle"), "")
+            if self.Cellstyles().Has(acs) {
+                cell.SetCellStyle(cells.OrEmpty(self.Cellstyles().Get(acs)))
+            }
+            self.ParseText(cn, cell.Story())
+            var rr = r
+            while rr < r + cell.RowSpan() && rr < nr {
+                var cc = c
+                while cc < c + cell.ColSpan() && cc < nc {
+                    if rr != r || cc != c {
+                        t.Cells().At(rr).At(cc).SetCovered(true)
+                    }
+                    cc += 1
+                }
+                rr += 1
+            }
+        }
+        if self.Tstyles().Has(ats) {
+            const keepBorder = t.BorderColor()
+            TableStylesApplyTable(self.Pub(), t, cells.OrEmpty(self.Tstyles().Get(ats)))
+            if t.BorderColor() == "" {
+                t.SetBorderColor(strings.Copy(keepBorder))
+            }
+        }
+        const pt = NewPendingTable()
+        pt.SetStory(self.CurrentStory())
+        pt.SetTable(t.Clone())
+        self.Tables().Add(pt.Clone())
+    }
+
+    fn LinkFrames(self) void {
+        const bySelf = cells.TextMap<FrameLink>(fn(value FrameLink) FrameLink { value.Clone() })
+        for l in self.Links().Items() {
+            bySelf.Set(l.Self(), l.Clone())
+        }
+        for st in self.Pub().Stories().Values().Items() {
+            st.Frames().Clear()
+        }
+        for l2 in self.Links().Items() {
+            if !self.Stories().Has(l2.Story()) {
+                const ns = self.Pub().NewStory()
+                ns.Frames().Add(l2.Frame().base.IdValue())
+                l2.Frame().SetStory(ns.IdValue())
+                self.Warn("nostory", i18n.TrIn("singularity-publish", "Some text frames referred to missing stories and were imported empty."))
+                continue
+            }
+            l2.Frame().SetStory(values.ValueOr<Story>(self.Stories().Get(l2.Story()), NoStory()).IdValue())
+        }
+        const done = cells.NewSet<FrameLink>(fn(value FrameLink) FrameLink { value.Clone() }, fn(left FrameLink, right FrameLink) bool { left.Same(right) }, fn(value FrameLink) u64 { value.Id() })
+        for l3 in self.Links().Items() {
+            if !self.Stories().Has(l3.Story()) || done.Has(l3) continue
+            const head = l3.Prev() == "n" || !bySelf.Has(l3.Prev())
+            if !head continue
+            const st2 = values.ValueOr<Story>(self.Stories().Get(l3.Story()), NoStory())
+            var cur = l3.Clone()
+            var guard = 0
+            while true {
+                var holds = !cur.IsNull() && !done.Has(cur)
+                if holds {
+                    const before = guard
+                    guard += 1
+                    holds = before < 10000
+                }
+                if !holds break
+                discard done.Add(cur.Clone())
+                cur.Frame().SetStory(st2.IdValue())
+                st2.Frames().Add(cur.Frame().base.IdValue())
+                cur = values.ValueOr<FrameLink>(bySelf.Get(cur.Next()), NoFrameLink()) if cur.Next() != "n" && bySelf.Has(cur.Next()) else NoFrameLink()
+            }
+        }
+        for l4 in self.Links().Items() {
+            if done.Has(l4) || !self.Stories().Has(l4.Story()) continue
+            values.ValueOr<Story>(self.Stories().Get(l4.Story()), NoStory()).Frames().Add(l4.Frame().base.IdValue())
+        }
+    }
+
+    fn PlaceTables(self) void {
+        for pt in self.Tables().Items() {
+            if !self.Stories().Has(pt.Story()) continue
+            const st = values.ValueOr<Story>(self.Stories().Get(pt.Story()), NoStory())
+            if st.Frames().Size() == 0 continue
+            const r = self.Pub().FindItem(st.Frames().At(0))
+            if r.IsNull() continue
+            const f = r.Item().AsTextFrame()
+            const t = pt.Table()
+            t.base.SetX(f.base.X() + f.InsetLeft())
+            t.base.SetY(f.base.Y() + f.InsetTop())
+            t.base.SetLayer(f.base.Layer())
+            t.base.SetWrap(WrapMode.Jump)
+            t.base.SetWrapOffset(6.0)
+            const idx = r.List().IndexOf(f.base)
+            r.List().Insert(idx + 1, t.base.Clone())
+        }
+    }
+
+    fn ReadSections(self, nodes cells.List<xmldoc.Node>) void {
+        for n in nodes.Items() {
+            const ps = cells.Or(XmlInAttr(n, "PageStart"), "")
+            if !self.PageIds().Has(ps) continue
+            const idx = self.Pub().Pages().IndexOf(values.ValueOr<Page>(self.PageIds().Get(ps), NoPage()))
+            if idx < 0 continue
+            const s = NewSection(idx)
+            s.SetContinueNumbering(!cells.IsText(XmlInAttr(n, "ContinueNumbering"), "false"))
+            s.SetStartNumber(values.IntOfF64(IdmlReaderNum(XmlInAttr(n, "PageNumberStart"), 1.0)))
+            s.SetPrefix(cells.Or(XmlInAttr(n, "SectionPrefix"), ""))
+            if !IdmlReaderTruthy(XmlInAttr(n, "IncludeSectionPrefix")) {
+                s.SetPrefix("")
+            }
+            s.SetName(cells.Or(XmlInAttr(n, "Marker"), cells.Or(XmlInAttr(n, "Name"), "")))
+            const style = cells.Or(XmlInAttr(n, "PageNumberStyle"), "Arabic")
+            if style == "LowerRoman" {
+                s.SetStyle(NumberStyle.RomanLower)
+            } else {
+                if style == "UpperRoman" {
+                    s.SetStyle(NumberStyle.RomanUpper)
+                } else {
+                    if style == "LowerLetters" {
+                        s.SetStyle(NumberStyle.AlphaLower)
+                    } else {
+                        if style == "UpperLetters" {
+                            s.SetStyle(NumberStyle.AlphaUpper)
+                        }
+                    }
+                }
+            }
+            self.Pub().Sections().Add(s.Clone())
+        }
+    }
+}
+
+fn NoIdmlReader() IdmlReader { IdmlReader { cell = cells.NullCell<idmlReaderData>() } }
+
+fn idmlReaderFields() idmlReaderData {
+
+    idmlReaderData {
+        warnings = cells.Texts()
+        pubValue = NoPublication()
+        zip = NoZipReader()
+        colors = cells.TextTable()
+        gradients = cells.TextMap<Fill>(fn(value Fill) Fill { value.Clone() })
+        pstyles = cells.TextTable()
+        cstyles = cells.TextTable()
+        ostyles = cells.TextTable()
+        tstyles = cells.TextTable()
+        cellstyles = cells.TextTable()
+        layers = cells.TextMap<i32>(fn(value i32) i32 { value })
+        masters = cells.TextMap<MasterPage>(fn(value MasterPage) MasterPage { value.Clone() })
+        stories = cells.TextMap<Story>(fn(value Story) Story { value.Clone() })
+        pageIds = cells.TextMap<Page>(fn(value Page) Page { value.Clone() })
+        links = cells.Handles<FrameLink>()
+        tables = cells.Handles<PendingTable>()
+        warned = cells.TextSet()
+        currentStory = ""
+        singleMasters = cells.Handles<MasterPage>()
+        basesDone = false
+    }
+}
+
+fn freshIdmlReader() IdmlReader {
+
+    IdmlReader { cell = cells.NewCell(idmlReaderFields()) }
+}
+
+fn NewIdmlReader() IdmlReader {
+    const made = freshIdmlReader()
+    made
+}
+
+fn IdmlReaderFindDesc(n xmldoc.Node, name String) xmldoc.Node {
+    if n.IsNull() return xmldoc.NoNode()
+    if n.Kind() == xmldoc.ElementNode() && n.Name() == name return n
+    var c = n.Children()
+    while !c.IsNull() {
+        const r = IdmlReaderFindDesc(c, name)
+        if !r.IsNull() return r
+        c = c.Next()
+    }
+    return xmldoc.NoNode()
+}
+
+fn IdmlReaderFindInner(root xmldoc.Node, name String) xmldoc.Node {
+    var c = root.Children()
+    while !c.IsNull() {
+        const r = IdmlReaderFindDesc(c, name)
+        if !r.IsNull() return r
+        c = c.Next()
+    }
+    return root if root.Name() == name else xmldoc.NoNode()
+}
+
+fn IdmlReaderAllDesc(n xmldoc.Node, name String, list cells.List<xmldoc.Node>) void {
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        if c.Name() == name {
+            list.Add(c)
+        } else {
+            IdmlReaderAllDesc(c, name, list)
+        }
+        c = c.Next()
+    }
+}
+
+fn IdmlReaderProp(n xmldoc.Node, name String) Option<String> {
+    const v = XmlInAttr(n, name)
+    if !v.IsNone() return v
+    const props = XmlInChild(n, "Properties")
+    if props.IsNull() return .None
+    const c = XmlInChild(props, name)
+    if c.IsNull() return .None
+    return .Some(cells.Strip(XmlInText(c)))
+}
+
+fn IdmlReaderTruthy(v Option<String>) bool {
+    return !v.IsNone() && (cells.IsText(v, "true") || cells.IsText(v, "1"))
+}
+
+fn IdmlReaderNum(v Option<String>, fallback f64) f64 {
+    if v.IsNone() return fallback
+    return UnitsParseNum(v, fallback)
+}
+
+fn IdmlReaderCleanName(name Option<String>, fallback String) String {
+    if name.IsNone() || cells.IsText(name, "") return strings.Copy(fallback)
+    var n = cells.CopyOption(name)
+    if strings.StartsWith(cells.OrEmpty(n), "$ID/") {
+        n = .Some(cells.Substring(cells.OrEmpty(n), 4, -1))
+    }
+    return cells.OrEmpty(.Some(strings.Copy(fallback)) if cells.IsText(n, "") else cells.CopyOption(n))
+}
+
+fn IdmlReaderValues(v Option<String>) cells.List<f64> {
+    var r = cells.Reals()
+    if v.IsNone() return r.Copy()
+    for p in values.SplitSet(cells.Strip(cells.OrEmpty(v)), " \t").Items() {
+        if p != "" {
+            r.Add(UnitsParseNum(.Some(strings.Copy(p)), 0.0))
+        }
+    }
+    return r.Copy()
+}
+
+fn IdmlReaderLabToRgb(l f64, a f64, b f64) Rgba {
+    const fy = (l + 16.0) / 116.0
+    const fx = fy + a / 500.0
+    const fz = fy - b / 200.0
+    const x = 0.95047 * (fx * fx * fx if fx > 0.206897 else (fx - 16.0 / 116.0) / 7.787)
+    const y = 1.0 * (fy * fy * fy if fy > 0.206897 else (fy - 16.0 / 116.0) / 7.787)
+    const z = 1.08883 * (fz * fz * fz if fz > 0.206897 else (fz - 16.0 / 116.0) / 7.787)
+    const r = 3.2406 * x - 1.5372 * y - 0.4986 * z
+    const g = -0.9689 * x + 1.8758 * y + 0.0415 * z
+    const bb = 0.0557 * x - 0.2040 * y + 1.0570 * z
+    return NewRgba(IdmlReaderGamma(r), IdmlReaderGamma(g), IdmlReaderGamma(bb), 1.0)
+}
+
+fn IdmlReaderGamma(v f64) f64 {
+    var v2 = v
+    v2 = numeric.Clamp(v2, 0.0, 1.0)
+    return 1.055 * numeric.Pow(v2, 1.0 / 2.4) - 0.055 if v2 > 0.0031308 else 12.92 * v2
+}
+
+fn IdmlReaderRecordValue(li xmldoc.Node, name String) Option<String> {
+    const c = XmlInChild(li, name)
+    return .Some(cells.Strip(XmlInText(c))) if !c.IsNull() else .None
+}
+
+fn IdmlReaderStripRef(selfValue Option<String>, prefix String) String {
+    if selfValue.IsNone() || cells.IsText(selfValue, "") || cells.IsText(selfValue, "n") return ""
+    var s = cells.CopyOption(selfValue)
+    if strings.StartsWith(cells.OrEmpty(s), prefix) {
+        s = .Some(cells.Substring(cells.OrEmpty(s), cells.Length(prefix), -1))
+    }
+    if strings.StartsWith(cells.OrEmpty(s), "$ID/") {
+        s = .Some(cells.Substring(cells.OrEmpty(s), 4, -1))
+    }
+    return cells.OrEmpty(s)
+}
+
+fn IdmlReaderAnchors(n xmldoc.Node, pts cells.List<Point>, &paths i32) void {
+    paths = 0
+    const pg = IdmlReaderFindDesc(n, "PathGeometry")
+    if pg.IsNull() return
+    for gp in XmlInElements(pg, .Some("GeometryPathType")).Items() {
+        paths += 1
+        if paths > 1 continue
+        const arr = XmlInChild(gp, "PathPointArray")
+        for pp in XmlInElements(arr, .Some("PathPointType")).Items() {
+            const a = IdmlReaderValues(XmlInAttr(pp, "Anchor"))
+            if a.Size() == 2 {
+                pts.Add(NewPoint(a.At(0), a.At(1)))
+            }
+        }
+    }
+}
+
+fn IdmlReaderPathOpen(n xmldoc.Node) bool {
+    const gp = IdmlReaderFindDesc(n, "GeometryPathType")
+    return !gp.IsNull() && cells.IsText(XmlInAttr(gp, "PathOpen"), "true")
+}
+
+fn IdmlReaderIsItem(name String) bool {
+    return name == "TextFrame" || name == "Rectangle" || name == "Oval" || name == "Polygon" || name == "GraphicLine" || name == "Group"
+}
+
+fn IdmlReaderFindImage(n xmldoc.Node) xmldoc.Node {
+    for c in XmlInElements(n, .None).Items() {
+        const subject = c.Name()
+        if subject == "Image" || subject == "PDF" || subject == "EPS" || subject == "WMF" || subject == "PICT" || subject == "ImportedPage" {
+            return c
+        }
+    }
+    return xmldoc.NoNode()
+}
+
+fn IdmlReaderUriToPath(uri String) String {
+    if uri == "" return ""
+    var u = strings.Copy(uri)
+    if strings.StartsWith(u, "file://") {
+        u = cells.Substring(u, 7, -1)
+    } else {
+        if strings.StartsWith(u, "file:") {
+            u = cells.Substring(u, 5, -1)
+        }
+    }
+    const dec = platform.UriUnescape(u, "")
+    u = cells.OrEmpty(values.EitherText(cells.CopyOption(dec), .Some(strings.Copy(u))))
+    if cells.Length(u) > 2 && cells.ByteAt(u, 0) == 47 && cells.ByteAt(u, 2) == 58 {
+        u = cells.Substring(u, 1, -1)
+    }
+    return u
+}
+
+fn IdmlReaderArrow(v Option<String>) i32 {
+    if v.IsNone() || cells.IsText(v, "None") return 0
+    if strings.Contains(cells.OrEmpty(v), "Circle") return 2
+    return 1
+}

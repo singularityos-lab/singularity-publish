@@ -1,0 +1,347 @@
+package publish
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import std.text as strings
+
+struct Rect {
+    X f64
+    Y f64
+    W f64
+    H f64
+
+    fn X2(self) f64 {
+        return self.X + self.W
+    }
+
+    fn Y2(self) f64 {
+        return self.Y + self.H
+    }
+
+    fn Contains(self, px f64, py f64) bool {
+        return px >= self.X && px <= self.X + self.W && py >= self.Y && py <= self.Y + self.H
+    }
+
+    fn Intersects(self, o Rect) bool {
+        return self.X < o.X + o.W && o.X < self.X + self.W && self.Y < o.Y + o.H && o.Y < self.Y + self.H
+    }
+
+    fn Union(self, o Rect) Rect {
+        const nx = numeric.Min(self.X, o.X)
+        const ny = numeric.Min(self.Y, o.Y)
+        return NewRect(nx, ny, numeric.Max(self.X + self.W, o.X + o.W) - nx, numeric.Max(self.Y + self.H, o.Y + o.H) - ny)
+    }
+
+    fn Inset(self, d f64) Rect {
+        return NewRect(self.X + d, self.Y + d, self.W - 2.0 * d, self.H - 2.0 * d)
+    }
+
+    fn Inside(self, o Rect) bool {
+        return self.X >= o.X - 0.01 && self.Y >= o.Y - 0.01 && self.X + self.W <= o.X + o.W + 0.01 && self.Y + self.H <= o.Y + o.H + 0.01
+    }
+}
+
+fn ZeroRect() Rect {
+    Rect { X = 0.0 Y = 0.0 W = 0.0 H = 0.0 }
+}
+
+fn valueRect(from Option<Rect>) Rect {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+fn NewRect(x f64, y f64, w f64, h f64) Rect {
+    var made = ZeroRect()
+    made.X = x
+    made.Y = y
+    made.W = w
+    made.H = h
+    made
+}
+
+struct binData {
+    made bool
+}
+
+struct Bin implements cells.Handle<Bin> {
+    cell cells.Cell<binData>
+
+    fn Clone(self) Bin { Bin { cell = self.cell.Clone() } }
+
+    fn Same(self, other Bin) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoBin() Bin { Bin { cell = cells.NullCell<binData>() } }
+
+fn binFields() binData {
+
+    binData {
+        made = true
+    }
+}
+
+fn freshBin() Bin {
+
+    Bin { cell = cells.NewCell(binFields()) }
+}
+
+fn NewBin() Bin {
+    const made = freshBin()
+    made
+}
+
+fn BinHead(d values.Octets, max i32) String {
+    const n = numeric.MinInt(d.Size(), max)
+    const sb = cells.NewWriter()
+    for i in range(0, n, 1) {
+        const c = d.At(i)
+        sb.Append(values.ByteText(c if i32.From(c) >= 32 && i32.From(c) < 127 else 32))
+    }
+    return sb.Text()
+}
+
+struct unitsData {
+    made bool
+}
+
+struct Units implements cells.Handle<Units> {
+    cell cells.Cell<unitsData>
+
+    fn Clone(self) Units { Units { cell = self.cell.Clone() } }
+
+    fn Same(self, other Units) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoUnits() Units { Units { cell = cells.NullCell<unitsData>() } }
+
+fn unitsFields() unitsData {
+
+    unitsData {
+        made = true
+    }
+}
+
+fn freshUnits() Units {
+
+    Units { cell = cells.NewCell(unitsFields()) }
+}
+
+fn NewUnits() Units {
+    const made = freshUnits()
+    made
+}
+
+fn UnitsPtPerMm() f64 { 72.0 / 25.4 }
+
+fn UnitsPtPerIn() f64 { 72.0 }
+
+fn UnitsPtPerPica() f64 { 12.0 }
+
+fn UnitsPtPerPx() f64 { 0.75 }
+
+fn UnitsFactor(unit String) f64 {
+    if unit == "mm" return UnitsPtPerMm()
+    if unit == "cm" return UnitsPtPerMm() * 10.0
+    if unit == "in" return UnitsPtPerIn()
+    if unit == "pc" return UnitsPtPerPica()
+    if unit == "px" return UnitsPtPerPx()
+    return 1.0
+}
+
+fn UnitsToUnit(pt f64, unit String) f64 {
+    return pt / UnitsFactor(unit)
+}
+
+fn UnitsFromUnit(v f64, unit String) f64 {
+    return v * UnitsFactor(unit)
+}
+
+fn UnitsLabel(unit String) String {
+    if unit == "mm" return i18n.TrIn("singularity-publish", "Millimeters")
+    if unit == "cm" return i18n.TrIn("singularity-publish", "Centimeters")
+    if unit == "in" return i18n.TrIn("singularity-publish", "Inches")
+    if unit == "pc" return i18n.TrIn("singularity-publish", "Picas")
+    if unit == "px" return i18n.TrIn("singularity-publish", "Pixels")
+    return i18n.TrIn("singularity-publish", "Points")
+}
+
+fn UnitsAll() cells.List<String> {
+    return cells.TextsOf(["mm", "cm", "in", "pt", "pc", "px"])
+}
+
+fn UnitsFormat(pt f64, unit String) String {
+    const v = UnitsToUnit(pt, unit)
+    const s = XmlOutNum(numeric.Round(v * 100.0) / 100.0)
+    return s + " " + unit
+}
+
+fn UnitsParseLength(text String, defaultUnit String) f64 {
+    var t = values.Replaced(values.Down(cells.Strip(text)), ",", ".")
+    var unit = strings.Copy(defaultUnit)
+    for u in cells.TextsOf(["mm", "cm", "in", "pt", "pc", "px"]).Items() {
+        if strings.EndsWith(t, u) {
+            unit = strings.Copy(u)
+            t = cells.Strip(cells.Substring(t, 0, cells.Length(t) - cells.Length(u)))
+            break
+        }
+    }
+    if strings.EndsWith(t, "\"") {
+        unit = "in"
+        t = cells.Substring(t, 0, cells.Length(t) - 1)
+    }
+    var v = 0.0
+    if !values.TryReal(t, &v) return values.Gap()
+    return UnitsFromUnit(v, unit)
+}
+
+fn UnitsParseNum(s Option<String>, fallback f64) f64 {
+    if s.IsNone() return fallback
+    var v = 0.0
+    if values.TryReal(cells.Strip(cells.OrEmpty(s)), &v) return v
+    return fallback
+}
+
+struct pageSizeData {
+    id String
+    name String
+    category String
+    width f64
+    height f64
+}
+
+struct PageSize implements cells.Handle<PageSize> {
+    cell cells.Cell<pageSizeData>
+
+    fn Clone(self) PageSize { PageSize { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageSize) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data pageSizeData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data pageSizeData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data pageSizeData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data pageSizeData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Category(self) String { cells.Read(self.cell, fn(data pageSizeData) String { strings.Copy(data.category) }) }
+
+    fn SetCategory(self, value String) void { self.cell.Edit(fn(&data pageSizeData) void capture(value) { data.category = strings.Copy(value) }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data pageSizeData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data pageSizeData) void capture(value) { data.width = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data pageSizeData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data pageSizeData) void capture(value) { data.height = value }) }
+}
+
+fn NoPageSize() PageSize { PageSize { cell = cells.NullCell<pageSizeData>() } }
+
+fn pageSizeFields() pageSizeData {
+
+    pageSizeData {
+        id = ""
+        name = ""
+        category = ""
+        width = 0.0
+        height = 0.0
+    }
+}
+
+fn freshPageSize() PageSize {
+
+    PageSize { cell = cells.NewCell(pageSizeFields()) }
+}
+
+fn NewPageSize(id String, name String, category String, width f64, height f64) PageSize {
+    const made = freshPageSize()
+    made.SetIdValue(strings.Copy(id))
+    made.SetName(strings.Copy(name))
+    made.SetCategory(strings.Copy(category))
+    made.SetWidth(width)
+    made.SetHeight(height)
+    made
+}
+
+@threadlocal
+var pageSizeListKept cells.List<PageSize> = cells.NullList<PageSize>()
+
+fn PageSizeList() cells.List<PageSize> { pageSizeListKept.With(fn(value cells.List<PageSize>) cells.List<PageSize> { value.Clone() }) }
+
+fn SetPageSizeList(fresh cells.List<PageSize>) void {
+    pageSizeListKept.Edit(fn(&value cells.List<PageSize>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn PageSizeMm(id String, name String, cat String, w f64, h f64) PageSize {
+    return NewPageSize(id, name, cat, w * UnitsPtPerMm(), h * UnitsPtPerMm())
+}
+
+fn PageSizeInch(id String, name String, cat String, w f64, h f64) PageSize {
+    return NewPageSize(id, name, cat, w * 72.0, h * 72.0)
+}
+
+fn PageSizeAll() cells.List<PageSize> {
+    if !PageSizeList().IsNull() return PageSizeList()
+    SetPageSizeList(cells.Handles<PageSize>())
+    const paper = i18n.TrIn("singularity-publish", "Paper")
+    PageSizeList().Add(PageSizeMm("a3", "A3", paper, 297.0, 420.0))
+    PageSizeList().Add(PageSizeMm("a4", "A4", paper, 210.0, 297.0))
+    PageSizeList().Add(PageSizeMm("a5", "A5", paper, 148.0, 210.0))
+    PageSizeList().Add(PageSizeMm("a6", "A6", paper, 105.0, 148.0))
+    PageSizeList().Add(PageSizeMm("b5", "B5", paper, 176.0, 250.0))
+    PageSizeList().Add(PageSizeInch("letter", i18n.TrIn("singularity-publish", "US Letter"), paper, 8.5, 11.0))
+    PageSizeList().Add(PageSizeInch("legal", i18n.TrIn("singularity-publish", "US Legal"), paper, 8.5, 14.0))
+    PageSizeList().Add(PageSizeInch("tabloid", i18n.TrIn("singularity-publish", "Tabloid"), paper, 11.0, 17.0))
+    const cards = i18n.TrIn("singularity-publish", "Cards")
+    PageSizeList().Add(PageSizeMm("card-eu", i18n.TrIn("singularity-publish", "Business Card (85 × 55 mm)"), cards, 85.0, 55.0))
+    PageSizeList().Add(PageSizeInch("card-us", i18n.TrIn("singularity-publish", "Business Card (3.5 × 2 in)"), cards, 3.5, 2.0))
+    PageSizeList().Add(PageSizeMm("postcard-a6", i18n.TrIn("singularity-publish", "Postcard (A6)"), cards, 148.0, 105.0))
+    PageSizeList().Add(PageSizeInch("postcard-us", i18n.TrIn("singularity-publish", "Postcard (6 × 4 in)"), cards, 6.0, 4.0))
+    PageSizeList().Add(PageSizeMm("greeting-a5", i18n.TrIn("singularity-publish", "Folded Card (A5 folded)"), cards, 148.0, 210.0))
+    PageSizeList().Add(PageSizeMm("dl-card", i18n.TrIn("singularity-publish", "Invitation (DL)"), cards, 99.0, 210.0))
+    const large = i18n.TrIn("singularity-publish", "Posters and Banners")
+    PageSizeList().Add(PageSizeMm("a2", i18n.TrIn("singularity-publish", "Poster A2"), large, 420.0, 594.0))
+    PageSizeList().Add(PageSizeMm("a1", i18n.TrIn("singularity-publish", "Poster A1"), large, 594.0, 841.0))
+    PageSizeList().Add(PageSizeInch("poster-18x24", i18n.TrIn("singularity-publish", "Poster (18 × 24 in)"), large, 18.0, 24.0))
+    PageSizeList().Add(PageSizeInch("poster-24x36", i18n.TrIn("singularity-publish", "Poster (24 × 36 in)"), large, 24.0, 36.0))
+    PageSizeList().Add(PageSizeMm("rollup", i18n.TrIn("singularity-publish", "Roll-up Banner (850 × 2000 mm)"), large, 850.0, 2000.0))
+    PageSizeList().Add(PageSizeInch("banner-2x6", i18n.TrIn("singularity-publish", "Banner (6 × 2 ft)"), large, 72.0, 24.0))
+    const env = i18n.TrIn("singularity-publish", "Envelopes")
+    PageSizeList().Add(PageSizeMm("env-dl", i18n.TrIn("singularity-publish", "Envelope DL"), env, 220.0, 110.0))
+    PageSizeList().Add(PageSizeMm("env-c5", i18n.TrIn("singularity-publish", "Envelope C5"), env, 229.0, 162.0))
+    PageSizeList().Add(PageSizeMm("env-c6", i18n.TrIn("singularity-publish", "Envelope C6"), env, 162.0, 114.0))
+    PageSizeList().Add(PageSizeInch("env-10", i18n.TrIn("singularity-publish", "Envelope #10"), env, 9.5, 4.125))
+    return PageSizeList()
+}
+
+fn PageSizeFind(id String) PageSize {
+    for p in PageSizeAll().Items() {
+        if p.IdValue() == id return p.Clone()
+    }
+    return NoPageSize()
+}
+
+fn PageSizeMatch(w f64, h f64) PageSize {
+    for p in PageSizeAll().Items() {
+        if numeric.Abs(p.Width() - w) < 1.0 && numeric.Abs(p.Height() - h) < 1.0 || numeric.Abs(p.Width() - h) < 1.0 && numeric.Abs(p.Height() - w) < 1.0 return p.Clone()
+    }
+    return NoPageSize()
+}

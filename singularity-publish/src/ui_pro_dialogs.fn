@@ -1,0 +1,2512 @@
+package main
+
+import publish
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.drawing
+import sinty.fibers
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct doneData {
+    run fn() void
+}
+
+struct Done implements cells.Handle<Done> {
+    cell cells.Cell<doneData>
+
+    fn Clone(self) Done { Done { cell = self.cell.Clone() } }
+
+    fn Same(self, other Done) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data doneData) void { runDone(data.run) }) }
+}
+
+fn NoDone() Done { Done { cell = cells.NullCell<doneData>() } }
+
+fn NewDone($run fn() void) Done { Done { cell = cells.NewCell<doneData>(doneData { run = run }) } }
+
+fn runDone(call fn() void) void { call() }
+
+struct wordArtStyleData {
+    warp publish.WarpKind
+    colors cells.List<String>
+    outline String
+    shadow bool
+}
+
+struct WordArtStyle implements cells.Handle<WordArtStyle> {
+    cell cells.Cell<wordArtStyleData>
+
+    fn Clone(self) WordArtStyle { WordArtStyle { cell = self.cell.Clone() } }
+
+    fn Same(self, other WordArtStyle) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Warp(self) publish.WarpKind { cells.Read(self.cell, fn(data wordArtStyleData) publish.WarpKind { data.warp }) }
+
+    fn SetWarp(self, value publish.WarpKind) void { self.cell.Edit(fn(&data wordArtStyleData) void capture(value) { data.warp = value }) }
+
+    fn Colors(self) cells.List<String> { cells.Read(self.cell, fn(data wordArtStyleData) cells.List<String> { data.colors.Clone() }) }
+
+    fn SetColors(self, value cells.List<String>) void { self.cell.Edit(fn(&data wordArtStyleData) void capture(value) { data.colors = value.Clone() }) }
+
+    fn Outline(self) String { cells.Read(self.cell, fn(data wordArtStyleData) String { strings.Copy(data.outline) }) }
+
+    fn SetOutline(self, value String) void { self.cell.Edit(fn(&data wordArtStyleData) void capture(value) { data.outline = strings.Copy(value) }) }
+
+    fn Shadow(self) bool { cells.Read(self.cell, fn(data wordArtStyleData) bool { data.shadow }) }
+
+    fn SetShadow(self, value bool) void { self.cell.Edit(fn(&data wordArtStyleData) void capture(value) { data.shadow = value }) }
+
+    fn Apply(self, wa publish.WordArtItem) void {
+        wa.SetWarp(self.Warp())
+        if self.Colors().Size() == 1 {
+            wa.base.base.SetFill(publish.NewFillSolid(self.Colors().At(0)))
+        } else {
+            const f = publish.NewFillLinear(self.Colors().At(0), self.Colors().At(self.Colors().Size() - 1), 90.0)
+            f.Stops().Clear()
+            for i in range(0, self.Colors().Size(), 1) {
+                f.Stops().Add(publish.NewGradientStop(f64.From(i) / f64.From(self.Colors().Size() - 1), self.Colors().At(i), 1.0))
+            }
+            wa.base.base.SetFill(f.Clone())
+        }
+        wa.base.base.SetStroke(publish.NewStrokeWith(self.Outline(), 1.2) if self.Outline() != "" else publish.NewStroke())
+        wa.base.base.Shadow().SetEnabled(self.Shadow())
+        wa.base.base.Shadow().SetDy(3.0)
+        wa.base.base.Shadow().SetDx(wa.base.base.Shadow().Dy())
+        wa.base.base.Shadow().SetBlur(4.0)
+    }
+}
+
+fn NoWordArtStyle() WordArtStyle { WordArtStyle { cell = cells.NullCell<wordArtStyleData>() } }
+
+fn wordArtStyleFields() wordArtStyleData {
+
+    wordArtStyleData {
+        warp = publish.WarpKind.None
+        colors = cells.NullList<String>()
+        outline = ""
+        shadow = false
+    }
+}
+
+fn freshWordArtStyle() WordArtStyle {
+
+    WordArtStyle { cell = cells.NewCell(wordArtStyleFields()) }
+}
+
+fn NewWordArtStyle(warp publish.WarpKind, colors cells.List<String>, outline String, shadow bool) WordArtStyle {
+    const made = freshWordArtStyle()
+    made.SetWarp(warp)
+    made.SetColors(colors.Copy())
+    made.SetOutline(strings.Copy(outline))
+    made.SetShadow(shadow)
+    made
+}
+
+struct proDialogsData {
+    made bool
+}
+
+struct ProDialogs implements cells.Handle<ProDialogs> {
+    cell cells.Cell<proDialogsData>
+
+    fn Clone(self) ProDialogs { ProDialogs { cell = self.cell.Clone() } }
+
+    fn Same(self, other ProDialogs) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoProDialogs() ProDialogs { ProDialogs { cell = cells.NullCell<proDialogsData>() } }
+
+fn proDialogsFields() proDialogsData {
+
+    proDialogsData {
+        made = true
+    }
+}
+
+fn freshProDialogs() ProDialogs {
+
+    ProDialogs { cell = cells.NewCell(proDialogsFields()) }
+}
+
+fn NewProDialogs() ProDialogs {
+    const made = freshProDialogs()
+    made
+}
+
+fn ProDialogsTexture(surf drawing.Picture) sit.Texture {
+    return unported("ui_pro_dialogs:11", "function Singularity.Imaging.texture_from_pixbuf")
+}
+
+fn ProDialogsLinkLabel(pubValue publish.Publication, link String) String {
+    if strings.StartsWith(link, "page:") return i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), pubValue.PageLabel(numeric.ParseInt(cells.Substring(link, 5, -1))))
+    if strings.StartsWith(link, "bookmark:") return i18n.Fill1(i18n.TrIn("singularity-publish", "Bookmark \"%s\""), cells.Substring(link, 9, -1))
+    if strings.StartsWith(link, "mailto:") return cells.Substring(link, 7, -1)
+    return strings.Copy(link)
+}
+
+fn ProDialogsVbox(dlg sinty.AppDialog) sit.Box {
+    return DialogsBody(dlg)
+}
+
+fn ProDialogsChooseFillPicture(w PublishWindow, it publish.Item) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Choose a Picture"))
+    const f = sit.NewFileFilter()
+    f.SetName(i18n.TrIn("singularity-publish", "Images"))
+    f.AddMimeType("image/*")
+    const filters = sinty.NewFileFilters()
+    filters.Append(f)
+    dialog.SetFilters(filters)
+    var failure Option<values.Fault> = .None
+    while true {
+        const file = dialog.Open(.Some(w.Clone()), .None)
+        if file.IsNull() || file.GetPath().IsNone() return
+        const data = values.NewVar<values.Octets>(values.NoOctets(), fn(value values.Octets) values.Octets { value.Clone() })
+        const got = values.ReadFile(cells.OrEmpty(file.GetPath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data.Set(got.Clone())
+        if publish.ImageStoreDecode(data.Get(), 0).IsNull() {
+            w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "\"%s\" is not an image Publish can read"), cells.OrEmpty(file.GetBasename())))
+            return
+        }
+        const it2 = it.Clone()
+        const w2 = w.Clone()
+        const data2 = data.Clone()
+        const file2 = file.Clone()
+        w.Edit(i18n.TrIn("singularity-publish", "Picture Fill"), publish.NewEditFunc(fn() void capture($it2, $w2, $data2, $file2) {
+            it2.Fill().SetKind(publish.FillKind.Picture)
+            it2.Fill().SetMedia(w2.Doc().Pub().AddMedia(data2.Get(), cells.OrEmpty(file2.GetBasename())))
+            it2.Fill().SetLink("")
+        }), "")
+        w.Inspector().Rebuild()
+        break
+    }
+}
+
+fn ProDialogsExportWeb(w PublishWindow) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "Export Web Page"), w.BaseName(i18n.TrIn("singularity-publish", "Publication")) + ".html", cells.TextsOf(["html", "htm"]), i18n.TrIn("singularity-publish", "Web Page"))
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = publish.HtmlExportExport(w.Doc().Pub(), cells.OrEmpty(file.GetPath()), cells.NullList<i32>()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Exported \"%s\""), cells.OrEmpty(file.GetBasename())))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Export"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn ProDialogsExportEpub(w PublishWindow, fixedLayout bool) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "Export Fixed-Layout EPUB") if fixedLayout else i18n.TrIn("singularity-publish", "Export EPUB"), w.BaseName(i18n.TrIn("singularity-publish", "Publication")) + ".epub", cells.TextsOf(["epub"]), i18n.TrIn("singularity-publish", "EPUB Book"))
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = publish.EpubExportExport(w.Doc().Pub(), cells.OrEmpty(file.GetPath()), fixedLayout) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Exported \"%s\""), cells.OrEmpty(file.GetBasename())))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Export"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn ProDialogsExportSite(w PublishWindow) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Choose a Folder for the Web Site"))
+    dialog.SetInitialFolder(w.DefaultFolder())
+    var failure Option<values.Fault> = .None
+    while true {
+        const folder = dialog.SelectFolder(.Some(w.Clone()), .None)
+        if folder.IsNull() return
+        const got = publish.WebSiteExport(w.Doc().Pub(), cells.OrEmpty(folder.GetPath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const n = got
+        const t = sinty.NewLiveToast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Published %d page as a web site", "Published %d pages as a web site", n), format.I32(n)))
+        t.SetButtonLabel(i18n.TrIn("singularity-publish", "Open"))
+        const folder2 = folder.Clone()
+        discard t.OnButtonClicked(fn() void capture($folder2) {
+            var failure2 Option<values.Fault> = .None
+            while true {
+                const got2 = appcore.LaunchUri(folder2.GetChild("index.html").GetUri()) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                break
+            }
+        })
+        w.base().AddLiveToast(t)
+        break
+    }
+    match failure {
+        Some(e): {
+            if !e.Matches("Sit.DialogError.DISMISSED") {
+                w.ShowError(i18n.TrIn("singularity-publish", "Can't Export"), e.Message)
+            }
+        }
+        None: {}
+    }
+}
+
+fn ProDialogsExportXps(w PublishWindow) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "Export XPS Document"), w.BaseName(i18n.TrIn("singularity-publish", "Publication")) + ".xps", cells.TextsOf(["xps"]), i18n.TrIn("singularity-publish", "XPS Document"))
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const o = publish.NewExportOptions()
+        o.SetDpi(200.0)
+        o.SetBleed(false)
+        const got = publish.XpsExportExport(w.Doc().Pub(), o, cells.OrEmpty(file.GetPath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const n = got
+        w.Toast(i18n.Fill2(i18n.TrNIn("singularity-publish", "Exported %d page to \"%s\"", "Exported %d pages to \"%s\"", n), format.I32(n), cells.OrEmpty(file.GetBasename())))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Export"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn ProDialogsExportDocx(w PublishWindow) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "Export Word Document"), w.BaseName(i18n.TrIn("singularity-publish", "Publication")) + ".docx", cells.TextsOf(["docx"]), i18n.TrIn("singularity-publish", "Word Document"))
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = publish.DocxWriterExport(w.Doc().Pub(), cells.OrEmpty(file.GetPath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Exported \"%s\""), cells.OrEmpty(file.GetBasename())))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Export"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn ProDialogsExportOdg(w PublishWindow) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "Export OpenDocument Drawing"), w.BaseName(i18n.TrIn("singularity-publish", "Publication")) + ".odg", cells.TextsOf(["odg"]), i18n.TrIn("singularity-publish", "OpenDocument Drawing"))
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = publish.OdgWriterExport(w.Doc().Pub(), cells.OrEmpty(file.GetPath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Exported \"%s\""), cells.OrEmpty(file.GetBasename())))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Export"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn ProDialogsExportIdml(w PublishWindow) void {
+    const file = w.AskSave(i18n.TrIn("singularity-publish", "Export InDesign Markup"), w.BaseName(i18n.TrIn("singularity-publish", "Publication")) + ".idml", cells.TextsOf(["idml"]), i18n.TrIn("singularity-publish", "InDesign Markup"))
+    if file.IsNull() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = publish.IdmlWriterExport(w.Doc().Pub(), cells.OrEmpty(file.GetPath())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Exported \"%s\""), cells.OrEmpty(file.GetBasename())))
+        break
+    }
+    match failure {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Export"), e.Message)
+        }
+        None: {}
+    }
+}
+
+fn ProDialogsMailDir() String {
+    return values.JoinPath([values.UserCacheDirectory(), "singularity-publish", "mail"])
+}
+
+fn ProDialogsSendEmail(w PublishWindow) void {
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Send as Email"), 460, 460)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Message"), i18n.TrIn("singularity-publish", "The page becomes the body of an email message that opens in your mail app"))
+    const to = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "To"), "")
+    g.AddRow(to.AsWidget())
+    const subject = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Subject"), "")
+    subject.Entry.SetText(w.Doc().Pub().Meta().Title() if w.Doc().Pub().Meta().Title() != "" else w.BaseName(i18n.TrIn("singularity-publish", "Publication")))
+    g.AddRow(subject.AsWidget())
+    const attach = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Attach a PDF"), i18n.TrIn("singularity-publish", "Also send the page as a PDF attachment"), false)
+    g.AddRow(attach.AsWidget())
+    box.Append(g.AsWidget())
+    const w2 = w.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Create Message"), NewApply(fn() void capture($w2, subject, to, attach) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = publish.EmailMergeMessageForPage(w2.Doc().Pub(), w2.Doc().CurrentPage(), subject.Entry.GetText(), cells.Strip(to.Entry.GetText()), attach.Switch.GetActive(), ProDialogsMailDir()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const msg = got.Clone()
+            var failure2 Option<values.Fault> = .None
+            while true {
+                const got2 = appcore.LaunchUri(platform.FileForPath(msg.Path()).GetUri()) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                break
+            }
+            match failure2 {
+                Some(e): {
+                    w2.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Saved the message as \"%s\""), msg.Path()))
+                }
+                None: {}
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                w2.ShowError(i18n.TrIn("singularity-publish", "Can't Create the Message"), e.Message)
+            }
+            None: {}
+        }
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsScratch(src publish.Publication) publish.Publication {
+    const p = publish.PublicationCreate(src.Settings().Duplicate(), 1)
+    p.SetStyles(src.Styles().Duplicate())
+    p.Swatches().Clear()
+    for sw in src.Swatches().Items() {
+        p.Swatches().Add(sw.Duplicate())
+    }
+    p.SetColorScheme(src.ColorScheme())
+    p.SetBusiness(src.Business().Duplicate())
+    return p
+}
+
+fn ProDialogsItemThumb(p publish.Publication, it publish.Item, w i32, h i32) Option<sit.Texture> {
+    const surf = drawing.NewPicture(w, h)
+    const cr = surf.Canvas()
+    const b = it.Bounds()
+    const pad = 6.0
+    var sc = numeric.Min((f64.From(w) - 2.0 * pad) / numeric.Max(1.0, b.W), (f64.From(h) - 2.0 * pad) / numeric.Max(1.0, b.H))
+    sc = numeric.Min(sc, 2.5)
+    cr.Translate((f64.From(w) - b.W * sc) / 2.0, (f64.From(h) - b.H * sc) / 2.0)
+    cr.Scale(sc, sc)
+    cr.Translate(-b.X, -b.Y)
+    const added = !p.Pages().At(0).Items().Contains(it)
+    if added {
+        p.Pages().At(0).Items().Add(it.Clone())
+    }
+    const r = publish.NewRenderer(p, publish.NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawItem(cr, it, false, 0)
+    if added {
+        discard p.Pages().At(0).Items().Remove(it)
+    }
+    return .Some(ProDialogsTexture(surf))
+}
+
+fn ProDialogsCard(tex Option<sit.Texture>, name String, w i32, h i32) sit.WidgetRef {
+    const box = sit.NewBox(sit.Orientation.Vertical, 6)
+    box.AddCssClass("publish-template-card")
+    if !tex.IsNone() {
+        const pic = sit.NewPictureForPaintable(values.Must(tex))
+        pic.SetSizeRequest(w, h)
+        pic.SetCanShrink(true)
+        box.Append(pic)
+    }
+    const label = sit.NewLabel(name)
+    label.AddCssClass("caption")
+    label.SetWrap(true)
+    label.SetMaxWidthChars(18)
+    label.SetJustify(sit.Justification.Center)
+    box.Append(label)
+    return box.AsWidget()
+}
+
+fn ProDialogsBuildingBlocks(w PublishWindow) void {
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Building Blocks"), 780, 660)
+    const outer = sit.NewBox(sit.Orientation.Vertical, 10)
+    outer.SetMarginEnd(18)
+    outer.SetMarginStart(outer.GetMarginEnd())
+    outer.SetMarginTop(6)
+    outer.SetVexpand(true)
+    const stack = sit.NewStack()
+    stack.SetVexpand(true)
+    const switcher = sinty.NewBubbleSwitcher()
+    switcher.Root.SetHalign(sit.Align.Center)
+    outer.Append(switcher.Root)
+    const cal = sit.NewBox(sit.Orientation.Horizontal, 12)
+    cal.SetHalign(sit.Align.Center)
+    const now = platform.DateTimeNowLocal()
+    const month = sit.NewSpinButtonWithRange(1.0, 12.0, 1.0)
+    month.SetValue(f64.From(publish.BuildingBlocksCalendarMonth() if publish.BuildingBlocksCalendarMonth() > 0 else now.GetMonth()))
+    const year = sit.NewSpinButtonWithRange(1900.0, 2200.0, 1.0)
+    year.SetValue(f64.From(publish.BuildingBlocksCalendarYear() if publish.BuildingBlocksCalendarYear() > 0 else now.GetYear()))
+    cal.Append(sit.NewLabel(i18n.TrIn("singularity-publish", "Month")))
+    cal.Append(month)
+    cal.Append(sit.NewLabel(i18n.TrIn("singularity-publish", "Year")))
+    cal.Append(year)
+    cal.SetVisible(false)
+    outer.Append(cal)
+    outer.Append(stack)
+    dlg.Content.Append(outer)
+    const p = ProDialogsScratch(w.Doc().Pub())
+    const chosen = values.NewVar<Option<String>>(.None, fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+    const flows = cells.NewList<sit.FlowBox>(fn(value sit.FlowBox) sit.FlowBox { value }, fn(left sit.FlowBox, right sit.FlowBox) bool { false })
+    const chosen3 = chosen.Clone()
+    const w3 = w.Clone()
+    const insert = NewDone(fn() void capture($chosen3, month, year, $w3, dlg) {
+        if chosen3.Get().IsNone() return
+        SetPublish.BuildingBlocksCalendarMonth(values.IntOfF64(month.GetValue()))
+        SetPublish.BuildingBlocksCalendarYear(values.IntOfF64(year.GetValue()))
+        const r = w3.DefaultFrameRect(200.0, 120.0)
+        const g = values.NewVar<publish.GroupItem>(publish.NoGroupItem(), fn(value publish.GroupItem) publish.GroupItem { value.Clone() })
+        const g2 = g.Clone()
+        const w2 = w3.Clone()
+        const chosen2 = chosen3.Clone()
+        w3.Edit(i18n.TrIn("singularity-publish", "Insert Building Block"), publish.NewEditFunc(fn() void capture($g2, $w2, $chosen2, r) {
+            g2.Set(publish.BuildingBlocksBuild(w2.Doc().Pub(), cells.OrEmpty(chosen2.Get()), r.X, r.Y))
+            if !g2.Get().IsNull() {
+                w2.Canvas().ActiveList().Add(g2.Get().base.Clone())
+            }
+        }), "")
+        if !g.Get().IsNull() {
+            w3.Canvas().SelectOnly(g.Get().base)
+            w3.PagesPanel().RefreshCurrent()
+        }
+        dlg.CloseDialog()
+    })
+    for cat in publish.BuildingBlocksCategories().Items() {
+        const flow = sit.NewFlowBox()
+        flow.SetSelectionMode(sit.SelectionMode.Single)
+        flow.SetActivateOnSingleClick(false)
+        flow.SetMaxChildrenPerLine(4)
+        flow.SetMinChildrenPerLine(2)
+        flow.SetColumnSpacing(10)
+        flow.SetRowSpacing(10)
+        flow.SetHomogeneous(true)
+        flow.SetValign(sit.Align.Start)
+        const ids = cells.Texts()
+        for b in publish.BuildingBlocksAll().Items() {
+            if b.Category() != cat continue
+            const g = publish.BuildingBlocksBuild(p, b.IdValue(), 0.0, 0.0)
+            const tex = ProDialogsItemThumb(p, g.base, 160, 110) if !g.IsNull() else .None
+            flow.Append(ProDialogsCard(tex, b.Name(), 160, 110))
+            ids.Add(b.IdValue())
+        }
+        if ids.Size() == 0 {
+            const wp = sinty.NewWelcomePage("", "", "")
+            wp.SetSection(true)
+            wp.SetCompact(true)
+            wp.SetTitle(i18n.TrIn("singularity-publish", "No Building Blocks Yet"))
+            wp.SetSubtitle(i18n.TrIn("singularity-publish", "Save objects from a page to reuse them here"))
+            const w4 = w.Clone()
+            wp.AddAction("x-office-document-template", i18n.TrIn("singularity-publish", "Save Selection as Building Block"), i18n.TrIn("singularity-publish", "Select objects on a page first"), fn() void capture(dlg, $w4) {
+                dlg.CloseDialog()
+                values.Must(w4.base().Window.AsApplicationWindow()).ActivateAction("save-building-block", .None)
+            })
+            discard stack.AddTitled(wp.Root, cat, cat)
+            continue
+        }
+        const chosen4 = chosen.Clone()
+        const ids2 = ids.Clone()
+        discard flow.OnSelectedChildrenChanged(fn() void capture(flow, $chosen4, $ids2) {
+            const selc = flow.GetSelectedChildren()
+            if unported("ui_pro_dialogs:300", "call GLib.List.length on GLib.List<Sit.FlowBoxChild>") > 0 {
+                chosen4.Set(.Some(ids2.At(unported("ui_pro_dialogs:300", "call Sit.FlowBoxChild.get_index on GLib.List<Sit.FlowBoxChild>"))))
+            }
+        })
+        const chosen5 = chosen.Clone()
+        const ids3 = ids.Clone()
+        const insert2 = insert.Clone()
+        discard flow.OnChildActivated(fn(child sit.FlowBoxChild) void capture($chosen5, $ids3, $insert2) {
+            chosen5.Set(.Some(ids3.At(child.GetIndex())))
+            insert2.Call()
+        })
+        if cat == publish.BuildingBlocksCatMine() {
+            const gesture = sit.NewGestureClick()
+            gesture.SetButton(3)
+            const ids4 = ids.Clone()
+            const w5 = w.Clone()
+            discard gesture.OnPressed(fn(n i32, x f64, y f64) void capture(flow, $ids4, dlg, $w5) {
+                const child = flow.GetChildAtPos(values.IntOfF64(x), values.IntOfF64(y))
+                if child.IsNone() return
+                const id = ids4.At(values.Must(child).GetIndex())
+                const menu = sinty.NewContextMenu(flow)
+                const rect = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+                rect.X = values.IntOfF64(x)
+                rect.Y = values.IntOfF64(y)
+                rect.Height = 1
+                rect.Width = rect.Height
+                menu.Popover.SetPointingTo(.Some(rect))
+                const id2 = strings.Copy(id)
+                const w4 = w5.Clone()
+                menu.AddStyledItem(i18n.TrIn("singularity-publish", "Delete Building Block"), "user-trash-symbolic", "destructive-action", fn() void capture($id2, dlg, $w4) {
+                    publish.BuildingBlocksDeleteUser(id2)
+                    dlg.CloseDialog()
+                    ProDialogsBuildingBlocks(w4)
+                })
+                PublishWindowPopupMenu(menu)
+            })
+            flow.AddController(gesture)
+        }
+        flows.Add(flow)
+        const scroll = sit.NewScrolledWindow()
+        const policy = scroll.GetPolicy()
+        scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+        scroll.SetVexpand(true)
+        scroll.SetChild(flow)
+        discard stack.AddTitled(scroll, cat, cat)
+    }
+    switcher.SetStack(stack)
+    discard stack.OnNotify("visible-child-name", fn() void capture(cal, stack) {
+        cal.SetVisible(strings.Equal(stack.GetVisibleChildName(), publish.BuildingBlocksCatCalendars()))
+    })
+    const insert2 = insert.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Insert"), NewApply(fn() void capture($insert2) {
+        insert2.Call()
+    }), false)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsSaveBlock(w PublishWindow) void {
+    if w.Sel().Size() == 0 {
+        w.Toast(i18n.TrIn("singularity-publish", "Select the objects to save as a building block"))
+        return
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Save as Building Block"), 420, 280)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Building Block"), i18n.TrIn("singularity-publish", "Saved in My Building Blocks for every publication"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+    name.Entry.SetText(w.Sel().At(0).Name() if w.Sel().Size() == 1 && w.Sel().At(0).Name() != "" else i18n.TrIn("singularity-publish", "My Block"))
+    g.AddRow(name.AsWidget())
+    box.Append(g.AsWidget())
+    const w2 = w.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture($w2, name) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = publish.BuildingBlocksSaveUser(w2.Doc().Pub(), w2.Sel(), cells.Strip(name.Entry.GetText()) if cells.Strip(name.Entry.GetText()) != "" else i18n.TrIn("singularity-publish", "My Block")) else fault {
+                failure = .Some(fault)
+                break
+            }
+            w2.Toast(i18n.TrIn("singularity-publish", "Saved in My Building Blocks"))
+            break
+        }
+        match failure {
+            Some(e): {
+                w2.ShowError(i18n.TrIn("singularity-publish", "Can't Save"), e.Message)
+            }
+            None: {}
+        }
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsWordartStyles() cells.List<WordArtStyle> {
+    const l = cells.Handles<WordArtStyle>()
+    l.Add(NewWordArtStyle(publish.WarpKind.None, cells.TextsOf(["#1b1b1b"]), "", false))
+    l.Add(NewWordArtStyle(publish.WarpKind.None, cells.TextsOf(["#1f5fbf", "#6fc3f5"]), "#0d2c5a", false))
+    l.Add(NewWordArtStyle(publish.WarpKind.ArchUp, cells.TextsOf(["#f28c28", "#d7263d"]), "#7a1020", false))
+    l.Add(NewWordArtStyle(publish.WarpKind.Wave, cells.TextsOf(["#3aa655"]), "#1a5a2a", true))
+    l.Add(NewWordArtStyle(publish.WarpKind.Circle, cells.TextsOf(["#7b3fa0"]), "", false))
+    l.Add(NewWordArtStyle(publish.WarpKind.Inflate, cells.TextsOf(["#f7d774", "#c8901a"]), "#6b4a0c", true))
+    l.Add(NewWordArtStyle(publish.WarpKind.SlantUp, cells.TextsOf(["#6c757d"]), "", true))
+    l.Add(NewWordArtStyle(publish.WarpKind.Deflate, cells.TextsOf(["#d7263d"]), "#ffffff", false))
+    l.Add(NewWordArtStyle(publish.WarpKind.ArchDown, cells.TextsOf(["#0f7c7c"]), "#063c3c", false))
+    l.Add(NewWordArtStyle(publish.WarpKind.TriangleUp, cells.TextsOf(["#e53935", "#fdd835", "#43a047", "#1e88e5", "#8e24aa"]), "", false))
+    l.Add(NewWordArtStyle(publish.WarpKind.FadeRight, cells.TextsOf(["#111111"]), "", false))
+    l.Add(NewWordArtStyle(publish.WarpKind.Cascade, cells.TextsOf(["#c2185b", "#f48fb1"]), "#6a0f35", true))
+    return l
+}
+
+fn ProDialogsWordart(w PublishWindow, existing publish.WordArtItem) void {
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Edit WordArt") if !existing.IsNull() else i18n.TrIn("singularity-publish", "Insert WordArt"), 640, 700)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Text"))
+    const text = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Text"), "")
+    text.Entry.SetText(existing.Text() if !existing.IsNull() else i18n.TrIn("singularity-publish", "Your Text Here"))
+    g.AddRow(text.AsWidget())
+    const font = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Font"), "")
+    font.Entry.SetText(existing.Font() if !existing.IsNull() else publish.FontSchemePick(cells.TextsOf(["Noto Serif Display", "Noto Serif", "DejaVu Serif", "Inter"])))
+    g.AddRow(font.AsWidget())
+    const bold = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Bold"), "", existing.Bold() if !existing.IsNull() else true)
+    g.AddRow(bold.AsWidget())
+    const italic = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Italic"), "", !existing.IsNull() && existing.Italic())
+    g.AddRow(italic.AsWidget())
+    box.Append(g.AsWidget())
+    const styles = ProDialogsWordartStyles()
+    const chosen = values.NewIntVar(-1)
+    const sg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Style"), cells.OrEmpty(.Some(i18n.TrIn("singularity-publish", "Leave unselected to keep the current look")) if !existing.IsNull() else .None))
+    const flow = sit.NewFlowBox()
+    flow.SetSelectionMode(sit.SelectionMode.Single)
+    flow.SetMaxChildrenPerLine(4)
+    flow.SetMinChildrenPerLine(3)
+    flow.SetColumnSpacing(8)
+    flow.SetRowSpacing(8)
+    flow.SetHomogeneous(true)
+    const p = ProDialogsScratch(w.Doc().Pub())
+    const areas = cells.NewList<sit.DrawingArea>(fn(value sit.DrawingArea) sit.DrawingArea { value }, fn(left sit.DrawingArea, right sit.DrawingArea) bool { false })
+    for i in range(0, styles.Size(), 1) {
+        const st = styles.At(i)
+        const da = sit.NewDrawingArea()
+        da.SetSizeRequest(130, 70)
+        const st2 = st.Clone()
+        const p2 = p.Clone()
+        da.SetDrawFunc(fn(d sit.DrawingArea, cr sit.Canvas, ww i32, hh i32) void capture(text, font, bold, italic, $st2, $p2) {
+            const wa = publish.NewWordArtItem()
+            wa.SetText(text.Entry.GetText() if text.Entry.GetText() != "" else "WordArt")
+            wa.SetFont(font.Entry.GetText())
+            wa.SetBold(bold.Switch.GetActive())
+            wa.SetItalic(italic.Switch.GetActive())
+            wa.base.base.SetW(f64.From(ww - 10))
+            wa.base.base.SetH(f64.From(hh - 10))
+            wa.base.base.SetX(5.0)
+            wa.base.base.SetY(5.0)
+            st2.Apply(wa)
+            const r = publish.NewRenderer(p2, publish.NoLayoutCache())
+            r.Opts().SetPrint(true)
+            r.DrawItem(cr, wa.base.base, false, 0)
+        })
+        areas.Add(da)
+        flow.Append(da)
+    }
+    const chosen2 = chosen.Clone()
+    discard flow.OnSelectedChildrenChanged(fn() void capture(flow, $chosen2) {
+        const selc = flow.GetSelectedChildren()
+        if unported("ui_pro_dialogs:461", "call GLib.List.length on GLib.List<Sit.FlowBoxChild>") > 0 {
+            chosen2.Set(unported("ui_pro_dialogs:461", "call Sit.FlowBoxChild.get_index on GLib.List<Sit.FlowBoxChild>"))
+        }
+    })
+    const areas2 = areas.Clone()
+    discard text.OnChanged(fn() void capture($areas2) {
+        for a in areas2.Items() {
+            a.QueueDraw()
+        }
+    })
+    const areas3 = areas.Clone()
+    discard font.OnChanged(fn() void capture($areas3) {
+        for a in areas3.Items() {
+            a.QueueDraw()
+        }
+    })
+    const areas4 = areas.Clone()
+    discard bold.Switch.OnNotify("active", fn() void capture($areas4) {
+        for a in areas4.Items() {
+            a.QueueDraw()
+        }
+    })
+    const areas5 = areas.Clone()
+    discard italic.Switch.OnNotify("active", fn() void capture($areas5) {
+        for a in areas5.Items() {
+            a.QueueDraw()
+        }
+    })
+    if existing.IsNull() {
+        flow.SelectChild(values.Must(flow.GetChildAtIndex(1)))
+    }
+    const frame = sit.NewBox(sit.Orientation.Vertical, 0)
+    frame.Append(flow)
+    sg.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "Choose a style"), "").AsWidget())
+    box.Append(sg.AsWidget())
+    box.Append(frame)
+    const existing3 = existing.Clone()
+    const w2 = w.Clone()
+    const chosen4 = chosen.Clone()
+    const styles3 = styles.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply") if !existing.IsNull() else i18n.TrIn("singularity-publish", "Insert"), NewApply(fn() void capture($existing3, $w2, text, font, bold, italic, $chosen4, $styles3) {
+        if !existing3.IsNull() {
+            const existing2 = existing3.Clone()
+            const chosen3 = chosen4.Clone()
+            const styles2 = styles3.Clone()
+            w2.Edit(i18n.TrIn("singularity-publish", "Edit WordArt"), publish.NewEditFunc(fn() void capture($existing2, text, font, bold, italic, $chosen3, $styles2) {
+                existing2.SetText(text.Entry.GetText())
+                existing2.SetFont(cells.Strip(font.Entry.GetText()) if cells.Strip(font.Entry.GetText()) != "" else "Inter")
+                existing2.SetBold(bold.Switch.GetActive())
+                existing2.SetItalic(italic.Switch.GetActive())
+                if chosen3.Get() >= 0 {
+                    styles2.At(chosen3.Get()).Apply(existing2)
+                }
+            }), "")
+            w2.Inspector().Rebuild()
+            return
+        }
+        const wa = publish.NewWordArtItem()
+        wa.base.base.SetIdValue(w2.Doc().Pub().NextId())
+        wa.base.base.SetLayer(w2.Doc().Pub().DefaultLayer().IdValue())
+        wa.SetText(text.Entry.GetText() if text.Entry.GetText() != "" else i18n.TrIn("singularity-publish", "Your Text Here"))
+        wa.SetFont(cells.Strip(font.Entry.GetText()) if cells.Strip(font.Entry.GetText()) != "" else "Inter")
+        wa.SetBold(bold.Switch.GetActive())
+        wa.SetItalic(italic.Switch.GetActive())
+        const r = w2.DefaultFrameRect(300.0, 90.0)
+        wa.base.base.SetX(r.X)
+        wa.base.base.SetY(r.Y)
+        wa.base.base.SetW(r.W)
+        wa.base.base.SetH(r.H)
+        styles3.At(chosen4.Get() if chosen4.Get() >= 0 else 1).Apply(wa)
+        wa.base.base.SetAltText(wa.Text())
+        w2.AddItem(wa.base.base, i18n.TrIn("singularity-publish", "Insert WordArt"))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsInsertTextFile(w PublishWindow) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Insert Text File"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Text Documents"), cells.TextsOf(["docx", "odt", "rtf", "txt", "text", "md"])))
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Word Documents"), cells.TextsOf(["docx"])))
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "OpenDocument Text"), cells.TextsOf(["odt"])))
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Rich Text"), cells.TextsOf(["rtf"])))
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Plain Text"), cells.TextsOf(["txt", "text", "md"])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    var file = platform.NoFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        file = dialog.Open(.Some(w.Clone()), .None)
+        break
+    }
+    match failure {
+        Some(e): {
+            return
+        }
+        None: {}
+    }
+    if file.IsNull() || file.GetPath().IsNone() return
+    const t = values.NewVar<publish.ImportedText>(publish.NoImportedText(), fn(value publish.ImportedText) publish.ImportedText { value.Clone() })
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = publish.TextImportRead(cells.OrEmpty(file.GetPath())) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        t.Set(got.Clone())
+        break
+    }
+    match failure2 {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Insert the File"), e.Message)
+            return
+        }
+        None: {}
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Insert Text File"), 440, 320)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(cells.OrEmpty(file.GetBasename()), i18n.Fill1(i18n.TrNIn("singularity-publish", "%d paragraph", "%d paragraphs", t.Get().Paragraphs().Size()), format.I32(t.Get().Paragraphs().Size())))
+    const keep = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Keep Formatting and Styles"), i18n.TrIn("singularity-publish", "Import the document's paragraph and character styles"), t.Get().Format() != "txt")
+    g.AddRow(keep.AsWidget())
+    box.Append(g.AsWidget())
+    const w2 = w.Clone()
+    const t2 = t.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Insert"), NewApply(fn() void capture($w2, $t2, keep) {
+        ProDialogsPlaceText(w2, t2.Get(), keep.Switch.GetActive())
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsPlaceText(w PublishWindow, t publish.ImportedText, keep bool) void {
+    const pubValue = w.Doc().Pub()
+    const e = w.Canvas().Edit()
+    if !e.IsNull() && !e.Frame().IsNull() {
+        var a = publish.ZeroTextPos()
+        var b = publish.ZeroTextPos()
+        e.Ordered(&a, &b)
+        w.Doc().Checkpoint(i18n.TrIn("singularity-publish", "Insert Text File"), "")
+        if e.HasSelection() {
+            e.Story().DeleteRange(a, b)
+        }
+        const end = publish.TextImportInsertIntoStory(pubValue, e.Story(), a, t, keep)
+        e.SetAnchor(end)
+        e.SetCaret(end)
+        w.Doc().Touch()
+        w.Canvas().TextEdited("", "")
+        ProDialogsOfferAutoflow(w, e.Frame())
+        return
+    }
+    const target = w.SingleTextFrame()
+    const made = values.NewVar<publish.TextFrame>(publish.NoTextFrame(), fn(value publish.TextFrame) publish.TextFrame { value.Clone() })
+    const target2 = target.Clone()
+    const pubValue2 = pubValue.Clone()
+    const t2 = t.Clone()
+    const made2 = made.Clone()
+    const w2 = w.Clone()
+    w.Edit(i18n.TrIn("singularity-publish", "Insert Text File"), publish.NewEditFunc(fn() void capture($target2, $pubValue2, $t2, keep, $made2, $w2) {
+        if !target2.IsNull() {
+            const st = pubValue2.Story(target2.Story())
+            if st.IsEmpty() {
+                st.Paras().Clear()
+                st.Paras().Add(publish.NewParagraphWithText("", publish.StyleSheetBasic()))
+            }
+            discard publish.TextImportInsertIntoStory(pubValue2, st, st.EndPos(), t2, keep)
+            made2.Set(target2.Clone())
+        } else {
+            const pi = numeric.MaxInt(0, w2.Canvas().ActivePageIndex())
+            const m = pubValue2.MarginRect(pi)
+            made2.Set(pubValue2.AddTextFrame(w2.Canvas().ActiveList(), m.X, m.Y, m.W, m.H, publish.NoStory()))
+            made2.Get().SetColumns(numeric.MaxInt(1, pubValue2.Settings().Columns()))
+            made2.Get().SetGutter(pubValue2.Settings().Gutter())
+            const st = pubValue2.Story(made2.Get().Story())
+            discard publish.TextImportInsertIntoStory(pubValue2, st, publish.NewTextPos(0, 0), t2, keep)
+            if st.Paras().Size() > 1 && st.Paras().At(st.Paras().Size() - 1).Length() == 0 {
+                discard st.Paras().RemoveAt(st.Paras().Size() - 1)
+            }
+        }
+    }), "")
+    if !made.Get().IsNull() {
+        w.Canvas().SelectOnly(made.Get().base)
+        w.Canvas().Invalidate()
+        ProDialogsOfferAutoflow(w, made.Get())
+    }
+}
+
+fn ProDialogsOfferAutoflow(w PublishWindow, f publish.TextFrame) void {
+    const res = w.Canvas().Cache().Story(f.Story())
+    if !res.Overset() return
+    const dlg = sinty.NewConfirmDialog(w.App(), i18n.TrIn("singularity-publish", "Autoflow the Text?"), "dialog-question", i18n.TrIn("singularity-publish", "The inserted text does not fit in the frame. Publish can add pages with linked frames until all of it fits."), i18n.TrIn("singularity-publish", "Autoflow"), sinty.ConfirmActionStyle.Suggested)
+    dlg.Dialog.Window.SetTransientFor(w.Clone())
+    const w2 = w.Clone()
+    const f2 = f.Clone()
+    discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($w2, $f2) {
+        if r.Same(sinty.ConfirmResponse.Primary) {
+            w2.Canvas().SelectOnly(f2.base)
+            ProActionsAutoflow(w2)
+        }
+    })
+    dlg.Present()
+}
+
+fn ProDialogsImportStyles(w PublishWindow) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Import Styles"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Documents with Styles"), cells.TextsOf(["docx", "odt", publish.NativeFormatExt(), "sla", "idml"])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    var file = platform.NoFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        file = dialog.Open(.Some(w.Clone()), .None)
+        break
+    }
+    match failure {
+        Some(e): {
+            return
+        }
+        None: {}
+    }
+    if file.IsNull() || file.GetPath().IsNone() return
+    const sheet = values.NewVar<publish.StyleSheet>(publish.NoStyleSheet(), fn(value publish.StyleSheet) publish.StyleSheet { value.Clone() })
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const low = values.Down(cells.OrEmpty(file.GetBasename()))
+        if strings.EndsWith(low, ".docx") || strings.EndsWith(low, ".odt") {
+            const got = publish.TextImportRead(cells.OrEmpty(file.GetPath())) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            sheet.Set(got.Styles())
+        } else {
+            const got = publish.DocumentOpen(cells.OrEmpty(file.GetPath())) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            sheet.Set(got.Pub().Styles())
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Import Styles"), e.Message)
+            return
+        }
+        None: {}
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Import Styles"), 440, 340)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(cells.OrEmpty(file.GetBasename()), i18n.Fill2(i18n.TrIn("singularity-publish", "%d paragraph and %d character styles"), format.I32(sheet.Get().Paragraph().Size()), format.I32(sheet.Get().Character().Size())))
+    const over = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Replace Styles with the Same Name"), i18n.TrIn("singularity-publish", "Otherwise existing styles are kept"), true)
+    g.AddRow(over.AsWidget())
+    box.Append(g.AsWidget())
+    const w3 = w.Clone()
+    const sheet3 = sheet.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Import"), NewApply(fn() void capture($w3, $sheet3, over) {
+        const n = values.NewIntVar(0)
+        const n2 = n.Clone()
+        const w2 = w3.Clone()
+        const sheet2 = sheet3.Clone()
+        w3.Edit(i18n.TrIn("singularity-publish", "Import Styles"), publish.NewEditFunc(fn() void capture($n2, $w2, $sheet2, over) {
+            n2.Set(publish.TextImportMergeStyles(w2.Doc().Pub(), sheet2.Get(), over.Switch.GetActive()))
+        }), "")
+        w3.Canvas().Invalidate()
+        w3.StylesPanel().Rebuild()
+        w3.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Imported %d style", "Imported %d styles", n.Get()), format.I32(n.Get())))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsHyperlink(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const e = w.Canvas().Edit()
+    const textMode = !e.IsNull()
+    if !textMode && w.Sel().Size() == 0 {
+        w.Toast(i18n.TrIn("singularity-publish", "Select text or an object for the hyperlink"))
+        return
+    }
+    var current = ""
+    if textMode {
+        current = cells.Or(w.CurrentChars().Link(), "")
+    } else {
+        current = w.Sel().At(0).Link()
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Hyperlink"), 480, 520)
+    const box = ProDialogsVbox(dlg)
+    const switcher = sinty.NewBubbleSwitcher()
+    switcher.Root.SetHalign(sit.Align.Center)
+    box.Append(switcher.Root)
+    const stack = sit.NewStack()
+    const web = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Web Page"))
+    const url = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Address"), "")
+    web.AddRow(url.AsWidget())
+    discard stack.AddTitled(web.AsWidget(), "web", i18n.TrIn("singularity-publish", "Web Page"))
+    const mail = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Email Address"))
+    const addr = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Email Address"), "")
+    mail.AddRow(addr.AsWidget())
+    const subj = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Subject"), "")
+    mail.AddRow(subj.AsWidget())
+    discard stack.AddTitled(mail.AsWidget(), "mail", i18n.TrIn("singularity-publish", "Email"))
+    const place = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Place in This Document"))
+    const pages = values.TextsFilled(pubValue.Pages().Size(), "")
+    var i = 0
+    while i < pubValue.Pages().Size() {
+        pages.Set(i, i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), pubValue.PageLabel(i)))
+        i += 1
+    }
+    const pageRow = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Page"), values.PlainTexts(pages), pages.At(0) if pages.Size() > 0 else "")
+    place.AddRow(pageRow.AsWidget())
+    const marks = values.TextsFilled(pubValue.Bookmarks().Size() + 1, "")
+    marks.Set(0, i18n.TrIn("singularity-publish", "None"))
+    for i2 in range(0, pubValue.Bookmarks().Size(), 1) {
+        marks.Set(i2 + 1, pubValue.Bookmarks().At(i2).Name())
+    }
+    const markRow = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Bookmark"), values.PlainTexts(marks), marks.At(0))
+    place.AddRow(markRow.AsWidget())
+    discard stack.AddTitled(place.AsWidget(), "place", i18n.TrIn("singularity-publish", "This Document"))
+    switcher.SetStack(stack)
+    box.Append(stack)
+    const display = values.NewVar<Option<sinty.EntryRow>>(.None, fn(value Option<sinty.EntryRow>) Option<sinty.EntryRow> { value })
+    if textMode && !e.HasSelection() {
+        const dg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Text"))
+        display.Set(.Some(sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Text to Display"), "")))
+        dg.AddRow(values.Must(display.Get()).AsWidget())
+        box.Append(dg.AsWidget())
+    }
+    if strings.StartsWith(current, "mailto:") {
+        stack.SetVisibleChildName("mail")
+        const rest = cells.Substring(current, 7, -1)
+        const q = cells.IndexOf(rest, "?subject=", 0)
+        addr.Entry.SetText(cells.Substring(rest, 0, q) if q >= 0 else strings.Copy(rest))
+        if q >= 0 {
+            subj.Entry.SetText(cells.Or(platform.UriUnescape(cells.Substring(rest, q + 9, -1), ""), ""))
+        }
+    } else {
+        if strings.StartsWith(current, "page:") {
+            stack.SetVisibleChildName("place")
+            const pg = numeric.ParseInt(cells.Substring(current, 5, -1))
+            if pg >= 0 && pg < pages.Size() {
+                pageRow.SetCurrentValue(pages.At(pg))
+            }
+        } else {
+            if strings.StartsWith(current, "bookmark:") {
+                stack.SetVisibleChildName("place")
+                markRow.SetCurrentValue(cells.Substring(current, 9, -1))
+            } else {
+                url.Entry.SetText(strings.Copy(current))
+            }
+        }
+    }
+    if current != "" {
+        const rm = sinty.NewPreferencesGroup("")
+        const rrow = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Remove Hyperlink"), ProDialogsLinkLabel(pubValue, current))
+        const rb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Remove"))
+        rb.AddCssClass("destructive-action")
+        rb.SetValign(sit.Align.Center)
+        const w2 = w.Clone()
+        discard rb.OnClicked(fn() void capture($w2, dlg) {
+            ProActionsRemoveLink(w2)
+            dlg.CloseDialog()
+        })
+        rrow.AddSuffix(rb)
+        rm.AddRow(rrow.AsWidget())
+        box.Append(rm.AsWidget())
+    }
+    const pages2 = pages.Clone()
+    const pubValue2 = pubValue.Clone()
+    const e2 = e.Clone()
+    const display2 = display.Clone()
+    const w2 = w.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply"), NewApply(fn() void capture(stack, addr, subj, markRow, $pages2, pageRow, url, textMode, $pubValue2, $e2, $display2, $w2) {
+        var link = ""
+        const subject = stack.GetVisibleChildName()
+        if subject == "mail" {
+            if cells.Strip(addr.Entry.GetText()) == "" return
+            link = "mailto:" + cells.Strip(addr.Entry.GetText())
+            if cells.Strip(subj.Entry.GetText()) != "" {
+                link += "?subject=" + platform.UriEscape(cells.Strip(subj.Entry.GetText()), "", false)
+            }
+        }
+        if subject == "place" {
+            if !strings.Equal(markRow.CurrentValue(), i18n.TrIn("singularity-publish", "None")) {
+                link = "bookmark:" + markRow.CurrentValue()
+            } else {
+                for i2 in range(0, pages2.Size(), 1) {
+                    if strings.Equal(pages2.At(i2), pageRow.CurrentValue()) {
+                        link = "page:" + format.I32(i2)
+                    }
+                }
+            }
+        }
+        if subject != "mail" && subject != "place" {
+            var u = cells.Strip(url.Entry.GetText())
+            if u == "" return
+            if !strings.Contains(u, ":") {
+                u = "mailto:" + u if strings.Contains(u, "@") && !strings.Contains(u, "/") else "https://" + u
+            }
+            link = strings.Copy(u)
+        }
+        if link == "" return
+        const fl = strings.Copy(link)
+        if textMode {
+            const hasStyle = !pubValue2.Styles().FindCharacter(publish.StyleSheetHyperlink()).IsNull()
+            if !e2.HasSelection() {
+                const shown = cells.Strip(values.Must(display2.Get()).Entry.GetText()) if !display2.Get().IsNone() && cells.Strip(values.Must(display2.Get()).Entry.GetText()) != "" else ProDialogsLinkLabel(pubValue2, link)
+                w2.Doc().Checkpoint(i18n.TrIn("singularity-publish", "Insert Hyperlink"), "")
+                const start = e2.Caret()
+                const tmpl = e2.Story().FormatAt(start).Duplicate()
+                tmpl.Fmt().SetLink(.Some(strings.Copy(fl)))
+                if hasStyle {
+                    tmpl.SetCstyle(publish.StyleSheetHyperlink())
+                }
+                const end = e2.Story().InsertText(start, shown, tmpl)
+                e2.SetAnchor(end)
+                e2.SetCaret(end)
+                e2.SetPending(publish.NoRun())
+                w2.Doc().Touch()
+                w2.Canvas().TextEdited("", "")
+                return
+            }
+            const fl2 = strings.Copy(fl)
+            w2.FormatRuns(i18n.TrIn("singularity-publish", "Hyperlink"), NewRunEdit(fn(r publish.Run) void capture($fl2, hasStyle) {
+                r.Fmt().SetLink(.Some(strings.Copy(fl2)))
+                if hasStyle {
+                    r.SetCstyle(publish.StyleSheetHyperlink())
+                }
+            }), "")
+            return
+        }
+        const items = cells.Handles<publish.Item>()
+        items.AddAll(w2.Sel())
+        const items2 = items.Clone()
+        const fl2 = strings.Copy(fl)
+        w2.Edit(i18n.TrIn("singularity-publish", "Hyperlink"), publish.NewEditFunc(fn() void capture($items2, $fl2) {
+            for it in items2.Items() {
+                it.SetLink(strings.Copy(fl2))
+            }
+        }), "")
+        w2.Inspector().Rebuild()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsBookmark(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const pi = w.Canvas().ActivePageIndex()
+    if pi < 0 {
+        w.Toast(i18n.TrIn("singularity-publish", "Bookmarks go on pages, not on master pages"))
+        return
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Bookmark"), 420, 300)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "New Bookmark"), i18n.TrIn("singularity-publish", "Marks this spot so hyperlinks and the PDF outline can jump to it"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+    name.Entry.SetText(i18n.Fill1(i18n.TrIn("singularity-publish", "Bookmark %d"), format.I32(pubValue.Bookmarks().Size() + 1)))
+    g.AddRow(name.AsWidget())
+    box.Append(g.AsWidget())
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Add"), NewApply(fn() void capture(name, $w2, $pubValue3, pi) {
+        const n = cells.Strip(name.Entry.GetText())
+        if n == "" return
+        const x = values.NewRealVar(0.0)
+        const y = values.NewRealVar(0.0)
+        if w2.Sel().Size() > 0 {
+            const b = w2.Canvas().SelectionBounds()
+            x.Set(b.X)
+            y.Set(b.Y)
+        }
+        const pubValue2 = pubValue3.Clone()
+        const n2 = strings.Copy(n)
+        const x2 = x.Clone()
+        const y2 = y.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Add Bookmark"), publish.NewEditFunc(fn() void capture($pubValue2, $n2, pi, $x2, $y2) {
+            const old = pubValue2.Bookmark(n2)
+            if !old.IsNull() {
+                discard pubValue2.Bookmarks().Remove(old)
+            }
+            pubValue2.Bookmarks().Add(publish.NewBookmark(n2, pi, x2.Get(), y2.Get()))
+        }), "")
+        w2.Toast(i18n.Fill2(i18n.TrIn("singularity-publish", "Added bookmark \"%s\" on page %s"), n, pubValue3.PageLabel(pi)))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsBookmarks(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Bookmarks"), 460, 520)
+    const box = ProDialogsVbox(dlg)
+    if pubValue.Bookmarks().Size() == 0 {
+        const wp = sinty.NewWelcomePage("", "", "")
+        wp.SetSection(true)
+        wp.SetCompact(true)
+        wp.SetTitle(i18n.TrIn("singularity-publish", "No Bookmarks"))
+        wp.SetSubtitle(i18n.TrIn("singularity-publish", "Bookmarks mark spots in the publication and become PDF bookmarks"))
+        const w2 = w.Clone()
+        wp.AddAction("user-bookmarks", i18n.TrIn("singularity-publish", "Add a Bookmark"), i18n.TrIn("singularity-publish", "At the current page or text position"), fn() void capture(dlg, $w2) {
+            dlg.CloseDialog()
+            ProDialogsBookmark(w2)
+        })
+        box.Append(wp.Root)
+    } else {
+        const g = sinty.NewPreferencesGroup("")
+        for b in pubValue.Bookmarks().Items() {
+            const bm = b.Clone()
+            const row = sinty.NewActionRow(bm.Name(), i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), pubValue.PageLabel(bm.Page())))
+            const go = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Go"))
+            go.SetValign(sit.Align.Center)
+            const w2 = w.Clone()
+            const bm2 = bm.Clone()
+            discard go.OnClicked(fn() void capture($w2, $bm2, dlg) {
+                w2.GoToPage(bm2.Page())
+                dlg.CloseDialog()
+            })
+            const del = sit.NewButtonFromIconName("user-trash-symbolic")
+            del.AddCssClass("flat")
+            del.SetValign(sit.Align.Center)
+            del.SetTooltipText(i18n.TrIn("singularity-publish", "Delete Bookmark"))
+            const w3 = w.Clone()
+            const pubValue3 = pubValue.Clone()
+            const bm4 = bm.Clone()
+            discard del.OnClicked(fn() void capture($w3, $pubValue3, $bm4, dlg) {
+                const pubValue2 = pubValue3.Clone()
+                const bm3 = bm4.Clone()
+                w3.Edit(i18n.TrIn("singularity-publish", "Delete Bookmark"), publish.NewEditFunc(fn() void capture($pubValue2, $bm3) {
+                    discard pubValue2.Bookmarks().Remove(bm3)
+                }), "")
+                dlg.CloseDialog()
+                ProDialogsBookmarks(w3)
+            })
+            row.AddSuffix(go)
+            row.AddSuffix(del)
+            g.AddRow(row.AsWidget())
+        }
+        box.Append(g.AsWidget())
+    }
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar.SetMarginEnd(18)
+    bar.SetMarginStart(bar.GetMarginEnd())
+    bar.SetMarginBottom(16)
+    const sp2 = sit.NewBox(sit.Orientation.Horizontal, 0)
+    sp2.SetHexpand(true)
+    bar.Append(sp2)
+    bar.Append(dlg.AddCancelButton(i18n.TrIn("singularity-publish", "Close")))
+    dlg.Content.Append(bar)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsBusiness(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Business Information"), 520, 760)
+    const box = ProDialogsVbox(dlg)
+    const sets = publish.BusinessSetsLoad()
+    var current = pubValue.Business().Duplicate()
+    if current.SetName() == "" {
+        current.SetSetName(sets.At(0).SetName() if sets.Size() > 0 else i18n.TrIn("singularity-publish", "Primary Business"))
+    }
+    if current.IsEmpty() {
+        const saved = publish.BusinessSetsFind(current.SetName())
+        if !saved.IsNull() {
+            current = saved.Duplicate()
+        }
+    }
+    const sg = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Information Set"), i18n.TrIn("singularity-publish", "Sets are saved for all publications; fields you insert show the values of the set applied here"))
+    const names = values.TextsFilled(sets.Size() + 1, "")
+    for i in range(0, sets.Size(), 1) {
+        names.Set(i, sets.At(i).SetName())
+    }
+    names.Set(sets.Size(), i18n.TrIn("singularity-publish", "New Set"))
+    var known = false
+    for s in sets.Items() {
+        if s.SetName() == current.SetName() {
+            known = true
+        }
+    }
+    const chooser = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Set"), values.PlainTexts(names), current.SetName() if known else names.At(sets.Size()))
+    sg.AddRow(chooser.AsWidget())
+    const setName = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Set Name"), "")
+    setName.Entry.SetText(current.SetName())
+    sg.AddRow(setName.AsWidget())
+    box.Append(sg.AsWidget())
+    const fg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Details"))
+    const rows = cells.TextMap<sinty.EntryRow>(fn(value sinty.EntryRow) sinty.EntryRow { value })
+    for k in publish.BusinessInfoKeys().Items() {
+        const r = sinty.NewEntryRow(publish.BusinessInfoLabel(k), "")
+        r.Entry.SetText(values.Replaced(current.Get(k), "\n", ", "))
+        if k == "logo" {
+            r.Row.SetTooltipText(i18n.TrIn("singularity-publish", "Path of a picture file for the logo"))
+        }
+        rows.Set(strings.Copy(k), r)
+        fg.AddRow(r.AsWidget())
+    }
+    box.Append(fg.AsWidget())
+    const sets2 = sets.Clone()
+    const rows2 = rows.Clone()
+    discard chooser.OnSelected(fn(item String) void capture($sets2, setName, $rows2) {
+        for s2 in sets2.Items() {
+            if !strings.Equal(s2.SetName(), item) continue
+            setName.Entry.SetText(s2.SetName())
+            for k2 in publish.BusinessInfoKeys().Items() {
+                values.ValueOr<sinty.EntryRow>(rows2.Get(k2), unported("", "no empty value for Singularity.Widgets.EntryRow")).Entry.SetText(values.Replaced(s2.Get(k2), "\n", ", "))
+            }
+            return
+        }
+        setName.Entry.SetText(i18n.Fill1(i18n.TrIn("singularity-publish", "Business %d"), format.I32(sets2.Size() + 1)))
+        for k2 in publish.BusinessInfoKeys().Items() {
+            values.ValueOr<sinty.EntryRow>(rows2.Get(k2), unported("", "no empty value for Singularity.Widgets.EntryRow")).Entry.SetText("")
+        }
+    })
+    const ag = sinty.NewPreferencesGroup("")
+    const del = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Delete This Set"), "")
+    const db = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Delete"))
+    db.AddCssClass("destructive-action")
+    db.SetValign(sit.Align.Center)
+    const w2 = w.Clone()
+    discard db.OnClicked(fn() void capture(setName, dlg, $w2) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = publish.BusinessSetsRemove(cells.Strip(setName.Entry.GetText())) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        dlg.CloseDialog()
+        ProDialogsBusiness(w2)
+    })
+    del.AddSuffix(db)
+    ag.AddRow(del.AsWidget())
+    box.Append(ag.AsWidget())
+    const rows3 = rows.Clone()
+    const w3 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Update Publication"), NewApply(fn() void capture(setName, $rows3, $w3, $pubValue3) {
+        const info = publish.NewBusinessInfo()
+        info.SetSetName(cells.Strip(setName.Entry.GetText()) if cells.Strip(setName.Entry.GetText()) != "" else i18n.TrIn("singularity-publish", "Primary Business"))
+        for k2 in publish.BusinessInfoKeys().Items() {
+            info.Set(k2, values.Replaced(cells.Strip(values.ValueOr<sinty.EntryRow>(rows3.Get(k2), unported("", "no empty value for Singularity.Widgets.EntryRow")).Entry.GetText()), ", ", "\n") if k2 == "address" else cells.Strip(values.ValueOr<sinty.EntryRow>(rows3.Get(k2), unported("", "no empty value for Singularity.Widgets.EntryRow")).Entry.GetText()))
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = publish.BusinessSetsSave(info) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                w3.ShowError(i18n.TrIn("singularity-publish", "Can't Save the Set"), e.Message)
+            }
+            None: {}
+        }
+        const pubValue2 = pubValue3.Clone()
+        const info2 = info.Clone()
+        w3.Edit(i18n.TrIn("singularity-publish", "Business Information"), publish.NewEditFunc(fn() void capture($pubValue2, $info2) {
+            pubValue2.SetBusiness(info2.Clone())
+        }), "")
+        w3.Canvas().Invalidate()
+        w3.PagesPanel().Load()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsSchemeChips(cr sit.Canvas, colors cells.List<String>, w i32, h i32) void {
+    const n = numeric.MinInt(6, colors.Size())
+    const cw = f64.From(w) / f64.From(n)
+    for i in range(0, n, 1) {
+        var c = publish.ZeroRgba()
+        if !publish.RgbaParseHex(colors.At(i), &c) continue
+        cr.SetSourceRgb(c.R, c.G, c.B)
+        cr.Rectangle(f64.From(i) * cw, 0.0, cw, f64.From(h))
+        cr.Fill()
+    }
+    cr.SetSourceRgba(0.0, 0.0, 0.0, 0.2)
+    cr.SetLineWidth(1.0)
+    cr.Rectangle(0.5, 0.5, f64.From(w - 1), f64.From(h - 1))
+    cr.Stroke()
+}
+
+fn ProDialogsColorSchemes(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Colour Schemes"), 720, 640)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Schemes"), i18n.Fill1(i18n.TrIn("singularity-publish", "Current scheme: %s"), pubValue.ColorScheme()) if pubValue.ColorScheme() != "" else i18n.TrIn("singularity-publish", "Choose a scheme to recolour everything that uses the scheme colours"))
+    box.Append(g.AsWidget())
+    const flow = sit.NewFlowBox()
+    flow.SetSelectionMode(sit.SelectionMode.None)
+    flow.SetMaxChildrenPerLine(4)
+    flow.SetMinChildrenPerLine(2)
+    flow.SetColumnSpacing(10)
+    flow.SetRowSpacing(10)
+    flow.SetHomogeneous(true)
+    for cs in publish.ColorSchemeAll().Items() {
+        const scheme = cs.Clone()
+        const b = sit.NewButton()
+        b.AddCssClass("flat")
+        b.AddCssClass("publish-template-card")
+        const inner = sit.NewBox(sit.Orientation.Vertical, 4)
+        const da = sit.NewDrawingArea()
+        da.SetSizeRequest(140, 26)
+        const scheme2 = scheme.Clone()
+        da.SetDrawFunc(fn(d sit.DrawingArea, cr sit.Canvas, ww i32, hh i32) void capture($scheme2) {
+            ProDialogsSchemeChips(cr, scheme2.Colors(), ww, hh)
+        })
+        inner.Append(da)
+        const l = sit.NewLabel(i18n.Fill1(i18n.TrIn("singularity-publish", "%s (custom)"), scheme.Name()) if scheme.Custom() else scheme.Name())
+        l.AddCssClass("caption")
+        if scheme.Name() == pubValue.ColorScheme() {
+            l.AddCssClass("heading")
+        }
+        inner.Append(l)
+        b.SetChild(inner)
+        const w2 = w.Clone()
+        const scheme4 = scheme.Clone()
+        const pubValue3 = pubValue.Clone()
+        discard b.OnClicked(fn() void capture($w2, $scheme4, $pubValue3) {
+            const scheme3 = scheme4.Clone()
+            const pubValue2 = pubValue3.Clone()
+            w2.Edit(i18n.TrIn("singularity-publish", "Colour Scheme"), publish.NewEditFunc(fn() void capture($scheme3, $pubValue2) {
+                scheme3.Apply(pubValue2)
+            }), "")
+            w2.Canvas().Invalidate()
+            w2.SwatchesPanel().Rebuild()
+            w2.PagesPanel().Load()
+            w2.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Applied the %s colour scheme"), scheme4.Name()))
+        })
+        flow.Append(b)
+    }
+    box.Append(flow)
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar.SetMarginEnd(18)
+    bar.SetMarginStart(bar.GetMarginEnd())
+    bar.SetMarginBottom(16)
+    const create = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "New Colour Scheme…"))
+    const w2 = w.Clone()
+    discard create.OnClicked(fn() void capture(dlg, $w2) {
+        dlg.CloseDialog()
+        ProDialogsCustomScheme(w2)
+    })
+    bar.Append(create)
+    const sp = sit.NewBox(sit.Orientation.Horizontal, 0)
+    sp.SetHexpand(true)
+    bar.Append(sp)
+    bar.Append(dlg.AddCancelButton(i18n.TrIn("singularity-publish", "Close")))
+    dlg.Content.Append(bar)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsCustomScheme(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    var baseScheme = publish.ColorSchemeFromPublication(pubValue, i18n.TrIn("singularity-publish", "My Scheme"))
+    if pubValue.Swatch(publish.ColorSchemeMain()).IsNull() {
+        baseScheme = publish.NewColorScheme(i18n.TrIn("singularity-publish", "My Scheme"), publish.ColorSchemeBuiltins().At(0).Colors())
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "New Colour Scheme"), 460, 640)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Scheme"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Name"), "")
+    name.Entry.SetText(i18n.TrIn("singularity-publish", "My Scheme"))
+    g.AddRow(name.AsWidget())
+    box.Append(g.AsWidget())
+    const cg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Colours"))
+    const pickers = cells.NewList<sinty.ColorPickerButton>(fn(value sinty.ColorPickerButton) sinty.ColorPickerButton { value }, fn(left sinty.ColorPickerButton, right sinty.ColorPickerButton) bool { false })
+    for i in range(0, publish.ColorSchemeSlots().Size(), 1) {
+        const row = sinty.NewActionRow(publish.ColorSchemeSlotLabel(i), "")
+        const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        const parsed = sit.ParseRgba(baseScheme.Colors().At(i))
+        match parsed {
+            Some(color): { rgba = color }
+            None: {}
+        }
+        discard parsed.IsSome()
+        const pick = sinty.NewColorPickerButton(rgba)
+        pick.Button.SetValign(sit.Align.Center)
+        row.AddSuffix(pick.Button)
+        pickers.Add(pick)
+        cg.AddRow(row.AsWidget())
+    }
+    box.Append(cg.AsWidget())
+    const pickers2 = pickers.Clone()
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save and Apply"), NewApply(fn() void capture($pickers2, name, $w2, $pubValue3) {
+        const cols = values.TextsFilled(publish.ColorSchemeSlots().Size(), "")
+        for i in range(0, cols.Size(), 1) {
+            const c = pickers2.At(i).Color()
+            cols.Set(i, publish.NewRgba(c.Red, c.Green, c.Blue, 1.0).ToHex())
+        }
+        const cs = publish.NewColorScheme(cells.Strip(name.Entry.GetText()) if cells.Strip(name.Entry.GetText()) != "" else i18n.TrIn("singularity-publish", "My Scheme"), cols)
+        cs.SetCustom(true)
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = publish.ColorSchemeSaveCustom(cs) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                w2.ShowError(i18n.TrIn("singularity-publish", "Can't Save the Scheme"), e.Message)
+            }
+            None: {}
+        }
+        const cs2 = cs.Clone()
+        const pubValue2 = pubValue3.Clone()
+        w2.Edit(i18n.TrIn("singularity-publish", "Colour Scheme"), publish.NewEditFunc(fn() void capture($cs2, $pubValue2) {
+            cs2.Apply(pubValue2)
+        }), "")
+        w2.Canvas().Invalidate()
+        w2.SwatchesPanel().Rebuild()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsFontSchemes(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Font Schemes"), 520, 680)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Schemes"), i18n.TrIn("singularity-publish", "A heading font and a body font applied to the styles of the publication"))
+    for fs in publish.FontSchemeAll().Items() {
+        const scheme = fs.Clone()
+        const row = sinty.NewActionRow(scheme.Name(), "")
+        const sample = sit.NewBox(sit.Orientation.Vertical, 0)
+        sample.SetValign(sit.Align.Center)
+        const hl = sit.NewLabel("")
+        hl.SetMarkup("<span font_family=\"" + cells.EscapeMarkup(scheme.HeadingFont()) + "\" size=\"large\" weight=\"bold\">" + cells.EscapeMarkup(scheme.HeadingFont()) + "</span>")
+        hl.SetXalign(1)
+        const bl = sit.NewLabel("")
+        bl.SetMarkup("<span font_family=\"" + cells.EscapeMarkup(scheme.BodyFont()) + "\">" + cells.EscapeMarkup(scheme.BodyFont()) + "</span>")
+        bl.SetXalign(1)
+        sample.Append(hl)
+        sample.Append(bl)
+        row.AddSuffix(sample)
+        const apply = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Applied") if scheme.Name() == pubValue.FontScheme() else i18n.TrIn("singularity-publish", "Apply"))
+        apply.SetValign(sit.Align.Center)
+        apply.SetSensitive(scheme.Name() != pubValue.FontScheme())
+        const w2 = w.Clone()
+        const scheme3 = scheme.Clone()
+        const pubValue3 = pubValue.Clone()
+        discard apply.OnClicked(fn() void capture($w2, $scheme3, $pubValue3, dlg) {
+            const scheme2 = scheme3.Clone()
+            const pubValue2 = pubValue3.Clone()
+            w2.Edit(i18n.TrIn("singularity-publish", "Font Scheme"), publish.NewEditFunc(fn() void capture($scheme2, $pubValue2) {
+                scheme2.Apply(pubValue2)
+            }), "")
+            w2.Canvas().Invalidate()
+            w2.StylesPanel().Rebuild()
+            dlg.CloseDialog()
+            w2.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Applied the %s font scheme"), scheme3.Name()))
+        })
+        row.AddSuffix(apply)
+        g.AddRow(row.AsWidget())
+    }
+    box.Append(g.AsWidget())
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar.SetMarginEnd(18)
+    bar.SetMarginStart(bar.GetMarginEnd())
+    bar.SetMarginBottom(16)
+    const sp = sit.NewBox(sit.Orientation.Horizontal, 0)
+    sp.SetHexpand(true)
+    bar.Append(sp)
+    bar.Append(dlg.AddCancelButton(i18n.TrIn("singularity-publish", "Close")))
+    dlg.Content.Append(bar)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsAltText(w PublishWindow) void {
+    if w.Sel().Size() != 1 {
+        w.Toast(i18n.TrIn("singularity-publish", "Select one object to describe"))
+        return
+    }
+    const it = w.Sel().At(0)
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Alternative Text"), 480, 440)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Description"), i18n.TrIn("singularity-publish", "Read by screen readers and used in exported web pages and documents"))
+    box.Append(g.AsWidget())
+    const tv = sit.NewTextView()
+    tv.SetWrapMode(sit.WrapMode.WordChar)
+    tv.GetBuffer().SetText(it.AltText(), -1)
+    tv.SetRightMargin(8)
+    tv.SetLeftMargin(tv.GetRightMargin())
+    tv.SetBottomMargin(tv.GetLeftMargin())
+    tv.SetTopMargin(tv.GetBottomMargin())
+    const frame = sit.NewScrolledWindow()
+    frame.SetMinContentHeight(120)
+    frame.SetChild(tv)
+    frame.AddCssClass("card")
+    box.Append(frame)
+    const dg = sinty.NewPreferencesGroup("")
+    const deco = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Mark as Decorative"), i18n.TrIn("singularity-publish", "The object carries no meaning and is skipped by screen readers"), it.AltDecorative())
+    dg.AddRow(deco.AsWidget())
+    box.Append(dg.AsWidget())
+    const w2 = w.Clone()
+    const it3 = it.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Save"), NewApply(fn() void capture(tv, deco, $w2, $it3) {
+        const v = cells.Strip(sit.TextBufferText(tv.GetBuffer()))
+        const d = deco.Switch.GetActive()
+        const it2 = it3.Clone()
+        const v2 = strings.Copy(v)
+        w2.Edit(i18n.TrIn("singularity-publish", "Alternative Text"), publish.NewEditFunc(fn() void capture($it2, $v2, d) {
+            it2.SetAltText(strings.Copy(v2))
+            it2.SetAltDecorative(d)
+        }), "")
+        w2.Inspector().Rebuild()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsBorderArt(w PublishWindow) void {
+    if w.Sel().Size() == 0 {
+        w.Toast(i18n.TrIn("singularity-publish", "Select a frame or shape for the border"))
+        return
+    }
+    const items = cells.Handles<publish.Item>()
+    items.AddAll(w.Sel())
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "BorderArt"), 640, 640)
+    const box = ProDialogsVbox(dlg)
+    const chosen = values.NewTextVar(items.At(0).BorderArt().Design())
+    const flow = sit.NewFlowBox()
+    flow.SetSelectionMode(sit.SelectionMode.Single)
+    flow.SetMaxChildrenPerLine(5)
+    flow.SetMinChildrenPerLine(3)
+    flow.SetColumnSpacing(8)
+    flow.SetRowSpacing(8)
+    flow.SetHomogeneous(true)
+    const ids = publish.FxRenderBorderIds()
+    const pubValue = w.Doc().Pub()
+    for id in ids.Items() {
+        const d = strings.Copy(id)
+        const inner = sit.NewBox(sit.Orientation.Vertical, 4)
+        const da = sit.NewDrawingArea()
+        da.SetSizeRequest(96, 70)
+        const pubValue2 = pubValue.Clone()
+        const d2 = strings.Copy(d)
+        da.SetDrawFunc(fn(a sit.DrawingArea, cr sit.Canvas, ww i32, hh i32) void capture($pubValue2, $d2) {
+            publish.FxRenderDrawBorderPreview(cr, pubValue2, d2, f64.From(ww), f64.From(hh), 12.0)
+        })
+        inner.Append(da)
+        const l = sit.NewLabel(publish.FxRenderBorderLabel(d))
+        l.AddCssClass("caption")
+        inner.Append(l)
+        flow.Append(inner)
+        if d == chosen.Get() {
+            flow.SelectChild(values.Must(flow.GetChildAtIndex(values.IntOfU32(flow.ObserveChildren().GetNItems()) - 1 if flow.ObserveChildren().GetNItems() > 0 else 0)))
+        }
+    }
+    const chosen2 = chosen.Clone()
+    const ids2 = ids.Clone()
+    discard flow.OnSelectedChildrenChanged(fn() void capture(flow, $chosen2, $ids2) {
+        const selc = flow.GetSelectedChildren()
+        if unported("ui_pro_dialogs:1166", "call GLib.List.length on GLib.List<Sit.FlowBoxChild>") > 0 {
+            chosen2.Set(ids2.At(unported("ui_pro_dialogs:1166", "call Sit.FlowBoxChild.get_index on GLib.List<Sit.FlowBoxChild>")))
+        }
+    })
+    box.Append(flow)
+    const g = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Options"))
+    const size = sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Border Size (pt)"), "", 4.0, 72.0, 1.0, items.At(0).BorderArt().Size())
+    g.AddRow(size.AsWidget())
+    const crow = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Colour"), i18n.TrIn("singularity-publish", "Leave empty for the design's own colours"))
+    const sb = NewSwatchButton(w, items.At(0).BorderArt().Color(), true)
+    crow.AddSuffix(sb.base())
+    g.AddRow(crow.AsWidget())
+    const none = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "No Border"), "", items.At(0).BorderArt().Design() == "")
+    g.AddRow(none.AsWidget())
+    box.Append(g.AsWidget())
+    const chosen3 = chosen.Clone()
+    const sb2 = sb.Clone()
+    const w2 = w.Clone()
+    const items3 = items.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Apply"), NewApply(fn() void capture(none, $chosen3, size, $sb2, $w2, $items3) {
+        const design = "" if none.Switch.GetActive() else chosen3.Get()
+        const sz = size.Spin.GetValue()
+        const colValue = sb2.Spec()
+        const items2 = items3.Clone()
+        const design2 = strings.Copy(design)
+        const colValue2 = strings.Copy(colValue)
+        w2.Edit(i18n.TrIn("singularity-publish", "BorderArt"), publish.NewEditFunc(fn() void capture($items2, $design2, sz, $colValue2) {
+            for it in items2.Items() {
+                it.BorderArt().SetDesign(strings.Copy(design2))
+                it.BorderArt().SetSize(sz)
+                it.BorderArt().SetColor(strings.Copy(colValue2))
+            }
+        }), "")
+        w2.Inspector().Rebuild()
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsThesaurus(w PublishWindow) void {
+    const langs = publish.ThesaurusLanguages()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Thesaurus"), 460, 620)
+    const box = ProDialogsVbox(dlg)
+    var word = ""
+    const e = w.Canvas().Edit()
+    const wa = values.NewVar<publish.TextPos>(publish.NewTextPos(0, 0), fn(value publish.TextPos) publish.TextPos { value })
+    const wb = values.NewVar<publish.TextPos>(publish.NewTextPos(0, 0), fn(value publish.TextPos) publish.TextPos { value })
+    if !e.IsNull() {
+        if e.HasSelection() {
+            var result publish.TextPos = publish.ZeroTextPos()
+            var result2 publish.TextPos = publish.ZeroTextPos()
+            e.Ordered(&result, &result2)
+            wa.Set(result)
+            wb.Set(result2)
+            word = cells.Strip(e.Story().PlainRange(wa.Get(), wb.Get()))
+        } else {
+            var result publish.TextPos = publish.ZeroTextPos()
+            var result2 publish.TextPos = publish.ZeroTextPos()
+            e.Story().WordBounds(e.Caret(), &result, &result2)
+            wa.Set(result)
+            wb.Set(result2)
+            if wa.Get().Offset < wb.Get().Offset {
+                word = e.Story().PlainRange(wa.Get(), wb.Get())
+            }
+        }
+    }
+    if langs.Size() == 0 {
+        const sp = sinty.NewStatusPage("", "", "")
+        sp.SetIconName("accessories-dictionary")
+        sp.SetTitle(i18n.TrIn("singularity-publish", "No Thesaurus Installed"))
+        sp.SetDescription(i18n.TrIn("singularity-publish", "Publish reads MyThes thesaurus files (th_LANG.idx and th_LANG.dat) from the mythes folder of your data directories"))
+        box.Append(sp.Root)
+        const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+        bar.SetMarginEnd(18)
+        bar.SetMarginStart(bar.GetMarginEnd())
+        bar.SetMarginBottom(16)
+        const spc = sit.NewBox(sit.Orientation.Horizontal, 0)
+        spc.SetHexpand(true)
+        bar.Append(spc)
+        bar.Append(dlg.AddCancelButton(i18n.TrIn("singularity-publish", "Close")))
+        dlg.Content.Append(bar)
+        dlg.OpenDialog()
+        return
+    }
+    const lang = cells.Or(w.CurrentChars().Lang(), "en")
+    var pick Option<String> = .Some(langs.At(0))
+    for l in langs.Items() {
+        if strings.StartsWith(l, lang) {
+            pick = .Some(strings.Copy(l))
+        }
+    }
+    const g = sinty.NewPreferencesGroup("")
+    const lrow = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Language"), values.PlainTexts(langs.Copy()), cells.OrEmpty(pick))
+    g.AddRow(lrow.AsWidget())
+    const entry = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Look Up"), "")
+    entry.Entry.SetText(strings.Copy(word))
+    g.AddRow(entry.AsWidget())
+    box.Append(g.AsWidget())
+    const results = sit.NewBox(sit.Orientation.Vertical, 12)
+    box.Append(results)
+    const chosen = values.NewTextVar("")
+    const lookup = values.NewVar<Done>(NoDone(), fn(value Done) Done { value.Clone() })
+    const chosen3 = chosen.Clone()
+    const e3 = e.Clone()
+    const wa3 = wa.Clone()
+    const wb3 = wb.Clone()
+    const w3 = w.Clone()
+    const lookup3 = lookup.Clone()
+    lookup.Set(NewDone(fn() void capture(results, lrow, entry, $chosen3, $e3, $wa3, $wb3, $w3, dlg, $lookup3) {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = results.GetFirstChild()
+            if !(!c.IsNone()) break
+            results.Remove(values.Must(c))
+        }
+        const th = publish.ThesaurusForLanguage(lrow.CurrentValue())
+        if th.IsNull() return
+        const entries = th.Lookup(entry.Entry.GetText())
+        if entries.Size() == 0 {
+            const none = sit.NewLabel(i18n.TrIn("singularity-publish", "No synonyms found"))
+            none.AddCssClass("dim-label")
+            results.Append(none)
+            return
+        }
+        for en in entries.Items() {
+            const pg = sinty.NewPreferencesGroup(cells.OrEmpty(.Some(en.Part()) if en.Part() != "" else .None))
+            for s in en.Words().Items() {
+                const syn = strings.Copy(s)
+                const row = sinty.NewActionRow(syn, "")
+                const useValue = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Use"))
+                useValue.SetValign(sit.Align.Center)
+                const chosen2 = chosen3.Clone()
+                const syn2 = strings.Copy(syn)
+                const e2 = e3.Clone()
+                const wa2 = wa3.Clone()
+                const wb2 = wb3.Clone()
+                const w2 = w3.Clone()
+                const lookup2 = lookup3.Clone()
+                discard useValue.OnClicked(fn() void capture($chosen2, $syn2, $e2, $wa2, $wb2, $w2, dlg, entry, $lookup2) {
+                    chosen2.Set(strings.Copy(syn2))
+                    if !e2.IsNull() && wa2.Get().Compare(wb2.Get()) != 0 {
+                        e2.SetAnchor(wa2.Get())
+                        e2.SetCaret(wb2.Get())
+                        w2.Canvas().InsertText(syn2)
+                        dlg.CloseDialog()
+                    } else {
+                        entry.Entry.SetText(strings.Copy(syn2))
+                        lookup2.Get().Call()
+                    }
+                })
+                row.AddSuffix(useValue)
+                pg.AddRow(row.AsWidget())
+            }
+            results.Append(pg.AsWidget())
+        }
+    }))
+    const lookup4 = lookup.Clone()
+    discard entry.Entry.OnActivate(fn() void capture($lookup4) {
+        lookup4.Get().Call()
+    })
+    const lookup5 = lookup.Clone()
+    discard lrow.OnSelected(fn(item String) void capture($lookup5) {
+        lookup5.Get().Call()
+    })
+    if word != "" {
+        lookup.Get().Call()
+    }
+    const bar2 = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar2.SetMarginEnd(18)
+    bar2.SetMarginStart(bar2.GetMarginEnd())
+    bar2.SetMarginBottom(16)
+    const spc2 = sit.NewBox(sit.Orientation.Horizontal, 0)
+    spc2.SetHexpand(true)
+    bar2.Append(spc2)
+    bar2.Append(dlg.AddCancelButton(i18n.TrIn("singularity-publish", "Close")))
+    dlg.Content.Append(bar2)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsImportXml(w PublishWindow) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Import XML"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "XML Files"), cells.TextsOf(["xml"])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    var file = platform.NoFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        file = dialog.Open(.Some(w.Clone()), .None)
+        break
+    }
+    match failure {
+        Some(e): {
+            return
+        }
+        None: {}
+    }
+    if file.IsNull() || file.GetPath().IsNone() return
+    const path = file.GetPath()
+    const xml = values.NewVar<Option<String>>(.None, fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+    var tags = cells.NullList<String>()
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(cells.OrEmpty(path)) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        xml.Set(.Some(got.Text()))
+        const got2 = publish.XmlImportTags(cells.OrEmpty(xml.Get())) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        tags = got2.Clone()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Read the XML"), e.Message)
+            return
+        }
+        None: {}
+    }
+    const pubValue = w.Doc().Pub()
+    const imp = publish.NewXmlImport(pubValue)
+    imp.SetBaseDir(values.DirectoryName(cells.OrEmpty(path)))
+    imp.LoadMap(pubValue.XmlMap())
+    imp.AutoMap(tags)
+    const choices = values.NewVar<cells.List<String>>(cells.TextsOf([i18n.TrIn("singularity-publish", "Text Without a Style"), i18n.TrIn("singularity-publish", "Leave Out"), i18n.TrIn("singularity-publish", "Picture (href or src)")]), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    const valuesValue = cells.Texts()
+    valuesValue.Add("")
+    valuesValue.Add(publish.XmlImportIgnore())
+    valuesValue.Add(publish.XmlImportImage())
+    for ps in pubValue.Styles().Paragraph().Items() {
+        choices.Get().Add(i18n.Fill1(i18n.TrIn("singularity-publish", "Paragraph: %s"), ps.Name()))
+        valuesValue.Add(ps.Name())
+    }
+    for cs in pubValue.Styles().Character().Items() {
+        choices.Get().Add(i18n.Fill1(i18n.TrIn("singularity-publish", "Character: %s"), cs.Name()))
+        valuesValue.Add("char:" + cs.Name())
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Map XML Tags"), 520, 640)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Tags"), i18n.TrIn("singularity-publish", "Each tag becomes a paragraph style, a character style, a picture or is left out; the mapping is kept with the publication"))
+    const rows = cells.TextMap<sinty.SelectionRow>(fn(value sinty.SelectionRow) sinty.SelectionRow { value })
+    for t in tags.Items() {
+        const cur = imp.Map().Get(t) if imp.Map().Has(t) else .Some("")
+        const idx = valuesValue.IndexOf(cells.OrEmpty(cur))
+        const row = sinty.NewSelectionRow("<" + t + ">", values.PlainTexts(choices.Get()), choices.Get().At(0 if idx < 0 else idx))
+        rows.Set(strings.Copy(t), row)
+        g.AddRow(row.AsWidget())
+    }
+    box.Append(g.AsWidget())
+    const rows2 = rows.Clone()
+    const choices2 = choices.Clone()
+    const valuesValue2 = valuesValue.Clone()
+    const imp3 = imp.Clone()
+    const w3 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    const xml3 = xml.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Import"), NewApply(fn() void capture($rows2, $choices2, $valuesValue2, $imp3, $w3, $pubValue3, $xml3) {
+        for key in rows2.Keys().Items() {
+            const entry = rows2.At(key)
+            for i in range(0, choices2.Get().Size(), 1) {
+                if strings.Equal(choices2.Get().At(i), entry.CurrentValue()) {
+                    if valuesValue2.At(i) == "" {
+                        discard imp3.Map().Unset(key)
+                    } else {
+                        imp3.Map().Set(strings.Copy(key), valuesValue2.At(i))
+                    }
+                }
+            }
+        }
+        const tf = values.NewVar<publish.TextFrame>(w3.SingleTextFrame(), fn(value publish.TextFrame) publish.TextFrame { value.Clone() })
+        const n = values.NewIntVar(0)
+        const tf2 = tf.Clone()
+        const w2 = w3.Clone()
+        const pubValue2 = pubValue3.Clone()
+        const n2 = n.Clone()
+        const imp2 = imp3.Clone()
+        const xml2 = xml3.Clone()
+        w3.Edit(i18n.TrIn("singularity-publish", "Import XML"), publish.NewEditFunc(fn() void capture($tf2, $w2, $pubValue2, $n2, $imp2, $xml2) {
+            if tf2.Get().IsNull() {
+                const pi = numeric.MaxInt(0, w2.Canvas().ActivePageIndex())
+                const m = pubValue2.MarginRect(pi)
+                tf2.Set(pubValue2.AddTextFrame(w2.Canvas().ActiveList(), m.X, m.Y, m.W, m.H, publish.NoStory()))
+            }
+            var failure3 Option<values.Fault> = .None
+            while true {
+                const got = imp2.Run(cells.OrEmpty(xml2.Get()), pubValue2.Story(tf2.Get().Story())) else fault {
+                    failure3 = .Some(fault)
+                    break
+                }
+                n2.Set(got)
+                break
+            }
+        }), "")
+        w3.Canvas().Invalidate()
+        w3.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Imported %d paragraph", "Imported %d paragraphs", n.Get()), format.I32(n.Get())))
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsPlaceSpreadsheet(w PublishWindow) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Place a Spreadsheet as a Linked Table"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Spreadsheets"), cells.TextsOf(["xlsx", "ods"])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    var file = platform.NoFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        file = dialog.Open(.Some(w.Clone()), .None)
+        break
+    }
+    match failure {
+        Some(e): {
+            return
+        }
+        None: {}
+    }
+    if file.IsNull() || file.GetPath().IsNone() return
+    const path = file.GetPath()
+    var sheets = cells.NullList<String>()
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = publish.SheetReaderSheetNames(cells.OrEmpty(path)) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        sheets = got.Clone()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Read the Spreadsheet"), e.Message)
+            return
+        }
+        None: {}
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Linked Table"), 440, 320)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Sheet"), i18n.TrIn("singularity-publish", "The table updates when the spreadsheet changes; formatting you add in Publish is kept"))
+    const names = sheets.Copy() if sheets.Size() > 0 else cells.TextsOf([i18n.TrIn("singularity-publish", "Sheet 1")])
+    const pick = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Sheet"), values.PlainTexts(names), names.At(0))
+    g.AddRow(pick.AsWidget())
+    box.Append(g.AsWidget())
+    const names2 = names.Clone()
+    const w2 = w.Clone()
+    const path2 = cells.CopyOption(path)
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Place"), NewApply(fn() void capture($names2, pick, $w2, $path2) {
+        var idx = 0
+        for i in range(0, names2.Size(), 1) {
+            if strings.Equal(names2.At(i), pick.CurrentValue()) {
+                idx = i
+            }
+        }
+        var failure3 Option<values.Fault> = .None
+        while true {
+            const pi = numeric.MaxInt(0, w2.Canvas().ActivePageIndex())
+            const m = w2.Doc().Pub().MarginRect(pi)
+            const got = publish.LinkedTablesCreate(w2.Doc().Pub(), cells.OrEmpty(path2), idx, m.X, m.Y, m.W) else fault {
+                failure3 = .Some(fault)
+                break
+            }
+            const t = got.Clone()
+            w2.AddItem(t.base, i18n.TrIn("singularity-publish", "Place Linked Table"))
+            break
+        }
+        match failure3 {
+            Some(e): {
+                w2.ShowError(i18n.TrIn("singularity-publish", "Can't Place the Table"), e.Message)
+            }
+            None: {}
+        }
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsMergeSheet(w PublishWindow) void {
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Use a Spreadsheet"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Spreadsheets"), cells.TextsOf(["xlsx", "ods", "csv", "tsv"])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    var file = platform.NoFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        file = dialog.Open(.Some(w.Clone()), .None)
+        break
+    }
+    match failure {
+        Some(e): {
+            return
+        }
+        None: {}
+    }
+    if file.IsNull() || file.GetPath().IsNone() return
+    const path = file.GetPath()
+    if strings.EndsWith(values.Down(cells.OrEmpty(path)), ".csv") || strings.EndsWith(values.Down(cells.OrEmpty(path)), ".tsv") {
+        w.MergePanel().LoadCsv(cells.OrEmpty(path))
+        return
+    }
+    const sheets = values.NewVar<cells.List<String>>(cells.NullList<String>(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = publish.SheetReaderSheetNames(cells.OrEmpty(path)) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        sheets.Set(got.Clone())
+        break
+    }
+    match failure2 {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Read the Spreadsheet"), e.Message)
+            return
+        }
+        None: {}
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Use a Spreadsheet"), 440, 340)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewPreferencesGroup(cells.OrEmpty(file.GetBasename()))
+    const sheet = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Sheet"), values.PlainTexts(sheets.Get().Copy()), sheets.Get().At(0) if sheets.Get().Size() > 0 else "")
+    g.AddRow(sheet.AsWidget())
+    const header = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "First Row Has Field Names"), "", true)
+    g.AddRow(header.AsWidget())
+    box.Append(g.AsWidget())
+    const sheets2 = sheets.Clone()
+    const path3 = cells.CopyOption(path)
+    const w3 = w.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Use"), NewApply(fn() void capture($sheets2, sheet, $path3, header, $w3) {
+        var failure3 Option<values.Fault> = .None
+        while true {
+            const idx = sheets2.Get().IndexOf(sheet.CurrentValue())
+            const got = publish.SheetReaderRead(cells.OrEmpty(path3), numeric.MaxInt(0, idx), header.Switch.GetActive()) else fault {
+                failure3 = .Some(fault)
+                break
+            }
+            const t = got.Clone()
+            const w2 = w3.Clone()
+            const t2 = t.Clone()
+            const path2 = cells.CopyOption(path3)
+            w3.Edit(i18n.TrIn("singularity-publish", "Use Spreadsheet"), publish.NewEditFunc(fn() void capture($w2, $t2, $path2) {
+                publish.MergeSetSource(w2.Doc().Pub(), t2, "sheet", cells.OrEmpty(path2))
+            }), "")
+            w3.TogglePanel("merge", true)
+            w3.MergePanel().Rebuild()
+            w3.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d recipient", "%d recipients", t.Records().Size()), format.I32(t.Records().Size())))
+            break
+        }
+        match failure3 {
+            Some(e): {
+                w3.ShowError(i18n.TrIn("singularity-publish", "Can't Read the Spreadsheet"), e.Message)
+            }
+            None: {}
+        }
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsMergeDatabase(w PublishWindow) void {
+    if !publish.DbReaderAvailable() {
+        w.ShowError(i18n.TrIn("singularity-publish", "Databases Are Not Available"), i18n.TrIn("singularity-publish", "This build of Publish was made without SQLite support."))
+        return
+    }
+    const dialog = sit.NewFileDialog()
+    dialog.SetTitle(i18n.TrIn("singularity-publish", "Use a Database"))
+    const filters = sinty.NewFileFilters()
+    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Databases"), cells.TextsOf(["sdb", "sqlite", "sqlite3", "db"])))
+    dialog.SetFilters(filters)
+    dialog.SetInitialFolder(w.DefaultFolder())
+    var file = platform.NoFile()
+    var failure Option<values.Fault> = .None
+    while true {
+        file = dialog.Open(.Some(w.Clone()), .None)
+        break
+    }
+    match failure {
+        Some(e): {
+            return
+        }
+        None: {}
+    }
+    if file.IsNull() || file.GetPath().IsNone() return
+    const path = file.GetPath()
+    var tables = cells.NullList<String>()
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = publish.DbReaderTables(cells.OrEmpty(path)) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        tables = got.Clone()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            w.ShowError(i18n.TrIn("singularity-publish", "Can't Open the Database"), e.Message)
+            return
+        }
+        None: {}
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Use a Database"), 480, 400)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(cells.OrEmpty(file.GetBasename()), i18n.TrIn("singularity-publish", "Choose a table or view, or type a query that selects the recipients"))
+    const table = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Table"), values.PlainTexts(tables.Copy()), tables.At(0) if tables.Size() > 0 else "")
+    g.AddRow(table.AsWidget())
+    const query = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Query (optional)"), "")
+    query.Row.SetTooltipText(i18n.TrIn("singularity-publish", "A SELECT statement, for example SELECT * FROM people WHERE city = 'Rome'"))
+    g.AddRow(query.AsWidget())
+    box.Append(g.AsWidget())
+    const path3 = cells.CopyOption(path)
+    const w3 = w.Clone()
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Use"), NewApply(fn() void capture(query, $path3, table, $w3) {
+        var failure3 Option<values.Fault> = .None
+        while true {
+            const t = values.NewVar<publish.DataTable>(publish.NoDataTable(), fn(value publish.DataTable) publish.DataTable { value.Clone() })
+            if cells.Strip(query.Entry.GetText()) != "" {
+                const got = publish.DbReaderQuery(cells.OrEmpty(path3), cells.Strip(query.Entry.GetText())) else fault {
+                    failure3 = .Some(fault)
+                    break
+                }
+                t.Set(got.Clone())
+            } else {
+                const got = publish.DbReaderReadTable(cells.OrEmpty(path3), table.CurrentValue()) else fault {
+                    failure3 = .Some(fault)
+                    break
+                }
+                t.Set(got.Clone())
+            }
+            const w2 = w3.Clone()
+            const t2 = t.Clone()
+            const path2 = cells.CopyOption(path3)
+            w3.Edit(i18n.TrIn("singularity-publish", "Use Database"), publish.NewEditFunc(fn() void capture($w2, $t2, $path2) {
+                publish.MergeSetSource(w2.Doc().Pub(), t2.Get(), "database", cells.OrEmpty(path2))
+            }), "")
+            w3.TogglePanel("merge", true)
+            w3.MergePanel().Rebuild()
+            w3.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d recipient", "%d recipients", t.Get().Records().Size()), format.I32(t.Get().Records().Size())))
+            break
+        }
+        match failure3 {
+            Some(e): {
+                w3.ShowError(i18n.TrIn("singularity-publish", "Can't Read the Database"), e.Message)
+            }
+            None: {}
+        }
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsMergeEmail(w PublishWindow) void {
+    const pubValue = w.Doc().Pub()
+    if !pubValue.Merge().Active() {
+        w.Toast(i18n.TrIn("singularity-publish", "Choose a data source first"))
+        return
+    }
+    const lettere = publish.LettereMailAvailable(.None)
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Merge to Email"), 520, 620)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Messages"), i18n.TrIn("singularity-publish", "One message per recipient, with the merged publication as the body"))
+    const fields = pubValue.Merge().Fields().Copy()
+    var guess = pubValue.Merge().EmailField()
+    if guess == "" {
+        for f in fields.Items() {
+            if strings.Contains(values.Down(f), "mail") {
+                guess = strings.Copy(f)
+            }
+        }
+    }
+    if guess == "" && fields.Size() > 0 {
+        guess = fields.At(0)
+    }
+    const field = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Email Address Field"), values.PlainTexts(fields), guess)
+    g.AddRow(field.AsWidget())
+    const subject = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "Subject"), "")
+    subject.Entry.SetText(pubValue.Merge().EmailSubject() if pubValue.Merge().EmailSubject() != "" else (pubValue.Meta().Title() if pubValue.Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")))
+    subject.Row.SetTooltipText(i18n.TrIn("singularity-publish", "Merge fields such as «Name» are replaced for each recipient"))
+    g.AddRow(subject.AsWidget())
+    const attach = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Attach a PDF"), i18n.TrIn("singularity-publish", "Each message also carries the merged publication as a PDF"), false)
+    g.AddRow(attach.AsWidget())
+    const count = pubValue.Merge().SelectedRecords().Size()
+    g.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "Recipients"), i18n.Fill1(i18n.TrNIn("singularity-publish", "%d selected recipient", "%d selected recipients", count), format.I32(count))).AsWidget())
+    box.Append(g.AsWidget())
+    const dg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Delivery"))
+    const saveLabel = i18n.TrIn("singularity-publish", "Save the Messages in a Folder")
+    const sendLabel = i18n.TrIn("singularity-publish", "Send with Lettere")
+    var choices = cells.Texts()
+    if lettere {
+        choices.Add(strings.Copy(sendLabel))
+    }
+    choices.Add(strings.Copy(saveLabel))
+    const how = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Method"), values.PlainTexts(choices), choices.At(0))
+    unported("ui_pro_dialogs:1549", "assignment to Singularity.Widgets.ActionRow.subtitle")
+    dg.AddRow(how.AsWidget())
+    box.Append(dg.AsWidget())
+    const w2 = w.Clone()
+    const pubValue3 = pubValue.Clone()
+    const sendLabel2 = strings.Copy(sendLabel)
+    discard DialogsFooter(dlg, i18n.TrIn("singularity-publish", "Continue"), NewApply(fn() void capture(field, subject, attach, $w2, $pubValue3, how, $sendLabel2) {
+        const f = field.CurrentValue()
+        const sj = subject.Entry.GetText()
+        const dir = values.JoinPath([ProDialogsMailDir(), "merge-" + platform.DateTimeNowLocal().Format("%Y%m%d-%H%M%S")])
+        const att = attach.Switch.GetActive()
+        const pubValue2 = pubValue3.Clone()
+        const f2 = strings.Copy(f)
+        const sj2 = strings.Copy(sj)
+        w2.Edit(i18n.TrIn("singularity-publish", "Merge to Email"), publish.NewEditFunc(fn() void capture($pubValue2, $f2, $sj2) {
+            pubValue2.Merge().SetEmailField(strings.Copy(f2))
+            pubValue2.Merge().SetEmailSubject(strings.Copy(sj2))
+        }), "")
+        var list = cells.NullList<publish.EmailMessage>()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = publish.EmailMergeWriteMessages(pubValue3, dir, att) else fault {
+                failure = .Some(fault)
+                break
+            }
+            list = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                w2.ShowError(i18n.TrIn("singularity-publish", "Can't Create the Messages"), e.Message)
+                return
+            }
+            None: {}
+        }
+        if list.Size() == 0 {
+            w2.Toast(i18n.TrIn("singularity-publish", "No selected record has an email address"))
+            return
+        }
+        if !strings.Equal(how.CurrentValue(), sendLabel2) {
+            const t = sinty.NewLiveToast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Created %d message ready to send", "Created %d messages ready to send", list.Size()), format.I32(list.Size())))
+            t.SetButtonLabel(i18n.TrIn("singularity-publish", "Open Folder"))
+            const dir2 = strings.Copy(dir)
+            discard t.OnButtonClicked(fn() void capture($dir2) {
+                var failure2 Option<values.Fault> = .None
+                while true {
+                    const got = appcore.LaunchUri(platform.FileForPath(dir2).GetUri()) else fault {
+                        failure2 = .Some(fault)
+                        break
+                    }
+                    break
+                }
+            })
+            w2.base().AddLiveToast(t)
+            return
+        }
+        ProDialogsMailPreview(w2, list)
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsMailPreview(w PublishWindow, list cells.List<publish.EmailMessage>) void {
+    const pubValue = w.Doc().Pub()
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Check Before Sending"), 520, 640)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "First Message"), i18n.Fill1(i18n.TrNIn("singularity-publish", "%d message will be sent through Lettere", "Sends %d messages through Lettere", list.Size()), format.I32(list.Size())))
+    g.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "To"), list.At(0).To()).AsWidget())
+    g.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "Subject"), list.At(0).Subject()).AsWidget())
+    box.Append(g.AsWidget())
+    const recs = pubValue.Merge().SelectedRecords()
+    if recs.Size() > 0 {
+        const one = publish.MergeExpand(pubValue, recs.At(0), recs.At(0))
+        if one.Pages().Size() > 0 {
+            const sc = numeric.Min(440.0 / one.Settings().Width(), 320.0 / one.Settings().Height())
+            const pw = numeric.MaxInt(1, values.IntOfF64(one.Settings().Width() * sc))
+            const ph = numeric.MaxInt(1, values.IntOfF64(one.Settings().Height() * sc))
+            const surf = drawing.NewPicture(pw, ph)
+            const cr = surf.Canvas()
+            cr.Scale(sc, sc)
+            const r = publish.NewRenderer(one, publish.NoLayoutCache())
+            r.Opts().SetPrint(true)
+            r.Opts().SetPlaceholders(false)
+            r.DrawPage(cr, 0, true)
+            const pic = sit.NewPictureForPaintable(ProDialogsTexture(surf))
+            pic.SetSizeRequest(pw, ph)
+            pic.SetHalign(sit.Align.Center)
+            pic.SetCanShrink(true)
+            pic.SetAlternativeText(i18n.TrIn("singularity-publish", "Preview of the first message"))
+            box.Append(pic)
+        }
+    }
+    const w3 = w.Clone()
+    const list3 = list.Clone()
+    discard DialogsFooter(dlg, i18n.Fill1(i18n.TrNIn("singularity-publish", "Send %d Message", "Send %d Messages", list.Size()), format.I32(list.Size())), NewApply(fn() void capture($w3, $list3) {
+        const w2 = w3.Clone()
+        const list2 = list3.Clone()
+        fibers.Start(fn() void capture($w2, $list2) {
+            ProDialogsMailSend(w2, list2)
+        })
+    }), true)
+    dlg.OpenDialog()
+}
+
+fn ProDialogsMailSend(w PublishWindow, list cells.List<publish.EmailMessage>) void {
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Sending"), 460, 260)
+    const box = ProDialogsVbox(dlg)
+    const label = sit.NewLabel(i18n.TrIn("singularity-publish", "Waiting for Lettere…"))
+    label.SetXalign(0)
+    label.SetWrap(true)
+    box.Append(label)
+    const bar = sit.NewProgressBar()
+    bar.SetMarginTop(12)
+    box.Append(bar)
+    const cancel = publish.NewMailStop()
+    const stop = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Stop"))
+    stop.SetHalign(sit.Align.End)
+    stop.SetMarginTop(12)
+    const cancel2 = cancel.Clone()
+    discard stop.OnClicked(fn() void capture($cancel2) {
+        cancel2.Stop()
+    })
+    box.Append(stop)
+    dlg.OpenDialog()
+    var outcomes = cells.NullList<publish.MailOutcome>()
+    var failure = ""
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = publish.LettereMailSendAll(list, "", publish.NewProgress(fn(done i32, total i32, last publish.MailOutcome) void capture(bar, label) {
+            bar.SetFraction(f64.From(done) / f64.From(total))
+            label.SetLabel(i18n.Fill2(i18n.TrIn("singularity-publish", "Sent %d of %d"), format.I32(done), format.I32(total)))
+        }), cancel, .None) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        outcomes = got.Clone()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            failure = strings.Copy(e.Message)
+        }
+        None: {}
+    }
+    dlg.CloseDialog()
+    if outcomes.IsNull() {
+        w.ShowError(i18n.TrIn("singularity-publish", "Can't Send the Messages"), failure)
+        return
+    }
+    ProDialogsMailReport(w, list, outcomes)
+}
+
+fn ProDialogsMailReport(w PublishWindow, list cells.List<publish.EmailMessage>, outcomes cells.List<publish.MailOutcome>) void {
+    var ok = 0
+    for o in outcomes.Items() {
+        if o.Sent() {
+            ok += 1
+        }
+    }
+    const dlg = DialogsMake(w, i18n.TrIn("singularity-publish", "Sending Report"), 520, 560)
+    const box = ProDialogsVbox(dlg)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-publish", "Result"), i18n.Fill2(i18n.TrIn("singularity-publish", "Sent %d of %d messages"), format.I32(ok), format.I32(list.Size())))
+    if outcomes.Size() < list.Size() {
+        g.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "Stopped"), i18n.Fill1(i18n.TrNIn("singularity-publish", "%d message was not sent", "%d messages were not sent", list.Size() - outcomes.Size()), format.I32(list.Size() - outcomes.Size()))).AsWidget())
+    }
+    box.Append(g.AsWidget())
+    const failed = cells.Handles<publish.EmailMessage>()
+    for i in range(0, outcomes.Size(), 1) {
+        if !outcomes.At(i).Sent() {
+            failed.Add(list.At(i))
+        }
+    }
+    for i in range(outcomes.Size(), list.Size(), 1) {
+        failed.Add(list.At(i))
+    }
+    if failed.Size() > 0 {
+        const fg = sinty.NewPreferencesGroup(i18n.TrIn("singularity-publish", "Not Sent"))
+        for o2 in outcomes.Items() {
+            if !o2.Sent() {
+                fg.AddRow(sinty.NewActionRow(o2.To(), o2.Error()).AsWidget())
+            }
+        }
+        box.Append(fg.AsWidget())
+    }
+    const report = publish.LettereMailReport(outcomes)
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar.SetHalign(sit.Align.End)
+    bar.SetMarginTop(12)
+    const save = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Save Report…"))
+    const w3 = w.Clone()
+    const report3 = strings.Copy(report)
+    discard save.OnClicked(fn() void capture($w3, $report3) {
+        const w2 = w3.Clone()
+        const report2 = strings.Copy(report3)
+        fibers.Start(fn() void capture($w2, $report2) {
+            const outcome = w2.AskSave(i18n.TrIn("singularity-publish", "Save Sending Report"), i18n.TrIn("singularity-publish", "Sending Report") + ".txt", cells.TextsOf(["txt"]), i18n.TrIn("singularity-publish", "Text"))
+            const file = outcome.Clone()
+            if file.IsNull() return
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = values.WriteFile(cells.OrEmpty(file.GetPath()), values.OctetsOfText(report2)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            match failure {
+                Some(e): {
+                    w2.ShowError(i18n.TrIn("singularity-publish", "Can't Save the Report"), e.Message)
+                }
+                None: {}
+            }
+        })
+    })
+    bar.Append(save)
+    if failed.Size() > 0 {
+        const retry = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Retry Unsent"))
+        retry.AddCssClass("suggested-action")
+        const w5 = w.Clone()
+        const failed3 = failed.Clone()
+        discard retry.OnClicked(fn() void capture(dlg, $w5, $failed3) {
+            dlg.CloseDialog()
+            const w4 = w5.Clone()
+            const failed2 = failed3.Clone()
+            fibers.Start(fn() void capture($w4, $failed2) {
+                ProDialogsMailSend(w4, failed2)
+            })
+        })
+        bar.Append(retry)
+    }
+    box.Append(bar)
+    dlg.OpenDialog()
+}

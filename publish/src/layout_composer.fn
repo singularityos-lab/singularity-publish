@@ -1,0 +1,745 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import std.format
+import std.text as strings
+
+struct composedLineData {
+    start i32
+    end i32
+    next i32
+    hyphen bool
+    ratio f64
+    width f64
+}
+
+struct ComposedLine implements cells.Handle<ComposedLine> {
+    cell cells.Cell<composedLineData>
+
+    fn Clone(self) ComposedLine { ComposedLine { cell = self.cell.Clone() } }
+
+    fn Same(self, other ComposedLine) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data composedLineData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data composedLineData) void capture(value) { data.start = value }) }
+
+    fn End(self) i32 { cells.Read(self.cell, fn(data composedLineData) i32 { data.end }) }
+
+    fn SetEnd(self, value i32) void { self.cell.Edit(fn(&data composedLineData) void capture(value) { data.end = value }) }
+
+    fn Next(self) i32 { cells.Read(self.cell, fn(data composedLineData) i32 { data.next }) }
+
+    fn SetNext(self, value i32) void { self.cell.Edit(fn(&data composedLineData) void capture(value) { data.next = value }) }
+
+    fn Hyphen(self) bool { cells.Read(self.cell, fn(data composedLineData) bool { data.hyphen }) }
+
+    fn SetHyphen(self, value bool) void { self.cell.Edit(fn(&data composedLineData) void capture(value) { data.hyphen = value }) }
+
+    fn Ratio(self) f64 { cells.Read(self.cell, fn(data composedLineData) f64 { data.ratio }) }
+
+    fn SetRatio(self, value f64) void { self.cell.Edit(fn(&data composedLineData) void capture(value) { data.ratio = value }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data composedLineData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data composedLineData) void capture(value) { data.width = value }) }
+}
+
+fn NoComposedLine() ComposedLine { ComposedLine { cell = cells.NullCell<composedLineData>() } }
+
+fn composedLineFields() composedLineData {
+
+    composedLineData {
+        start = 0
+        end = 0
+        next = 0
+        hyphen = false
+        ratio = 0.0
+        width = 0.0
+    }
+}
+
+fn freshComposedLine() ComposedLine {
+
+    ComposedLine { cell = cells.NewCell(composedLineFields()) }
+}
+
+fn NewComposedLine(start i32, end i32, next i32, hyphen bool, ratio f64, width f64) ComposedLine {
+    const made = freshComposedLine()
+    made.SetStart(start)
+    made.SetEnd(end)
+    made.SetNext(next)
+    made.SetHyphen(hyphen)
+    made.SetRatio(ratio)
+    made.SetWidth(width)
+    made
+}
+
+struct composerBreakData {
+    ci i32
+    endCi i32
+    nextCi i32
+    penalty f64
+    flagged bool
+    hyphen bool
+    forced bool
+}
+
+struct ComposerBreak implements cells.Handle<ComposerBreak> {
+    cell cells.Cell<composerBreakData>
+
+    fn Clone(self) ComposerBreak { ComposerBreak { cell = self.cell.Clone() } }
+
+    fn Same(self, other ComposerBreak) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ci(self) i32 { cells.Read(self.cell, fn(data composerBreakData) i32 { data.ci }) }
+
+    fn SetCi(self, value i32) void { self.cell.Edit(fn(&data composerBreakData) void capture(value) { data.ci = value }) }
+
+    fn EndCi(self) i32 { cells.Read(self.cell, fn(data composerBreakData) i32 { data.endCi }) }
+
+    fn SetEndCi(self, value i32) void { self.cell.Edit(fn(&data composerBreakData) void capture(value) { data.endCi = value }) }
+
+    fn NextCi(self) i32 { cells.Read(self.cell, fn(data composerBreakData) i32 { data.nextCi }) }
+
+    fn SetNextCi(self, value i32) void { self.cell.Edit(fn(&data composerBreakData) void capture(value) { data.nextCi = value }) }
+
+    fn Penalty(self) f64 { cells.Read(self.cell, fn(data composerBreakData) f64 { data.penalty }) }
+
+    fn SetPenalty(self, value f64) void { self.cell.Edit(fn(&data composerBreakData) void capture(value) { data.penalty = value }) }
+
+    fn Flagged(self) bool { cells.Read(self.cell, fn(data composerBreakData) bool { data.flagged }) }
+
+    fn SetFlagged(self, value bool) void { self.cell.Edit(fn(&data composerBreakData) void capture(value) { data.flagged = value }) }
+
+    fn Hyphen(self) bool { cells.Read(self.cell, fn(data composerBreakData) bool { data.hyphen }) }
+
+    fn SetHyphen(self, value bool) void { self.cell.Edit(fn(&data composerBreakData) void capture(value) { data.hyphen = value }) }
+
+    fn Forced(self) bool { cells.Read(self.cell, fn(data composerBreakData) bool { data.forced }) }
+
+    fn SetForced(self, value bool) void { self.cell.Edit(fn(&data composerBreakData) void capture(value) { data.forced = value }) }
+}
+
+fn NoComposerBreak() ComposerBreak { ComposerBreak { cell = cells.NullCell<composerBreakData>() } }
+
+fn composerBreakFields() composerBreakData {
+
+    composerBreakData {
+        ci = 0
+        endCi = 0
+        nextCi = 0
+        penalty = 0.0
+        flagged = false
+        hyphen = false
+        forced = false
+    }
+}
+
+fn freshComposerBreak() ComposerBreak {
+
+    ComposerBreak { cell = cells.NewCell(composerBreakFields()) }
+}
+
+fn NewComposerBreak() ComposerBreak {
+    const made = freshComposerBreak()
+    made
+}
+
+struct composerNodeData {
+    brk i32
+    line i32
+    fitness i32
+    hyphens i32
+    demerits f64
+    ratio f64
+    prev ComposerNode
+}
+
+struct ComposerNode implements cells.Handle<ComposerNode> {
+    cell cells.Cell<composerNodeData>
+
+    fn Clone(self) ComposerNode { ComposerNode { cell = self.cell.Clone() } }
+
+    fn Same(self, other ComposerNode) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Brk(self) i32 { cells.Read(self.cell, fn(data composerNodeData) i32 { data.brk }) }
+
+    fn SetBrk(self, value i32) void { self.cell.Edit(fn(&data composerNodeData) void capture(value) { data.brk = value }) }
+
+    fn Line(self) i32 { cells.Read(self.cell, fn(data composerNodeData) i32 { data.line }) }
+
+    fn SetLine(self, value i32) void { self.cell.Edit(fn(&data composerNodeData) void capture(value) { data.line = value }) }
+
+    fn Fitness(self) i32 { cells.Read(self.cell, fn(data composerNodeData) i32 { data.fitness }) }
+
+    fn SetFitness(self, value i32) void { self.cell.Edit(fn(&data composerNodeData) void capture(value) { data.fitness = value }) }
+
+    fn Hyphens(self) i32 { cells.Read(self.cell, fn(data composerNodeData) i32 { data.hyphens }) }
+
+    fn SetHyphens(self, value i32) void { self.cell.Edit(fn(&data composerNodeData) void capture(value) { data.hyphens = value }) }
+
+    fn Demerits(self) f64 { cells.Read(self.cell, fn(data composerNodeData) f64 { data.demerits }) }
+
+    fn SetDemerits(self, value f64) void { self.cell.Edit(fn(&data composerNodeData) void capture(value) { data.demerits = value }) }
+
+    fn Ratio(self) f64 { cells.Read(self.cell, fn(data composerNodeData) f64 { data.ratio }) }
+
+    fn SetRatio(self, value f64) void { self.cell.Edit(fn(&data composerNodeData) void capture(value) { data.ratio = value }) }
+
+    fn Prev(self) ComposerNode { cells.Read(self.cell, fn(data composerNodeData) ComposerNode { data.prev.Clone() }) }
+
+    fn SetPrev(self, value ComposerNode) void { self.cell.Edit(fn(&data composerNodeData) void capture(value) { data.prev = value.Clone() }) }
+}
+
+fn NoComposerNode() ComposerNode { ComposerNode { cell = cells.NullCell<composerNodeData>() } }
+
+fn composerNodeFields() composerNodeData {
+
+    composerNodeData {
+        brk = 0
+        line = 0
+        fitness = 0
+        hyphens = 0
+        demerits = 0.0
+        ratio = 0.0
+        prev = NoComposerNode()
+    }
+}
+
+fn freshComposerNode() ComposerNode {
+
+    ComposerNode { cell = cells.NewCell(composerNodeFields()) }
+}
+
+fn NewComposerNode() ComposerNode {
+    const made = freshComposerNode()
+    made
+}
+
+struct widthFuncData {
+    run fn(i32) f64
+}
+
+struct WidthFunc implements cells.Handle<WidthFunc> {
+    cell cells.Cell<widthFuncData>
+
+    fn Clone(self) WidthFunc { WidthFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other WidthFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, line i32) f64 { cells.Read(self.cell, fn(data widthFuncData) f64 capture(line) { runWidthFunc(data.run, line) }) }
+}
+
+fn NoWidthFunc() WidthFunc { WidthFunc { cell = cells.NullCell<widthFuncData>() } }
+
+fn NewWidthFunc($run fn(i32) f64) WidthFunc { WidthFunc { cell = cells.NewCell<widthFuncData>(widthFuncData { run = run }) } }
+
+fn runWidthFunc(call fn(i32) f64, line i32) f64 { call(line) }
+
+struct paragraphComposerData {
+    linePenalty f64
+    flaggedDemerits f64
+    fitnessDemerits f64
+    hyphenPenalty f64
+    xs cells.List<f64>
+    byteOf cells.List<i32>
+    chars cells.List<u32>
+    breaks cells.List<ComposerBreak>
+    spaceW f64
+    hyphenW f64
+    pf ParaFormat
+    justify bool
+    startCi i32
+}
+
+struct ParagraphComposer implements cells.Handle<ParagraphComposer> {
+    cell cells.Cell<paragraphComposerData>
+
+    fn Clone(self) ParagraphComposer { ParagraphComposer { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParagraphComposer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn LinePenalty(self) f64 { cells.Read(self.cell, fn(data paragraphComposerData) f64 { data.linePenalty }) }
+
+    fn SetLinePenalty(self, value f64) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.linePenalty = value }) }
+
+    fn FlaggedDemerits(self) f64 { cells.Read(self.cell, fn(data paragraphComposerData) f64 { data.flaggedDemerits }) }
+
+    fn SetFlaggedDemerits(self, value f64) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.flaggedDemerits = value }) }
+
+    fn FitnessDemerits(self) f64 { cells.Read(self.cell, fn(data paragraphComposerData) f64 { data.fitnessDemerits }) }
+
+    fn SetFitnessDemerits(self, value f64) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.fitnessDemerits = value }) }
+
+    fn HyphenPenalty(self) f64 { cells.Read(self.cell, fn(data paragraphComposerData) f64 { data.hyphenPenalty }) }
+
+    fn SetHyphenPenalty(self, value f64) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.hyphenPenalty = value }) }
+
+    fn Xs(self) cells.List<f64> { cells.Read(self.cell, fn(data paragraphComposerData) cells.List<f64> { data.xs.Clone() }) }
+
+    fn SetXs(self, value cells.List<f64>) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.xs = value.Clone() }) }
+
+    fn ByteOf(self) cells.List<i32> { cells.Read(self.cell, fn(data paragraphComposerData) cells.List<i32> { data.byteOf.Clone() }) }
+
+    fn SetByteOf(self, value cells.List<i32>) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.byteOf = value.Clone() }) }
+
+    fn Chars(self) cells.List<u32> { cells.Read(self.cell, fn(data paragraphComposerData) cells.List<u32> { data.chars.Clone() }) }
+
+    fn SetChars(self, value cells.List<u32>) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.chars = value.Clone() }) }
+
+    fn Breaks(self) cells.List<ComposerBreak> { cells.Read(self.cell, fn(data paragraphComposerData) cells.List<ComposerBreak> { data.breaks.Clone() }) }
+
+    fn SetBreaks(self, value cells.List<ComposerBreak>) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.breaks = value.Clone() }) }
+
+    fn SpaceW(self) f64 { cells.Read(self.cell, fn(data paragraphComposerData) f64 { data.spaceW }) }
+
+    fn SetSpaceW(self, value f64) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.spaceW = value }) }
+
+    fn HyphenW(self) f64 { cells.Read(self.cell, fn(data paragraphComposerData) f64 { data.hyphenW }) }
+
+    fn SetHyphenW(self, value f64) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.hyphenW = value }) }
+
+    fn Pf(self) ParaFormat { cells.Read(self.cell, fn(data paragraphComposerData) ParaFormat { data.pf.Clone() }) }
+
+    fn SetPf(self, value ParaFormat) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.pf = value.Clone() }) }
+
+    fn Justify(self) bool { cells.Read(self.cell, fn(data paragraphComposerData) bool { data.justify }) }
+
+    fn SetJustify(self, value bool) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.justify = value }) }
+
+    fn StartCi(self) i32 { cells.Read(self.cell, fn(data paragraphComposerData) i32 { data.startCi }) }
+
+    fn SetStartCi(self, value i32) void { self.cell.Edit(fn(&data paragraphComposerData) void capture(value) { data.startCi = value }) }
+
+    fn Prepare(self, full typeset.Paragraph, from i32) bool {
+        const text = full.Text()
+        const line0 = full.Line(0)
+        if line0.IsNull() return false
+        for run in line0.Runs().Items() {
+            if (run.Level & 1) == 1 return false
+        }
+        const cl = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        const bl = cells.Ints()
+        var i = 0
+        var c u32 = 0
+        while true {
+            const at = i
+            if !cells.NextChar(text, &i, &c) break
+            if c == 9 return false
+            cl.Add(c)
+            bl.Add(at)
+        }
+        bl.Add(cells.Length(text))
+        const n = cl.Size()
+        const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        items.Resize(n, 0)
+        self.SetChars(items.Clone())
+        self.SetByteOf(values.IntsFilled(n + 1, 0))
+        for k in range(0, n, 1) {
+            self.Chars().Set(k, cl.At(k))
+        }
+        for k in range(0, n + 1, 1) {
+            self.ByteOf().Set(k, bl.At(k))
+        }
+        self.SetXs(values.RealsFilled(n + 1, 0.0))
+        for k in range(0, n + 1, 1) {
+            const b = self.ByteOf().At(k)
+            var xp = 0
+            xp = line0.IndexToX(b, false)
+            self.Xs().Set(k, f64.From(xp) / f64.From(1024))
+        }
+        self.SetStartCi(0)
+        while self.StartCi() < n && self.ByteOf().At(self.StartCi()) < from {
+            self.SetStartCi(self.StartCi() + 1)
+        }
+        for k in range(0, n, 1) {
+            if self.Chars().At(k) == 32 {
+                self.SetSpaceW(numeric.Max(0.5, self.Xs().At(k + 1) - self.Xs().At(k)))
+                break
+            }
+        }
+        const fd = full.Font()
+        const size = f64.From(fd.Size()) / f64.From(1024) if !fd.IsNull() else 10.0
+        self.SetHyphenW(numeric.Max(self.SpaceW() * 1.2, size * 0.33))
+        const attrs = full.Breaks()
+        self.Breaks().Clear()
+        for k in range(self.StartCi() + 1, n, 1) {
+            if k >= attrs.Size() break
+            if (1 if attrs.At(k).LineBreak else 0) == 0 && (1 if attrs.At(k).MandatoryBreak else 0) == 0 continue
+            const br = NewComposerBreak()
+            br.SetCi(k)
+            br.SetNextCi(k)
+            br.SetForced((1 if attrs.At(k).MandatoryBreak else 0) != 0)
+            const prev = self.Chars().At(k - 1)
+            if ParagraphComposerIsSpace(prev) {
+                var e = k - 1
+                while e > self.StartCi() && ParagraphComposerIsSpace(self.Chars().At(e - 1)) {
+                    e -= 1
+                }
+                br.SetEndCi(e)
+                br.SetPenalty(0.0)
+            } else {
+                if prev == 0x00AD {
+                    br.SetEndCi(k)
+                    br.SetHyphen(true)
+                    br.SetFlagged(true)
+                    br.SetPenalty(self.HyphenPenalty())
+                } else {
+                    if prev == 45 || prev == 0x2010 {
+                        br.SetEndCi(k)
+                        br.SetFlagged(true)
+                        br.SetPenalty(self.HyphenPenalty())
+                    } else {
+                        if prev == 0x2028 || prev == 10 {
+                            br.SetEndCi(k - 1)
+                            br.SetForced(true)
+                        } else {
+                            br.SetEndCi(k)
+                            br.SetPenalty(0.0)
+                        }
+                    }
+                }
+            }
+            self.Breaks().Add(br.Clone())
+        }
+        const last = NewComposerBreak()
+        last.SetCi(n)
+        var le = n
+        while le > self.StartCi() && (ParagraphComposerIsSpace(self.Chars().At(le - 1)) || self.Chars().At(le - 1) == 0x2028) {
+            le -= 1
+        }
+        last.SetEndCi(le)
+        last.SetNextCi(n)
+        last.SetForced(true)
+        self.Breaks().Add(last.Clone())
+        return true
+    }
+
+    fn Measure(self, fromCi i32, br ComposerBreak, &natural f64, &stretch f64, &shrink f64) void {
+        var w = self.Xs().At(br.EndCi()) - self.Xs().At(fromCi)
+        if br.Hyphen() {
+            w += self.HyphenW()
+        }
+        var spaces = 0
+        var k = fromCi
+        while k < br.EndCi() {
+            if self.Chars().At(k) == 32 {
+                spaces += 1
+            }
+            k += 1
+        }
+        const glyphs = numeric.MaxInt(0, br.EndCi() - fromCi - 1)
+        const wo = 100.0 if numeric.IsNaN(self.Pf().WordOpt()) else self.Pf().WordOpt()
+        const wmin = 80.0 if numeric.IsNaN(self.Pf().WordMin()) else self.Pf().WordMin()
+        const wmax = 133.0 if numeric.IsNaN(self.Pf().WordMax()) else self.Pf().WordMax()
+        const lo = 0.0 if numeric.IsNaN(self.Pf().LetterOpt()) else self.Pf().LetterOpt()
+        const lmin = 0.0 if numeric.IsNaN(self.Pf().LetterMin()) else self.Pf().LetterMin()
+        const lmax = 0.0 if numeric.IsNaN(self.Pf().LetterMax()) else self.Pf().LetterMax()
+        const go = 100.0 if numeric.IsNaN(self.Pf().GlyphOpt()) else self.Pf().GlyphOpt()
+        const gmin = 100.0 if numeric.IsNaN(self.Pf().GlyphMin()) else self.Pf().GlyphMin()
+        const gmax = 100.0 if numeric.IsNaN(self.Pf().GlyphMax()) else self.Pf().GlyphMax()
+        const baseW = w - f64.From(spaces) * self.SpaceW()
+        natural = (baseW + f64.From(glyphs) * self.SpaceW() * lo / 100.0) * go / 100.0 + f64.From(spaces) * self.SpaceW() * wo / 100.0
+        stretch = f64.From(spaces) * self.SpaceW() * numeric.Max(0.0, wmax - wo) / 100.0 + f64.From(glyphs) * self.SpaceW() * numeric.Max(0.0, lmax - lo) / 100.0 + baseW * numeric.Max(0.0, gmax - go) / 100.0
+        shrink = f64.From(spaces) * self.SpaceW() * numeric.Max(0.0, wo - wmin) / 100.0 + f64.From(glyphs) * self.SpaceW() * numeric.Max(0.0, lo - lmin) / 100.0 + baseW * numeric.Max(0.0, go - gmin) / 100.0
+    }
+
+    fn Greedy(self, widthOf WidthFunc, justifyText bool) cells.List<ComposedLine> {
+        self.SetJustify(justifyText)
+        const outLines = cells.Handles<ComposedLine>()
+        var cur = self.StartCi()
+        var line = 0
+        var bi = 0
+        while bi < self.Breaks().Size() {
+            const w = widthOf.Call(line)
+            var best = -1
+            var k = bi
+            while k < self.Breaks().Size() {
+                const br = self.Breaks().At(k)
+                if br.Hyphen() {
+                    k += 1
+                    continue
+                }
+                if br.EndCi() <= cur && k < self.Breaks().Size() - 1 {
+                    k += 1
+                    continue
+                }
+                var natural = 0.0
+                var stretch = 0.0
+                var shrink = 0.0
+                self.Measure(cur, br, &natural, &stretch, &shrink)
+                if natural - shrink > w + 0.01 && best >= 0 break
+                best = k
+                if br.Forced() break
+                k += 1
+            }
+            if best < 0 {
+                best = self.Breaks().Size() - 1
+            }
+            const chosen = self.Breaks().At(best)
+            var natural = 0.0
+            var stretch = 0.0
+            var shrink = 0.0
+            self.Measure(cur, chosen, &natural, &stretch, &shrink)
+            const ratio = ((w - natural) / stretch if stretch > 0.0 else ParagraphComposerInfinity()) if natural < w else ((w - natural) / shrink if shrink > 0.0 else 0.0)
+            outLines.Add(NewComposedLine(self.ByteOf().At(cur), self.ByteOf().At(chosen.EndCi()), self.ByteOf().At(chosen.NextCi()), false, ratio, natural))
+            cur = chosen.NextCi()
+            bi = best + 1
+            line += 1
+        }
+        return outLines
+    }
+
+    fn Compose(self, widthOf WidthFunc, justifyText bool, justifyLast bool) cells.List<ComposedLine> {
+        self.SetJustify(justifyText)
+        var r = self.Run(widthOf, false, 1.0, justifyLast)
+        if r.IsNull() {
+            r = self.Run(widthOf, true, 2.0, justifyLast)
+        }
+        if r.IsNull() {
+            r = self.Run(widthOf, true, ParagraphComposerInfinity(), justifyLast)
+        }
+        return r
+    }
+
+    fn Run(self, widthOf WidthFunc, hyphens bool, tolerance f64, justifyLast bool) cells.List<ComposedLine> {
+        const active = cells.Handles<ComposerNode>()
+        const root = NewComposerNode()
+        root.SetBrk(-1)
+        root.SetLine(0)
+        root.SetFitness(1)
+        root.SetDemerits(0.0)
+        active.Add(root.Clone())
+        const limit = self.Pf().HyphLimit() if self.Pf().HyphLimit() > 0 else 1000
+        const zone = 0.0 if numeric.IsNaN(self.Pf().HyphZone()) else self.Pf().HyphZone()
+        const emergency = tolerance >= ParagraphComposerInfinity()
+        var bestFinal = NoComposerNode()
+        var bi = 0
+        while bi < self.Breaks().Size() {
+            const br = self.Breaks().At(bi)
+            if br.Hyphen() && !hyphens {
+                bi += 1
+                continue
+            }
+            const last = bi == self.Breaks().Size() - 1
+            const candidates = cells.Handles<ComposerNode>()
+            const remove = cells.Handles<ComposerNode>()
+            var fallback = NoComposerNode()
+            var fallbackRatio = 0.0
+            for a in active.Items() {
+                const fromCi = self.StartCi() if a.Brk() < 0 else self.Breaks().At(a.Brk()).NextCi()
+                if fromCi >= br.EndCi() && !last && !br.Forced() continue
+                var natural = 0.0
+                var stretch = 0.0
+                var shrink = 0.0
+                self.Measure(fromCi, br, &natural, &stretch, &shrink)
+                const w = widthOf.Call(a.Line())
+                if !self.Justify() {
+                    stretch = w / 3.0
+                    shrink = 0.0
+                }
+                var ratio = 0.0
+                const finalLoose = last && !(self.Justify() && justifyLast)
+                if natural < w {
+                    ratio = 0.0 if finalLoose || br.Forced() && !last else ((w - natural) / stretch if stretch > 0.0 else ParagraphComposerInfinity())
+                } else {
+                    if natural > w {
+                        ratio = (w - natural) / shrink if shrink > 0.0 else -ParagraphComposerInfinity()
+                    } else {
+                        ratio = 0.0
+                    }
+                }
+                if ratio < -1.0 || natural > w + 0.01 && shrink <= 0.0 {
+                    remove.Add(a.Clone())
+                    if emergency && (fallback.IsNull() || a.Demerits() < fallback.Demerits()) {
+                        fallback = a.Clone()
+                        fallbackRatio = -1.0
+                    }
+                    continue
+                }
+                if br.Hyphen() && !self.Justify() && zone > 0.0 {
+                    var glueBefore = false
+                    for ob in range(bi - 1, 0 - 1, -1) {
+                        const obr = self.Breaks().At(ob)
+                        if obr.Ci() <= fromCi break
+                        if obr.Hyphen() || obr.Flagged() continue
+                        var n2 = 0.0
+                        var s2 = 0.0
+                        var k2 = 0.0
+                        self.Measure(fromCi, obr, &n2, &s2, &k2)
+                        glueBefore = w - n2 <= zone
+                        break
+                    }
+                    if glueBefore continue
+                }
+                var bad = (1e9 if emergency else ParagraphComposerInfinity()) if ratio >= ParagraphComposerInfinity() else 100.0 * numeric.Pow(numeric.Abs(ratio), 3.0)
+                if bad > tolerance * tolerance * tolerance * 100.0 && !emergency {
+                    if br.Forced() {
+                        remove.Add(a.Clone())
+                    }
+                    continue
+                }
+                if bad > ParagraphComposerInfinity() && !emergency {
+                    bad = ParagraphComposerInfinity()
+                }
+                if bad > 1e9 {
+                    bad = 1e9
+                }
+                const hy = a.Hyphens() + 1 if br.Flagged() else 0
+                if hy > limit && !emergency continue
+                var d = numeric.Pow(self.LinePenalty() + bad, 2.0)
+                if br.Penalty() > 0.0 {
+                    d += br.Penalty() * br.Penalty()
+                }
+                if br.Flagged() && a.Brk() >= 0 && self.Breaks().At(a.Brk()).Flagged() {
+                    d += self.FlaggedDemerits()
+                }
+                const fit = ParagraphComposerFitnessOf(ratio)
+                if values.AbsI32(fit - a.Fitness()) > 1 {
+                    d += self.FitnessDemerits()
+                }
+                const node = NewComposerNode()
+                node.SetBrk(bi)
+                node.SetLine(a.Line() + 1)
+                node.SetFitness(fit)
+                node.SetHyphens(hy)
+                node.SetRatio(ratio)
+                node.SetDemerits(a.Demerits() + d)
+                node.SetPrev(a.Clone())
+                candidates.Add(node.Clone())
+                if br.Forced() {
+                    remove.Add(a.Clone())
+                }
+            }
+            for rn in remove.Items() {
+                discard active.Remove(rn)
+            }
+            if candidates.Size() == 0 && !fallback.IsNull() && emergency {
+                const node = NewComposerNode()
+                node.SetBrk(bi)
+                node.SetLine(fallback.Line() + 1)
+                node.SetFitness(0)
+                node.SetRatio(fallbackRatio)
+                node.SetDemerits(fallback.Demerits() + ParagraphComposerInfinity())
+                node.SetPrev(fallback.Clone())
+                candidates.Add(node.Clone())
+            }
+            const byClass = cells.TextMap<ComposerNode>(fn(value ComposerNode) ComposerNode { value.Clone() })
+            for c in candidates.Items() {
+                const key = format.I32(c.Line()) + ":" + format.I32(c.Fitness())
+                if !byClass.Has(key) || values.ValueOr<ComposerNode>(byClass.Get(key), NoComposerNode()).Demerits() > c.Demerits() {
+                    byClass.Set(strings.Copy(key), c.Clone())
+                }
+            }
+            for c2 in byClass.Values().Items() {
+                if last {
+                    if bestFinal.IsNull() || c2.Demerits() < bestFinal.Demerits() {
+                        bestFinal = c2.Clone()
+                    }
+                } else {
+                    active.Add(c2.Clone())
+                }
+            }
+            if active.Size() == 0 && !last {
+                if !emergency return cells.NullList<ComposedLine>()
+            }
+            if active.Size() > 400 {
+                active.Sort(fn(x ComposerNode, y ComposerNode) i32 {
+                    -1 if x.Demerits() < y.Demerits() else (1 if x.Demerits() > y.Demerits() else 0)
+                })
+                while active.Size() > 200 {
+                    discard active.RemoveAt(active.Size() - 1)
+                }
+            }
+            bi += 1
+        }
+        if bestFinal.IsNull() return cells.NullList<ComposedLine>()
+        const chain = cells.Handles<ComposerNode>()
+        var n = bestFinal.Clone()
+        while !n.IsNull() && n.Brk() >= 0 {
+            chain.Insert(0, n.Clone())
+            n = n.Prev()
+        }
+        const outLines = cells.Handles<ComposedLine>()
+        var cur = self.StartCi()
+        for n2 in chain.Items() {
+            const br = self.Breaks().At(n2.Brk())
+            var natural = 0.0
+            var stretch = 0.0
+            var shrink = 0.0
+            self.Measure(cur, br, &natural, &stretch, &shrink)
+            outLines.Add(NewComposedLine(self.ByteOf().At(cur), self.ByteOf().At(br.EndCi()), self.ByteOf().At(br.NextCi()), br.Hyphen(), n2.Ratio(), natural))
+            cur = br.NextCi()
+        }
+        return outLines
+    }
+}
+
+fn NoParagraphComposer() ParagraphComposer { ParagraphComposer { cell = cells.NullCell<paragraphComposerData>() } }
+
+fn paragraphComposerFields() paragraphComposerData {
+
+    paragraphComposerData {
+        linePenalty = 10.0
+        flaggedDemerits = 3000.0
+        fitnessDemerits = 100.0
+        hyphenPenalty = 50.0
+        xs = cells.Reals()
+        byteOf = cells.Ints()
+        chars = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        breaks = cells.Handles<ComposerBreak>()
+        spaceW = 3.0
+        hyphenW = 3.0
+        pf = NoParaFormat()
+        justify = false
+        startCi = 0
+    }
+}
+
+fn freshParagraphComposer() ParagraphComposer {
+
+    ParagraphComposer { cell = cells.NewCell(paragraphComposerFields()) }
+}
+
+fn NewParagraphComposer(pf ParaFormat) ParagraphComposer {
+    const made = freshParagraphComposer()
+    made.SetPf(pf.Clone())
+    made
+}
+
+fn ParagraphComposerInfinity() f64 { 10000.0 }
+
+fn ParagraphComposerIsSpace(c u32) bool {
+    return c == 32 || c == 0x3000
+}
+
+fn ParagraphComposerFitnessOf(r f64) i32 {
+    if r < -0.5 return 0
+    if r <= 0.5 return 1
+    if r <= 1.0 return 2
+    return 3
+}
