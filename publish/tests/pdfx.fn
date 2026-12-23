@@ -129,7 +129,7 @@ fn pdfxEngineCheck(path String, version String) cells.List<PdfxFinding> {
     const found = cells.NewList<PdfxFinding>(copyFinding, fn(left PdfxFinding, right PdfxFinding) bool { left.Rule == right.Rule && left.Message == right.Message })
     var opened = openPdf(path)
     const issues = pdf.CheckPdfx(&opened, version)
-    for index in range(0, issues.Len()) {
+    for index in range(0, issues.Len(), 1) {
         const issue = collections.At<pdf.ComplianceIssue>(issues, index)
         found.Add(PdfxFinding { Rule = strings.Copy(issue.Rule) Message = strings.Copy(issue.Message) })
     }

@@ -49,8 +49,8 @@ fn runTool(argv cells.List<String>) toolRun {
 fn filledPicture(width i32, height i32, color u32) drawing.Picture {
     const made = drawing.NewPicture(width, height)
     const packed = (color >> 8) | ((color & 255) << 24)
-    for y in range(0, height) {
-        for x in range(0, width) { made.Set(x, y, packed) }
+    for y in range(0, height, 1) {
+        for x in range(0, width, 1) { made.Set(x, y, packed) }
     }
     made
 }
@@ -59,8 +59,8 @@ fn filledPicture(width i32, height i32, color u32) drawing.Picture {
 fn pictureRows(picture drawing.Picture) values.Octets {
     const rows = values.NewOctets(picture.Width() * picture.Height() * 4)
     var at = 0
-    for y in range(0, picture.Height()) {
-        for x in range(0, picture.Width()) {
+    for y in range(0, picture.Height(), 1) {
+        for x in range(0, picture.Width(), 1) {
             const color = picture.At(x, y)
             rows.Set(at, values.ByteOfU32(color >> 16))
             rows.Set(at + 1, values.ByteOfU32(color >> 8))
@@ -82,8 +82,4 @@ fn openPdf(path String) pdf.Document {
 
 fn isField(field pdf.FieldInfo, kind pdf.FieldType) bool { field.Kind == kind }
 
-fn pdfNumbers(list [f64]) numeric.Numbers {
-    var made = numeric.NewNumbers()
-    for value in list { made.Add(value) }
-    made
-}
+fn pdfNumbers(list [f64]) numeric.Numbers { numeric.NumbersOf(list) }

@@ -79,7 +79,7 @@ fn prepressSample() Publication {
     const t = p.AddTextFrame(p.Pages().At(0).Items(), 160.0, 20.0, 120.0, 80.0, NoStory())
     const st = p.Story(t.Story())
     discard st.InsertText(NewTextPos(0, 0), "BLACK TEXT OVER CYAN", NoRun())
-    st.ApplyChars(NewTextPos(0, 0), st.EndPos(), NewRunFunc(fn(r prepressRun) void {
+    st.ApplyChars(NewTextPos(0, 0), st.EndPos(), NewRunFunc(fn(r Run) void {
         r.Fmt().SetSize(28.0)
         r.Fmt().SetColor(.Some(ColorRefBlack()))
     }))

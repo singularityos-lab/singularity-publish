@@ -501,10 +501,10 @@ fn pubRoundtrip(ss i32) Result<bool, values.Fault> {
         const p = "Data/s" + format.I32(s2)
         values.Assert(cf.Has(p))
         const got2 = cf.Read(p) else fault { return .Err(fault) }
-        values.Assert(pubSame(got2, pubPattern(s2, s2)))
+        values.Assert(got2.Equal(pubPattern(s2, s2)))
     }
     const got2 = cf.Read("top") else fault { return .Err(fault) }
-    values.Assert(pubSame(got2, pubPattern(100, 3)))
+    values.Assert(got2.Equal(pubPattern(100, 3)))
     values.Assert(cf.Streams().Size() == sizes.Size() + 1)
     .Ok(true)
 }
@@ -566,12 +566,12 @@ fn pubTestEmptyAndExact() void {
             failure = .Some(fault)
             break
         }
-        values.Assert(pubSame(got3, pubPattern(4096, 9)))
+        values.Assert(got3.Equal(pubPattern(4096, 9)))
         const got4 = cf.Read("Below") else fault {
             failure = .Some(fault)
             break
         }
-        values.Assert(pubSame(got4, pubPattern(4095, 2)))
+        values.Assert(got4.Equal(pubPattern(4095, 2)))
         values.Assert(cf.Entry("Exact").Start() != 0xFFFFFFFE)
         break
     }
@@ -604,13 +604,13 @@ fn pubTestDeepTree() void {
             failure = .Some(fault)
             break
         }
-        values.Assert(pubSame(got2, pubPattern(300, 5)))
+        values.Assert(got2.Equal(pubPattern(300, 5)))
         for i in range(0, 12, 1) {
             const got3 = cf.Read("Wide/Child" + values.PadZero(format.I32(i), 2)) else fault {
                 failure = .Some(fault)
                 break
             }
-            values.Assert(pubSame(got3, pubPattern(10 + i, i)))
+            values.Assert(got3.Equal(pubPattern(10 + i, i)))
         }
         if !failure.IsNone() break
         values.Assert(cf.Entry("Level0/Level1").Type() == 1)
@@ -641,7 +641,7 @@ fn pubTestManyFatSectors() void {
             failure = .Some(fault)
             break
         }
-        values.Assert(pubSame(got2, pubPattern(300000, 1)))
+        values.Assert(got2.Equal(pubPattern(300000, 1)))
         break
     }
     match failure {
@@ -668,7 +668,7 @@ fn pubTestDifat() void {
             failure = .Some(fault)
             break
         }
-        values.Assert(pubSame(got2, pubPattern(7400000, 4)))
+        values.Assert(got2.Equal(pubPattern(7400000, 4)))
         break
     }
     match failure {

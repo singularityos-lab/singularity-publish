@@ -376,8 +376,8 @@ fn indesignTestAnchoredWrap() void {
 fn indesignPicture(typeValue String, shape bool) values.Octets {
     const pb = filledPicture(200, 200, 0xffffffff)
     if shape {
-        for y in range(50, 150) {
-            for x in range(50, 150) { pb.Set(x, y, 0xff202020) }
+        for y in range(50, 150, 1) {
+            for x in range(50, 150, 1) { pb.Set(x, y, 0xff202020) }
         }
     }
     var buf = values.NoOctets()
@@ -1164,7 +1164,7 @@ fn indesignTestVariableFonts() void {
     cf.SetVariations(.Some("wght=700"))
     const back = CharFormatDefaults()
     back.Apply(cf)
-    values.Assert(cells.IsText(back.Variations(), "wght=700") && cells.IsText(TextEngineFontDesc(back, 1.0).Variations(), "wght=700"))
+    values.Assert(cells.IsText(back.Variations(), "wght=700") && strings.EndsWith(TextEngineFontDesc(back, 1.0).Text(), "@wght=700"))
     const p = indesignDoc()
     const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 300.0, 100.0, NoStory())
     p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Weight")
@@ -1239,20 +1239,20 @@ fn indesignTestRtlComplexScripts() void {
     for run in runs.Items() { glyphs += run.Glyphs.Size() }
     values.Assert(glyphs > 0 && glyphs < cells.CharCount("हिन्दी भाषा"))
     const word = cells.Substring(ar.Runs().At(0).Text(), 4, -1)
-    const items = cells.NewList<Option<String>>(fn(value Option<String>) Option<String> { cells.CopyOption(value) }, cells.SameOption)
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
-    items.Add(.Some(strings.Copy(word)))
+    const items = cells.Texts()
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
+    items.Add(strings.Copy(word))
     const longp = NewParagraphWithText(cells.Join(" ", items), "Body Text")
     longp.Runs().At(0).Fmt().SetFont(.Some("Noto Sans Arabic"))
     longp.Fmt().SetDirection(1)
@@ -1310,10 +1310,10 @@ fn indesignTestMixedPageSizes() void {
     values.Assert(single.Size() == 5 && numeric.Abs(single.At(0).W() - (220.0 + 2.0 * single.At(0).Slots().At(0).X())) < 0.5 && numeric.Abs(single.At(3).Slots().At(0).W() - 150.0) < 0.01)
     const dir = values.JoinPath([values.TemporaryDirectory(), "publish-sizes-" + format.I64(values.MonotonicMicros())])
     discard values.MakeDirectories(dir)
-    const pdf = values.JoinPath([strings.Copy(dir), "sizes.pdf"])
+    const sizes = values.JoinPath([strings.Copy(dir), "sizes.pdf"])
     var failure Option<values.Fault> = .None
     while true {
-        const got = NewExporter(p, NewExportOptions()).ExportPdf(pdf) else fault {
+        const got = NewExporter(p, NewExportOptions()).ExportPdf(sizes) else fault {
             failure = .Some(fault)
             break
         }
@@ -1326,8 +1326,8 @@ fn indesignTestMixedPageSizes() void {
         None: {}
     }
     if hasTool("pdfinfo") {
-        const ran = runTool(cells.TextsOf(["pdfinfo", "-f", "1", "-l", "5", strings.Copy(pdf)]))
-        const outS Option<String> = .Some(ran.Output)
+        const ran = runTool(cells.TextsOf(["pdfinfo", "-f", "1", "-l", "5", strings.Copy(sizes)]))
+        const outS Option<String> = .Some(strings.Copy(ran.Output))
         const status = ran.Status
         values.Assert(strings.Contains(cells.OrEmpty(outS), "Page    1 size:  220 x 300") && strings.Contains(cells.OrEmpty(outS), "Page    4 size:  150 x 300") && strings.Contains(cells.OrEmpty(outS), "Page    2 size:  200 x 300"))
     }
@@ -1476,8 +1476,8 @@ fn indesignTestBooks() void {
         const last = got11.Clone()
         const idx = last.Story(ix.Story()).PlainText()
         values.Assert(strings.Contains(idx, "Piers, 2") && strings.Contains(idx, "Tides, 5"))
-        const pdf = values.JoinPath([strings.Copy(dir), "book.pdf"])
-        const got12 = b.ExportPdf(pdf, NewExportOptions()) else fault {
+        const book = values.JoinPath([strings.Copy(dir), "book.pdf"])
+        const got12 = b.ExportPdf(book, NewExportOptions()) else fault {
             failure = .Some(fault)
             break
         }
@@ -1739,7 +1739,7 @@ fn indesignTestInteractiveTaggedPdf() void {
         const tags = pdf.ReadTags(&d)
         const roles = cells.TextSet()
         var alt = ""
-        for index in range(0, tags.Len()) {
+        for index in range(0, tags.Len(), 1) {
             const node = collections.At<pdf.TagNode>(tags, index)
             discard roles.Add(strings.Copy(node.Role))
             if node.Role == "Figure" { alt = strings.Copy(node.Alt) }
@@ -1762,7 +1762,7 @@ fn indesignTestInteractiveTaggedPdf() void {
     }
     if hasTool("pdfinfo") {
         const ran = runTool(cells.TextsOf(["pdfinfo", strings.Copy(path)]))
-        const outS Option<String> = .Some(ran.Output)
+        const outS Option<String> = .Some(strings.Copy(ran.Output))
         const status = ran.Status
         const flat = values.Replaced(cells.OrEmpty(outS), " ", "")
         values.Assert(strings.Contains(flat, "Tagged:yes") && strings.Contains(flat, "Form:AcroForm"))
@@ -1962,7 +1962,7 @@ fn indesignPdfImages(path String) i32 {
         var d = openPdf(path)
         d.LoadAll()
         var n = 0
-        for number in range(1, d.NextNumber()) {
+        for number in range(1, d.NextNumber(), 1) {
             if !d.Known(number) || d.Deleted(number) continue
             const entry = d.Fetch(number)
             if !d.Objects.Is(entry, .Stream) continue
@@ -2028,7 +2028,7 @@ fn indesignTestVectorEffects() void {
     }
     if hasTool("pdftotext") {
         const ran = runTool(cells.TextsOf(["pdftotext", strings.Copy(soft), "-"]))
-        const outS Option<String> = .Some(ran.Output)
+        const outS Option<String> = .Some(strings.Copy(ran.Output))
         const status = ran.Status
         values.Assert(strings.Contains(cells.OrEmpty(outS), "Shadowed headline"))
     }
@@ -2236,7 +2236,7 @@ fn indesignTestPlaceVector() void {
     values.Assert(indesignPdfImages(outPdf) == 0)
     if hasTool("pdftotext") {
         const ran = runTool(cells.TextsOf(["pdftotext", strings.Copy(outPdf), "-"]))
-        const outS Option<String> = .Some(ran.Output)
+        const outS Option<String> = .Some(strings.Copy(ran.Output))
         const status = ran.Status
         values.Assert(strings.Contains(cells.OrEmpty(outS), "Second placed page") && !strings.Contains(cells.OrEmpty(outS), "First placed page"))
     }

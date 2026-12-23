@@ -39,7 +39,7 @@ struct fakeLettere {
     fn SetAppName(self, value String) void { self.cell.Edit(fn(&data fakeLettereData) void capture(value) { data.appName = strings.Copy(value) }) }
 
     fn takeId(self) i64 {
-        self.cell.Edit(fn(&data fakeLettereData) i64 {
+        cells.Change<fakeLettereData, i64>(self.cell, fn(&data fakeLettereData) i64 {
             const id = data.next
             data.next = id + 1
             id
@@ -53,7 +53,7 @@ struct fakeLettere {
         if call.Method == "Cancel" {
             for id in idsOf(given.GetChildValue(0)).Items() {
                 self.Cancelled().Add(id)
-                discard self.States().Remove(id)
+                discard self.States().Unset(id)
             }
             call.Return(idsReply(idsOf(given.GetChildValue(0))))
         }
@@ -68,7 +68,7 @@ struct fakeLettere {
         if !name.IsNull() { self.SetAppName(name.GetString()) }
         const list = given.GetChildValue(1)
         const ids = mailIds()
-        for index in range(0, list.NChildren()) {
+        for index in range(0, list.NChildren(), 1) {
             const message = list.GetChildValue(index).GetDataAsBytes().Text()
             self.Messages().Add(strings.Copy(message))
             const id = self.takeId()
@@ -113,7 +113,7 @@ fn mailIds() cells.List<i64> { cells.NewList<i64>(fn(value i64) i64 { value }, f
 
 fn idsOf(list appcore.Variant) cells.List<i64> {
     const ids = mailIds()
-    for index in range(0, list.NChildren()) { ids.Add(list.GetChildValue(index).GetInt64()) }
+    for index in range(0, list.NChildren(), 1) { ids.Add(list.GetChildValue(index).GetInt64()) }
     ids
 }
 
@@ -166,20 +166,9 @@ fn mailSendBatch(client sinty.Bus, cancel MailStop, &error String, &progressCall
         const outcome = LettereMailSendAll(mailMessages(), "", NewProgress(fn(done i32, total i32, last MailOutcome) void capture($calls2) {
             calls2.Set(calls2.Get() + 1)
         }), cancel2, .Some(bus.Share()))
-        var failure Option<values.Fault> = .None
-        while true {
-            const got = outcome else fault {
-                failure = .Some(fault)
-                break
-            }
-            result2.Set(got.Clone())
-            break
-        }
-        match failure {
-            Some(e): {
-                err2.Set(strings.Copy(e.Message))
-            }
-            None: {}
+        match outcome {
+            Ok(got): { result2.Set(got.Clone()) }
+            Err(fault): { err2.Set(strings.Copy(fault.Message)) }
         }
         loop2.Quit()
     })

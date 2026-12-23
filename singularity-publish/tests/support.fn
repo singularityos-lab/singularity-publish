@@ -21,8 +21,8 @@ fn testPassed() bool { !failedKept.With(fn(value bool) bool { value }) }
 fn filledPicture(width i32, height i32, color u32) drawing.Picture {
     const made = drawing.NewPicture(width, height)
     const packed = (color >> 8) | ((color & 255) << 24)
-    for y in range(0, height) {
-        for x in range(0, width) { made.Set(x, y, packed) }
+    for y in range(0, height, 1) {
+        for x in range(0, width, 1) { made.Set(x, y, packed) }
     }
     made
 }

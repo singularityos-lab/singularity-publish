@@ -19,10 +19,9 @@ struct featuresFakeHostData {
 }
 
 struct featuresFakeHost implements cells.Handle<featuresFakeHost> {
-    base MacroHost
     cell cells.Cell<featuresFakeHostData>
 
-    fn Clone(self) featuresFakeHost { featuresFakeHost { base = self.Base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) featuresFakeHost { featuresFakeHost { cell = self.cell.Clone() } }
 
     fn Same(self, other featuresFakeHost) bool { self.cell.Same(other.cell) }
 
@@ -99,9 +98,37 @@ struct featuresFakeHost implements cells.Handle<featuresFakeHost> {
     fn Message(self, text String) void {
         self.Messages().Add(strings.Copy(text))
     }
+
+    /// The host as the macro engine takes it.
+    fn Host(self) MacroHost {
+        const forPublication = self.Clone()
+        const forRunAction = self.Clone()
+        const forInsertText = self.Clone()
+        const forGoToPage = self.Clone()
+        const forSelectItems = self.Clone()
+        const forPageItems = self.Clone()
+        const forFormatChars = self.Clone()
+        const forApplyStyle = self.Clone()
+        const forExportPdf = self.Clone()
+        const forChanged = self.Clone()
+        const forMessage = self.Clone()
+        NewMacroHost(
+            fn() Publication capture($forPublication) { forPublication.Publication() },
+            fn(name String, param Option<String>) bool capture($forRunAction) { forRunAction.RunAction(name, param) },
+            fn(text String) void capture($forInsertText) { forInsertText.InsertText(text) },
+            fn(index i32) void capture($forGoToPage) { forGoToPage.GoToPage(index) },
+            fn(items cells.List<Item>) void capture($forSelectItems) { forSelectItems.SelectItems(items) },
+            fn(index i32) cells.List<Item> capture($forPageItems) { forPageItems.PageItems(index) },
+            fn(key String, value String) void capture($forFormatChars) { forFormatChars.FormatChars(key, value) },
+            fn(name String) void capture($forApplyStyle) { forApplyStyle.ApplyStyle(name) },
+            fn(path String) Result<bool, values.Fault> capture($forExportPdf) { forExportPdf.ExportPdf(path) },
+            fn() void capture($forChanged) { forChanged.Changed() },
+            fn(text String) void capture($forMessage) { forMessage.Message(text) }
+        )
+    }
 }
 
-fn featuresNoFakeHost() featuresFakeHost { featuresFakeHost { base = NoMacroHost() cell = cells.NullCell<featuresFakeHostData>() } }
+fn featuresNoFakeHost() featuresFakeHost { featuresFakeHost { cell = cells.NullCell<featuresFakeHostData>() } }
 
 fn featuresFakeHostFields() featuresFakeHostData {
 
@@ -114,15 +141,7 @@ fn featuresFakeHostFields() featuresFakeHostData {
     }
 }
 
-fn featuresFreshFakeHost() featuresFakeHost {
-    const cell0 = cells.NewCell(featuresFakeHostFields())
-    featuresFakeHost { base = MacroHost { cell = cells.NewCell(macroHostFields()) sort = .FakeHost(cell0.Clone()) } cell = cell0 }
-}
-
-fn featuresNewFakeHost() featuresFakeHost {
-    const made = featuresFreshFakeHost()
-    made
-}
+fn featuresNewFakeHost() featuresFakeHost { featuresFakeHost { cell = cells.NewCell(featuresFakeHostFields()) } }
 
 fn featuresOutdir() String {
     const d = values.JoinPath([values.TemporaryDirectory(), "publish-features-" + format.I64(values.MonotonicMicros())])
@@ -1001,7 +1020,7 @@ fn featuresTestMacros() void {
     var failure Option<values.Fault> = .None
     while true {
         const script = "# tidy up\nreplace \"colour\" \"color\"\nrepeat 2\n  type \"ab\"\nend\nfor-each-page\n  action bold\nend\nfor-each-text-frame\n  size 14\nend\nstyle \"Body Text\"\nnew-page\nmessage done here\n"
-        const got = engine.Run(host.Base, script) else fault {
+        const got = engine.Run(host.Host(), script) else fault {
             failure = .Some(fault)
             break
         }
@@ -1068,7 +1087,7 @@ fn featuresTestMacros() void {
     failed = false
     var failure4 Option<values.Fault> = .None
     while true {
-        const got = engine.Run(host.Base, "action missing\n") else fault {
+        const got = engine.Run(host.Host(), "action missing\n") else fault {
             failure4 = .Some(fault)
             break
         }
@@ -1303,7 +1322,7 @@ fn featuresTestMacroLanguage() void {
     const script = "\nset total = 0\nset words = \"\"\nfor-each-item text\n  set total = total + 1\n  if item.name == \"Title\"\n    set-item x 50\n    set-item fill \"#ff0000\"\n  elif item.y > 5\n    set-item name \"Other\"\n  else\n    message \"never\"\n  end\nend\ndefine-style \"Big Head\" font \"DejaVu Sans\" size 30 bold on align center space-after 6\nfor-each-item text\n  for-each-paragraph\n    if paragraph.number == 1 and contains(paragraph.text, \"sale\")\n      set-paragraph style \"Big Head\"\n    end\n    set words = words + upper(paragraph.text) + \";\"\n  end\nend\nset n = 0\nwhile n < 100\n  set n = n + 7\n  if n > 20\n    break\n  end\nend\nfor i from 1 to 3\n  add-shape ellipse {i * 10} 400 20 20 \"#00ff00\"\nend\npage 2\nadd-text-frame 30 30 100 40 \"Made on page {page.number} of {pages.count}\"\nmessage \"{total} frames, n={n}, shapes={count('shape')}\"\n"
     var failure Option<values.Fault> = .None
     while true {
-        const got = engine.Run(host.Base, script) else fault {
+        const got = engine.Run(host.Host(), script) else fault {
             failure = .Some(fault)
             break
         }
@@ -1359,7 +1378,7 @@ fn featuresTestMacroLanguage() void {
     failed = false
     var failure3 Option<values.Fault> = .None
     while true {
-        const got = engine.Run(host.Base, "set x = 1 / 0\n") else fault {
+        const got = engine.Run(host.Host(), "set x = 1 / 0\n") else fault {
             failure3 = .Some(fault)
             break
         }
@@ -1375,7 +1394,7 @@ fn featuresTestMacroLanguage() void {
     failed = false
     var failure4 Option<values.Fault> = .None
     while true {
-        const got = engine.Run(host.Base, "message {nosuch}\n") else fault {
+        const got = engine.Run(host.Host(), "message {nosuch}\n") else fault {
             failure4 = .Some(fault)
             break
         }
