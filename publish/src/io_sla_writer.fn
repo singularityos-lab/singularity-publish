@@ -1068,12 +1068,7 @@ fn SlaWriterN(v f64) String {
 }
 
 fn SlaWriterQtCompress(data values.Octets) Result<values.Octets, values.Fault> {
-    const conv = streams.ZipSettings { Format = streams.ZipFormat.Zlib Level = 9 }
-    const input = streams.InputFromOctets(data.Copy())
-    const stream = streams.InflateInput(input, conv.Format)
-    const outp = streams.NewMemoryOutput()
-    const got = outp.Splice(stream, true, true, streams.NoCancellable()) else fault { return .Err(fault) }
-    const z = outp.StealData().Copy()
+    const z = zipCompressed(data, streams.ZipFormat.Zlib, 9) else fault { return .Err(fault) }
     const result = values.NewOctets(z.Size() + 4)
     const len = values.UintOfI32(data.Size())
     result.Set(0, values.ByteOfU32((len >> 24) & 0xff))

@@ -982,7 +982,7 @@ struct Thesaurus implements cells.Handle<Thesaurus> {
                 failure = .Some(fault)
                 break
             }
-            text = .Some(got.Text())
+            text = .Some(values.TextFrom(got, 0))
             const lines = cells.Split(cells.OrEmpty(text), "\n", 0)
             if lines.Size() < 2 return false
             self.SetEncoding(cells.Strip(lines.At(0)))
@@ -1019,7 +1019,9 @@ struct Thesaurus implements cells.Handle<Thesaurus> {
                 break
             }
             const ds = stream.Clone()
-            const got3 = ds.ReadLine(streams.NoCancellable()) else fault {
+            const held = values.NewOctets(0)
+            var place = 0
+            const got3 = thesaurusLine(ds, held, &place) else fault {
                 failure = .Some(fault)
                 break
             }
@@ -1029,7 +1031,7 @@ struct Thesaurus implements cells.Handle<Thesaurus> {
             const count = numeric.ParseInt(cells.Substring(cells.OrEmpty(head), bar + 1, -1)) if bar >= 0 else 0
             var i = 0
             while i < count && i < 200 {
-                const got4 = ds.ReadLine(streams.NoCancellable()) else fault {
+                const got4 = thesaurusLine(ds, held, &place) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -1061,6 +1063,28 @@ struct Thesaurus implements cells.Handle<Thesaurus> {
         }
         return result
     }
+}
+
+/// Returns the next line with its bytes as they are, since the file may be in any encoding.
+fn thesaurusLine(source streams.InputStream, held values.Octets, &place i32) Result<Option<String>, values.Fault> {
+    var at = place
+    while true {
+        while at < held.Size() && held.At(at) != 10 {
+            at += 1
+        }
+        if at < held.Size() {
+            const line = values.RawText(held, place, at - place)
+            place = at + 1
+            return .Ok(.Some(line))
+        }
+        const more = source.ReadBytes(8192, streams.NoCancellable()) else fault { return .Err(fault) }
+        if more.Size() == 0 break
+        held.AddAll(more)
+    }
+    if place >= held.Size() return .Ok(.None)
+    const rest = values.RawText(held, place, held.Size() - place)
+    place = held.Size()
+    .Ok(.Some(rest))
 }
 
 fn NoThesaurus() Thesaurus { Thesaurus { cell = cells.NullCell<thesaurusData>() } }
@@ -1172,7 +1196,7 @@ fn ThesaurusForLanguage(lang String) Thesaurus {
                     best = cells.CopyOption(n)
                     break
                 }
-                if strings.StartsWith(code, cells.Split(want, "_", 0).At(0)) && best.IsNone() {
+                if want != "" && strings.StartsWith(code, cells.Split(want, "_", 0).At(0)) && best.IsNone() {
                     best = cells.CopyOption(n)
                 }
             }

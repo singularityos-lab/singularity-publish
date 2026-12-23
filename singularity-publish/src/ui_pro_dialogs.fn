@@ -1903,7 +1903,7 @@ fn ProDialogsImportXml(w PublishWindow) void {
             failure2 = .Some(fault)
             break
         }
-        xml.Set(.Some(got.Text()))
+        xml.Set(.Some(values.TextFrom(got, 0)))
         const got2 = publish.XmlImportTags(cells.OrEmpty(xml.Get())) else fault {
             failure2 = .Some(fault)
             break

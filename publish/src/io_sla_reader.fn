@@ -189,7 +189,7 @@ struct SlaReader implements cells.Handle<SlaReader> {
             data = got.Clone()
         }
         const sb = cells.NewWriter()
-        sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+        sb.Append(values.TextFrom(data, 0))
         var text = sb.Text()
         if !values.IsUtf8(text) {
             var failure Option<values.Fault> = .None

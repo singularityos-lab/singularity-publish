@@ -2002,7 +2002,7 @@ struct MergePanel implements cells.Handle<MergePanel> {
                 failure = .Some(fault)
                 break
             }
-            text = .Some(got.Text())
+            text = .Some(values.TextFrom(got, 0))
             if !values.IsUtf8(cells.OrEmpty(text)) {
                 const got2 = platform.Convert(values.OctetsOfText(cells.OrEmpty(text)), "UTF-8", "ISO-8859-1") else fault {
                     failure = .Some(fault)

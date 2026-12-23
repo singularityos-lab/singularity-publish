@@ -371,7 +371,7 @@ fn HyphenatorResetCache() void {
 fn HyphenatorLoadFile(lang String, path String) Result<Hyphenator, values.Fault> {
     var text Option<String> = .None
     const got = values.ReadFile(path) else fault { return .Err(fault) }
-    text = .Some(got.Text())
+    text = .Some(values.TextFrom(got, 0))
     const h = NewHyphenator(lang)
     h.SetSource(strings.Copy(path))
     const libhyphen = strings.EndsWith(path, ".dic")
@@ -415,7 +415,7 @@ fn HyphenatorLoadFile(lang String, path String) Result<Hyphenator, values.Fault>
         if exc != path && values.IsRegularFile(exc) {
             var et Option<String> = .None
             const got2 = values.ReadFile(exc) else fault { return .Err(fault) }
-            et = .Some(got2.Text())
+            et = .Some(values.TextFrom(got2, 0))
             for w in values.SplitSet(cells.OrEmpty(et), " \n\t").Items() {
                 h.AddException(w)
             }

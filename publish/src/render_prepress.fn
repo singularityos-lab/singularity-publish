@@ -1078,14 +1078,7 @@ fn PdfFileInflate(input values.Octets) Result<values.Octets, values.Fault> {
 }
 
 fn PdfFileDeflate(input values.Octets) Result<values.Octets, values.Fault> {
-    const conv = streams.ZipSettings { Format = streams.ZipFormat.Zlib Level = 6 }
-    const src = streams.InputFromOctets(input.Copy())
-    const cs = streams.InflateInput(src, conv.Format)
-    const dst = streams.NewMemoryOutput()
-    const got = dst.Splice(cs, true, true, streams.NoCancellable()) else fault { return .Err(fault) }
-    const b = dst.StealData()
-    const r = b.Copy()
-    return .Ok(r.Copy())
+    return zipCompressed(input, streams.ZipFormat.Zlib, 6)
 }
 
 struct tokData {

@@ -36,6 +36,7 @@ fn mergeTestCsvDelimiters() void {
     values.Assert(dup.Fields().At(1) == "Name 2" && dup.Fields().At(2) == "Field 3")
     const nh = CsvParse("1,2\n3,4\n", false)
     values.Assert(nh.Fields().At(0) == "Field 1" && nh.Records().Size() == 2)
+    values.Assert(CsvParse("", true).Records().Size() == 0 && CsvDetectDelimiter("") == 44)
     values.Assert(CsvEscape("a,b", 44) == "\"a,b\"" && CsvEscape("plain", 44) == "plain")
 }
 

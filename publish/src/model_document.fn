@@ -498,7 +498,7 @@ fn DocumentLoadBytes(data values.Octets, name String, &note String) Result<Publi
         }
         Story: {
             const sb = cells.NewWriter()
-            sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+            sb.Append(values.TextFrom(data, 0))
             note = i18n.TrIn("singularity-publish", "You are editing the text of a story placed in a layout. Save to send the text back; the designer updates it from the Links panel.")
             const got = LinkedStoryFromStoryXml(sb.Text(), name) else fault { return .Err(fault) }
             return .Ok(got.Clone())

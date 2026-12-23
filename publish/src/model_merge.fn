@@ -88,6 +88,7 @@ fn NewCsv() Csv {
 }
 
 fn CsvDetectDelimiter(text String) u32 {
+    if text == "" return 44
     const first = cells.Split(text, "\n", 0).At(0)
     var commas = 0
     var semis = 0
@@ -512,7 +513,7 @@ fn VCardReaderLoadContacts(dirs cells.List<String>, photoDir String) DataTable {
                 failure = .Some(fault)
                 break
             }
-            text = .Some(got.Text())
+            text = .Some(values.TextFrom(got, 0))
             const before = t.Records().Size()
             VCardReaderAppendRecords(cells.OrEmpty(text), t, photoDir)
             for i in range(t.Records().Size() - 1, before - 1, -1) {

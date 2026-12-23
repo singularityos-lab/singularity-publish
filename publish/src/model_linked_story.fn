@@ -115,7 +115,7 @@ fn LinkedStoryUpdate(pubValue Publication, st Story) Result<bool, values.Fault> 
     const p = ImageStoreResolveLink(pubValue, st.LinkPath())
     var xml Option<String> = .None
     const got = values.ReadFile(p) else fault { return .Err(fault) }
-    xml = .Some(got.Text())
+    xml = .Some(values.TextFrom(got, 0))
     const done = LinkedStoryReadInto(pubValue, st, cells.OrEmpty(xml)) else fault { return .Err(fault) }
     discard done
     st.SetLinkStamp(ImageStoreStampFor(p))
@@ -152,7 +152,7 @@ fn LinkedStoryUpdateAll(pubValue Publication) i32 {
 fn LinkedStoryOpenForWriting(path String) Result<Publication, values.Fault> {
     var xml Option<String> = .None
     const got = values.ReadFile(path) else fault { return .Err(fault) }
-    xml = .Some(got.Text())
+    xml = .Some(values.TextFrom(got, 0))
     const got2 = LinkedStoryFromStoryXml(cells.OrEmpty(xml), path) else fault { return .Err(fault) }
     return .Ok(got2.Clone())
 }

@@ -205,7 +205,7 @@ fn VectorArtLoad(data values.Octets) VectorArt {
         }
         const head = BinHead(data, 1024)
         if strings.Contains(head, "<svg") || strings.StartsWith(head, "<?xml") && strings.Contains(BinHead(data, 4096), "<svg") {
-            const picture = readSvg(data.Text())
+            const picture = readSvg(values.TextFrom(data, 0))
             if picture.IsNull() return NoVectorArt()
             v.SetSvg(picture)
             v.SetKind("svg")

@@ -410,7 +410,7 @@ fn TextImportReadData(data values.Octets, name String) Result<ImportedText, valu
 }
 
 fn TextImportDecodeText(data values.Octets) String {
-    if data.Size() >= 3 && i32.From(data.At(0)) == 0xEF && i32.From(data.At(1)) == 0xBB && i32.From(data.At(2)) == 0xBF return values.ValidText(data.Slice(3, data.Size()).Text())
+    if data.Size() >= 3 && i32.From(data.At(0)) == 0xEF && i32.From(data.At(1)) == 0xBB && i32.From(data.At(2)) == 0xBF return values.ValidText(values.TextFrom(data, 3))
     if data.Size() >= 2 && (i32.From(data.At(0)) == 0xFF && i32.From(data.At(1)) == 0xFE || i32.From(data.At(0)) == 0xFE && i32.From(data.At(1)) == 0xFF) {
         const le = i32.From(data.At(0)) == 0xFF
         const sb = cells.NewWriter()
@@ -432,7 +432,7 @@ fn TextImportDecodeText(data values.Octets) String {
     const copy = values.NewOctets(data.Size() + 1)
     copy.Write(0, data, 0, data.Size())
     copy.Set(data.Size(), 0)
-    const s = copy.Text()
+    const s = values.TextFrom(copy, 0)
     if values.IsUtf8(s) return s
     const sb = cells.NewWriter()
     for b in data.Items() {

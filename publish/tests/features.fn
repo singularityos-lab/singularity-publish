@@ -1117,6 +1117,21 @@ fn featuresTestThesaurus() void {
     values.Assert(res.Size() == 2 && res.At(0).Part() == "adj" && res.At(0).Words().Contains("cheerful") && res.At(1).Words().Contains("fortunate"))
     values.Assert(th.Lookup("sad").At(0).Words().At(0) == "unhappy")
     values.Assert(th.Lookup("nothing").Size() == 0)
+    featuresWriteLatin(values.JoinPath([strings.Copy(dir), "th_it_IT.dat"]), "ISO8859-1\ncaffè|1\n(s)|tè|più\n")
+    featuresWriteLatin(values.JoinPath([strings.Copy(dir), "th_it_IT.idx"]), "ISO8859-1\n1\ncaffè|10\n")
+    const other = ThesaurusForLanguage("it_IT")
+    values.Assert(!other.IsNull())
+    const found = other.Lookup("Caffè")
+    values.Assert(found.Size() == 1 && found.At(0).Part() == "s" && found.At(0).Words().At(0) == "tè" && found.At(0).Words().At(1) == "più")
+    featuresWriteLatin(values.JoinPath([strings.Copy(dir), "hyph_it_IT.dic"]), "ISO8859-1\nLEFTHYPHENMIN 2\nRIGHTHYPHENMIN 2\n1tà\n")
+    const dictionary = HyphenatorLoadFile("it_IT", values.JoinPath([strings.Copy(dir), "hyph_it_IT.dic"])) else fault { panic(fault.Message) }
+    values.Assert(dictionary.Hyphenate("bontà", "-") == "bon-tà")
+}
+
+fn featuresWriteLatin(path String, content String) void {
+    const data = platform.Convert(values.OctetsOfText(content), "ISO-8859-1", "UTF-8") else fault { panic(fault.Message) }
+    const done = values.WriteFile(path, data) else fault { panic(fault.Message) }
+    discard done
 }
 
 fn featuresTestTiling() void {

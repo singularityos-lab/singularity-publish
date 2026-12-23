@@ -321,7 +321,7 @@ fn AutomationRun(args cells.List<String>, &output String) i32 {
                     failure2 = .Some(fault)
                     break
                 }
-                script = .Some(got.Text())
+                script = .Some(values.TextFrom(got, 0))
                 const host = NewHeadlessHost(p.Get())
                 const got2 = publish.NewMacroEngine().Run(host.Host(), cells.OrEmpty(script)) else fault {
                     failure2 = .Some(fault)

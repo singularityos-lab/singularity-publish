@@ -185,7 +185,7 @@ fn InddPreviewRead(d values.Octets) Result<InddPreview, values.Fault> {
         const e = InddPreviewFind(d, "</x:xmpmeta>", a)
         if e < 0 break
         const sb = cells.NewWriter()
-        sb.Append(cells.Substring(d.Slice(a, e + 12).Text(), 0, e + 12 - a))
+        sb.Append(values.TextFrom(d.Slice(a, e + 12), 0))
         const xml = values.ValidText(sb.Text())
         if r.Title() == "" {
             r.SetTitle(InddPreviewUnescape(cells.Or(InddPreviewTagText(xml, "dc:title"), "")))

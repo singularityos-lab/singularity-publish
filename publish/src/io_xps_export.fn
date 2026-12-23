@@ -1085,7 +1085,7 @@ struct XpsExport implements cells.Handle<XpsExport> {
         s.Finish()
         var text Option<String> = .None
         const got = values.ReadFile(tmp) else fault { return .Err(fault) }
-        text = .Some(got.Text())
+        text = .Some(values.TextFrom(got, 0))
         discard values.RemoveFile(tmp)
         return .Ok(cells.OrEmpty(text))
     }

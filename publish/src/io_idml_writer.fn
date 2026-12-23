@@ -93,7 +93,7 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
                     } else {
                         if strings.StartsWith(spec, "cmyk:") {
                             const f = cells.Split(cells.Substring(spec, 5, -1), ",", 0)
-                            self.ColorsXml().Add("<Color Self=\"" + XmlOutEsc(selfValue) + "\" Model=\"Process\" Space=\"CMYK\" ColorValue=\"" + IdmlWriterN(UnitsParseNum(.Some(f.At(0)), 0.0) * 100.0) + " " + IdmlWriterN(UnitsParseNum(.Some(f.At(1)), 0.0) * 100.0) + " " + IdmlWriterN(UnitsParseNum(.Some(f.At(2)), 0.0) * 100.0) + " " + IdmlWriterN(UnitsParseNum(.Some(f.At(3)), 0.0) * 100.0) + "\" Name=\"" + XmlOutEsc(cells.OrEmpty(name)) + "\" Visible=\"true\"/>")
+                            self.ColorsXml().Add("<Color Self=\"" + XmlOutEsc(selfValue) + "\" Model=\"Process\" Space=\"CMYK\" ColorValue=\"" + IdmlWriterN(idmlWriterChannel(f, 0) * 100.0) + " " + IdmlWriterN(idmlWriterChannel(f, 1) * 100.0) + " " + IdmlWriterN(idmlWriterChannel(f, 2) * 100.0) + " " + IdmlWriterN(idmlWriterChannel(f, 3) * 100.0) + "\" Name=\"" + XmlOutEsc(cells.OrEmpty(name)) + "\" Visible=\"true\"/>")
                         } else {
                             const c = self.Pub().ResolveScreen(spec)
                             self.ColorsXml().Add("<Color Self=\"" + XmlOutEsc(selfValue) + "\" Model=\"Process\" Space=\"RGB\" ColorValue=\"" + IdmlWriterN(c.R * 255.0) + " " + IdmlWriterN(c.G * 255.0) + " " + IdmlWriterN(c.B * 255.0) + "\" Name=\"" + XmlOutEsc(cells.OrEmpty(name)) + "\" Visible=\"true\"/>")
@@ -813,4 +813,9 @@ fn IdmlWriterExport(pubValue Publication, path String) Result<bool, values.Fault
     const done = values.WriteFile(path, got) else fault { return .Err(fault) }
     discard done
     .Ok(true)
+}
+
+fn idmlWriterChannel(parts cells.List<String>, index i32) f64 {
+    if index >= parts.Size() return 0.0
+    UnitsParseNum(.Some(parts.At(index)), 0.0)
 }

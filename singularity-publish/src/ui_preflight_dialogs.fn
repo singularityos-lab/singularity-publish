@@ -338,7 +338,7 @@ fn PreflightProfilesImportProfile(w PublishWindow) void {
                 failure = .Some(fault)
                 break
             }
-            text = .Some(got.Text())
+            text = .Some(values.TextFrom(got, 0))
             const got2 = publish.PreflightProfileFromFileText(cells.OrEmpty(text)) else fault {
                 failure = .Some(fault)
                 break
