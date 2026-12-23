@@ -1067,14 +1067,14 @@ struct Thesaurus implements cells.Handle<Thesaurus> {
 
 /// Returns the next line with its bytes as they are, since the file may be in any encoding.
 fn thesaurusLine(source streams.InputStream, held values.Octets, &place i32) Result<Option<String>, values.Fault> {
-    var at = place
+    var count = 0
     while true {
-        while at < held.Size() && held.At(at) != 10 {
-            at += 1
+        while place + count < held.Size() && held.At(place + count) != 10 {
+            count += 1
         }
-        if at < held.Size() {
-            const line = values.RawText(held, place, at - place)
-            place = at + 1
+        if place + count < held.Size() {
+            const line = values.RawText(held, place, count)
+            place += count + 1
             return .Ok(.Some(line))
         }
         const more = source.ReadBytes(8192, streams.NoCancellable()) else fault { return .Err(fault) }
