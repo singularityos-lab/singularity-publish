@@ -341,7 +341,7 @@ struct ImageStore implements cells.Handle<ImageStore> {
         if surf.IsNull() return cells.NullList<f64>()
         const data = PixelBytes(surf)
         const stride = surf.Width() * 4
-        const aoff = 3 if 1234 == 1234 else 0
+        const aoff = 3
         const rows = values.IntOfF64(numeric.Ceil(f.Base.H() / step))
         const list = cells.Reals()
         const pxStep = numeric.MaxInt(1, inf.Width() / 400)
@@ -639,7 +639,7 @@ fn ImageStoreDetectEdges(inf ImageInfo, threshold i32) drawing.Picture {
     const mask = drawing.NewPicture(inf.Width(), inf.Height())
     const m = PixelBytes(mask)
     const ms = mask.Width() * 4
-    const aoff = 3 if 1234 == 1234 else 0
+    const aoff = 3
     var y = 0
     while y < inf.Height() {
         var x = 0

@@ -342,7 +342,7 @@ fn FxRenderDrawPatternCell(c sit.Canvas, id String, s f64) void {
 fn FxRenderSetPatternSource(r Renderer, cr sit.Canvas, f Fill) void {
     const s = 8.0 * numeric.Max(0.1, f.TileScale())
     const span = s * 2.0 if f.Pattern() == "large-grid" else s
-    const rec = drawing.NewRecording()
+    const rec = drawing.PictureOf(sit.NewBoundedRecordingSurface(0.0, 0.0, span, span))
     const c = rec.Canvas()
     if f.BgColor() != ColorRefNone() {
         r.SetColor(c, f.BgColor(), 1.0)

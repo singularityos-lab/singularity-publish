@@ -479,11 +479,10 @@ struct PlateOutput implements cells.Handle<PlateOutput> {
         const d = PixelBytes(dst)
         const ss = src.Width() * 4
         const ds = dst.Width() * 4
-        const le = 1234 == 1234
         const alpha = src.Surface().Format() == sit.SurfaceFormat.Argb32
         for y in range(0, h, 1) {
             for x in range(0, w, 1) {
-                const a u32 = u32.From(s.At(y * ss + x * 4 + (3 if le else 0))) if alpha else 255
+                const a u32 = u32.From(s.At(y * ss + x * 4 + 3)) if alpha else 255
                 const ink u32 = u32.From(cmyk.At((y * w + x) * 4 + channel)) if channel >= 0 else 0
                 const g = values.MulU32(values.SubU32(u32.From(255), ink), a) / 255
                 const di = y * ds + x * 4
@@ -491,10 +490,6 @@ struct PlateOutput implements cells.Handle<PlateOutput> {
                 d.Set(di + 1, values.ByteOfU32(g))
                 d.Set(di + 2, values.ByteOfU32(g))
                 d.Set(di + 3, values.ByteOfU32(a))
-                if !le {
-                    d.Set(di, values.ByteOfU32(a))
-                    d.Set(di + 3, values.ByteOfU32(g))
-                }
             }
         }
         PixelsPut(dst, d)

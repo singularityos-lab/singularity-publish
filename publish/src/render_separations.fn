@@ -99,10 +99,9 @@ struct SeparationPreview implements cells.Handle<SeparationPreview> {
         const outS = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, w, h)
         const d = PixelBytes(outS)
         const ds = outS.Width() * 4
-        const le = 1234 == 1234
-        const ri = 2 if le else 1
-        const gi = 1 if le else 2
-        const bi = 0 if le else 3
+        const ri = 2
+        const gi = 1
+        const bi = 0
         const acc = values.RealsFilled(w * h * 3, 0.0)
         for i in range(0, w * h * 3, 1) {
             acc.Set(i, 1.0)
@@ -143,14 +142,13 @@ struct SeparationPreview implements cells.Handle<SeparationPreview> {
         const map = cells.TextMap<f64>(fn(value f64) f64 { value })
         const x = values.IntOfF64(pageX * self.Scale())
         const y = values.IntOfF64(pageY * self.Scale())
-        const le = 1234 == 1234
         const table = self.Plates()
         for key in table.Keys().Items() {
             const entry = table.At(key)
             const s = entry.Clone()
             if x < 0 || y < 0 || x >= s.Width() || y >= s.Height() continue
             const sd = PixelBytes(s)
-            map.Set(strings.Copy(key), 100.0 * (1.0 - f64.From(sd.At(y * (s.Width() * 4) + x * 4 + (2 if le else 1))) / 255.0))
+            map.Set(strings.Copy(key), 100.0 * (1.0 - f64.From(sd.At(y * (s.Width() * 4) + x * 4 + 2)) / 255.0))
         }
         return map
     }
