@@ -1175,7 +1175,7 @@ fn MacroEngineSaveToLibrary(m MacroDef) Result<bool, values.Fault> {
         break
     }
     kf.SetString(m.Name(), "script", m.Script())
-    discard values.MakeDirectories(values.DirectoryName(MacroEngineLibraryPath()))
+    discard values.MakePrivateDirectories(values.DirectoryName(MacroEngineLibraryPath()))
     const got = kf.SaveToFile(MacroEngineLibraryPath()) else fault { return .Err(fault) }
     .Ok(true)
 }

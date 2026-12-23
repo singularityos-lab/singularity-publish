@@ -430,7 +430,7 @@ fn VCardReaderSavePhoto(head String, valueValue String, dir String, index i32) S
     if ext == "" {
         ext = "jpg"
     }
-    discard values.MakeDirectories(dir)
+    discard values.MakePrivateDirectories(dir)
     const p = values.JoinPath([strings.Copy(dir), "contact-" + format.I32(index + 1) + "." + ext])
     var failure Option<values.Fault> = .None
     while true {

@@ -4950,7 +4950,7 @@ fn publishWindowFields() publishWindowData {
         autosaveId = 0
         docActions = cells.Texts()
         findIndex = -1
-        recording = cells.NewWriter()
+        recording = cells.NullWriter()
         findCase = false
         findWord = false
         doc = publish.NoDocument()

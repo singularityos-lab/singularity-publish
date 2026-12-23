@@ -247,7 +247,7 @@ fn ColorSchemeSaveCustom(cs ColorScheme) Result<bool, values.Fault> {
     for i in range(0, ColorSchemeSlots().Size(), 1) {
         kf.SetString(cs.Name(), "c" + format.I32(i), cs.Colors().At(i))
     }
-    discard values.MakeDirectories(values.DirectoryName(ColorSchemeCustomPath()))
+    discard values.MakePrivateDirectories(values.DirectoryName(ColorSchemeCustomPath()))
     const got = kf.SaveToFile(ColorSchemeCustomPath()) else fault { return .Err(fault) }
     .Ok(true)
 }

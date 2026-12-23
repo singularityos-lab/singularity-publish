@@ -168,7 +168,7 @@ fn ReviewPanelInstall(w PublishWindow) void {
     const w3 = w.Clone()
     w.DocAction("send-for-review", NewDocAct(fn() void capture($w3) {
         const dir = values.JoinPath([values.UserCacheDirectory(), "singularity-publish", "proofs"])
-        discard values.MakeDirectories(dir)
+        discard values.MakePrivateDirectories(dir)
         const path = values.JoinPath([strings.Copy(dir), w3.BaseName(i18n.TrIn("singularity-publish", "Publication")) + " " + i18n.TrIn("singularity-publish", "proof") + ".pdf"])
         var failure Option<values.Fault> = .None
         while true {

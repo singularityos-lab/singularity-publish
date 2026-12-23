@@ -589,7 +589,7 @@ fn BuildingBlocksSaveUser(pubValue Publication, items cells.List<Item>, name Str
     }
     discard x.End()
     discard x.End()
-    discard values.MakeDirectories(BuildingBlocksUserDir())
+    discard values.MakePrivateDirectories(BuildingBlocksUserDir())
     const slug = format.I64(values.RealMicros())
     const p = values.JoinPath([BuildingBlocksUserDir(), slug + ".xml"])
     const done2 = values.WriteFile(p, values.OctetsOfText(x.Finish())) else fault { return .Err(fault) }
@@ -1386,7 +1386,7 @@ fn BusinessSetsSave(info BusinessInfo) Result<bool, values.Fault> {
     for k in BusinessInfoKeys().Items() {
         kf.SetString(info.SetName(), k, info.Get(k))
     }
-    discard values.MakeDirectories(values.DirectoryName(BusinessSetsPath()))
+    discard values.MakePrivateDirectories(values.DirectoryName(BusinessSetsPath()))
     const got = kf.SaveToFile(BusinessSetsPath()) else fault { return .Err(fault) }
     .Ok(true)
 }

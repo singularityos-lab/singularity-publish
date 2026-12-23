@@ -307,7 +307,7 @@ fn MacrosUiToggleRecord(w PublishWindow) void {
         return
     }
     const script = w.Recording().Text()
-    w.SetRecording(cells.NewWriter())
+    w.SetRecording(cells.NullWriter())
     if cells.Strip(script) == "" {
         w.Toast(i18n.TrIn("singularity-publish", "Nothing was recorded"))
         return

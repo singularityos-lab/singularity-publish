@@ -335,7 +335,7 @@ fn EmailMergeWriteMessages(pubValue Publication, dir String, attachPdf bool) Res
     if ms.EmailField() == "" || !ms.Fields().Contains(ms.EmailField()) {
         return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "Choose the field that holds the email addresses.")))
     }
-    discard values.MakeDirectories(dir)
+    discard values.MakePrivateDirectories(dir)
     var n = 0
     for rec in ms.SelectedRecords().Items() {
         const to = cells.Strip(ms.Value(rec, ms.EmailField()))
@@ -385,7 +385,7 @@ fn EmailMergeMessageForPage(pubValue Publication, pageIndex i32, subject String,
     }
     const baseName = pubValue.Meta().Title() if pubValue.Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")
     const data = EmailMergeCompose(EmailMergeSender(pubValue), to, subject, html, parts, EmailMergePlainText(pubValue), pdf, EmailMergeSafe(baseName) + ".pdf")
-    discard values.MakeDirectories(dir)
+    discard values.MakePrivateDirectories(dir)
     const path = values.JoinPath([strings.Copy(dir), EmailMergeSafe(baseName) + ".eml"])
     const done = values.WriteFile(path, data) else fault { return .Err(fault) }
     discard done
