@@ -1008,7 +1008,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
         const c = self.Contents().Copy()
         if c.Size() < 0x20 return false
         const trailer = values.IntOfU32(PubLayoutR32(c, 0x1A))
-        if trailer <= 0 || trailer + 4 > c.Size() return false
+        if trailer <= 0 || trailer > c.Size() - 4 return false
         var p = trailer + 4
         var seq i64 = -1
         var part = 0
@@ -1036,7 +1036,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
                                 }
                             }
                         }
-                        if typeValue >= 0 && off > 0 && off + 4 <= c.Size() {
+                        if typeValue >= 0 && off > 0 && off <= c.Size() - 4 {
                             const r = NewPubChunkRef()
                             r.SetSeq(values.UintOfI64(seq))
                             r.SetType(typeValue)
@@ -1083,7 +1083,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
     fn ParseDocument(self, r PubChunkRef) bool {
         const c = self.Contents().Copy()
         const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
-        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+        for b in PubLayoutBlocks(c, r.Offset() + 4, values.AddI32(r.Offset(), len)).Items() {
             if b.IdValue() == 0x12 && b.VarLen() {
                 for s in PubLayoutChildren(c, b).Items() {
                     if s.IdValue() == 0x01 {
@@ -1112,7 +1112,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
         const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
         const pg = NewPubPageInfo()
         pg.SetSeq(r.Seq())
-        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+        for b in PubLayoutBlocks(c, r.Offset() + 4, values.AddI32(r.Offset(), len)).Items() {
             if b.IdValue() == 0x02 && b.VarLen() {
                 for s in PubLayoutChildren(c, b).Items() {
                     if s.Type() == 0x70 {
@@ -1147,7 +1147,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
     fn ParsePalette(self, r PubChunkRef) void {
         const c = self.Contents().Copy()
         const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
-        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+        for b in PubLayoutBlocks(c, r.Offset() + 4, values.AddI32(r.Offset(), len)).Items() {
             if b.Type() != 0xA0 continue
             for s in PubLayoutChildren(c, b).Items() {
                 if s.Type() == 0x88 {
@@ -1173,7 +1173,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
         const s = NewPubShapeInfo()
         s.SetSeq(r.Seq())
         s.SetChunkType(r.Type())
-        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+        for b in PubLayoutBlocks(c, r.Offset() + 4, values.AddI32(r.Offset(), len)).Items() {
             const subject = b.IdValue()
             if subject == 0x27 {
                 s.SetTextId(values.IntOfU32(b.Data()))
@@ -1206,7 +1206,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
         }
         if s.ChunkType() == 0x10 && s.RowcolOff() > 0 && s.Rows() > 0 && s.Cols() > 0 && s.Rows() < 1000 && s.Cols() < 1000 {
             const alen = values.IntOfU32(PubLayoutR32(c, s.RowcolOff()))
-            for b2 in PubLayoutBlocks(c, s.RowcolOff() + 4, s.RowcolOff() + alen).Items() {
+            for b2 in PubLayoutBlocks(c, s.RowcolOff() + 4, values.AddI32(s.RowcolOff(), alen)).Items() {
                 if b2.IdValue() != 0 || !b2.VarLen() continue
                 for sb in PubLayoutChildren(c, b2).Items() {
                     if sb.IdValue() != 0x02 continue
@@ -1226,7 +1226,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
     fn ParseCells(self, r PubChunkRef, s PubShapeInfo) void {
         const c = self.Contents().Copy()
         const len = values.IntOfU32(PubLayoutR32(c, r.Offset()))
-        for b in PubLayoutBlocks(c, r.Offset() + 4, r.Offset() + len).Items() {
+        for b in PubLayoutBlocks(c, r.Offset() + 4, values.AddI32(r.Offset(), len)).Items() {
             if b.IdValue() != 0x02 || !b.VarLen() continue
             for item in PubLayoutChildren(c, b).Items() {
                 if item.IdValue() != 0 || !item.VarLen() continue
@@ -1256,7 +1256,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
     fn CharStyle(self, d values.Octets, p i32) PubCharStyle {
         const st = NewPubCharStyle()
         const len = values.IntOfU32(PubLayoutR32(d, p))
-        for b in PubLayoutBlocks(d, p + 4, p + len).Items() {
+        for b in PubLayoutBlocks(d, p + 4, values.AddI32(p, len)).Items() {
             const subject = b.IdValue()
             if subject == 0x02 {
                 st.SetBold(1)
@@ -1327,7 +1327,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
     fn ParaStyle(self, d values.Octets, p i32) PubParaStyle {
         const st = NewPubParaStyle()
         const len = values.IntOfU32(PubLayoutR32(d, p))
-        for b in PubLayoutBlocks(d, p + 4, p + len).Items() {
+        for b in PubLayoutBlocks(d, p + 4, values.AddI32(p, len)).Items() {
             const subject = b.IdValue()
             if subject == 0x04 {
                 while true {
@@ -1439,11 +1439,11 @@ struct PubLayout implements cells.Handle<PubLayout> {
         const refs = cells.Handles<QRef>()
         const seen = cells.IntSet()
         var lo = 0x18
-        while lo >= 0 && lo + 8 <= q.Size() && !seen.Has(lo) && refs.Size() < 10000 {
+        while lo >= 0 && values.AddI32(lo, 8) <= q.Size() && !seen.Has(lo) && refs.Size() < 10000 {
             discard seen.Add(lo)
-            const n = i32.From(PubLayoutR16(q, lo + 2))
-            const next = PubLayoutR32(q, lo + 4)
-            var p = lo + 8
+            const n = i32.From(PubLayoutR16(q, values.AddI32(lo, 2)))
+            const next = PubLayoutR32(q, values.AddI32(lo, 4))
+            var p = values.AddI32(lo, 8)
             var i = 0
             while i < n && p + 24 <= q.Size() {
                 const r = NewQRef()
@@ -1479,7 +1479,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
             if name == "TEXT" { text = r.Clone() }
             if name == "STRS" {
                 const n = PubLayoutR32(q, o)
-                var s = o + 4 + values.IntOfU32(PubLayoutR32(q, o + 4))
+                var s = values.AddI32(o + 4, values.IntOfU32(PubLayoutR32(q, o + 4)))
                 var j u32 = 0
                 while j < n && s + 4 <= q.Size() && j < 100000 {
                     lengths.Add(values.IntOfU32(PubLayoutR32(q, s)))
@@ -1502,12 +1502,12 @@ struct PubLayout implements cells.Handle<PubLayout> {
                 while j < n && s + 4 <= q.Size() && j < 10000 {
                     const l = values.IntOfU32(PubLayoutR32(q, s))
                     var v u32 = 0
-                    for b in PubLayoutBlocks(q, s + 4, s + l).Items() {
+                    for b in PubLayoutBlocks(q, s + 4, values.AddI32(s, l)).Items() {
                         if b.IdValue() == 1 { v = b.Data() }
                     }
                     self.TextColors().Add(v)
                     if l <= 0 break
-                    s += l
+                    s = values.AddI32(s, l)
                     j += 1
                 }
             }
@@ -1532,7 +1532,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
                 if stsh == 2 {
                     const n = tableSize(PubLayoutR32(q, o + 4))
                     for j in range(0, n, 1) {
-                        const so = o + 20 + values.IntOfU32(PubLayoutR32(q, o + 20 + 4 * j)) + 2
+                        const so = values.AddI32(o + 22, values.IntOfU32(PubLayoutR32(q, o + 20 + 4 * j)))
                         if so < 0 || so >= q.Size() continue
                         if j % 2 == 0 {
                             self.DefaultChars().Add(self.CharStyle(q, so))
@@ -1560,7 +1560,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
                 var j = 0
                 while values.UintOfI32(j) < n && o + 12 + 4 * j + 4 <= q.Size() && j < 100000 {
                     var v = values.IntOfU32(PubLayoutR32(q, o + 12 + 4 * j))
-                    if values.UintOfI32(j) != values.SubU32(n, 1) { v += 2 }
+                    if values.UintOfI32(j) != values.SubU32(n, 1) { v = values.AddI32(v, 2) }
                     ends.Add(v)
                     j += 1
                 }
@@ -1583,14 +1583,14 @@ struct PubLayout implements cells.Handle<PubLayout> {
                 pos += 2
                 bytes += 2
                 PubLayoutAppendChar(cur, u)
-                if si < spanEnds.Size() && bytes >= spanEnds.At(si) - text.Offset() {
+                if si < spanEnds.Size() && bytes >= values.SubI32(spanEnds.At(si), text.Offset()) {
                     if cur.Len() > 0 {
                         spans.Add(NewPubSpan(cur.Text(), spanStyles.At(si)))
                     }
                     cur.Truncate(0)
                     si += 1
                 }
-                if pi < paraEnds.Size() && bytes >= paraEnds.At(pi) - text.Offset() {
+                if pi < paraEnds.Size() && bytes >= values.SubI32(paraEnds.At(pi), text.Offset()) {
                     if cur.Len() > 0 {
                         spans.Add(NewPubSpan(cur.Text(), spanStyles.At(si) if si < spanStyles.Size() else NewPubCharStyle()))
                     }
@@ -1822,9 +1822,9 @@ struct PubLayout implements cells.Handle<PubLayout> {
             for id in cids.Items() {
                 const l = values.ValueOr<u32>(m.Get(id), 0)
                 if l == 0 continue
-                if p + 6 > r.Body() + r.Len() break
+                if values.AddI32(p, 6) > r.Body() + r.Len() break
                 complexAt.Set(id, p)
-                p += values.IntOfU32(l)
+                p = values.AddI32(p, values.IntOfU32(l))
             }
         }
         return m
@@ -2090,22 +2090,22 @@ struct PubLayout implements cells.Handle<PubLayout> {
             if ch == 0 {
                 ch = 1
             }
-            const sx = values.RealOfI64(abs.Xe - abs.Xs) / values.RealOfI64(cw)
-            const sy = values.RealOfI64(abs.Ye - abs.Ys) / values.RealOfI64(ch)
+            const sx = values.RealOfI64(values.SubI64(abs.Xe, abs.Xs)) / values.RealOfI64(cw)
+            const sy = values.RealOfI64(values.SubI64(abs.Ye, abs.Ys)) / values.RealOfI64(ch)
             a.Xs = values.LongOfF64(values.RealOfI64(i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), anchor.Body()))) - thisSys.Xs) * sx + values.RealOfI64(abs.Xs))
             a.Ys = values.LongOfF64(values.RealOfI64(i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), anchor.Body() + 4))) - thisSys.Ys) * sy + values.RealOfI64(abs.Ys))
             a.Xe = values.LongOfF64(values.RealOfI64(i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), anchor.Body() + 8))) - thisSys.Xs) * sx + values.RealOfI64(abs.Xs))
             a.Ye = values.LongOfF64(values.RealOfI64(i64.From(values.IntOfU32(PubLayoutR32(self.Escher(), anchor.Body() + 12))) - thisSys.Ys) * sy + values.RealOfI64(abs.Ys))
         }
         if rot90 {
-            const w0 = a.Xe - a.Xs
-            const h0 = a.Ye - a.Ys
-            const cx = a.Xs + w0 / 2
-            const cy = a.Ys + h0 / 2
-            a.Xs = cx - h0 / 2
-            a.Ys = cy - w0 / 2
-            a.Xe = a.Xs + h0
-            a.Ye = a.Ys + w0
+            const w0 = values.SubI64(a.Xe, a.Xs)
+            const h0 = values.SubI64(a.Ye, a.Ys)
+            const cx = values.AddI64(a.Xs, w0 / 2)
+            const cy = values.AddI64(a.Ys, h0 / 2)
+            a.Xs = values.SubI64(cx, h0 / 2)
+            a.Ys = values.SubI64(cy, w0 / 2)
+            a.Xe = values.AddI64(a.Xs, h0)
+            a.Ye = values.AddI64(a.Ys, w0)
         }
         if defines {
             abs = a
@@ -2113,8 +2113,8 @@ struct PubLayout implements cells.Handle<PubLayout> {
         if leader return NoItem()
         var x = values.RealOfI64(a.Xs) / PubLayoutEmuPt() + self.Width() / 2.0
         var y = values.RealOfI64(a.Ys) / PubLayoutEmuPt() + self.Height() / 2.0
-        var w = values.RealOfI64(a.Xe - a.Xs) / PubLayoutEmuPt()
-        var h = values.RealOfI64(a.Ye - a.Ys) / PubLayoutEmuPt()
+        var w = values.RealOfI64(values.SubI64(a.Xe, a.Xs)) / PubLayoutEmuPt()
+        var h = values.RealOfI64(values.SubI64(a.Ye, a.Ys)) / PubLayoutEmuPt()
         if w < 0.0 {
             x += w
             w = -w
@@ -2357,7 +2357,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
         var gb2 = gb
         const list = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
         const n = i32.From(PubLayoutR16(self.Escher(), p))
-        var es = i32.From(PubLayoutR16(self.Escher(), p + 4))
+        var es = i32.From(PubLayoutR16(self.Escher(), values.AddI32(p, 4)))
         if es == 0xFFF0 {
             es = 4
         }
@@ -2496,7 +2496,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
             if l.List() {
                 if l.Bullet() != 0 {
                     f.SetListType(1)
-                    f.SetBullet(.Some(format.U32(l.Bullet())))
+                    f.SetBullet(.Some(cells.CharText(l.Bullet())))
                 } else {
                     f.SetListType(2)
                     if l.NumberStart() > 0 {
@@ -2636,8 +2636,8 @@ struct PubLayout implements cells.Handle<PubLayout> {
         }
         for ci in cellsValue.Items() {
             if ci.R0() < 0 || ci.C0() < 0 || ci.R0() >= si.Rows() || ci.C0() >= si.Cols() continue
-            const rs = numeric.MaxInt(1, numeric.MinInt(si.Rows(), ci.R1() + 1) - ci.R0())
-            const cs = numeric.MaxInt(1, numeric.MinInt(si.Cols(), ci.C1() + 1) - ci.C0())
+            const rs = numeric.MaxInt(1, values.SubI32(numeric.MinInt(si.Rows(), values.AddI32(ci.R1(), 1)), ci.R0()))
+            const cs = numeric.MaxInt(1, values.SubI32(numeric.MinInt(si.Cols(), values.AddI32(ci.C1(), 1)), ci.C0()))
             if rs > 1 || cs > 1 {
                 tb.Cells().At(ci.R0()).At(ci.C0()).SetRowSpan(rs)
                 tb.Cells().At(ci.R0()).At(ci.C0()).SetColSpan(cs)
@@ -2738,12 +2738,12 @@ fn NewPubLayout(contents values.Octets, quill values.Octets) PubLayout {
 fn PubLayoutEmuPt() f64 { 12700.0 }
 
 fn PubLayoutR16(d values.Octets, o i32) u16 {
-    if o < 0 || o + 2 > d.Size() return 0
+    if o < 0 || o > d.Size() - 2 return 0
     return values.UshortOfU32(u32.From(d.At(o)) | (u32.From(d.At(o + 1)) << 8))
 }
 
 fn PubLayoutR32(d values.Octets, o i32) u32 {
-    if o < 0 || o + 4 > d.Size() return 0
+    if o < 0 || o > d.Size() - 4 return 0
     return ((u32.From(d.At(o)) | (u32.From(d.At(o + 1)) << 8)) | (u32.From(d.At(o + 2)) << 16)) | (u32.From(d.At(o + 3)) << 24)
 }
 
@@ -2766,8 +2766,8 @@ fn PubLayoutBlockLength(typeValue i32) i32 {
 
 fn PubLayoutBlock(d values.Octets, p i32) PubBlock {
     const b = NewPubBlock()
-    b.SetIdValue(i32.From(d.At(p)) if p < d.Size() else 0)
-    b.SetType(i32.From(d.At(p + 1)) if p + 1 < d.Size() else 0)
+    b.SetIdValue(i32.From(d.At(p)) if p >= 0 && p < d.Size() else 0)
+    b.SetType(i32.From(d.At(p + 1)) if p >= 0 && p + 1 < d.Size() else 0)
     b.SetDataOff(p + 2)
     const len = PubLayoutBlockLength(b.Type())
     if len < 0 {

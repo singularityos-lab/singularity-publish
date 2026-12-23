@@ -573,6 +573,7 @@ fn PubReaderDecodeUtf16(d values.Octets, off u32, len u32) String {
             i = values.AddU32(i, 2)
             continue
         }
+        if u == 0 return sb.Text()
         sb.AppendChar(u)
         i = values.AddU32(i, 2)
     }

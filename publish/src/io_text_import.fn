@@ -424,6 +424,7 @@ fn TextImportDecodeText(data values.Octets) String {
                 i += 2
                 continue
             }
+            if u == 0 return sb.Text()
             sb.AppendChar(u)
             i += 2
         }
@@ -436,6 +437,7 @@ fn TextImportDecodeText(data values.Octets) String {
     if values.IsUtf8(s) return s
     const sb = cells.NewWriter()
     for b in data.Items() {
+        if b == 0 return sb.Text()
         sb.AppendChar(TextImportCp1252(b))
     }
     return sb.Text()
