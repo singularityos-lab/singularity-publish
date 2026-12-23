@@ -1,12 +1,12 @@
 package main
 
+import publish
 import sinty
 import sinty.appcore
 import sinty.cells
 import sinty.drawing
 import sinty.fibers
 import sinty.platform
-import sinty.publish
 import sinty.values
 import sit
 import std.format
@@ -22,7 +22,7 @@ fn uiReset(win PublishWindow) void {
 }
 
 fn uiAct(win PublishWindow, name String, param appcore.Variant) void {
-    discard win.base().Window.ActivateActionVariant("win." + name, param.Clone())
+    discard win.base().Window.ActivateActionVariant("win." + name, appcore.PlainVariant(param))
     uiPump()
 }
 
@@ -305,7 +305,7 @@ fn uiRunAll(app PublishApp) void {
     uiTestSaveReopen(win, dir)
     win.Doc().SetModified(false)
     win.base().Window.Destroy()
-    discard values.RemoveDirectory(dir)
+    discard values.RemoveFile(dir)
 }
 
 test "ui on a private display named by PUBLISH_UI_TEST_DISPLAY" {
@@ -319,7 +319,7 @@ test "ui on a private display named by PUBLISH_UI_TEST_DISPLAY" {
         fibers.Start(fn() void capture($running) {
             fibers.Sleep(500)
             uiRunAll(running)
-            running.base().Quit()
+            running.base().Native.Quit()
         })
         publishState { app = app }
     })

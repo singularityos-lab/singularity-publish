@@ -1,10 +1,10 @@
 package main
 
+import publish
 import sinty.cells
 import sinty.fibers
 import sinty.numeric
 import sinty.printing
-import sinty.publish
 import sinty.values
 import std.format
 
@@ -37,20 +37,9 @@ fn printRunPaginate(src PublishPrintSource, f printing.PageFormat) i32 {
     const loop2 = loop.Clone()
     fibers.Start(fn() void capture($src2, $f2, $n2, $loop2) {
         const outcome = src2.Paginate(f2)
-        var failure Option<values.Fault> = .None
-        while true {
-            const got = outcome else fault {
-                failure = .Some(fault)
-                break
-            }
-            n2.Set(got)
-            break
-        }
-        match failure {
-            Some(e): {
-                panic("paginate failed: " + e.Message)
-            }
-            None: {}
+        match outcome {
+            Ok(got): { n2.Set(got) }
+            Err(fault): { panic("paginate failed: " + fault.Message) }
         }
         loop2.Quit()
     })

@@ -1,10 +1,10 @@
 package main
 
+import publish
 import sinty.assets
 import sinty.cells
 import sinty.drawing
 import sinty.numeric
-import sinty.publish
 import sinty.shapes
 import sinty.values
 import sit
@@ -30,8 +30,7 @@ fn vectorRedAt(p publish.Publication, it publish.Item, x i32, y i32) u8 {
     const r = publish.NewRenderer(p, publish.NoLayoutCache())
     r.Opts().SetPrint(true)
     r.DrawItem(cr, it, false, 0)
-    const d = PixelBytes(surf)
-    return d.At(y * (surf.Width() * 4) + x * 4 + 1)
+    return values.ByteOfU32(surf.At(x, y) >> 8)
 }
 
 fn vectorTestPathfinder() void {
@@ -118,7 +117,6 @@ fn vectorTestSuiteLibrary() void {
             failure = .Some(fault)
             break
         }
-        discard lib.Save()
         const other = assets.NewAssetLibrary(values.JoinPath([strings.Copy(dir), "assets.json"]))
         values.Assert(other.List(.Some("color"), .None).Size() == 1 && other.List(.Some("paragraph-style"), .None).Size() == 1 && other.List(.Some("block"), .None).Size() == 1)
         const q = publish.PublicationCreate(publish.NoDocSettings(), 1)
