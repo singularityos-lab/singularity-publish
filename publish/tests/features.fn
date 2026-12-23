@@ -1126,6 +1126,9 @@ fn featuresTestThesaurus() void {
     featuresWriteLatin(values.JoinPath([strings.Copy(dir), "hyph_it_IT.dic"]), "ISO8859-1\nLEFTHYPHENMIN 2\nRIGHTHYPHENMIN 2\n1tà\n")
     const dictionary = HyphenatorLoadFile("it_IT", values.JoinPath([strings.Copy(dir), "hyph_it_IT.dic"])) else fault { panic(fault.Message) }
     values.Assert(dictionary.Hyphenate("bontà", "-") == "bon-tà")
+    featuresWriteLatin(values.JoinPath([strings.Copy(dir), "hyph_xx.dic"]), "")
+    const blank = HyphenatorLoadFile("xx", values.JoinPath([strings.Copy(dir), "hyph_xx.dic"])) else fault { panic(fault.Message) }
+    values.Assert(blank.Hyphenate("notation", "-") == "notation")
 }
 
 fn featuresWriteLatin(path String, content String) void {

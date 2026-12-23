@@ -198,6 +198,7 @@ struct Hyphenator implements cells.Handle<Hyphenator> {
                     continue
                 }
                 for k in range(0, cells.Length(cells.OrEmpty(v)), 1) {
+                    if s + k > len break
                     const d = i32.From(values.SmallOfU8(cells.ByteAt(cells.OrEmpty(v), k))) - 48
                     if d > levels.At(s + k) {
                         levels.Set(s + k, d)
@@ -376,7 +377,8 @@ fn HyphenatorLoadFile(lang String, path String) Result<Hyphenator, values.Fault>
     h.SetSource(strings.Copy(path))
     const libhyphen = strings.EndsWith(path, ".dic")
     if libhyphen {
-        const first = values.Up(cells.Strip(cells.Split(cells.OrEmpty(text), "\n", 0).At(0)))
+        const lines = cells.Split(cells.OrEmpty(text), "\n", 0)
+        const first = values.Up(cells.Strip(lines.At(0))) if lines.Size() > 0 else ""
         if first != "UTF-8" && first != "UTF8" {
             var failure Option<values.Fault> = .None
             while true {

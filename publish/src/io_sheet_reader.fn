@@ -174,7 +174,7 @@ fn SheetReaderColumnIndex(cellRef String) i32 {
             }
         }
     }
-    return colValue - 1
+    return values.SubI32(colValue, 1)
 }
 
 fn SheetReaderIsDateFormat(id i32, code Option<String>) bool {
@@ -261,7 +261,7 @@ fn SheetReaderXlsxRows(zip ZipReader, sheet i32) Result<cells.List<cells.List<St
     }
     const targetSheet = sheets.At(numeric.ClampInt(sheet, 0, sheets.Size() - 1))
     const rid = cells.Or(XmlInAttrAny(targetSheet, "id"), "")
-    var target = "worksheets/sheet" + format.I32(sheet + 1) + ".xml"
+    var target = "worksheets/sheet" + format.I32(values.AddI32(sheet, 1)) + ".xml"
     const got3 = zip.ReadText("xl/_rels/workbook.xml.rels") else fault { return .Err(fault) }
     const rels = cells.CopyOption(got3)
     if !rels.IsNone() {
@@ -309,7 +309,7 @@ fn SheetReaderXlsxRows(zip ZipReader, sheet i32) Result<cells.List<cells.List<St
     const data = XmlInChild(d.Root(), "sheetData")
     var nextRow = 0
     for rn in XmlInElements(data, .Some("row")).Items() {
-        const rnum = XmlInIntAttr(rn, "r", nextRow + 1) - 1
+        const rnum = values.SubI32(XmlInIntAttr(rn, "r", values.AddI32(nextRow, 1)), 1)
         while rows.Size() < rnum && rows.Size() < 100000 {
             rows.Add(cells.Texts())
         }
@@ -348,10 +348,10 @@ fn SheetReaderXlsxRows(zip ZipReader, sheet i32) Result<cells.List<cells.List<St
                 }
             }
             row.Add(cells.OrEmpty(text))
-            nextCol = colValue + 1
+            nextCol = values.AddI32(colValue, 1)
         }
         rows.Add(row.Clone())
-        nextRow = rnum + 1
+        nextRow = values.AddI32(rnum, 1)
     }
     return .Ok(rows)
 }
