@@ -890,7 +890,8 @@ struct Exporter implements cells.Handle<Exporter> {
             }
             cr.Stroke()
         }
-        const layout = typeset.NewParagraph(TextEngineContext())
+        const layout = typeset.NewParagraph(false)
+        layout.FollowText()
         const fd = drawing.NewFontSpec()
         fd.SetFamily("Inter")
         fd.SetAbsoluteSize(6.5 * f64.From(1024))
@@ -1018,7 +1019,8 @@ struct Exporter implements cells.Handle<Exporter> {
     }
 
     fn DrawPageInfo(self, cr sit.Canvas, trim Rect, page i32) void {
-        const layout = typeset.NewParagraph(TextEngineContext())
+        const layout = typeset.NewParagraph(false)
+        layout.FollowText()
         const fd = drawing.NewFontSpec()
         fd.SetFamily("Inter")
         fd.SetAbsoluteSize(f64.From(6 * 1024))

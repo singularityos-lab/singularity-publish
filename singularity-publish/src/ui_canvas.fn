@@ -1908,7 +1908,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 
     fn DrawHidden(self, cr sit.Canvas, groups cells.List<LineGroup>) void {
-        const layout = typeset.NewParagraph(publish.TextEngineContext())
+        const layout = typeset.NewParagraph(false)
+        layout.FollowText()
         const fd = drawing.NewFontSpec()
         fd.SetFamily("Inter")
         cr.SetSourceRgba(0.2, 0.45, 0.95, 0.85)

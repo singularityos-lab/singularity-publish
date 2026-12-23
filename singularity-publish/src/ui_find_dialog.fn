@@ -231,7 +231,6 @@ struct FindDialog implements cells.Handle<FindDialog> {
                     const e = raised.Clone()
                     self.Status().SetLabel(i18n.Fill1(i18n.TrIn("singularity-publish", "The expression is not valid: %s"), e.Message))
                     return cells.NullList<publish.FindMatch>()
-                } else {
                 }
             }
             None: {}
@@ -321,7 +320,6 @@ struct FindDialog implements cells.Handle<FindDialog> {
                     if raised.Matches("GLib.RegexError") {
                         const e = raised.Clone()
                         err2.Set(strings.Copy(e.Message))
-                    } else {
                     }
                 }
                 None: {}

@@ -913,7 +913,8 @@ fn FxRenderTextEffectsOver(r Renderer, cr sit.Canvas, l LaidLine, x f64, f CharF
 }
 
 fn FxRenderWordartLayout(wa WordArtItem) typeset.Paragraph {
-    const layout = typeset.NewParagraph(TextEngineContext())
+    const layout = typeset.NewParagraph(false)
+    layout.FollowText()
     const fd = drawing.NewFontSpec()
     fd.SetFamily(wa.Font())
     fd.SetAbsoluteSize(f64.From(100 * 1024))

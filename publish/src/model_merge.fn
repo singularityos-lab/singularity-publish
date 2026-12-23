@@ -490,14 +490,6 @@ fn VCardReaderScan(dir String, files cells.List<String>, depth i32) void {
         }
         break
     }
-    match failure {
-        Some(raised): {
-            if raised.Matches("GLib.FileError") {
-            } else {
-            }
-        }
-        None: {}
-    }
 }
 
 fn VCardReaderLoadContacts(dirs cells.List<String>, photoDir String) DataTable {

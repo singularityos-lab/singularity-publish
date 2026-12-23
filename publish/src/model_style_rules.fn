@@ -370,7 +370,6 @@ fn StyleRulesCompile(pattern String) platform.Regex {
             if raised.Matches("GLib.RegexError") {
                 const e = raised.Clone()
                 r = platform.NoRegex()
-            } else {
             }
         }
         None: {}
@@ -445,7 +444,6 @@ fn StyleRulesOverlays(pubValue Publication, style String, text String, from i32)
                     if raised.Matches("GLib.RegexError") {
                         const e = raised.Clone()
                         break
-                    } else {
                     }
                 }
                 None: {}

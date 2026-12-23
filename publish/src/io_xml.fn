@@ -46,8 +46,6 @@ fn NewXmlIn() XmlIn {
 fn XmlInParse(text String) Result<xmldoc.Document, values.Fault> {
     const doc = xmldoc.Parse(text, (xmldoc.NoNet() | xmldoc.Huge()) | xmldoc.NoBlanks())
     if doc.IsNull() || doc.Root().IsNull() {
-        if !doc.IsNull() {
-        }
         return .Err(values.NewFault("Singularity.Apps.Publish.FormatError.INVALID", i18n.TrIn("singularity-publish", "The document contains malformed XML.")))
     }
     return .Ok(doc)

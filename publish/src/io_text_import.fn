@@ -1155,8 +1155,6 @@ fn TextImportReadOdt(zip ZipReader) Result<ImportedText, values.Fault> {
     if !body.IsNull() {
         TextImportOdtBlock(ctx, body, 0, 0)
     }
-    if !sd.IsNull() {
-    }
     if t.Paragraphs().Size() == 0 {
         t.Paragraphs().Add(NewParagraphWithText("", StyleSheetBasic()))
     }

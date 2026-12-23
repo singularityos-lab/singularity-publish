@@ -202,7 +202,6 @@ fn indesignTestGrepFindReplace() void {
             if raised.Matches("GLib.RegexError") {
                 const e = raised.Clone()
                 panic(e.Message)
-            } else {
             }
         }
         None: {}
@@ -224,7 +223,6 @@ fn indesignTestGrepFindReplace() void {
             if raised.Matches("GLib.RegexError") {
                 const e = raised.Clone()
                 failed = true
-            } else {
             }
         }
         None: {}
@@ -1139,7 +1137,7 @@ fn indesignInkWidth(font String, variations Option<String>) f64 {
     f.SetFont(.Some(strings.Copy(font)))
     f.SetSize(40.0)
     f.SetVariations(cells.CopyOption(variations))
-    const layout = typeset.NewParagraph(TextEngineContext())
+    const layout = typeset.NewParagraph(false)
     layout.SetFont(TextEngineFontDesc(f, 1.0))
     layout.SetText("Harbour")
     var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }

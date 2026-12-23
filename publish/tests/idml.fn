@@ -59,7 +59,6 @@ fn idmlCollect(baseDir String, rel String, files cells.List<String>) void {
             if raised.Matches("GLib.FileError") {
                 const e = raised.Clone()
                 panic("cannot read fixture: " + e.Message)
-            } else {
             }
         }
         None: {}

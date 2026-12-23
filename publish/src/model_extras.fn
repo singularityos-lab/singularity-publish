@@ -967,7 +967,6 @@ struct Thesaurus implements cells.Handle<Thesaurus> {
                 if raised.Matches("GLib.ConvertError") {
                     const e = raised.Clone()
                     return values.ValidText(s)
-                } else {
                 }
             }
             None: {}
@@ -1142,14 +1141,6 @@ fn ThesaurusLanguages() cells.List<String> {
             }
             break
         }
-        match failure {
-            Some(raised): {
-                if raised.Matches("GLib.FileError") {
-                } else {
-                }
-            }
-            None: {}
-        }
     }
     l.Sort(strings.Compare)
     return l
@@ -1204,14 +1195,6 @@ fn ThesaurusForLanguage(lang String) Thesaurus {
         }
         if failureContinue {
             continue
-        }
-        match failure {
-            Some(raised): {
-                if raised.Matches("GLib.FileError") {
-                } else {
-                }
-            }
-            None: {}
         }
     }
     return NoThesaurus()

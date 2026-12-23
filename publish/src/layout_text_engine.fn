@@ -2509,35 +2509,13 @@ fn NewTextEngine(pubValue Publication) TextEngine {
     made
 }
 
-@threadlocal
-var textEngineSharedContextKept bool = false
-
-fn TextEngineSharedContext() bool { textEngineSharedContextKept.With(fn(value bool) bool { value }) }
-
-fn SetTextEngineSharedContext(fresh bool) void {
-    textEngineSharedContextKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
-}
-
-@threadlocal
-var textEngineRtlContextKept bool = false
-
-fn TextEngineRtlContext() bool { textEngineRtlContextKept.With(fn(value bool) bool { value }) }
-
-fn SetTextEngineRtlContext(fresh bool) void {
-    textEngineRtlContextKept.Edit(fn(&value bool) void capture(fresh) { value = fresh })
-}
-
-fn TextEngineContextRtl() bool { true }
-
 fn TextEngineParaLayout(b ParaBuild) typeset.Paragraph {
     const rtl = b.Pf().Direction() == 1
-    const l = typeset.NewParagraph(TextEngineContextRtl() if rtl else TextEngineContext())
-    if rtl {
-    }
+    const l = typeset.NewParagraph(rtl)
+    if !rtl { l.FollowText() }
     return l
 }
 
-fn TextEngineContext() bool { false }
 
 fn TextEngineFontDesc(f CharFormat, scale f64) drawing.FontSpec {
     const d = drawing.NewFontSpec()

@@ -920,7 +920,8 @@ fn PrepressExportSelectedPlates(pubValue Publication, opts ExportOptions) cells.
 }
 
 fn PrepressExportDrawPlateLabel(cr sit.Canvas, sh Sheet, label String) void {
-    const layout = typeset.NewParagraph(TextEngineContext())
+    const layout = typeset.NewParagraph(false)
+    layout.FollowText()
     const fd = drawing.NewFontSpec()
     fd.SetFamily("Inter")
     fd.SetAbsoluteSize(f64.From(7 * 1024))

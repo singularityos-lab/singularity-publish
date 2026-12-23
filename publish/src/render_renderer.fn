@@ -1467,7 +1467,8 @@ struct Renderer implements cells.Handle<Renderer> {
     }
 
     fn DrawLeader(self, cr sit.Canvas, l LaidLine, ld Leader) void {
-        const layout = typeset.NewParagraph(TextEngineContext())
+        const layout = typeset.NewParagraph(false)
+        layout.FollowText()
         layout.SetFont(TextEngineFontDesc(ld.Fmt(), 1.0))
         layout.SetText(ld.Text())
         var w = 0
