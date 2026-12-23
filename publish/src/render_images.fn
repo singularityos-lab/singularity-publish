@@ -376,8 +376,8 @@ struct ImageStore implements cells.Handle<ImageStore> {
                 }
             }
             if maxx < 0 {
-                list.Add(0.0)
-                list.Add(0.0)
+                list.Add(values.Gap())
+                list.Add(values.Gap())
             } else {
                 const lx0 = numeric.Clamp(pl.Ox() + f64.From(minx) * pl.Sx(), 0.0, f.Base.W())
                 const lx1 = numeric.Clamp(pl.Ox() + f64.From(maxx + 1) * pl.Sx(), 0.0, f.Base.W())

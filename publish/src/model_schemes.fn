@@ -437,9 +437,7 @@ fn FontSchemeFind(name String) FontScheme {
 fn FontSchemeHasFont(family String) bool {
     if FontSchemeInstalled().IsNull() {
         SetFontSchemeInstalled(cells.TextSet())
-        const fm = 0
-        var fams = cells.NullList<String>()
-        fams = typeset.Families()
+        const fams = typeset.Families()
         for f in fams.Items() {
             discard FontSchemeInstalled().Add(values.Down(f))
         }

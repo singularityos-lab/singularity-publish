@@ -57,10 +57,6 @@ struct SwatchButton implements cells.Handle<SwatchButton> {
 
     fn ForgetChosen(self, id u64) void { cells.Read(self.cell, fn(data swatchButtonData) cells.Signal<String> { data.chosenEvent.Clone() }).Disconnect(id) }
 
-    fn DisconnectHandler(self, id u64) void {
-        cells.Read(self.cell, fn(data swatchButtonData) cells.Signal<String> { data.chosenEvent.Clone() }).Disconnect(id)
-    }
-
     fn Describe(self, s String) String {
         if s == publish.ColorRefNone() return i18n.TrIn("singularity-publish", "No Colour")
         if publish.ColorRefIsSwatch(s) {
@@ -2211,9 +2207,7 @@ fn NewInspector(win PublishWindow) Inspector {
 }
 
 fn InspectorFontFamilies() cells.List<String> {
-    const fm = 0
-    var fams = cells.NullList<String>()
-    fams = typeset.Families()
+    const fams = typeset.Families()
     const names = cells.Texts()
     for f in fams.Items() {
         names.Add(strings.Copy(f))

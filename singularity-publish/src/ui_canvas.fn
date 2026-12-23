@@ -780,18 +780,6 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
 
     fn ForgetPagePointer(self, id u64) void { cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<pageCanvasPagePointer> { data.pagePointerEvent.Clone() }).Disconnect(id) }
 
-    fn DisconnectHandler(self, id u64) void {
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<bool> { data.editedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<bool> { data.textChangedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<bool> { data.pageChangedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<pageCanvasContextRequested> { data.contextRequestedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<bool> { data.toolChangedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<publish.Item> { data.itemDoubleClickedEvent.Clone() }).Disconnect(id)
-        cells.Read(self.cell, fn(data pageCanvasData) cells.Signal<pageCanvasPagePointer> { data.pagePointerEvent.Clone() }).Disconnect(id)
-    }
-
     fn Hadjustment(self) sit.Adjustment {
         return values.Must(self.Hadj())
     }

@@ -1204,11 +1204,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
                     if !rows.IsNull() {
                         o.SetRows(cells.Reals())
                         for v in rows.Items() {
-                            if values.IsGap(v) {
-                                o.Rows().Add(0.0)
-                            } else {
-                                o.Rows().Add(v - f.Base.X())
-                            }
+                            o.Rows().Add(values.Gap() if values.IsGap(v) else v - f.Base.X())
                         }
                         o.SetRowY0(y0 - f.Base.Y())
                         o.SetRowStep(step)

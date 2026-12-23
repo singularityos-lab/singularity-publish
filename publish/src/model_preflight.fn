@@ -609,9 +609,7 @@ fn NewPreflight(pubValue Publication) Preflight {
 }
 
 fn PreflightSystemHasFont(family String) bool {
-    const fm = 0
-    var fams = cells.NullList<String>()
-    fams = typeset.Families()
+    const fams = typeset.Families()
     const want = values.Down(family)
     for f in fams.Items() {
         if values.Down(f) == want return true
