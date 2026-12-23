@@ -345,13 +345,13 @@ struct Preflight implements cells.Handle<Preflight> {
         for s in self.Pub().Stories().Values().Items() {
             const frames = self.Pub().ThreadFrames(s.IdValue())
             if frames.Size() == 0 continue
-            const r = self.Pub().FindItem(frames.At(0).base.IdValue())
+            const r = self.Pub().FindItem(frames.At(0).Base.IdValue())
             if !r.IsNull() && !r.Master().IsNull() continue
             const res = cache.Story(s.IdValue())
             if res.Overset() {
                 const last = frames.At(frames.Size() - 1)
                 const page = cache.GetEngine().PageOfFrame(last)
-                self.Add(Severity.Error, IssueKind.Overset, i18n.Fill1(i18n.TrNIn("singularity-publish", "Overset text: %d character does not fit", "Overset text: %d characters do not fit", res.OversetChars()), format.I32(res.OversetChars())), page, last.base.IdValue())
+                self.Add(Severity.Error, IssueKind.Overset, i18n.Fill1(i18n.TrNIn("singularity-publish", "Overset text: %d character does not fit", "Overset text: %d characters do not fit", res.OversetChars()), format.I32(res.OversetChars())), page, last.Base.IdValue())
             }
         }
         for m in self.Pub().Masters().Items() {
@@ -442,7 +442,7 @@ struct Preflight implements cells.Handle<Preflight> {
                 const tac = PreflightImageInk(inf, cm2)
                 if tac > p2.InkLimit() + 0.5 {
                     const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded image")
-                    owner.Add(Severity.Warning, IssueKind.InkLimit, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" reaches %d%% total ink, over the %d%% limit"), name, format.I32(values.IntOfF64(numeric.Round(tac))), format.I32(values.IntOfF64(p2.InkLimit()))), page, im.base.IdValue())
+                    owner.Add(Severity.Warning, IssueKind.InkLimit, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" reaches %d%% total ink, over the %d%% limit"), name, format.I32(values.IntOfF64(numeric.Round(tac))), format.I32(values.IntOfF64(p2.InkLimit()))), page, im.Base.IdValue())
                 }
                 return true
             }))
@@ -460,7 +460,7 @@ struct Preflight implements cells.Handle<Preflight> {
                 const ppi = numeric.Min(pl.PpiX(), pl.PpiY())
                 if ppi > p2.MaxPpi() {
                     const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded image")
-                    owner.Add(Severity.Info, IssueKind.HighRes, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, more than the %d ppi this profile needs"), name, format.I32(values.IntOfF64(numeric.Round(ppi))), format.I32(values.IntOfF64(p2.MaxPpi()))), owner.Pub().Pages().IndexOf(r.Page()) if !r.Page().IsNull() else -1, im.base.IdValue())
+                    owner.Add(Severity.Info, IssueKind.HighRes, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, more than the %d ppi this profile needs"), name, format.I32(values.IntOfF64(numeric.Round(ppi))), format.I32(values.IntOfF64(p2.MaxPpi()))), owner.Pub().Pages().IndexOf(r.Page()) if !r.Page().IsNull() else -1, im.Base.IdValue())
                 }
                 return true
             }))
@@ -482,7 +482,7 @@ struct Preflight implements cells.Handle<Preflight> {
                 }
                 if smallest < p.MinText() {
                     const page = cache.GetEngine().PageOfFrame(frames.At(0))
-                    self.Add(Severity.Warning, IssueKind.PrintTextSize, i18n.Fill2(i18n.TrIn("singularity-publish", "Text set at %s pt is below the %s pt minimum"), values.Fixed(smallest, 1), values.Fixed(p.MinText(), 1)), page, frames.At(0).base.IdValue())
+                    self.Add(Severity.Warning, IssueKind.PrintTextSize, i18n.Fill2(i18n.TrIn("singularity-publish", "Text set at %s pt is below the %s pt minimum"), values.Fixed(smallest, 1), values.Fixed(p.MinText(), 1)), page, frames.At(0).Base.IdValue())
                 }
             }
         }
@@ -519,13 +519,13 @@ struct Preflight implements cells.Handle<Preflight> {
             const st = ImageStoreStatus(self.Pub(), im)
             const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded image")
             if st == LinkStatus.Missing {
-                self.Add(Severity.Warning if im.Media() != "" else Severity.Error, IssueKind.MissingLink, i18n.Fill1(i18n.TrIn("singularity-publish", "Missing image \"%s\""), name), page, im.base.IdValue())
+                self.Add(Severity.Warning if im.Media() != "" else Severity.Error, IssueKind.MissingLink, i18n.Fill1(i18n.TrIn("singularity-publish", "Missing image \"%s\""), name), page, im.Base.IdValue())
             } else {
                 if st == LinkStatus.Modified {
-                    self.Add(Severity.Warning, IssueKind.ModifiedLink, i18n.Fill1(i18n.TrIn("singularity-publish", "Image \"%s\" was modified since it was placed"), name), page, im.base.IdValue())
+                    self.Add(Severity.Warning, IssueKind.ModifiedLink, i18n.Fill1(i18n.TrIn("singularity-publish", "Image \"%s\" was modified since it was placed"), name), page, im.Base.IdValue())
                 } else {
                     if st == LinkStatus.Empty && im.MergeField() == "" {
-                        self.Add(Severity.Info, IssueKind.EmptyFrame, i18n.TrIn("singularity-publish", "Empty image frame"), page, im.base.IdValue())
+                        self.Add(Severity.Info, IssueKind.EmptyFrame, i18n.TrIn("singularity-publish", "Empty image frame"), page, im.Base.IdValue())
                     }
                 }
             }
@@ -534,14 +534,14 @@ struct Preflight implements cells.Handle<Preflight> {
                 const pl = ImageStorePlace(im, inf)
                 const ppi = numeric.Min(pl.PpiX(), pl.PpiY())
                 if ppi < self.ErrorPpi() {
-                    self.Add(Severity.Error, IssueKind.LowRes, i18n.Fill2(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, too low for print"), name, format.I32(values.IntOfF64(numeric.Round(ppi)))), page, im.base.IdValue())
+                    self.Add(Severity.Error, IssueKind.LowRes, i18n.Fill2(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, too low for print"), name, format.I32(values.IntOfF64(numeric.Round(ppi)))), page, im.Base.IdValue())
                 } else {
                     if ppi < self.MinPpi() {
-                        self.Add(Severity.Warning, IssueKind.LowRes, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, below the %d ppi target"), name, format.I32(values.IntOfF64(numeric.Round(ppi))), format.I32(values.IntOfF64(self.MinPpi()))), page, im.base.IdValue())
+                        self.Add(Severity.Warning, IssueKind.LowRes, i18n.Fill3(i18n.TrIn("singularity-publish", "\"%s\" is %d ppi, below the %d ppi target"), name, format.I32(values.IntOfF64(numeric.Round(ppi))), format.I32(values.IntOfF64(self.MinPpi()))), page, im.Base.IdValue())
                     }
                 }
                 if self.Pub().Settings().Cmyk() && inf.Components() != 4 {
-                    self.Add(Severity.Warning, IssueKind.RgbImage, i18n.Fill1(i18n.TrIn("singularity-publish", "\"%s\" is an RGB image in a CMYK job"), name), page, im.base.IdValue())
+                    self.Add(Severity.Warning, IssueKind.RgbImage, i18n.Fill1(i18n.TrIn("singularity-publish", "\"%s\" is an RGB image in a CMYK job"), name), page, im.Base.IdValue())
                 }
             }
         }
@@ -570,7 +570,7 @@ struct Preflight implements cells.Handle<Preflight> {
                     }
                     const fr = cache.Cell(cell.Story(), numeric.Max(1.0, cw - 2.0 * tb.CellInset()), 100000.0, page)
                     if fr.ContentHeight() > ch - 2.0 * tb.CellInset() + 0.5 {
-                        self.Add(Severity.Error, IssueKind.Overset, i18n.Fill2(i18n.TrIn("singularity-publish", "Overset text in table cell %d, %d"), format.I32(r + 1), format.I32(c + 1)), page, tb.base.IdValue())
+                        self.Add(Severity.Error, IssueKind.Overset, i18n.Fill2(i18n.TrIn("singularity-publish", "Overset text in table cell %d, %d"), format.I32(r + 1), format.I32(c + 1)), page, tb.Base.IdValue())
                     }
                     c += 1
                 }

@@ -315,7 +315,7 @@ struct HtmlExport implements cells.Handle<HtmlExport> {
     }
 
     fn SimpleImage(self, im ImageFrame) bool {
-        return !im.Adjusted() && im.ClipShape() == "" && !im.base.ShapeEllipse() && !im.base.Effects().Any() && !im.base.Shadow().Enabled() && im.Fit() != FitMode.Manual && !im.base.BorderArt().Visible() && im.MergeField() == ""
+        return !im.Adjusted() && im.ClipShape() == "" && !im.Base.ShapeEllipse() && !im.Base.Effects().Any() && !im.Base.Shadow().Enabled() && im.Fit() != FitMode.Manual && !im.Base.BorderArt().Visible() && im.MergeField() == ""
     }
 
     fn ItemHtml(self, it Item, master bool, pageIndex i32) String {
@@ -323,7 +323,7 @@ struct HtmlExport implements cells.Handle<HtmlExport> {
         const layer = self.Pub().Layer(it.Layer())
         if !layer.IsNull() && (!layer.Visible() || !layer.Printable()) return ""
         const g = it.AsGroupItem()
-        if !g.IsNull() && !g.base.Effects().Any() && !g.base.Shadow().Enabled() && g.base.Rotation() == 0.0 && g.base.Link() == "" {
+        if !g.IsNull() && !g.Base.Effects().Any() && !g.Base.Shadow().Enabled() && g.Base.Rotation() == 0.0 && g.Base.Link() == "" {
             const sb = cells.NewWriter()
             for c in self.Renderer().Ordered(g.Children()).Items() {
                 sb.Append(self.ItemHtml(c, master, pageIndex))
@@ -331,18 +331,18 @@ struct HtmlExport implements cells.Handle<HtmlExport> {
             return sb.Text()
         }
         const t = it.AsTextFrame()
-        if !t.IsNull() && !t.base.Effects().Any() && !t.Vertical() {
+        if !t.IsNull() && !t.Base.Effects().Any() && !t.Vertical() {
             const res = self.Cache().MasterStory(t.Story(), pageIndex) if master else self.Cache().Story(t.Story())
-            const fr = res.FrameResult(t.base.IdValue())
+            const fr = res.FrameResult(t.Base.IdValue())
             const sb = cells.NewWriter()
             const css = cells.NewWriterWith(self.BoxCss(it))
             css.Append("box-sizing:border-box;overflow:hidden;")
             css.Append("padding:" + self.N(t.InsetTop()) + "px " + self.N(t.InsetRight()) + "px " + self.N(t.InsetBottom()) + "px " + self.N(t.InsetLeft()) + "px;")
-            if t.base.Fill().Kind() == FillKind.Solid && t.base.Fill().Color() != ColorRefNone() {
-                css.Append("background:" + self.CssColor(t.base.Fill().Color()) + ";")
+            if t.Base.Fill().Kind() == FillKind.Solid && t.Base.Fill().Color() != ColorRefNone() {
+                css.Append("background:" + self.CssColor(t.Base.Fill().Color()) + ";")
             }
-            if t.base.Stroke().Visible() {
-                css.Append("border:" + self.N(t.base.Stroke().Width()) + "px solid " + self.CssColor(t.base.Stroke().Color()) + ";")
+            if t.Base.Stroke().Visible() {
+                css.Append("border:" + self.N(t.Base.Stroke().Width()) + "px solid " + self.CssColor(t.Base.Stroke().Color()) + ";")
             }
             if t.Columns() > 1 {
                 css.Append("column-count:" + format.I32(t.Columns()) + ";column-gap:" + self.N(t.Gutter()) + "px;")
@@ -378,14 +378,14 @@ struct HtmlExport implements cells.Handle<HtmlExport> {
                 const fit = "contain" if im.Fit() == FitMode.Fit else ("fill" if im.Fit() == FitMode.Stretch else "cover")
                 const css = cells.NewWriterWith(self.BoxCss(it))
                 css.Append("object-fit:" + fit + ";object-position:" + XmlOutNum(numeric.Round(im.FocusX() * 100.0)) + "% " + XmlOutNum(numeric.Round(im.FocusY() * 100.0)) + "%;")
-                if im.base.Stroke().Visible() {
-                    css.Append("box-sizing:border-box;border:" + self.N(im.base.Stroke().Width()) + "px solid " + self.CssColor(im.base.Stroke().Color()) + ";")
+                if im.Base.Stroke().Visible() {
+                    css.Append("box-sizing:border-box;border:" + self.N(im.Base.Stroke().Width()) + "px solid " + self.CssColor(im.Base.Stroke().Color()) + ";")
                 }
                 return self.WrapLink(it, "<img src=\"" + HtmlExportEsc(url) + "\" alt=\"" + HtmlExportEsc(self.AltOf(it)) + "\" style=\"" + css.Text() + "\"" + ("/" if self.Xhtml() else "") + ">")
             }
         }
         const tb = it.AsTableItem()
-        if !tb.IsNull() && tb.base.Rotation() == 0.0 && !tb.base.Effects().Any() {
+        if !tb.IsNull() && tb.Base.Rotation() == 0.0 && !tb.Base.Effects().Any() {
             const sb = cells.NewWriter()
             sb.Append("<table style=\"" + self.BoxCss(it) + "border-collapse:collapse;table-layout:fixed;\">")
             var r = 0
@@ -429,11 +429,11 @@ struct HtmlExport implements cells.Handle<HtmlExport> {
             return self.WrapLink(it, sb.Text())
         }
         const shp = it.AsShapeItem()
-        if !shp.IsNull() && shp.Shape() == ShapeKind.Rect && shp.base.Fill().Kind() == FillKind.Solid && !shp.base.Effects().Any() && !shp.base.Shadow().Enabled() && !shp.base.BorderArt().Visible() && shp.base.Corner() == CornerKind.None {
+        if !shp.IsNull() && shp.Shape() == ShapeKind.Rect && shp.Base.Fill().Kind() == FillKind.Solid && !shp.Base.Effects().Any() && !shp.Base.Shadow().Enabled() && !shp.Base.BorderArt().Visible() && shp.Base.Corner() == CornerKind.None {
             const css = cells.NewWriterWith(self.BoxCss(it))
-            css.Append("box-sizing:border-box;background:" + self.CssColor(shp.base.Fill().Color()) + ";")
-            if shp.base.Stroke().Visible() {
-                css.Append("border:" + self.N(shp.base.Stroke().Width()) + "px solid " + self.CssColor(shp.base.Stroke().Color()) + ";")
+            css.Append("box-sizing:border-box;background:" + self.CssColor(shp.Base.Fill().Color()) + ";")
+            if shp.Base.Stroke().Visible() {
+                css.Append("border:" + self.N(shp.Base.Stroke().Width()) + "px solid " + self.CssColor(shp.Base.Stroke().Color()) + ";")
             }
             const role = " role=\"img\" aria-label=\"" + HtmlExportEsc(self.AltOf(it)) + "\"" if self.AltOf(it) != "" else " aria-hidden=\"true\""
             return self.WrapLink(it, "<div" + role + " style=\"" + css.Text() + "\"></div>")

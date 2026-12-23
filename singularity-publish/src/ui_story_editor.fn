@@ -104,7 +104,7 @@ struct StoryEditor implements cells.Handle<StoryEditor> {
     fn ChangedStory(self) void {
         self.Win().Doc().Touch()
         self.Win().Canvas().Cache().InvalidateStory(self.Story().IdValue())
-        self.Win().Canvas().base.QueueDraw()
+        self.Win().Canvas().Base.QueueDraw()
         if self.RefreshId() != 0 {
             discard sit.RemoveSource(self.RefreshId())
         }
@@ -149,12 +149,10 @@ struct StoryEditor implements cells.Handle<StoryEditor> {
         const buf = self.View().GetBuffer()
         var i = 0
         while i < self.Story().Paras().Size() && i < buf.GetLineCount() {
-            var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-            const step = sinty.TextBufferIterAtLine(buf, i)
-            it = step.At
-            var y = 0
-            var lh = 0
-            unported("ui_story_editor:141", "call Sit.TextView.get_line_yrange on Sit.TextView")
+            const it = sit.TextBufferIterAtLine(buf, i) else { break }
+            const span = sit.TextViewLineYrange(self.View(), it)
+            const y = span.Y
+            const lh = span.Height
             var wx = 0
             var wy = 0
             const found = self.View().BufferToWindowCoords(sit.TextWindowType.Left, 0, y)
@@ -193,17 +191,16 @@ fn storyEditorFields() storyEditorData {
 }
 
 fn freshStoryEditor() StoryEditor {
-    const base = unported("src_ui_story_editor.vala", "base widget Singularity.Widgets.AppDialog")
+    const base = sinty.NewApplicationDialog(sinty.DefaultApplication(), "", -1, false)
     StoryEditor { native = .Some(base) cell = cells.NewCell(storyEditorFields()) }
 }
 
 fn NewStoryEditor(win PublishWindow, story publish.Story) StoryEditor {
     const made = freshStoryEditor()
-    unported("ui_story_editor:17", "base constructor")
     made.SetWin(win.Clone())
     made.SetStory(story.Clone())
     made.base().Window.SetTitle(i18n.TrIn("singularity-publish", "Story Editor"))
-    made.base().Window.SetTransientFor(win.Clone())
+    made.base().Window.SetTransientFor(win.base().Window)
     made.base().Window.SetDefaultSize(720, 640)
     made.base().Window.AddCssClass("publish-story-editor")
     const box = sit.NewBox(sit.Orientation.Vertical, 8)
@@ -243,19 +240,24 @@ fn NewStoryEditor(win PublishWindow, story publish.Story) StoryEditor {
     box.Append(frame)
     made.base().Content.Append(box)
     made.Load()
-    unported("ui_story_editor:54", "signal Sit.TextBuffer.insert_text")
-    unported("ui_story_editor:55", "signal Sit.TextBuffer.delete_range")
+    const inserted = made.Clone()
+    discard sit.TextBufferConnectInsertText(made.View().GetBuffer(), fn(at sit.TextIter, value String) void capture($inserted) {
+        var place = at
+        inserted.OnInsert(&place, value, -1)
+    })
+    const deleted = made.Clone()
+    discard sit.TextBufferConnectDeleteRange(made.View().GetBuffer(), fn(first sit.TextIter, last sit.TextIter) void capture($deleted) { deleted.OnDelete(first, last) })
     const owner3 = made.Clone()
     discard made.View().GetBuffer().OnChanged(fn() void capture($owner3) {
         owner3.Gutter().QueueDraw()
     })
-    unported("ui_story_editor:57", "function Singularity.Text.SpellIntegration.attach")
+    sinty.AttachSpelling(made.View())
     const owner4 = made.Clone()
-    discard win.Doc().OnReplaced(fn() void capture($owner4) { discard owner4.OnReplaced() })
+    const watching = win.Doc().OnReplaced(fn() void capture($owner4) { discard owner4.OnReplaced() })
     const win2 = win.Clone()
-    discard made.base().Window.OnCloseRequest(fn() bool capture($win2) {
+    discard made.base().Window.OnCloseRequest(fn() bool capture($win2, watching) {
         if !win2.Doc().IsNull() {
-            unported("ui_story_editor:60", "signal disconnect")
+            win2.Doc().ForgetReplaced(watching)
         }
         return false
     })

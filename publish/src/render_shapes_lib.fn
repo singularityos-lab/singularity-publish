@@ -540,17 +540,17 @@ fn ShapeLibPoints(id String) cells.List<Point> {
 
 fn ShapeLibMake(pubValue Publication, id String, x f64, y f64, w f64, h f64) ShapeItem {
     const s = NewShapeItem(ShapeKind.Path)
-    s.base.SetIdValue(pubValue.NextId())
-    s.base.SetName(ShapeLibFind(id).Name() if !ShapeLibFind(id).IsNull() else "")
-    s.base.SetX(x)
-    s.base.SetY(y)
-    s.base.SetW(w)
-    s.base.SetH(h)
+    s.Base.SetIdValue(pubValue.NextId())
+    s.Base.SetName(ShapeLibFind(id).Name() if !ShapeLibFind(id).IsNull() else "")
+    s.Base.SetX(x)
+    s.Base.SetY(y)
+    s.Base.SetW(w)
+    s.Base.SetH(h)
     s.SetClosed(true)
     s.Points().AddAll(ShapeLibPoints(id))
-    s.base.SetLayer(pubValue.DefaultLayer().IdValue())
-    s.base.SetStroke(NewStrokeWith(ColorRefBlack(), 1.0))
-    s.base.SetFill(NewFillSolid(ColorRefSwatch("Cyan", 20.0)))
+    s.Base.SetLayer(pubValue.DefaultLayer().IdValue())
+    s.Base.SetStroke(NewStrokeWith(ColorRefBlack(), 1.0))
+    s.Base.SetFill(NewFillSolid(ColorRefSwatch("Cyan", 20.0)))
     return s
 }
 

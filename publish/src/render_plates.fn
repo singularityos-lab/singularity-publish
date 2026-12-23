@@ -282,10 +282,10 @@ struct sentinelOutputData {
 }
 
 struct SentinelOutput implements cells.Handle<SentinelOutput> {
-    base ColorOutput
+    Base ColorOutput
     cell cells.Cell<sentinelOutputData>
 
-    fn Clone(self) SentinelOutput { SentinelOutput { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) SentinelOutput { SentinelOutput { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other SentinelOutput) bool { self.cell.Same(other.cell) }
 
@@ -322,7 +322,7 @@ struct SentinelOutput implements cells.Handle<SentinelOutput> {
         if spec == ColorRefNone() return screen
         const ink = InksResolve(pubValue, self.Cm(), spec)
         if ink.IsNull() return screen
-        ink.SetOverprint(self.base.Overprint() || self.OverprintBlack() && InksIsRichBlackFree(ink))
+        ink.SetOverprint(self.Base.Overprint() || self.OverprintBlack() && InksIsRichBlackFree(ink))
         return SentinelOutputEncode(self.Add(ink), ink.Overprint(), screen.A)
     }
 
@@ -354,7 +354,7 @@ struct SentinelOutput implements cells.Handle<SentinelOutput> {
     }
 }
 
-fn NoSentinelOutput() SentinelOutput { SentinelOutput { base = NoColorOutput() cell = cells.NullCell<sentinelOutputData>() } }
+fn NoSentinelOutput() SentinelOutput { SentinelOutput { Base = NoColorOutput() cell = cells.NullCell<sentinelOutputData>() } }
 
 fn sentinelOutputFields() sentinelOutputData {
 
@@ -368,7 +368,7 @@ fn sentinelOutputFields() sentinelOutputData {
 
 fn freshSentinelOutput() SentinelOutput {
     const cell0 = cells.NewCell(sentinelOutputFields())
-    SentinelOutput { base = ColorOutput { cell = cells.NewCell(colorOutputFields()) sort = .SentinelOutput(cell0.Clone()) } cell = cell0 }
+    SentinelOutput { Base = ColorOutput { cell = cells.NewCell(colorOutputFields()) sort = .SentinelOutput(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewSentinelOutput(pubValue Publication, manager ColorManager) SentinelOutput {
@@ -395,10 +395,10 @@ struct plateOutputData {
 }
 
 struct PlateOutput implements cells.Handle<PlateOutput> {
-    base ColorOutput
+    Base ColorOutput
     cell cells.Cell<plateOutputData>
 
-    fn Clone(self) PlateOutput { PlateOutput { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) PlateOutput { PlateOutput { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other PlateOutput) bool { self.cell.Same(other.cell) }
 
@@ -427,7 +427,7 @@ struct PlateOutput implements cells.Handle<PlateOutput> {
         const ink = InksResolve(pubValue, self.Cm(), spec)
         if ink.IsNull() return screen
         const v = numeric.Clamp(ink.InkFor(self.Plate()), 0.0, 1.0)
-        const op = self.base.Overprint() || self.OverprintBlack() && InksIsRichBlackFree(ink)
+        const op = self.Base.Overprint() || self.OverprintBlack() && InksIsRichBlackFree(ink)
         if op && v < 0.0001 return NewRgba(1.0, 1.0, 1.0, 0.0)
         return NewRgba(1.0 - v, 1.0 - v, 1.0 - v, screen.A)
     }
@@ -503,7 +503,7 @@ struct PlateOutput implements cells.Handle<PlateOutput> {
     }
 }
 
-fn NoPlateOutput() PlateOutput { PlateOutput { base = NoColorOutput() cell = cells.NullCell<plateOutputData>() } }
+fn NoPlateOutput() PlateOutput { PlateOutput { Base = NoColorOutput() cell = cells.NullCell<plateOutputData>() } }
 
 fn plateOutputFields() plateOutputData {
 
@@ -517,7 +517,7 @@ fn plateOutputFields() plateOutputData {
 
 fn freshPlateOutput() PlateOutput {
     const cell0 = cells.NewCell(plateOutputFields())
-    PlateOutput { base = ColorOutput { cell = cells.NewCell(colorOutputFields()) sort = .PlateOutput(cell0.Clone()) } cell = cell0 }
+    PlateOutput { Base = ColorOutput { cell = cells.NewCell(colorOutputFields()) sort = .PlateOutput(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewPlateOutput(pubValue Publication, plate String) PlateOutput {
@@ -662,7 +662,7 @@ fn PrepressExportSpotInText(pubValue Publication, name String) bool {
 
 fn PrepressExportPlatePublication(pubValue Publication, plate String) Publication {
     const p = pubValue.Duplicate()
-    p.SetOutput(NewPlateOutput(p, plate).base.Clone())
+    p.SetOutput(NewPlateOutput(p, plate).Base.Clone())
     return p
 }
 
@@ -725,7 +725,7 @@ fn PrepressExportExportPdf(pubValue Publication, opts ExportOptions, path String
     const copy = pubValue.Duplicate()
     const cm = ColorManagerForSettings(copy.Settings())
     const sentinel = NewSentinelOutput(copy, cm)
-    copy.SetOutput(sentinel.base.Clone())
+    copy.SetOutput(sentinel.Base.Clone())
     const ex = NewExporter(copy, opts)
     const sheets = ex.Sheets()
     if sheets.Size() == 0 {

@@ -1,0 +1,306 @@
+package publish
+
+import sinty
+import sinty.cells
+import sinty.collections
+import sinty.drawing
+import sinty.pdf
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn pdfxWorkDir() String {
+    const d = values.JoinPath([values.TemporaryDirectory(), "publish-pdfx-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(d)
+    return d
+}
+
+fn pdfxTool(name String) bool {
+    return hasTool(name)
+}
+
+fn pdfxRun(argv cells.List<String>, &status i32) String {
+    const ran = runTool(argv)
+    status = ran.Status
+    return ran.Output + ran.Errors
+}
+
+fn pdfxBox(p Publication, x f64, y f64, w f64, h f64, fill String) ShapeItem {
+    const s = NewShapeItem(ShapeKind.Rect)
+    s.Base.SetIdValue(p.NextId())
+    s.Base.SetX(x)
+    s.Base.SetY(y)
+    s.Base.SetW(w)
+    s.Base.SetH(h)
+    s.Base.SetFill(NewFillSolid(fill))
+    s.Base.SetLayer(p.Layers().At(0).IdValue())
+    return s
+}
+
+fn pdfxPhotoPng(dir String) values.Octets {
+    const s = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 64, 64)
+    const cr = s.Canvas()
+    const g = drawing.LinearInk(0.0, 0.0, 64.0, 64.0)
+    g.AddStop(0.0, 0.9, 0.2, 0.1, 1.0)
+    g.AddStop(1.0, 0.1, 0.4, 0.9, 1.0)
+    g.Apply(cr)
+    cr.Paint()
+    const path = values.JoinPath([strings.Copy(dir), "photo.png"])
+    discard drawing.StatusOf(s.WritePng(path))
+    var data = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    return data.Copy()
+}
+
+fn pdfxJob(dir String, transparency bool) Publication {
+    const s = NewDocSettings()
+    s.SetWidth(420.0)
+    s.SetHeight(595.0)
+    s.SetMargins(36.0)
+    s.SetBleed(8.5)
+    const p = PublicationCreate(s, 2)
+    p.Meta().SetTitle("Validation Job")
+    p.Styles().FindParagraph(StyleSheetBasic()).Chars().SetFont(.Some("DejaVu Sans"))
+    p.Swatches().Add(NewSwatchCmyk("PMS 021", 0.0, 0.53, 1.0, 0.0, true))
+    p.Swatches().Add(NewSwatchRgb("Screen Teal", 0.0, 0.6, 0.6))
+    p.Pages().At(0).Items().Add(pdfxBox(p, -8.5, -8.5, 437.0, 120.0, ColorRefSwatch("PMS 021", 100.0)).Base.Clone())
+    p.Pages().At(0).Items().Add(pdfxBox(p, 36.0, 140.0, 160.0, 90.0, ColorRefSwatch("Screen Teal", 100.0)).Base.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 36.0, 250.0, 348.0, 200.0, NoStory())
+    const st = p.Story(t.Story())
+    discard st.InsertText(NewTextPos(0, 0), "Autumn Catalogue. Every font in this frame must be embedded and every colour must reach the press as CMYK or as the spot ink.", NoRun())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetX(220.0)
+    im.Base.SetY(140.0)
+    im.Base.SetW(160.0)
+    im.Base.SetH(90.0)
+    im.Base.SetLayer(p.Layers().At(0).IdValue())
+    im.SetMedia(p.AddMedia(pdfxPhotoPng(dir), "photo.png"))
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    const half = pdfxBox(p, 60.0, 470.0, 120.0, 80.0, ColorRefSwatch("Cyan", 100.0))
+    if transparency {
+        half.Base.SetOpacity(0.5)
+    }
+    p.Pages().At(1).Items().Add(half.Base.Clone())
+    p.Pages().At(1).Items().Add(pdfxBox(p, 200.0, 470.0, 120.0, 80.0, ColorRefSwatch("PMS 021", 40.0)).Base.Clone())
+    return p
+}
+
+fn pdfxExport(p Publication, mode ColorMode, dir String, name String) String {
+    const o = NewExportOptions()
+    o.SetColorMode(mode)
+    o.SetBleed(true)
+    o.SetCropMarks(true)
+    const path = values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewExporter(p, o).ExportPdf(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    return path
+}
+
+fn pdfxEngineCheck(path String, version String) cells.List<PdfxFinding> {
+    const found = cells.NewList<PdfxFinding>(copyFinding, fn(left PdfxFinding, right PdfxFinding) bool { left.Rule == right.Rule && left.Message == right.Message })
+    var opened = openPdf(path)
+    const issues = pdf.CheckPdfx(&opened, version)
+    for index in range(0, issues.Len()) {
+        const issue = collections.At<pdf.ComplianceIssue>(issues, index)
+        found.Add(PdfxFinding { Rule = strings.Copy(issue.Rule) Message = strings.Copy(issue.Message) })
+    }
+    found
+}
+
+struct PdfxFinding {
+    Rule String
+    Message String
+}
+
+fn copyFinding(value PdfxFinding) PdfxFinding { PdfxFinding { Rule = strings.Copy(value.Rule) Message = strings.Copy(value.Message) } }
+
+fn pdfxExternalChecks(path String, label String) void {
+    var status = 0
+    if pdfxTool("gs") {
+        const outS = pdfxRun(cells.TextsOf(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-dPDFSTOPONERROR", "-dPDFSTOPONWARNING", "-sDEVICE=nullpage", strings.Copy(path)]), &status)
+        if status != 0 || strings.Contains(values.Down(outS), "error") || strings.Contains(outS, "****") {
+            panic(label + ": ghostscript rejected the file: " + outS)
+        }
+        const sep = pdfxRun(cells.TextsOf(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=inkcov", "-o", "-", "-dFirstPage=1", "-dLastPage=1", strings.Copy(path)]), &status)
+        values.Assert(status == 0 && strings.Contains(sep, "CMYK OK"))
+    }
+    if pdfxTool("pdffonts") {
+        const fonts = pdfxRun(cells.TextsOf(["pdffonts", strings.Copy(path)]), &status)
+        values.Assert(status == 0)
+        const lines = cells.Split(fonts, "\n", 0)
+        var listed = 0
+        for i in range(2, lines.Size(), 1) {
+            const l = cells.Strip(lines.At(i))
+            if l == "" continue
+            listed += 1
+            const cols = platform.RegexSplitSimple("\\s+", l, 0)
+            var emb = false
+            var k = 0
+            while k + 2 < cols.Size() {
+                if (cols.At(k) == "yes" || cols.At(k) == "no") && (cols.At(k + 1) == "yes" || cols.At(k + 1) == "no") && (cols.At(k + 2) == "yes" || cols.At(k + 2) == "no") {
+                    emb = cols.At(k) == "yes"
+                    break
+                }
+                k += 1
+            }
+            if !emb {
+                panic(label + ": font not embedded: " + l)
+            }
+        }
+        values.Assert(listed > 0)
+    }
+    if pdfxTool("pdfinfo") {
+        const info = pdfxRun(cells.TextsOf(["pdfinfo", "-box", "-f", "1", "-l", "2", strings.Copy(path)]), &status)
+        values.Assert(status == 0)
+        values.Assert(strings.Contains(info, "TrimBox") && strings.Contains(info, "BleedBox"))
+        values.Assert(!strings.Contains(info, "Encrypted:      yes"))
+    }
+    if pdfxTool("mutool") {
+        const intent = pdfxRun(cells.TextsOf(["mutool", "show", strings.Copy(path), "trailer/Root/OutputIntents/1/S"]), &status)
+        values.Assert(status == 0 && strings.Contains(intent, "/GTS_PDFX"))
+        const profile = pdfxRun(cells.TextsOf(["mutool", "show", strings.Copy(path), "trailer/Root/OutputIntents/1/DestOutputProfile/N"]), &status)
+        values.Assert(status == 0 && strings.EndsWith(cells.Strip(profile), "4"))
+    }
+}
+
+fn pdfxTestValidated() void {
+    const dir = pdfxWorkDir()
+    const items = cells.NewList<ColorMode>(fn(value ColorMode) ColorMode { value }, fn(left ColorMode, right ColorMode) bool { left == right })
+    items.Add(ColorMode.Pdfx1a)
+    items.Add(ColorMode.Pdfx3)
+    items.Add(ColorMode.Pdfx4)
+    for mode in items.Items() {
+        const p = pdfxJob(dir, mode == ColorMode.Pdfx4)
+        const name = "x1a.pdf" if mode == ColorMode.Pdfx1a else ("x3.pdf" if mode == ColorMode.Pdfx3 else "x4.pdf")
+        const version = "PDF/X-1a" if mode == ColorMode.Pdfx1a else ("PDF/X-3" if mode == ColorMode.Pdfx3 else "PDF/X-4")
+        const path = pdfxExport(p, mode, dir, name)
+        const issues = pdfxEngineCheck(path, version)
+        for i in issues.Items() {
+            values.PrintError(name + " " + i.Rule + ": " + i.Message + "\n")
+        }
+        values.Assert(issues.Size() == 0)
+        pdfxExternalChecks(path, name)
+        const report = PdfxReportVerify(path, mode)
+        values.Assert(report.Passed() && report.Problems().Size() == 0)
+    }
+}
+
+fn pdfxTestFlattened() void {
+    const dir = pdfxWorkDir()
+    const items = cells.NewList<ColorMode>(fn(value ColorMode) ColorMode { value }, fn(left ColorMode, right ColorMode) bool { left == right })
+    items.Add(ColorMode.Pdfx1a)
+    items.Add(ColorMode.Pdfx3)
+    for mode in items.Items() {
+        const p = pdfxJob(dir, true)
+        const shadowed = p.Pages().At(0).Items().At(1)
+        shadowed.Shadow().SetEnabled(true)
+        const name = "x1a-flat.pdf" if mode == ColorMode.Pdfx1a else "x3-flat.pdf"
+        const path = pdfxExport(p, mode, dir, name)
+        const issues = pdfxEngineCheck(path, PdfxReportVersionOf(mode))
+        for i in issues.Items() {
+            values.PrintError(name + " " + i.Rule + ": " + i.Message + "\n")
+        }
+        values.Assert(issues.Size() == 0)
+        pdfxExternalChecks(path, name)
+        if pdfxTool("pdfimages") {
+            var st = 0
+            const list = pdfxRun(cells.TextsOf(["pdfimages", "-list", strings.Copy(path)]), &st)
+            values.Assert(st == 0 && strings.Contains(list, "cmyk"))
+            values.Assert(!strings.Contains(list, "smask"))
+        }
+        if pdfxTool("pdftoppm") {
+            var st = 0
+            const png = values.JoinPath([strings.Copy(dir), name + "-2"])
+            discard pdfxRun(cells.TextsOf(["pdftoppm", "-f", "2", "-l", "2", "-r", "36", "-png", "-singlefile", strings.Copy(path), strings.Copy(png)]), &st)
+            values.Assert(st == 0)
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = drawing.OpenPicture(png + ".png") else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const pb = got.Clone()
+                const s = 36.0 / 72.0
+                const x = values.IntOfF64((8.5 + 120.0) * s)
+                const y = values.IntOfF64((8.5 + 510.0) * s)
+                const px = pictureRows(pb)
+                const at = y * pb.Width() * 4 + x * 4
+                values.Assert(i32.From(px.At(at)) < 200 && i32.From(px.At(at + 2)) > 180)
+                values.Assert(i32.From(px.At(at)) > 60)
+                break
+            }
+            match failure {
+                Some(e): {
+                    panic(e.Message)
+                }
+                None: {}
+            }
+        }
+    }
+}
+
+fn pdfxTestRejects() void {
+    const dir = pdfxWorkDir()
+    const p = pdfxJob(dir, true)
+    const rgb = pdfxExport(p, ColorMode.Rgb, dir, "rgb.pdf")
+    const issues = pdfxEngineCheck(rgb, "PDF/X-4")
+    values.Assert(issues.Size() >= 2)
+    const report = PdfxReportVerify(rgb, ColorMode.Pdfx4)
+    values.Assert(!report.Passed() && report.Problems().Size() >= 2)
+    const x1aFromRgb = pdfxEngineCheck(rgb, "PDF/X-1a")
+    var rgbFound = false
+    for i in x1aFromRgb.Items() {
+        if strings.Contains(i.Message, "RGB") {
+            rgbFound = true
+        }
+    }
+    values.Assert(rgbFound)
+}
+
+
+test "pdfx validated" {
+    beginTest()
+    pdfxTestValidated()
+    expect(testPassed())
+}
+
+test "pdfx flattened" {
+    beginTest()
+    pdfxTestFlattened()
+    expect(testPassed())
+}
+
+test "pdfx rejects" {
+    beginTest()
+    pdfxTestRejects()
+    expect(testPassed())
+}

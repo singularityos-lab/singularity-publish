@@ -1,0 +1,101 @@
+package main
+
+import sinty.cells
+import sinty.publish
+import sinty.values
+import std.format
+import std.text as strings
+
+fn automationTestAutomation() void {
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-tool-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const p = publish.PublicationCreate(publish.NoDocSettings(), 1)
+    p.Styles().FindParagraph(publish.StyleSheetBasic()).Chars().SetFont(.Some("DejaVu Sans"))
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 100.0, publish.NoStory())
+    t.Base.SetName("headline")
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Old title")
+    const doc = values.JoinPath([strings.Copy(dir), "flyer.spub"])
+    const script = values.JoinPath([strings.Copy(dir), "job.macro"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = publish.NativeFormatWrite(p, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const done = values.WriteFile(doc, got) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = values.WriteFile(script, values.OctetsOfText("new-page\nmessage pages: {pages.count}\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    var outS Option<String> = .None
+    const pdf = values.JoinPath([strings.Copy(dir), "flyer.pdf"])
+    const epub = values.JoinPath([strings.Copy(dir), "flyer.epub"])
+    var result String = ""
+    const outcome = AutomationRun(cells.TextsOf(["publish-tool", strings.Copy(doc), "--set-text", "headline=New title", "--run", strings.Copy(script), "--update", "--export", strings.Copy(pdf), "--export", strings.Copy(epub), "--save"]), &result)
+    outS = .Some(strings.Copy(result))
+    var st = outcome
+    if st != 0 {
+        panic("status " + format.I32(st) + ": " + cells.OrEmpty(outS))
+    }
+    values.Assert(strings.Contains(cells.OrEmpty(outS), "pages: 2"))
+    values.Assert(values.FileExists(pdf) && values.FileExists(epub))
+    var q = publish.NoPublication()
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = AutomationOpen(doc) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        q = got.Clone()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    values.Assert(q.Pages().Size() == 2)
+    var found = false
+    for s in q.Stories().Values().Items() {
+        if s.PlainText() == "New title" {
+            found = true
+        }
+    }
+    values.Assert(found)
+    var result2 String = ""
+    const outcome2 = AutomationRun(cells.TextsOf(["publish-tool", strings.Copy(doc), "--preflight", "Basic"]), &result2)
+    outS = .Some(strings.Copy(result2))
+    st = outcome2
+    values.Assert(st == 0 || st == 3)
+    var result3 String = ""
+    const outcome3 = AutomationRun(cells.TextsOf(["publish-tool", strings.Copy(doc), "--bogus"]), &result3)
+    outS = .Some(strings.Copy(result3))
+    st = outcome3
+    values.Assert(st == 2 && strings.Contains(cells.OrEmpty(outS), "Unknown option"))
+    var result4 String = ""
+    const outcome4 = AutomationRun(cells.TextsOf(["publish-tool"]), &result4)
+    outS = .Some(strings.Copy(result4))
+    st = outcome4
+    values.Assert(st == 1 && strings.Contains(cells.OrEmpty(outS), "Usage"))
+}
+
+
+test "automation tool" {
+    beginTest()
+    automationTestAutomation()
+    expect(testPassed())
+}

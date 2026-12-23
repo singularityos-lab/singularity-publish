@@ -551,9 +551,9 @@ struct SlaWriter implements cells.Handle<SlaWriter> {
             if t.Valign() == 3 {
                 self.Warn(i18n.TrIn("singularity-publish", "Vertical justification is written as top alignment."))
             }
-            discard x.Ai("NEXTITEM", i64.From(values.ValueOr<i32>(next.Get(t.base.IdValue()), 0)) if next.Has(t.base.IdValue()) else -1).Ai("BACKITEM", i64.From(values.ValueOr<i32>(back.Get(t.base.IdValue()), 0)) if back.Has(t.base.IdValue()) else -1)
+            discard x.Ai("NEXTITEM", i64.From(values.ValueOr<i32>(next.Get(t.Base.IdValue()), 0)) if next.Has(t.Base.IdValue()) else -1).Ai("BACKITEM", i64.From(values.ValueOr<i32>(back.Get(t.Base.IdValue()), 0)) if back.Has(t.Base.IdValue()) else -1)
             self.GradientStops(x, it)
-            if !back.Has(t.base.IdValue()) && self.Pub().Stories().Has(t.Story()) {
+            if !back.Has(t.Base.IdValue()) && self.Pub().Stories().Has(t.Story()) {
                 self.WriteStory(x, values.ValueOr<Story>(self.Pub().Stories().Get(t.Story()), NoStory()))
             } else {
                 discard x.Start("StoryText")
@@ -589,7 +589,7 @@ struct SlaWriter implements cells.Handle<SlaWriter> {
                 } else {
                     if s.Shape() == ShapeKind.Ellipse {
                         frtype = 1
-                        path = .Some(SlaWriterEllipsePath(s.base.W(), s.base.H()))
+                        path = .Some(SlaWriterEllipsePath(s.Base.W(), s.Base.H()))
                     } else {
                         frtype = 3
                         path = .Some(SlaWriterPointsPath(s.LocalPoints(), s.Shape() != ShapeKind.Path || s.Closed()))
@@ -614,22 +614,22 @@ struct SlaWriter implements cells.Handle<SlaWriter> {
         }
         if subject == ItemKind.Group {
             const g = it.AsGroupItem()
-            if g.base.Rotation() != 0.0 {
+            if g.Base.Rotation() != 0.0 {
                 self.Warn(i18n.TrIn("singularity-publish", "Rotated groups are written without their rotation."))
             }
             discard x.Start(tag).Ai("PTYPE", 12)
             if master != "" {
                 discard x.A("OnMasterPage", master)
             }
-            discard x.A("XPOS", SlaWriterN(g.base.X() + ox)).A("YPOS", SlaWriterN(g.base.Y() + oy)).A("WIDTH", SlaWriterN(g.base.W())).A("HEIGHT", SlaWriterN(g.base.H())).A("ROT", "0")
-            discard x.A("gXpos", SlaWriterN(g.base.X() + ox)).A("gYpos", SlaWriterN(g.base.Y() + oy)).A("gWidth", "0").A("gHeight", "0")
-            discard x.A("groupWidth", SlaWriterN(g.base.W())).A("groupHeight", SlaWriterN(g.base.H()))
-            const savedRot = g.base.Rotation()
-            g.base.SetRotation(0.0)
-            self.Common(x, it, ownValue, li, SlaWriterRectPath(g.base.W(), g.base.H()), 0)
-            g.base.SetRotation(savedRot)
+            discard x.A("XPOS", SlaWriterN(g.Base.X() + ox)).A("YPOS", SlaWriterN(g.Base.Y() + oy)).A("WIDTH", SlaWriterN(g.Base.W())).A("HEIGHT", SlaWriterN(g.Base.H())).A("ROT", "0")
+            discard x.A("gXpos", SlaWriterN(g.Base.X() + ox)).A("gYpos", SlaWriterN(g.Base.Y() + oy)).A("gWidth", "0").A("gHeight", "0")
+            discard x.A("groupWidth", SlaWriterN(g.Base.W())).A("groupHeight", SlaWriterN(g.Base.H()))
+            const savedRot = g.Base.Rotation()
+            g.Base.SetRotation(0.0)
+            self.Common(x, it, ownValue, li, SlaWriterRectPath(g.Base.W(), g.Base.H()), 0)
+            g.Base.SetRotation(savedRot)
             for c in g.Children().Items() {
-                self.WriteItem(x, "PAGEOBJECT", c, ownValue, "", -g.base.X(), -g.base.Y(), next, back)
+                self.WriteItem(x, "PAGEOBJECT", c, ownValue, "", -g.Base.X(), -g.Base.Y(), next, back)
             }
             discard x.End()
         }
@@ -637,8 +637,8 @@ struct SlaWriter implements cells.Handle<SlaWriter> {
 
     fn WriteLine(self, x XmlOut, tag String, s ShapeItem, ownValue i32, master String, li i32, ox f64, oy f64) void {
         const pts = s.LocalPoints()
-        const a = s.base.ToPage(pts.At(0).X, pts.At(0).Y)
-        const b = s.base.ToPage(pts.At(1).X, pts.At(1).Y)
+        const a = s.Base.ToPage(pts.At(0).X, pts.At(0).Y)
+        const b = s.Base.ToPage(pts.At(1).X, pts.At(1).Y)
         const len = numeric.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y))
         const ang = numeric.Atan2(b.Y - a.Y, b.X - a.X) * 180.0 / numeric.Pi()
         discard x.Start(tag).Ai("PTYPE", 5)
@@ -647,10 +647,10 @@ struct SlaWriter implements cells.Handle<SlaWriter> {
         }
         discard x.A("XPOS", SlaWriterN(a.X + ox)).A("YPOS", SlaWriterN(a.Y + oy)).A("WIDTH", SlaWriterN(len)).A("HEIGHT", "1").A("ROT", SlaWriterN(ang))
         discard x.A("gXpos", SlaWriterN(a.X + ox)).A("gYpos", SlaWriterN(a.Y + oy)).A("gWidth", "0").A("gHeight", "0")
-        const saved = s.base.Fill()
-        s.base.SetFill(NewFill())
-        self.Common(x, s.base, ownValue, li, "M0 0 L" + SlaWriterN(len) + " 0", 3)
-        s.base.SetFill(saved.Clone())
+        const saved = s.Base.Fill()
+        s.Base.SetFill(NewFill())
+        self.Common(x, s.Base, ownValue, li, "M0 0 L" + SlaWriterN(len) + " 0", 3)
+        s.Base.SetFill(saved.Clone())
         discard x.End()
     }
 
@@ -725,9 +725,9 @@ struct SlaWriter implements cells.Handle<SlaWriter> {
         if master != "" {
             discard x.A("OnMasterPage", master)
         }
-        self.Geometry(x, t.base, ox, oy)
+        self.Geometry(x, t.Base, ox, oy)
         var frtype = 0
-        self.Common(x, t.base, ownValue, li, self.ItemPath(t.base, &frtype), 0)
+        self.Common(x, t.Base, ownValue, li, self.ItemPath(t.Base, &frtype), 0)
         discard x.Ai("Rows", i64.From(t.Rows())).Ai("Columns", i64.From(t.Cols()))
         const rh = cells.NewWriter()
         const rp = cells.NewWriter()
@@ -747,8 +747,8 @@ struct SlaWriter implements cells.Handle<SlaWriter> {
         }
         discard x.A("RowHeights", cells.Strip(rh.Text())).A("RowPositions", cells.Strip(rp.Text())).A("ColumnWidths", cells.Strip(cw.Text())).A("ColumnPositions", cells.Strip(cp.Text()))
         discard x.Start("TableData")
-        if t.base.Fill().Kind() == FillKind.Solid {
-            self.ColorAttr(x, "FillColor", "", .Some(t.base.Fill().Color()))
+        if t.Base.Fill().Kind() == FillKind.Solid {
+            self.ColorAttr(x, "FillColor", "", .Some(t.Base.Fill().Color()))
         }
         var r = 0
         while r < t.Rows() {
@@ -850,8 +850,8 @@ struct SlaWriter implements cells.Handle<SlaWriter> {
             const frames = self.Pub().ThreadFrames(st.IdValue())
             var i = 0
             while i + 1 < frames.Size() {
-                next.Set(frames.At(i).base.IdValue(), frames.At(i + 1).base.IdValue())
-                back.Set(frames.At(i + 1).base.IdValue(), frames.At(i).base.IdValue())
+                next.Set(frames.At(i).Base.IdValue(), frames.At(i + 1).Base.IdValue())
+                back.Set(frames.At(i + 1).Base.IdValue(), frames.At(i).Base.IdValue())
                 i += 1
             }
         }

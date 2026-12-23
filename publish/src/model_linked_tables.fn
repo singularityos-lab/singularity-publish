@@ -64,7 +64,7 @@ fn LinkedTablesLoad(pubValue Publication, t TableItem) Result<cells.List<cells.L
 
 fn LinkedTablesCreate(pubValue Publication, path String, sheet i32, x f64, y f64, width f64) Result<TableItem, values.Fault> {
     const t = NewTableItem(1, 1)
-    t.base.SetIdValue(pubValue.NextId())
+    t.Base.SetIdValue(pubValue.NextId())
     t.SetLinkPath(strings.Copy(path))
     t.SetLinkSheet(sheet)
     const got = LinkedTablesLoad(pubValue, t) else fault { return .Err(fault) }
@@ -75,10 +75,10 @@ fn LinkedTablesCreate(pubValue Publication, path String, sheet i32, x f64, y f64
     }
     t.SetRows(numeric.MaxInt(1, rows.Size()))
     t.SetCols(cols)
-    t.base.SetX(x)
-    t.base.SetY(y)
-    t.base.SetW(width)
-    t.base.SetH(f64.From(18 * t.Rows()))
+    t.Base.SetX(x)
+    t.Base.SetY(y)
+    t.Base.SetW(width)
+    t.Base.SetH(f64.From(18 * t.Rows()))
     t.InitCells(pubValue)
     LinkedTablesFill(t, rows)
     t.SetLinkStamp(ImageStoreStampFor(ImageStoreResolveLink(pubValue, path)))
@@ -187,8 +187,8 @@ fn LinkedTablesUpdate(pubValue Publication, t TableItem) Result<bool, values.Fau
     for v2 in t.ColW().Items() {
         w += v2
     }
-    t.base.SetH(h)
-    t.base.SetW(w)
+    t.Base.SetH(h)
+    t.Base.SetW(w)
     t.SetLinkStamp(ImageStoreStampFor(ImageStoreResolveLink(pubValue, t.LinkPath())))
     .Ok(true)
 }

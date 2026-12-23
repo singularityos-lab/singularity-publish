@@ -61,7 +61,7 @@ fn BlockPackCopyRefs(src Publication, dst Publication, it Item) void {
     if !t.IsNull() && src.Stories().Has(t.Story()) {
         const st = values.ValueOr<Story>(src.Stories().Get(t.Story()), NoStory()).Duplicate()
         st.Frames().Clear()
-        st.Frames().Add(t.base.IdValue())
+        st.Frames().Add(t.Base.IdValue())
         dst.Stories().Set(t.Story(), st.Clone())
     }
     const im = it.AsImageFrame()
@@ -121,7 +121,7 @@ fn BlockPackBring(src Publication, dst Publication, it Item) void {
         const st = values.ValueOr<Story>(src.Stories().Get(oldStory), NoStory()).Duplicate() if src.Stories().Has(oldStory) else NewStory(0)
         st.SetIdValue(dst.NextId())
         st.Frames().Clear()
-        st.Frames().Add(t.base.IdValue())
+        st.Frames().Add(t.Base.IdValue())
         dst.Stories().Set(st.IdValue(), st.Clone())
         t.SetStory(st.IdValue())
     }

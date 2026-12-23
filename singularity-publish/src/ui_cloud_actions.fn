@@ -6,6 +6,7 @@ import sinty.cells
 import sinty.fibers
 import sinty.i18n
 import sinty.platform
+import sinty.services
 import sinty.values
 import sit
 import std.text as strings
@@ -74,10 +75,11 @@ fn CloudActionsMimeTypes() cells.List<String> {
 }
 
 fn CloudActionsOpen(window sit.Window, openFile CloudFileFunc) void {
-    const file = unported("ui_cloud_actions:23", "function Singularity.Accounts.CloudFileDialog.open")
-    if !file.IsNone() {
-        openFile.Call(unported("ui_cloud_actions:24", "member Singularity.Accounts.CloudFile.local of Singularity.Accounts.CloudFile?"))
-    }
+    const file = fibers.Await<Option<services.CloudFile>>(fn(answer fibers.Answer<Option<services.CloudFile>>) void capture(window) {
+        const reply = answer.Clone()
+        services.OpenCloudFile(window, values.PlainTexts(CloudActionsMimeTypes()), fn(chosen Option<services.CloudFile>) void capture($reply) { reply.Give(chosen) })
+    }) else { return }
+    openFile.Call(platform.FileForPath(file.Local))
 }
 
 fn CloudActionsSave(window sinty.AppWindow, name String, write CloudFileFunc, adopt CloudFileFunc) void {
@@ -100,15 +102,19 @@ fn CloudActionsSave(window sinty.AppWindow, name String, write CloudFileFunc, ad
     }
     const source = platform.FileForPath(values.JoinPath([cells.OrEmpty(dir), strings.Copy(name)]))
     write.Call(source)
-    var cloud Unported_Singularity_Accounts_CloudFile_ = .None
+    var cloud Option<services.CloudFile> = .None
     if source.QueryExists() {
-        cloud = unported("ui_cloud_actions:39", "function Singularity.Accounts.CloudFileDialog.save")
+        cloud = fibers.Await<Option<services.CloudFile>>(fn(answer fibers.Answer<Option<services.CloudFile>>) void capture(window, source, name) {
+            const reply = answer.Clone()
+            services.SaveCloudFile(window.Window, cells.OrEmpty(source.GetPath()), name, fn(saved Option<services.CloudFile>) void capture($reply) { reply.Give(saved) })
+        })
     }
     discard values.RemoveFile(cells.OrEmpty(source.GetPath()))
     discard values.RemoveFile(cells.OrEmpty(dir))
-    if cloud.IsNone() return
-    adopt.Call(unported("ui_cloud_actions:43", "member Singularity.Accounts.CloudFile.local of Singularity.Accounts.CloudFile?"))
-    window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.TrIn("singularity-publish", "Saved to %s"), CloudActionsAccountName(unported("ui_cloud_actions:44", "member Singularity.Accounts.CloudFile.local of Singularity.Accounts.CloudFile?")))))
+    const kept = cloud else { return }
+    const local = platform.FileForPath(kept.Local)
+    adopt.Call(local)
+    window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.TrIn("singularity-publish", "Saved to %s"), CloudActionsAccountName(local))))
 }
 
 fn CloudActionsSaveDocument(window PublishWindow) void {
@@ -127,7 +133,7 @@ fn CloudActionsSaveDocument(window PublishWindow) void {
         const doc2 = doc4.Clone()
         const window2 = window3.Clone()
         const doc3 = doc4.Clone()
-        CloudActionsSave(window3.base().Window, name2.Get(), NewCloudFileFunc(fn(f platform.File) void capture($doc2, $window2) {
+        CloudActionsSave(window3.base(), name2.Get(), NewCloudFileFunc(fn(f platform.File) void capture($doc2, $window2) {
             var failure Option<values.Fault> = .None
             while true {
                 const got = publish.DocumentSerialize(doc2.Pub(), publish.FileKindFromPath(cells.OrEmpty(f.GetPath()))) else fault {
@@ -161,26 +167,20 @@ fn CloudActionsSaveDocument(window PublishWindow) void {
 
 fn CloudActionsSyncBack(window sinty.AppWindow, file platform.File) void {
     const file2 = file.Clone()
-    fibers.Start(fn() void capture(window, $file2) {
-        unported("ui_cloud_actions:72", "function Singularity.Accounts.CloudFile.sync_back")
-        var failure Option<values.Fault> = .None
-        while true {
-            if  {
-                window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.TrIn("singularity-publish", "Saved to %s"), CloudActionsAccountName(file2))))
-            }
-            break
-        }
+    services.SyncCloudFileBack(cells.OrEmpty(file.GetPath()), fn(sent bool, failure Option<services.CloudError>) void capture(window, $file2) {
         match failure {
-            Some(e): {
-                window.AddLiveToast(sinty.NewLiveToast(i18n.Fill2(i18n.TrIn("singularity-publish", "Not saved to %s: %s"), CloudActionsAccountName(file2), e.Message)))
+            Some(problem): {
+                window.AddLiveToast(sinty.NewLiveToast(i18n.Fill2(i18n.TrIn("singularity-publish", "Not saved to %s: %s"), CloudActionsAccountName(file2), problem.Message)))
+                return
             }
             None: {}
         }
+        if sent { window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.TrIn("singularity-publish", "Saved to %s"), CloudActionsAccountName(file2)))) }
     })
 }
 
 fn CloudActionsAccountName(file platform.File) String {
-    const cloud = unported("ui_cloud_actions:83", "function Singularity.Accounts.CloudFile.for_local")
-    const account = unported("ui_cloud_actions:84", "function Singularity.Accounts.Manager.get_default").GetAccount(unported("ui_cloud_actions:84", "member Singularity.Accounts.CloudFile.account_id of Singularity.Accounts.CloudFile?")) if !cloud.IsNone() else .None
+    const cloud = services.CloudFileFor(cells.OrEmpty(file.GetPath())) else { return i18n.TrIn("singularity-publish", "Online Account") }
+    const account = sinty.AccountsManagerDefault().GetAccount(cloud.AccountId)
     return values.Must(account).DisplayName() if !account.IsNone() else i18n.TrIn("singularity-publish", "Online Account")
 }

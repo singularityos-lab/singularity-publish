@@ -75,20 +75,20 @@ struct WordArtStyle implements cells.Handle<WordArtStyle> {
     fn Apply(self, wa publish.WordArtItem) void {
         wa.SetWarp(self.Warp())
         if self.Colors().Size() == 1 {
-            wa.base.base.SetFill(publish.NewFillSolid(self.Colors().At(0)))
+            wa.Base.Base.SetFill(publish.NewFillSolid(self.Colors().At(0)))
         } else {
             const f = publish.NewFillLinear(self.Colors().At(0), self.Colors().At(self.Colors().Size() - 1), 90.0)
             f.Stops().Clear()
             for i in range(0, self.Colors().Size(), 1) {
                 f.Stops().Add(publish.NewGradientStop(f64.From(i) / f64.From(self.Colors().Size() - 1), self.Colors().At(i), 1.0))
             }
-            wa.base.base.SetFill(f.Clone())
+            wa.Base.Base.SetFill(f.Clone())
         }
-        wa.base.base.SetStroke(publish.NewStrokeWith(self.Outline(), 1.2) if self.Outline() != "" else publish.NewStroke())
-        wa.base.base.Shadow().SetEnabled(self.Shadow())
-        wa.base.base.Shadow().SetDy(3.0)
-        wa.base.base.Shadow().SetDx(wa.base.base.Shadow().Dy())
-        wa.base.base.Shadow().SetBlur(4.0)
+        wa.Base.Base.SetStroke(publish.NewStrokeWith(self.Outline(), 1.2) if self.Outline() != "" else publish.NewStroke())
+        wa.Base.Base.Shadow().SetEnabled(self.Shadow())
+        wa.Base.Base.Shadow().SetDy(3.0)
+        wa.Base.Base.Shadow().SetDx(wa.Base.Base.Shadow().Dy())
+        wa.Base.Base.Shadow().SetBlur(4.0)
     }
 }
 
@@ -154,7 +154,7 @@ fn NewProDialogs() ProDialogs {
 }
 
 fn ProDialogsTexture(surf drawing.Picture) sit.Texture {
-    return unported("ui_pro_dialogs:11", "function Singularity.Imaging.texture_from_pixbuf")
+    return surf.Surface().Texture()
 }
 
 fn ProDialogsLinkLabel(pubValue publish.Publication, link String) String {
@@ -179,7 +179,10 @@ fn ProDialogsChooseFillPicture(w PublishWindow, it publish.Item) void {
     dialog.SetFilters(filters)
     var failure Option<values.Fault> = .None
     while true {
-        const file = dialog.Open(.Some(w.Clone()), .None)
+        const file = appcore.ChooseOpen(.Some(w.base().Window), dialog) else fault {
+            failure = .Some(fault)
+            break
+        }
         if file.IsNull() || file.GetPath().IsNone() return
         const data = values.NewVar<values.Octets>(values.NoOctets(), fn(value values.Octets) values.Octets { value.Clone() })
         const got = values.ReadFile(cells.OrEmpty(file.GetPath())) else fault {
@@ -249,10 +252,13 @@ fn ProDialogsExportEpub(w PublishWindow, fixedLayout bool) void {
 fn ProDialogsExportSite(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Choose a Folder for the Web Site"))
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var failure Option<values.Fault> = .None
     while true {
-        const folder = dialog.SelectFolder(.Some(w.Clone()), .None)
+        const folder = appcore.ChooseFolder(.Some(w.base().Window), dialog) else fault {
+            failure = .Some(fault)
+            break
+        }
         if folder.IsNull() return
         const got = publish.WebSiteExport(w.Doc().Pub(), cells.OrEmpty(folder.GetPath())) else fault {
             failure = .Some(fault)
@@ -520,11 +526,11 @@ fn ProDialogsBuildingBlocks(w PublishWindow) void {
         w3.Edit(i18n.TrIn("singularity-publish", "Insert Building Block"), publish.NewEditFunc(fn() void capture($g2, $w2, $chosen2, r) {
             g2.Set(publish.BuildingBlocksBuild(w2.Doc().Pub(), cells.OrEmpty(chosen2.Get()), r.X, r.Y))
             if !g2.Get().IsNull() {
-                w2.Canvas().ActiveList().Add(g2.Get().base.Clone())
+                w2.Canvas().ActiveList().Add(g2.Get().Base.Clone())
             }
         }), "")
         if !g.Get().IsNull() {
-            w3.Canvas().SelectOnly(g.Get().base)
+            w3.Canvas().SelectOnly(g.Get().Base)
             w3.PagesPanel().RefreshCurrent()
         }
         dlg.CloseDialog()
@@ -543,7 +549,7 @@ fn ProDialogsBuildingBlocks(w PublishWindow) void {
         for b in publish.BuildingBlocksAll().Items() {
             if b.Category() != cat continue
             const g = publish.BuildingBlocksBuild(p, b.IdValue(), 0.0, 0.0)
-            const tex = ProDialogsItemThumb(p, g.base, 160, 110) if !g.IsNull() else .None
+            const tex = ProDialogsItemThumb(p, g.Base, 160, 110) if !g.IsNull() else .None
             flow.Append(ProDialogsCard(tex, b.Name(), 160, 110))
             ids.Add(b.IdValue())
         }
@@ -564,9 +570,9 @@ fn ProDialogsBuildingBlocks(w PublishWindow) void {
         const chosen4 = chosen.Clone()
         const ids2 = ids.Clone()
         discard flow.OnSelectedChildrenChanged(fn() void capture(flow, $chosen4, $ids2) {
-            const selc = flow.GetSelectedChildren()
-            if unported("ui_pro_dialogs:300", "call GLib.List.length on GLib.List<Sit.FlowBoxChild>") > 0 {
-                chosen4.Set(.Some(ids2.At(unported("ui_pro_dialogs:300", "call Sit.FlowBoxChild.get_index on GLib.List<Sit.FlowBoxChild>"))))
+            const selc = FlowSelected(flow)
+            if selc >= 0 {
+                chosen4.Set(.Some(ids2.At(selc)))
             }
         })
         const chosen5 = chosen.Clone()
@@ -711,23 +717,23 @@ fn ProDialogsWordart(w PublishWindow, existing publish.WordArtItem) void {
             wa.SetFont(font.Entry.GetText())
             wa.SetBold(bold.Switch.GetActive())
             wa.SetItalic(italic.Switch.GetActive())
-            wa.base.base.SetW(f64.From(ww - 10))
-            wa.base.base.SetH(f64.From(hh - 10))
-            wa.base.base.SetX(5.0)
-            wa.base.base.SetY(5.0)
+            wa.Base.Base.SetW(f64.From(ww - 10))
+            wa.Base.Base.SetH(f64.From(hh - 10))
+            wa.Base.Base.SetX(5.0)
+            wa.Base.Base.SetY(5.0)
             st2.Apply(wa)
             const r = publish.NewRenderer(p2, publish.NoLayoutCache())
             r.Opts().SetPrint(true)
-            r.DrawItem(cr, wa.base.base, false, 0)
+            r.DrawItem(cr, wa.Base.Base, false, 0)
         })
         areas.Add(da)
         flow.Append(da)
     }
     const chosen2 = chosen.Clone()
     discard flow.OnSelectedChildrenChanged(fn() void capture(flow, $chosen2) {
-        const selc = flow.GetSelectedChildren()
-        if unported("ui_pro_dialogs:461", "call GLib.List.length on GLib.List<Sit.FlowBoxChild>") > 0 {
-            chosen2.Set(unported("ui_pro_dialogs:461", "call Sit.FlowBoxChild.get_index on GLib.List<Sit.FlowBoxChild>"))
+        const selc = FlowSelected(flow)
+        if selc >= 0 {
+            chosen2.Set(selc)
         }
     })
     const areas2 = areas.Clone()
@@ -784,20 +790,20 @@ fn ProDialogsWordart(w PublishWindow, existing publish.WordArtItem) void {
             return
         }
         const wa = publish.NewWordArtItem()
-        wa.base.base.SetIdValue(w2.Doc().Pub().NextId())
-        wa.base.base.SetLayer(w2.Doc().Pub().DefaultLayer().IdValue())
+        wa.Base.Base.SetIdValue(w2.Doc().Pub().NextId())
+        wa.Base.Base.SetLayer(w2.Doc().Pub().DefaultLayer().IdValue())
         wa.SetText(text.Entry.GetText() if text.Entry.GetText() != "" else i18n.TrIn("singularity-publish", "Your Text Here"))
         wa.SetFont(cells.Strip(font.Entry.GetText()) if cells.Strip(font.Entry.GetText()) != "" else "Inter")
         wa.SetBold(bold.Switch.GetActive())
         wa.SetItalic(italic.Switch.GetActive())
         const r = w2.DefaultFrameRect(300.0, 90.0)
-        wa.base.base.SetX(r.X)
-        wa.base.base.SetY(r.Y)
-        wa.base.base.SetW(r.W)
-        wa.base.base.SetH(r.H)
+        wa.Base.Base.SetX(r.X)
+        wa.Base.Base.SetY(r.Y)
+        wa.Base.Base.SetW(r.W)
+        wa.Base.Base.SetH(r.H)
         styles3.At(chosen4.Get() if chosen4.Get() >= 0 else 1).Apply(wa)
-        wa.base.base.SetAltText(wa.Text())
-        w2.AddItem(wa.base.base, i18n.TrIn("singularity-publish", "Insert WordArt"))
+        wa.Base.Base.SetAltText(wa.Text())
+        w2.AddItem(wa.Base.Base, i18n.TrIn("singularity-publish", "Insert WordArt"))
     }), true)
     dlg.OpenDialog()
 }
@@ -812,11 +818,15 @@ fn ProDialogsInsertTextFile(w PublishWindow) void {
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Rich Text"), cells.TextsOf(["rtf"])))
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Plain Text"), cells.TextsOf(["txt", "text", "md"])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
     while true {
-        file = dialog.Open(.Some(w.Clone()), .None)
+        const got = appcore.ChooseOpen(.Some(w.base().Window), dialog) else fault {
+            failure = .Some(fault)
+            break
+        }
+        file = got.Clone()
         break
     }
     match failure {
@@ -906,7 +916,7 @@ fn ProDialogsPlaceText(w PublishWindow, t publish.ImportedText, keep bool) void 
         }
     }), "")
     if !made.Get().IsNull() {
-        w.Canvas().SelectOnly(made.Get().base)
+        w.Canvas().SelectOnly(made.Get().Base)
         w.Canvas().Invalidate()
         ProDialogsOfferAutoflow(w, made.Get())
     }
@@ -921,7 +931,7 @@ fn ProDialogsOfferAutoflow(w PublishWindow, f publish.TextFrame) void {
     const f2 = f.Clone()
     discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($w2, $f2) {
         if r.Same(sinty.ConfirmResponse.Primary) {
-            w2.Canvas().SelectOnly(f2.base)
+            w2.Canvas().SelectOnly(f2.Base)
             ProActionsAutoflow(w2)
         }
     })
@@ -934,11 +944,15 @@ fn ProDialogsImportStyles(w PublishWindow) void {
     const filters = sinty.NewFileFilters()
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Documents with Styles"), cells.TextsOf(["docx", "odt", publish.NativeFormatExt(), "sla", "idml"])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
     while true {
-        file = dialog.Open(.Some(w.Clone()), .None)
+        const got = appcore.ChooseOpen(.Some(w.base().Window), dialog) else fault {
+            failure = .Some(fault)
+            break
+        }
+        file = got.Clone()
         break
     }
     match failure {
@@ -1327,13 +1341,13 @@ fn ProDialogsBusiness(w PublishWindow) void {
             if !strings.Equal(s2.SetName(), item) continue
             setName.Entry.SetText(s2.SetName())
             for k2 in publish.BusinessInfoKeys().Items() {
-                values.ValueOr<sinty.EntryRow>(rows2.Get(k2), unported("", "no empty value for Singularity.Widgets.EntryRow")).Entry.SetText(values.Replaced(s2.Get(k2), "\n", ", "))
+                values.Must(rows2.Get(k2)).Entry.SetText(values.Replaced(s2.Get(k2), "\n", ", "))
             }
             return
         }
         setName.Entry.SetText(i18n.Fill1(i18n.TrIn("singularity-publish", "Business %d"), format.I32(sets2.Size() + 1)))
         for k2 in publish.BusinessInfoKeys().Items() {
-            values.ValueOr<sinty.EntryRow>(rows2.Get(k2), unported("", "no empty value for Singularity.Widgets.EntryRow")).Entry.SetText("")
+            values.Must(rows2.Get(k2)).Entry.SetText("")
         }
     })
     const ag = sinty.NewPreferencesGroup("")
@@ -1365,7 +1379,7 @@ fn ProDialogsBusiness(w PublishWindow) void {
         const info = publish.NewBusinessInfo()
         info.SetSetName(cells.Strip(setName.Entry.GetText()) if cells.Strip(setName.Entry.GetText()) != "" else i18n.TrIn("singularity-publish", "Primary Business"))
         for k2 in publish.BusinessInfoKeys().Items() {
-            info.Set(k2, values.Replaced(cells.Strip(values.ValueOr<sinty.EntryRow>(rows3.Get(k2), unported("", "no empty value for Singularity.Widgets.EntryRow")).Entry.GetText()), ", ", "\n") if k2 == "address" else cells.Strip(values.ValueOr<sinty.EntryRow>(rows3.Get(k2), unported("", "no empty value for Singularity.Widgets.EntryRow")).Entry.GetText()))
+            info.Set(k2, values.Replaced(cells.Strip(values.Must(rows3.Get(k2)).Entry.GetText()), ", ", "\n") if k2 == "address" else cells.Strip(values.Must(rows3.Get(k2)).Entry.GetText()))
         }
         var failure Option<values.Fault> = .None
         while true {
@@ -1681,9 +1695,9 @@ fn ProDialogsBorderArt(w PublishWindow) void {
     const chosen2 = chosen.Clone()
     const ids2 = ids.Clone()
     discard flow.OnSelectedChildrenChanged(fn() void capture(flow, $chosen2, $ids2) {
-        const selc = flow.GetSelectedChildren()
-        if unported("ui_pro_dialogs:1166", "call GLib.List.length on GLib.List<Sit.FlowBoxChild>") > 0 {
-            chosen2.Set(ids2.At(unported("ui_pro_dialogs:1166", "call Sit.FlowBoxChild.get_index on GLib.List<Sit.FlowBoxChild>")))
+        const selc = FlowSelected(flow)
+        if selc >= 0 {
+            chosen2.Set(ids2.At(selc))
         }
     })
     box.Append(flow)
@@ -1866,11 +1880,15 @@ fn ProDialogsImportXml(w PublishWindow) void {
     const filters = sinty.NewFileFilters()
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "XML Files"), cells.TextsOf(["xml"])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
     while true {
-        file = dialog.Open(.Some(w.Clone()), .None)
+        const got = appcore.ChooseOpen(.Some(w.base().Window), dialog) else fault {
+            failure = .Some(fault)
+            break
+        }
+        file = got.Clone()
         break
     }
     match failure {
@@ -1990,11 +2008,15 @@ fn ProDialogsPlaceSpreadsheet(w PublishWindow) void {
     const filters = sinty.NewFileFilters()
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Spreadsheets"), cells.TextsOf(["xlsx", "ods"])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
     while true {
-        file = dialog.Open(.Some(w.Clone()), .None)
+        const got = appcore.ChooseOpen(.Some(w.base().Window), dialog) else fault {
+            failure = .Some(fault)
+            break
+        }
+        file = got.Clone()
         break
     }
     match failure {
@@ -2048,7 +2070,7 @@ fn ProDialogsPlaceSpreadsheet(w PublishWindow) void {
                 break
             }
             const t = got.Clone()
-            w2.AddItem(t.base, i18n.TrIn("singularity-publish", "Place Linked Table"))
+            w2.AddItem(t.Base, i18n.TrIn("singularity-publish", "Place Linked Table"))
             break
         }
         match failure3 {
@@ -2067,11 +2089,15 @@ fn ProDialogsMergeSheet(w PublishWindow) void {
     const filters = sinty.NewFileFilters()
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Spreadsheets"), cells.TextsOf(["xlsx", "ods", "csv", "tsv"])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
     while true {
-        file = dialog.Open(.Some(w.Clone()), .None)
+        const got = appcore.ChooseOpen(.Some(w.base().Window), dialog) else fault {
+            failure = .Some(fault)
+            break
+        }
+        file = got.Clone()
         break
     }
     match failure {
@@ -2154,11 +2180,15 @@ fn ProDialogsMergeDatabase(w PublishWindow) void {
     const filters = sinty.NewFileFilters()
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Databases"), cells.TextsOf(["sdb", "sqlite", "sqlite3", "db"])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
     while true {
-        file = dialog.Open(.Some(w.Clone()), .None)
+        const got = appcore.ChooseOpen(.Some(w.base().Window), dialog) else fault {
+            failure = .Some(fault)
+            break
+        }
+        file = got.Clone()
         break
     }
     match failure {
@@ -2277,7 +2307,7 @@ fn ProDialogsMergeEmail(w PublishWindow) void {
     }
     choices.Add(strings.Copy(saveLabel))
     const how = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Method"), values.PlainTexts(choices), choices.At(0))
-    unported("ui_pro_dialogs:1549", "assignment to Singularity.Widgets.ActionRow.subtitle")
+    how.Expander.Action.SetSubtitle(i18n.TrIn("singularity-publish", "Lettere asks which account to send from and keeps a copy in Sent") if lettere else i18n.TrIn("singularity-publish", "Install Lettere to send the messages directly"))
     dg.AddRow(how.AsWidget())
     box.Append(dg.AsWidget())
     const w2 = w.Clone()
@@ -2509,4 +2539,16 @@ fn ProDialogsMailReport(w PublishWindow, list cells.List<publish.EmailMessage>, 
     }
     box.Append(bar)
     dlg.OpenDialog()
+}
+
+/// The position of the first chosen child of a flow, or -1.
+fn FlowSelected(flow sit.FlowBox) i32 {
+    for child in flow.GetSelectedChildren() { return child.GetIndex() }
+    -1
+}
+
+/// Shows a line of help under the title of a number row.
+fn SetSpinSubtitle(row sinty.SpinRow, subtitle String) void {
+    const action = sinty.ActionRowOf(row.AsWidget()) else { return }
+    action.SetSubtitle(subtitle)
 }

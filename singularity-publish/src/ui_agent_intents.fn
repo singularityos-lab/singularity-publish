@@ -78,7 +78,8 @@ fn PublishIntentsList(valuesValue cells.List<String>) String {
         b.Append(valuesValue.At(i))
         b.Append("\"")
     }
-    return unported("ui_agent_intents:30", "member GLib.StringBuilder.str of void")
+    b.Append("]")
+    return b.Text()
 }
 
 fn PublishIntentsMm(pt f64) f64 {
@@ -447,11 +448,11 @@ fn PublishIntentsFrame(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node
                 if body2 != "" || style2 != "" {
                     PublishIntentsSetStoryText(d2.Pub(), t, body2, style2)
                 }
-                PublishIntentsApplyGeometry(t.base, args2)
+                PublishIntentsApplyGeometry(t.Base, args2)
                 if fill2 != "" {
-                    t.base.SetFill(publish.NewFillSolid(fill2))
+                    t.Base.SetFill(publish.NewFillSolid(fill2))
                 }
-                made2.Set(t.base.Clone())
+                made2.Set(t.Base.Clone())
             }), "")
         } else {
             if kind == "image" {
@@ -467,22 +468,22 @@ fn PublishIntentsFrame(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node
                 }
                 w.GoToPage(p)
                 const im = publish.NewImageFrame()
-                im.base.SetIdValue(d.Pub().NextId())
-                im.base.SetX(x)
-                im.base.SetY(y)
-                im.base.SetW(fw)
-                im.base.SetH(fh)
-                im.base.SetLayer(d.Pub().DefaultLayer().IdValue())
+                im.Base.SetIdValue(d.Pub().NextId())
+                im.Base.SetX(x)
+                im.Base.SetY(y)
+                im.Base.SetW(fw)
+                im.Base.SetH(fh)
+                im.Base.SetLayer(d.Pub().DefaultLayer().IdValue())
                 const d2 = d.Clone()
                 const im2 = im.Clone()
                 w.Edit("Insert Image Frame", publish.NewEditFunc(fn() void capture($d2, p, $im2) {
-                    d2.Pub().Pages().At(p).Items().Add(im2.base.Clone())
+                    d2.Pub().Pages().At(p).Items().Add(im2.Base.Clone())
                 }), "")
-                w.Canvas().SelectOnly(im.base)
+                w.Canvas().SelectOnly(im.Base)
                 const items = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
                 items.Add(platform.FileForPath(path))
                 w.PlaceFiles(items)
-                const r = d.Pub().FindItem(im.base.IdValue())
+                const r = d.Pub().FindItem(im.Base.IdValue())
                 made.Set(r.Item() if !r.IsNull() else publish.NoItem())
                 const placed = made.Get().AsImageFrame()
                 if placed.IsNull() || placed.Link() == "" && placed.Media() == "" {
@@ -491,15 +492,15 @@ fn PublishIntentsFrame(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node
             } else {
                 if PublishIntentsShapes().Contains(kind) {
                     const s = publish.NewShapeItem(publish.ShapeKindParse(kind))
-                    s.base.SetIdValue(d.Pub().NextId())
-                    s.base.SetX(x)
-                    s.base.SetY(y)
-                    s.base.SetW(fw)
-                    s.base.SetH(0.0 if kind == "line" else fh)
-                    s.base.SetLayer(d.Pub().DefaultLayer().IdValue())
-                    s.base.SetStroke(publish.NewStrokeWith(strings.Copy(stroke) if stroke != "" else publish.ColorRefBlack(), PublishIntentsNum(args, "stroke_width", 1.0)))
+                    s.Base.SetIdValue(d.Pub().NextId())
+                    s.Base.SetX(x)
+                    s.Base.SetY(y)
+                    s.Base.SetW(fw)
+                    s.Base.SetH(0.0 if kind == "line" else fh)
+                    s.Base.SetLayer(d.Pub().DefaultLayer().IdValue())
+                    s.Base.SetStroke(publish.NewStrokeWith(strings.Copy(stroke) if stroke != "" else publish.ColorRefBlack(), PublishIntentsNum(args, "stroke_width", 1.0)))
                     if kind != "line" {
-                        s.base.SetFill(publish.NewFillSolid(strings.Copy(fill) if fill != "" else publish.ColorRefSwatch("Cyan", 20.0)))
+                        s.Base.SetFill(publish.NewFillSolid(strings.Copy(fill) if fill != "" else publish.ColorRefSwatch("Cyan", 20.0)))
                     }
                     if kind == "star" || kind == "polygon" {
                         s.SetSides(values.IntOfF64(numeric.Clamp(PublishIntentsNum(args, "sides", 5.0), 3.0, 64.0)))
@@ -508,9 +509,9 @@ fn PublishIntentsFrame(w PublishWindow, args jsondoc.Object) Result<jsondoc.Node
                     const d2 = d.Clone()
                     const s2 = s.Clone()
                     w.Edit("Insert Shape", publish.NewEditFunc(fn() void capture($d2, p, $s2) {
-                        d2.Pub().Pages().At(p).Items().Add(s2.base.Clone())
+                        d2.Pub().Pages().At(p).Items().Add(s2.Base.Clone())
                     }), "")
-                    made.Set(s.base.Clone())
+                    made.Set(s.Base.Clone())
                 } else {
                     return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "kind must be text, image or one of " + cells.Join(", ", PublishIntentsShapes())))
                 }
@@ -785,8 +786,34 @@ fn PublishIntentsHandle(app PublishApp, name String, args jsondoc.Object) Result
     return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", "unknown intent " + name))
 }
 
-fn PublishIntentsAdd(app PublishApp, name String, description String, schema String, risk Unported_Singularity_AppIntentRisk) void {
-    unported("ui_agent_intents:491", "AddIntent takes only name String, description String, schema String, risk IntentRisk")
+fn PublishIntentsAdd(app PublishApp, name String, description String, schema String, risk sinty.IntentRisk) void {
+    const owner = app.Clone()
+    app.Host().AddIntent(name, description, schema, risk, fn(call sinty.AgentCall) void capture($owner) {
+        const read = jsondoc.Parse(call.Arguments if call.Arguments != "" else "{}") else fault {
+            answerIntentFault(call, fault)
+            return
+        }
+        const node = PublishIntentsHandle(owner, call.Intent, read.GetObject()) else fault {
+            answerIntentFault(call, fault)
+            return
+        }
+        sinty.ReplyIntent(call, jsondoc.NodeText(node))
+    })
+}
+
+fn answerIntentFault(call sinty.AgentCall, fault values.Fault) void {
+    if fault.Matches("GLib.IOError.INVALID_DATA") {
+        call.Call.Invocation.Fail("org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code35", fault.Message)
+        return
+    }
+    const kind sinty.IntentFailure = match fault.Code {
+        "GLib.IOError.NOT_FOUND": .NotFound
+        "GLib.IOError.INVALID_ARGUMENT": .InvalidArgument
+        "GLib.IOError.NOT_SUPPORTED": .NotSupported
+        "GLib.IOError.EXISTS": .Exists
+        _: .Failed
+    }
+    sinty.FailIntent(call, kind, fault.Message)
 }
 
 fn PublishIntentsInstall(app PublishApp) void {

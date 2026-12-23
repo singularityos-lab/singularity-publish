@@ -265,12 +265,12 @@ fn NewDragOrig(item publish.Item) DragOrig {
 }
 
 struct weakPageCanvas {
-    base sit.WidgetRef
+    Base sit.WidgetRef
     cell cells.Weak<pageCanvasData>
 
-    fn Clone(self) weakPageCanvas { weakPageCanvas { base = self.base cell = self.cell.Clone() } }
+    fn Clone(self) weakPageCanvas { weakPageCanvas { Base = self.Base cell = self.cell.Clone() } }
 
-    fn Get(self) PageCanvas { PageCanvas { base = self.base cell = self.cell.Get() } }
+    fn Get(self) PageCanvas { PageCanvas { Base = self.Base cell = self.cell.Get() } }
 }
 
 struct pageCanvasData {
@@ -373,10 +373,10 @@ struct pageCanvasData {
 }
 
 struct PageCanvas implements cells.Handle<PageCanvas> {
-    base sit.WidgetRef
+    Base sit.WidgetRef
     cell cells.Cell<pageCanvasData>
 
-    fn Clone(self) PageCanvas { PageCanvas { base = self.base cell = self.cell.Clone() } }
+    fn Clone(self) PageCanvas { PageCanvas { Base = self.Base cell = self.cell.Clone() } }
 
     fn Same(self, other PageCanvas) bool { self.cell.Same(other.cell) }
 
@@ -384,7 +384,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Weak(self) weakPageCanvas { weakPageCanvas { base = self.base cell = self.cell.Weak() } }
+    fn Weak(self) weakPageCanvas { weakPageCanvas { Base = self.Base cell = self.cell.Weak() } }
 
     fn WrapItem(self) publish.Item { cells.Read(self.cell, fn(data pageCanvasData) publish.Item { data.wrapItem.Clone() }) }
 
@@ -799,7 +799,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     fn SetHadjustment(self, valueValue sit.Adjustment) void {
         const owner = self.Clone()
         const watch = valueValue.OnValueChanged(fn() void capture($owner) { owner.OnAdj() })
-        const before = self.cell.Change(fn(&data pageCanvasData) Option<sit.Subscription> capture(watch, valueValue) {
+        const before = cells.Change<pageCanvasData, Option<sit.Subscription>>(self.cell, fn(&data pageCanvasData) Option<sit.Subscription> capture(watch, valueValue) {
             const old = data.hadjWatch
             data.hadjWatch = .Some(watch)
             data.hadj = .Some(valueValue)
@@ -809,7 +809,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             Some(old): old.Disconnect()
             None: {}
         }
-        self.base.QueueAllocate()
+        self.Base.QueueAllocate()
     }
 
     fn Vadjustment(self) sit.Adjustment {
@@ -819,7 +819,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     fn SetVadjustment(self, valueValue sit.Adjustment) void {
         const owner = self.Clone()
         const watch = valueValue.OnValueChanged(fn() void capture($owner) { owner.OnAdj() })
-        const before = self.cell.Change(fn(&data pageCanvasData) Option<sit.Subscription> capture(watch, valueValue) {
+        const before = cells.Change<pageCanvasData, Option<sit.Subscription>>(self.cell, fn(&data pageCanvasData) Option<sit.Subscription> capture(watch, valueValue) {
             const old = data.vadjWatch
             data.vadjWatch = .Some(watch)
             data.vadj = .Some(valueValue)
@@ -829,7 +829,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             Some(old): old.Disconnect()
             None: {}
         }
-        self.base.QueueAllocate()
+        self.Base.QueueAllocate()
     }
 
     fn Pub(self) publish.Publication {
@@ -867,7 +867,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
 
 
     fn OnAdj(self) void {
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn SetDocument(self, d publish.Document) void {
@@ -887,8 +887,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.SetPendingCenter(true)
         self.SetAutoFit(true)
         self.Relayout()
-        self.base.QueueAllocate()
-        self.base.QueueDraw()
+        self.Base.QueueAllocate()
+        self.Base.QueueDraw()
     }
 
     fn Rebind(self) void {
@@ -896,8 +896,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.SetCache(publish.NewLayoutCache(self.Doc().Pub(), -1))
         self.SetRenderer(publish.NewRenderer(self.Doc().Pub(), self.Cache()))
         self.Relayout()
-        self.base.QueueAllocate()
-        self.base.QueueDraw()
+        self.Base.QueueAllocate()
+        self.Base.QueueDraw()
     }
 
     fn Invalidate(self) void {
@@ -908,7 +908,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         self.Cache().Invalidate()
         self.SepCache().Clear()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn Relayout(self) void {
@@ -1035,8 +1035,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 
     fn ComputeOffsets(self) void {
-        const w = self.base.GetWidth()
-        const h = self.base.GetHeight()
+        const w = self.Base.GetWidth()
+        const h = self.Base.GetHeight()
         const cw = (self.Wx1() - self.Wx0()) * self.Scale()
         const ch = (self.Wy1() - self.Wy0()) * self.Scale()
         self.SetOffX((f64.From(w) - cw) / 2.0 if cw < f64.From(w) else -(values.Must(self.Hadj()).GetValue() if !self.Hadj().IsNone() else 0.0))
@@ -1078,8 +1078,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.SetPendingCenter(false)
         self.SetScale(numeric.Clamp(z, 0.05, 40.0))
         self.Relayout()
-        self.base.QueueAllocate()
-        self.base.QueueDraw()
+        self.Base.QueueAllocate()
+        self.Base.QueueDraw()
     }
 
     fn ZoomTo(self, z f64, anchorPx f64, anchorPy f64) void {
@@ -1087,26 +1087,26 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         if self.Pub().IsNull() return
         self.SetAutoFit(false)
         z2 = numeric.Clamp(z2, 0.05, 40.0)
-        const ax = anchorPx if anchorPx >= 0.0 else f64.From(self.base.GetWidth()) / 2.0
-        const ay = anchorPy if anchorPy >= 0.0 else f64.From(self.base.GetHeight()) / 2.0
+        const ax = anchorPx if anchorPx >= 0.0 else f64.From(self.Base.GetWidth()) / 2.0
+        const ay = anchorPy if anchorPy >= 0.0 else f64.From(self.Base.GetHeight()) / 2.0
         var wx = 0.0
         var wy = 0.0
         self.ToWorld(ax, ay, &wx, &wy)
         self.SetScale(z2)
-        self.SizeAllocate(self.base.GetWidth(), self.base.GetHeight(), -1)
+        self.SizeAllocate(self.Base.GetWidth(), self.Base.GetHeight(), -1)
         self.CenterOn(wx, wy, ax, ay)
         self.EmitZoomChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn CenterOn(self, wx f64, wy f64, atPx f64, atPy f64) void {
         var atPx2 = atPx
         var atPy2 = atPy
         if atPx2 < 0.0 {
-            atPx2 = f64.From(self.base.GetWidth()) / 2.0
+            atPx2 = f64.From(self.Base.GetWidth()) / 2.0
         }
         if atPy2 < 0.0 {
-            atPy2 = f64.From(self.base.GetHeight()) / 2.0
+            atPy2 = f64.From(self.Base.GetHeight()) / 2.0
         }
         if !self.Hadj().IsNone() {
             values.Must(self.Hadj()).SetValue(numeric.Clamp((wx - self.Wx0()) * self.Scale() - atPx2, 0.0, numeric.Max(0.0, values.Must(self.Hadj()).GetUpper() - values.Must(self.Hadj()).GetPageSize())))
@@ -1114,26 +1114,26 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         if !self.Vadj().IsNone() {
             values.Must(self.Vadj()).SetValue(numeric.Clamp((wy - self.Wy0()) * self.Scale() - atPy2, 0.0, numeric.Max(0.0, values.Must(self.Vadj()).GetUpper() - values.Must(self.Vadj()).GetPageSize())))
         }
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn ZoomFitPage(self) void {
-        if self.Pub().IsNull() || self.base.GetWidth() < 10 return
+        if self.Pub().IsNull() || self.Base.GetWidth() < 10 return
         const found = self.ActiveSlot()
         const sl = found.Clone() if !found.IsNull() else self.Slots().At(0) if self.Slots().Size() > 0 else NoPageSlot()
         if sl.IsNull() return
         const w = sl.W()
         const h = sl.H()
-        const availW = f64.From(self.base.GetWidth() - (PageCanvasRuler() if self.ShowRulers() else 0) - 48)
-        const availH = f64.From(self.base.GetHeight() - (PageCanvasRuler() if self.ShowRulers() else 0) - 48)
+        const availW = f64.From(self.Base.GetWidth() - (PageCanvasRuler() if self.ShowRulers() else 0) - 48)
+        const availH = f64.From(self.Base.GetHeight() - (PageCanvasRuler() if self.ShowRulers() else 0) - 48)
         self.SetScale(numeric.Clamp(numeric.Min(availW / w, availH / h), 0.05, 40.0))
-        self.SizeAllocate(self.base.GetWidth(), self.base.GetHeight(), -1)
-        self.CenterOn(sl.X() + w / 2.0, sl.Y() + h / 2.0, f64.From(self.base.GetWidth()) / 2.0 + f64.From(PageCanvasRuler() / 2 if self.ShowRulers() else 0), f64.From(self.base.GetHeight()) / 2.0 - f64.From(PageCanvasRuler() / 2 if self.ShowRulers() else 0))
+        self.SizeAllocate(self.Base.GetWidth(), self.Base.GetHeight(), -1)
+        self.CenterOn(sl.X() + w / 2.0, sl.Y() + h / 2.0, f64.From(self.Base.GetWidth()) / 2.0 + f64.From(PageCanvasRuler() / 2 if self.ShowRulers() else 0), f64.From(self.Base.GetHeight()) / 2.0 - f64.From(PageCanvasRuler() / 2 if self.ShowRulers() else 0))
         self.EmitZoomChanged()
     }
 
     fn ZoomFitSpread(self) void {
-        if self.Pub().IsNull() || self.base.GetWidth() < 10 return
+        if self.Pub().IsNull() || self.Base.GetWidth() < 10 return
         const sl = self.ActiveSlot()
         if sl.IsNull() return
         var x0 = numeric.MaxReal()
@@ -1146,9 +1146,9 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         const w = x1 - x0
         const h = sl.H()
-        self.SetScale(numeric.Clamp(numeric.Min(f64.From(self.base.GetWidth() - 60 - (PageCanvasRuler() if self.ShowRulers() else 0)) / w, f64.From(self.base.GetHeight() - 60 - (PageCanvasRuler() if self.ShowRulers() else 0)) / h), 0.05, 40.0))
-        self.SizeAllocate(self.base.GetWidth(), self.base.GetHeight(), -1)
-        self.CenterOn((x0 + x1) / 2.0, sl.Y() + h / 2.0, f64.From(self.base.GetWidth()) / 2.0 + f64.From(PageCanvasRuler() / 2 if self.ShowRulers() else 0), f64.From(self.base.GetHeight()) / 2.0 - f64.From(PageCanvasRuler() / 2 if self.ShowRulers() else 0))
+        self.SetScale(numeric.Clamp(numeric.Min(f64.From(self.Base.GetWidth() - 60 - (PageCanvasRuler() if self.ShowRulers() else 0)) / w, f64.From(self.Base.GetHeight() - 60 - (PageCanvasRuler() if self.ShowRulers() else 0)) / h), 0.05, 40.0))
+        self.SizeAllocate(self.Base.GetWidth(), self.Base.GetHeight(), -1)
+        self.CenterOn((x0 + x1) / 2.0, sl.Y() + h / 2.0, f64.From(self.Base.GetWidth()) / 2.0 + f64.From(PageCanvasRuler() / 2 if self.ShowRulers() else 0), f64.From(self.Base.GetHeight()) / 2.0 - f64.From(PageCanvasRuler() / 2 if self.ShowRulers() else 0))
         self.EmitZoomChanged()
     }
 
@@ -1161,11 +1161,11 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         var wy = 0.0
         self.ToWorld(0.0, 0.0, &wx, &wy)
         const top = wy
-        const bottom = wy + f64.From(self.base.GetHeight()) / self.Scale()
+        const bottom = wy + f64.From(self.Base.GetHeight()) / self.Scale()
         if sl.Y() < top || sl.Y() + sl.H() > bottom {
             self.CenterOn(sl.X() + sl.W() / 2.0, sl.Y() + sl.H() / 2.0, -1.0, -1.0)
         }
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn OnScroll(self, c sit.EventControllerScroll, dx f64, dy f64) bool {
@@ -1203,7 +1203,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         if self.Pub().IsNull() || self.MasterMode() return
         var wx = 0.0
         var wy = 0.0
-        self.ToWorld(f64.From(self.base.GetWidth()) / 2.0, f64.From(self.base.GetHeight()) / 2.0, &wx, &wy)
+        self.ToWorld(f64.From(self.Base.GetWidth()) / 2.0, f64.From(self.Base.GetHeight()) / 2.0, &wx, &wy)
         const sl = self.SlotAt(wx, wy)
         if !sl.IsNull() && sl.Page() >= 0 && sl.Page() != self.Doc().CurrentPage() && self.Edit().IsNull() && self.Selection().Size() == 0 {
             self.Doc().SetCurrentPage(sl.Page())
@@ -1213,8 +1213,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 
     fn Snapshot(self, snap sit.Snapshot) void {
-        const w = f64.From(self.base.GetWidth())
-        const h = f64.From(self.base.GetHeight())
+        const w = f64.From(self.Base.GetWidth())
+        const h = f64.From(self.Base.GetHeight())
         snap.PushRoundedClip(0.0, 0.0, w, h, 12.0)
         const owner = self.Clone()
         snap.AppendCairo(0.0, 0.0, w, h, fn(cr sit.Canvas) void capture(owner) { owner.Paint(cr) })
@@ -1222,9 +1222,9 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 
     fn Paint(self, cr sit.Canvas) void {
-        const w = self.base.GetWidth()
-        const h = self.base.GetHeight()
-        const fg = self.base.GetColor()
+        const w = self.Base.GetWidth()
+        const h = self.Base.GetHeight()
+        const fg = self.Base.GetColor()
         cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.06)
         cr.Paint()
         if self.Pub().IsNull() return
@@ -1376,14 +1376,14 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                     colValue = publish.NewRgba(0.6, 0.76, 0.95, 1.0)
                 }
                 cr.Save()
-                self.Renderer().Transform(cr, tf.base)
-                cr.Rectangle(0.0, 0.0, tf.base.W(), tf.base.H())
+                self.Renderer().Transform(cr, tf.Base)
+                cr.Rectangle(0.0, 0.0, tf.Base.W(), tf.Base.H())
                 cr.Clip()
                 cr.SetSourceRgba(colValue.R, colValue.G, colValue.B, 0.6)
                 var y = tf.GridStart()
-                while y < tf.base.H() {
+                while y < tf.Base.H() {
                     cr.MoveTo(0.0, y)
-                    cr.LineTo(tf.base.W(), y)
+                    cr.LineTo(tf.Base.W(), y)
                     y += tf.GridStep()
                 }
                 cr.Stroke()
@@ -1529,7 +1529,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             if !inf.IsNull() {
                 const pl = publish.ImageStorePlace(self.ContentFrame(), inf)
                 cr.Save()
-                self.Renderer().Transform(cr, self.ContentFrame().base)
+                self.Renderer().Transform(cr, self.ContentFrame().Base)
                 cr.SetSourceRgba(0.95, 0.55, 0.1, 1.0)
                 cr.SetLineWidth(lw)
                 cr.Rectangle(pl.Ox(), pl.Oy(), f64.From(inf.Width()) * pl.Sx(), f64.From(inf.Height()) * pl.Sy())
@@ -1575,7 +1575,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             r += 1
         }
         cr.Save()
-        self.Renderer().Transform(cr, t.base)
+        self.Renderer().Transform(cr, t.Base)
         cr.SetSourceRgba(0.2, 0.45, 0.95, 0.18)
         cr.Rectangle(x0, y0, x1 - x0, y1 - y0)
         cr.FillPreserve()
@@ -1588,13 +1588,13 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     fn DrawPorts(self, cr sit.Canvas, t publish.TextFrame, c publish.Rgba) void {
         const s = 9.0 / self.Scale()
         const st = self.Pub().Story(t.Story())
-        const idx = st.Frames().IndexOf(t.base.IdValue())
+        const idx = st.Frames().IndexOf(t.Base.IdValue())
         const hasPrev = idx > 0
         const hasNext = idx >= 0 && idx < st.Frames().Size() - 1
         const res = self.Cache().MasterStory(t.Story(), -1) if self.MasterMode() else self.Cache().Story(t.Story())
         const overset = res.Overset() && !hasNext
-        const pin = t.base.ToPage(12.0 / self.Scale(), 0.0)
-        const pout = t.base.ToPage(t.base.W() - 12.0 / self.Scale(), t.base.H())
+        const pin = t.Base.ToPage(12.0 / self.Scale(), 0.0)
+        const pout = t.Base.ToPage(t.Base.W() - 12.0 / self.Scale(), t.Base.H())
         cr.SetLineWidth(1.0 / self.Scale())
         for k in cells.IntsOf([0, 1]).Items() {
             const p = pin if k == 0 else pout
@@ -1719,7 +1719,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             drawing.SetDash(cr, cells.RealsOf([3.0 / self.Scale(), 3.0 / self.Scale()]), 0.0)
             const sl = self.ActiveSlot()
             if !sl.IsNull() {
-                const p = self.ThreadFrom().base.ToPage(self.ThreadFrom().base.W() - 12.0 / self.Scale(), self.ThreadFrom().base.H())
+                const p = self.ThreadFrom().Base.ToPage(self.ThreadFrom().Base.W() - 12.0 / self.Scale(), self.ThreadFrom().Base.H())
                 cr.MoveTo(sl.X() + p.X, sl.Y() + p.Y)
                 cr.LineTo(self.CurWx(), self.CurWy())
                 cr.Stroke()
@@ -1768,8 +1768,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 for v in t.ColW().Items() {
                     tw += v
                 }
-                sx = viewValue.base.W() / tw if !viewValue.Same(t) && tw > 0.0 else 1.0
-                const vr = self.Pub().FindItem(viewValue.base.IdValue())
+                sx = viewValue.Base.W() / tw if !viewValue.Same(t) && tw > 0.0 else 1.0
+                const vr = self.Pub().FindItem(viewValue.Base.IdValue())
                 if !vr.IsNull() && !vr.Page().IsNull() {
                     page = self.Pub().Pages().IndexOf(vr.Page())
                 }
@@ -1804,19 +1804,19 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                     dy = ch - 2.0 * t.CellInset() - fr.ContentHeight()
                 }
             }
-            list.Add(NewLineGroup(viewValue.base, x + t.CellInset(), y + t.CellInset() + numeric.Max(0.0, dy), fr.Lines(), page, self.Edit().Left()))
+            list.Add(NewLineGroup(viewValue.Base, x + t.CellInset(), y + t.CellInset() + numeric.Max(0.0, dy), fr.Lines(), page, self.Edit().Left()))
             return list
         }
         const res = self.Cache().MasterStory(self.Edit().Story().IdValue(), -1) if self.MasterMode() else self.Cache().Story(self.Edit().Story().IdValue())
         for fr in res.Frames().Items() {
             if fr.Frame().IsNull() continue
-            const r = self.Pub().FindItem(fr.Frame().base.IdValue())
+            const r = self.Pub().FindItem(fr.Frame().Base.IdValue())
             if r.IsNull() continue
             const page = self.Pub().Pages().IndexOf(r.Page()) if !r.Page().IsNull() else -1
             const left = !r.Master().IsNull() && r.List().Same(r.Master().LeftItems())
             if self.MasterMode() && r.Master().IsNull() continue
             if !self.MasterMode() && !r.Master().IsNull() continue
-            list.Add(NewLineGroup(fr.Frame().base, 0.0, 0.0, fr.Lines(), page, left))
+            list.Add(NewLineGroup(fr.Frame().Base, 0.0, 0.0, fr.Lines(), page, left))
         }
         return list
     }
@@ -1982,7 +1982,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         self.SetContentFrame(publish.NoImageFrame())
         self.EmitSelectionChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn ClearSelection(self) void {
@@ -1995,7 +1995,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             self.Edit().SetAnchor(publish.NewTextPos(0, 0))
             self.Edit().SetCaret(self.Edit().Story().EndPos())
             self.EmitSelectionChanged()
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
             return
         }
         self.Selection().Clear()
@@ -2004,7 +2004,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             self.Selection().Add(it.Clone())
         }
         self.EmitSelectionChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn ItemLocked(self, it publish.Item) bool {
@@ -2039,7 +2039,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             t = numeric.Clamp(t, 0.0, 1.0)
             const qx = pts.At(0).X + t * dx - l.X
             const qy = pts.At(0).Y + t * dy - l.Y
-            return numeric.Sqrt(qx * qx + qy * qy) <= numeric.Max(tol * 2.0, s.base.Stroke().Width())
+            return numeric.Sqrt(qx * qx + qy * qy) <= numeric.Max(tol * 2.0, s.Base.Stroke().Width())
         }
         return it.Hit(px, py, tol)
     }
@@ -2068,7 +2068,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 
     fn OutPortHit(self, t publish.TextFrame, px f64, py f64) bool {
-        const p = t.base.ToPage(t.base.W() - 12.0 / self.Scale(), t.base.H())
+        const p = t.Base.ToPage(t.Base.W() - 12.0 / self.Scale(), t.Base.H())
         const s = 8.0 / self.Scale()
         return numeric.Abs(px - p.X) < s && numeric.Abs(py - p.Y) < s
     }
@@ -2091,7 +2091,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 
     fn OnPressed(self, g sit.GestureClick, n i32, x f64, y f64) void {
-        discard self.base.GrabFocus()
+        discard self.Base.GrabFocus()
         if self.Pub().IsNull() return
         self.SetClickCount(n)
         const button = g.GetCurrentButton()
@@ -2117,7 +2117,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             return
         }
         if button != 1 return
-        if self.ShowRulers() && (x < f64.From(PageCanvasRuler()) || y > f64.From(self.base.GetHeight() - PageCanvasRuler())) return
+        if self.ShowRulers() && (x < f64.From(PageCanvasRuler()) || y > f64.From(self.Base.GetHeight() - PageCanvasRuler())) return
         if self.Tool() == Tool.Pen {
             if !self.PenSlot().IsNull() && !self.PenSlot().Same(sl) {
                 self.PenPts().Clear()
@@ -2138,7 +2138,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             }
             self.PenPts().Add(publish.NewPoint(px, py))
             self.PenHandles().Add(publish.NewPoint(0.0, 0.0))
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
             return
         }
         if n >= 2 && !self.Edit().IsNull() {
@@ -2155,7 +2155,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                     self.Edit().SetCaret(publish.NewTextPos(publish.ValueTextPos(pos).Para, self.Edit().Story().Paras().At(publish.ValueTextPos(pos).Para).Length()))
                 }
                 self.EmitSelectionChanged()
-                self.base.QueueDraw()
+                self.Base.QueueDraw()
                 return
             }
         }
@@ -2171,7 +2171,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 if hit.IsImageFrame() {
                     self.SelectOnly(hit)
                     self.SetContentFrame(hit.AsImageFrame())
-                    self.base.QueueDraw()
+                    self.Base.QueueDraw()
                     return
                 }
                 if hit.IsTableItem() {
@@ -2219,8 +2219,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     fn CellAt(self, t publish.TableItem, px f64, py f64, &row i32, &colValue i32) bool {
         colValue = -1
         row = (colValue + 0)
-        const l = t.base.ToLocal(px, py)
-        if l.X < 0.0 || l.Y < 0.0 || l.X > t.base.W() || l.Y > t.base.H() return false
+        const l = t.Base.ToLocal(px, py)
+        if l.X < 0.0 || l.Y < 0.0 || l.X > t.Base.W() || l.Y > t.Base.H() return false
         if t.Flows() {
             var m = publish.NoTableItem()
             var ov = false
@@ -2229,7 +2229,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             for v in m.ColW().Items() {
                 tw += v
             }
-            const sx = t.base.W() / tw if tw > 0.0 else 1.0
+            const sx = t.Base.W() / tw if tw > 0.0 else 1.0
             var fx = 0.0
             var c = 0
             while c < m.Cols() {
@@ -2338,7 +2338,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         const st = self.Pub().Story(f.Story())
         self.SetEdit(NewEditState(st))
         self.Edit().SetFrame(f.Clone())
-        const r = self.Pub().FindItem(f.base.IdValue())
+        const r = self.Pub().FindItem(f.Base.IdValue())
         self.Edit().SetPage(self.Pub().Pages().IndexOf(r.Page()) if !r.IsNull() && !r.Page().IsNull() else -1)
         self.Edit().SetLeft(!r.IsNull() && !r.Master().IsNull() && r.List().Same(r.Master().LeftItems()))
         const pos = self.TextHit(wx, wy)
@@ -2347,7 +2347,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.StartBlink()
         self.AttachIm()
         self.EmitSelectionChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn AttachIm(self) void {
@@ -2360,7 +2360,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         const st = self.Pub().Story(f.Story())
         self.SetEdit(NewEditState(st))
         self.Edit().SetFrame(f.Clone())
-        const r = self.Pub().FindItem(f.base.IdValue())
+        const r = self.Pub().FindItem(f.Base.IdValue())
         self.Edit().SetPage(self.Pub().Pages().IndexOf(r.Page()) if !r.IsNull() && !r.Page().IsNull() else -1)
         self.Edit().SetLeft(!r.IsNull() && !r.Master().IsNull() && r.List().Same(r.Master().LeftItems()))
         self.Edit().Collapse(st.EndPos() if atEnd else publish.NewTextPos(0, 0))
@@ -2370,7 +2370,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.StartBlink()
         self.AttachIm()
         self.EmitSelectionChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn BeginCellEdit(self, t publish.TableItem, r i32, c i32, wx f64, wy f64) void {
@@ -2392,7 +2392,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.StartBlink()
         self.AttachIm()
         self.EmitSelectionChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn EndEdit(self) void {
@@ -2406,7 +2406,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.Im().FocusOut()
         values.Must(self.KeyCtl()).SetImContext(.None)
         self.EmitSelectionChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn StartBlink(self) void {
@@ -2417,7 +2417,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         const owner = self.Clone()
         self.SetBlinkId(sit.AddTimeout(0, 560, fn() bool capture($owner) {
             owner.SetCaretOn(!owner.CaretOn())
-            owner.base.QueueDraw()
+            owner.Base.QueueDraw()
             return true
         }))
     }
@@ -2456,8 +2456,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             return
         }
         if button != 1 return
-        if self.ShowRulers() && !self.Preview() && (x < f64.From(PageCanvasRuler()) || y > f64.From(self.base.GetHeight() - PageCanvasRuler())) {
-            if x < f64.From(PageCanvasRuler()) && y > f64.From(self.base.GetHeight() - PageCanvasRuler()) return
+        if self.ShowRulers() && !self.Preview() && (x < f64.From(PageCanvasRuler()) || y > f64.From(self.Base.GetHeight() - PageCanvasRuler())) {
+            if x < f64.From(PageCanvasRuler()) && y > f64.From(self.Base.GetHeight() - PageCanvasRuler()) return
             self.SetDrag(DragKind.Guide)
             self.SetNewGuideVertical(x < f64.From(PageCanvasRuler()))
             self.SetDragGuide(publish.NoGuide())
@@ -2515,14 +2515,14 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 self.SetDrag(DragKind.TextSelect)
                 self.BumpCaret()
                 self.EmitSelectionChanged()
-                self.base.QueueDraw()
+                self.Base.QueueDraw()
                 return
             }
             if self.Tool() == Tool.Text {
                 const other = self.HitItem(sl, px, py, false).AsTextFrame()
                 if !other.IsNull() {
                     self.SetActiveSlot(sl)
-                    self.SelectOnly(other.base)
+                    self.SelectOnly(other.Base)
                     self.BeginEditAt(other, self.PressWx(), self.PressWy())
                     self.SetDrag(DragKind.TextSelect)
                     return
@@ -2532,21 +2532,21 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         if !self.ContentFrame().IsNull() {
             const cf = self.ContentFrame()
-            if cf.base.Hit(px, py, 4.0 / self.Scale()) || self.ContentHandle(cf, px, py) >= 0 {
+            if cf.Base.Hit(px, py, 4.0 / self.Scale()) || self.ContentHandle(cf, px, py) >= 0 {
                 const inf = publish.ImageStoreGetDefault().Info(self.Pub(), cf)
                 if !inf.IsNull() {
                     self.Doc().Checkpoint(i18n.TrIn("singularity-publish", "Move Content"), "")
                     if cf.Fit() != publish.FitMode.Manual {
                         publish.ImageStoreToManual(cf, inf)
                     }
-                    self.Origs().Add(NewDragOrig(cf.base))
+                    self.Origs().Add(NewDragOrig(cf.Base))
                     self.SetDrag(DragKind.ContentScale if self.ContentHandle(cf, px, py) >= 0 else DragKind.ContentPan)
                     self.SetDragSlot(sl.Clone())
                     return
                 }
             }
             self.SetContentFrame(publish.NoImageFrame())
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
         }
         if !self.ShowGuides() || self.Preview() {
         } else {
@@ -2573,7 +2573,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 if it.IsTextFrame() && self.OutPortHit(it.AsTextFrame(), px, py) {
                     self.SetThreadFrom(it.AsTextFrame())
                     self.EmitToolChanged()
-                    self.base.QueueDraw()
+                    self.Base.QueueDraw()
                     return
                 }
                 if !it.Locked() {
@@ -2619,7 +2619,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                     if self.ContentFrame().Fit() != publish.FitMode.Manual {
                         publish.ImageStoreToManual(self.ContentFrame(), inf)
                     }
-                    self.Origs().Add(NewDragOrig(self.ContentFrame().base))
+                    self.Origs().Add(NewDragOrig(self.ContentFrame().Base))
                     self.SetDrag(DragKind.ContentPan)
                     self.SetDragSlot(sl.Clone())
                 }
@@ -2641,7 +2641,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                             self.SetCellC1(self.CellC2())
                         }
                         self.EmitSelectionChanged()
-                        self.base.QueueDraw()
+                        self.Base.QueueDraw()
                     }
                 }
                 if shift {
@@ -2664,7 +2664,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                     self.Origs().Add(NewDragOrig(it))
                 }
                 self.SetOrigBounds(self.SelectionBounds())
-                self.base.QueueDraw()
+                self.Base.QueueDraw()
                 return
             }
             if !shift {
@@ -2677,9 +2677,9 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         if self.Tool() == Tool.Text {
             const hit = self.HitItem(sl, px, py, false).AsTextFrame()
-            if !hit.IsNull() && !self.ItemLocked(hit.base) {
+            if !hit.IsNull() && !self.ItemLocked(hit.Base) {
                 self.SetActiveSlot(sl)
-                self.SelectOnly(hit.base)
+                self.SelectOnly(hit.Base)
                 self.BeginEditAt(hit, self.PressWx(), self.PressWy())
                 self.SetDrag(DragKind.TextSelect)
                 return
@@ -2698,9 +2698,9 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     fn TableBorderHit(self, t publish.TableItem, px f64, py f64, &line i32, &colValue bool) bool {
         line = -1
         colValue = false
-        const l = t.base.ToLocal(px, py)
+        const l = t.Base.ToLocal(px, py)
         const tol = 3.0 / self.Scale()
-        if l.Y >= 0.0 && l.Y <= t.base.H() {
+        if l.Y >= 0.0 && l.Y <= t.Base.H() {
             var x = 0.0
             var c = 0
             while c < t.Cols() - 1 {
@@ -2713,7 +2713,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 c += 1
             }
         }
-        if l.X >= 0.0 && l.X <= t.base.W() {
+        if l.X >= 0.0 && l.X <= t.Base.W() {
             var y = 0.0
             var r = 0
             while r < t.Rows() - 1 {
@@ -2739,7 +2739,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         var k = 0
         for y in ys.Items() {
             for x in xs.Items() {
-                const p = f.base.ToPage(x, y)
+                const p = f.Base.ToPage(x, y)
                 if numeric.Abs(px - p.X) < hs && numeric.Abs(py - p.Y) < hs return k
                 k += 1
             }
@@ -2834,7 +2834,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             const o = self.Origs().At(0)
             const f = o.Item().AsImageFrame()
             const oc = o.Copy().AsImageFrame()
-            const a = -f.base.Rotation() * numeric.Pi() / 180.0
+            const a = -f.Base.Rotation() * numeric.Pi() / 180.0
             const ddx = self.CurWx() - self.PressWx()
             const ddy = self.CurWy() - self.PressWy()
             f.SetImgX(oc.ImgX() + ddx * numeric.Cos(a) - ddy * numeric.Sin(a))
@@ -2846,8 +2846,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             const f2 = o2.Item().AsImageFrame()
             const oc2 = o2.Copy().AsImageFrame()
             const sl2 = self.DragSlot()
-            const l0 = f2.base.ToLocal(self.PressWx() - sl2.X(), self.PressWy() - sl2.Y())
-            const l1 = f2.base.ToLocal(self.CurWx() - sl2.X(), self.CurWy() - sl2.Y())
+            const l0 = f2.Base.ToLocal(self.PressWx() - sl2.X(), self.PressWy() - sl2.Y())
+            const l1 = f2.Base.ToLocal(self.CurWx() - sl2.X(), self.CurWy() - sl2.Y())
             const d0 = numeric.Sqrt(numeric.Pow(l0.X - oc2.ImgX(), 2.0) + numeric.Pow(l0.Y - oc2.ImgY(), 2.0))
             const d1 = numeric.Sqrt(numeric.Pow(l1.X - oc2.ImgX(), 2.0) + numeric.Pow(l1.Y - oc2.ImgY(), 2.0))
             if d0 > 1.0 {
@@ -2858,8 +2858,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         if subject == DragKind.TableCol || subject == DragKind.TableRow {
             const t = self.Origs().At(0).Item().AsTableItem()
             const sl3 = self.DragSlot()
-            const lp0 = t.base.ToLocal(self.PressWx() - sl3.X(), self.PressWy() - sl3.Y())
-            const lp1 = t.base.ToLocal(self.CurWx() - sl3.X(), self.CurWy() - sl3.Y())
+            const lp0 = t.Base.ToLocal(self.PressWx() - sl3.X(), self.PressWy() - sl3.Y())
+            const lp1 = t.Base.ToLocal(self.CurWx() - sl3.X(), self.CurWy() - sl3.Y())
             var d = lp1.X - lp0.X if self.Drag() == DragKind.TableCol else lp1.Y - lp0.Y
             d = numeric.Clamp(d, -(self.TableOrig() - 6.0), self.TableNext() - 6.0)
             if self.Drag() == DragKind.TableCol {
@@ -2889,7 +2889,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             if self.PenPts().Size() > 0 && !self.PenSlot().IsNull() && self.PenHandles().Size() == self.PenPts().Size() {
                 const lp Option<publish.Point> = .Some(self.PenPts().At(self.PenPts().Size() - 1))
                 self.PenHandles().Set(self.PenHandles().Size() - 1, .Some(publish.NewPoint(self.CurWx() - self.PenSlot().X() - publish.ValuePoint(lp).X, self.CurWy() - self.PenSlot().Y() - publish.ValuePoint(lp).Y)))
-                self.base.QueueDraw()
+                self.Base.QueueDraw()
             }
         }
         if subject == DragKind.Freehand {
@@ -2901,7 +2901,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                     self.FreePts().Add(np)
                 }
             }
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
         }
         if subject == DragKind.WrapPoint {
             const ws = self.DragSlot()
@@ -2911,7 +2911,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 self.Cache().Invalidate()
                 self.EmitEdited()
             }
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
         }
         if subject == DragKind.Create {
             if self.Snap() {
@@ -2929,7 +2929,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 }
             }
         }
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn SnapScalar(self, v f64, vertical bool) f64 {
@@ -3079,8 +3079,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         for o in self.Origs().Items() {
             const g = o.Item().AsGroupItem()
             if !g.IsNull() {
-                const ddx = o.Copy().X() + dx - g.base.X()
-                const ddy = o.Copy().Y() + dy - g.base.Y()
+                const ddx = o.Copy().X() + dx - g.Base.X()
+                const ddy = o.Copy().Y() + dy - g.Base.Y()
                 g.MoveBy(ddx, ddy)
             } else {
                 o.Item().SetX(o.Copy().X() + dx)
@@ -3280,7 +3280,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             self.FinishFreehand()
         }
         if kind == DragKind.PenHandle {
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
         }
         if kind == DragKind.WrapPoint {
             if self.DragStarted() {
@@ -3298,7 +3298,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         self.SetDragStarted(false)
         self.Origs().Clear()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn FinishGuide(self) void {
@@ -3309,7 +3309,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             self.SetDragGuide(publish.NoGuide())
             return
         }
-        const inRuler = self.CurPx() < f64.From(PageCanvasRuler()) if self.NewGuideVertical() else self.CurPy() > f64.From(self.base.GetHeight() - PageCanvasRuler())
+        const inRuler = self.CurPx() < f64.From(PageCanvasRuler()) if self.NewGuideVertical() else self.CurPy() > f64.From(self.Base.GetHeight() - PageCanvasRuler())
         if !self.DragGuide().IsNull() {
             if inRuler && !self.DragGuideList().IsNull() {
                 discard self.DragGuideList().Remove(self.DragGuide())
@@ -3341,8 +3341,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         const clicked = !self.DragStarted()
         if clicked {
             if self.Tool() == Tool.Line return
-            const w = (self.ThreadFrom().base.W() if !self.ThreadFrom().IsNull() else 200.0) if self.Tool() == Tool.Text || !self.ThreadFrom().IsNull() else 100.0
-            const h = (self.ThreadFrom().base.H() if !self.ThreadFrom().IsNull() else 100.0) if self.Tool() == Tool.Text || !self.ThreadFrom().IsNull() else 100.0
+            const w = (self.ThreadFrom().Base.W() if !self.ThreadFrom().IsNull() else 200.0) if self.Tool() == Tool.Text || !self.ThreadFrom().IsNull() else 100.0
+            const h = (self.ThreadFrom().Base.H() if !self.ThreadFrom().IsNull() else 100.0) if self.Tool() == Tool.Text || !self.ThreadFrom().IsNull() else 100.0
             r = publish.NewRect(r.X, r.Y, w, h)
         } else {
             if self.Tool() != Tool.Line && (r.W < 2.0 || r.H < 2.0) return
@@ -3357,37 +3357,37 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             const t = p.AddTextFrame(list, r.X, r.Y, r.W, r.H, publish.NoStory())
             self.SetThreadFrom(publish.NoTextFrame())
             p.LinkFrames(from, t)
-            made = t.base.Clone()
+            made = t.Base.Clone()
             self.EmitToolChanged()
         } else {
             const subject = self.Tool()
             match subject {
                 Text: {
                     const t = p.AddTextFrame(list, r.X, r.Y, r.W, r.H, publish.NoStory())
-                    made = t.base.Clone()
+                    made = t.Base.Clone()
                 }
                 ImageFrame: {
                     const im = publish.NewImageFrame()
-                    im.base.SetIdValue(p.NextId())
-                    im.base.SetX(r.X)
-                    im.base.SetY(r.Y)
-                    im.base.SetW(r.W)
-                    im.base.SetH(r.H)
-                    im.base.SetLayer(p.DefaultLayer().IdValue())
-                    list.Add(im.base.Clone())
-                    made = im.base.Clone()
+                    im.Base.SetIdValue(p.NextId())
+                    im.Base.SetX(r.X)
+                    im.Base.SetY(r.Y)
+                    im.Base.SetW(r.W)
+                    im.Base.SetH(r.H)
+                    im.Base.SetLayer(p.DefaultLayer().IdValue())
+                    list.Add(im.Base.Clone())
+                    made = im.Base.Clone()
                 }
                 Table: {
                     const tb = publish.NewTableItem(4, 3)
-                    tb.base.SetIdValue(p.NextId())
-                    tb.base.SetX(r.X)
-                    tb.base.SetY(r.Y)
-                    tb.base.SetW(numeric.Max(r.W, 90.0))
-                    tb.base.SetH(numeric.Max(r.H, 60.0))
-                    tb.base.SetLayer(p.DefaultLayer().IdValue())
+                    tb.Base.SetIdValue(p.NextId())
+                    tb.Base.SetX(r.X)
+                    tb.Base.SetY(r.Y)
+                    tb.Base.SetW(numeric.Max(r.W, 90.0))
+                    tb.Base.SetH(numeric.Max(r.H, 60.0))
+                    tb.Base.SetLayer(p.DefaultLayer().IdValue())
                     tb.InitCells(p)
-                    list.Add(tb.base.Clone())
-                    made = tb.base.Clone()
+                    list.Add(tb.Base.Clone())
+                    made = tb.Base.Clone()
                 }
                 _: {
                     var k = publish.ShapeKind.Rect
@@ -3407,28 +3407,28 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                         }
                     }
                     const s = publish.NewShapeItem(k)
-                    s.base.SetIdValue(p.NextId())
-                    s.base.SetLayer(p.DefaultLayer().IdValue())
+                    s.Base.SetIdValue(p.NextId())
+                    s.Base.SetLayer(p.DefaultLayer().IdValue())
                     if k == publish.ShapeKind.Line {
-                        s.base.SetX(numeric.Min(r.X, r.X + r.W))
-                        s.base.SetY(numeric.Min(r.Y, r.Y + r.H))
-                        s.base.SetW(numeric.Abs(r.W))
-                        s.base.SetH(numeric.Abs(r.H))
+                        s.Base.SetX(numeric.Min(r.X, r.X + r.W))
+                        s.Base.SetY(numeric.Min(r.Y, r.Y + r.H))
+                        s.Base.SetW(numeric.Abs(r.W))
+                        s.Base.SetH(numeric.Abs(r.H))
                         s.SetLineReverse(r.W < 0.0 != r.H < 0.0)
-                        s.base.SetStroke(publish.NewStrokeWith(publish.ColorRefBlack(), 1.0))
+                        s.Base.SetStroke(publish.NewStrokeWith(publish.ColorRefBlack(), 1.0))
                     } else {
-                        s.base.SetX(r.X)
-                        s.base.SetY(r.Y)
-                        s.base.SetW(r.W)
-                        s.base.SetH(r.H)
-                        s.base.SetStroke(publish.NewStrokeWith(publish.ColorRefBlack(), 1.0))
-                        s.base.SetFill(publish.NewFillSolid(publish.ColorRefSwatch("Cyan", 20.0)))
+                        s.Base.SetX(r.X)
+                        s.Base.SetY(r.Y)
+                        s.Base.SetW(r.W)
+                        s.Base.SetH(r.H)
+                        s.Base.SetStroke(publish.NewStrokeWith(publish.ColorRefBlack(), 1.0))
+                        s.Base.SetFill(publish.NewFillSolid(publish.ColorRefSwatch("Cyan", 20.0)))
                     }
                     if k == publish.ShapeKind.Star {
                         s.SetSides(5)
                     }
-                    list.Add(s.base.Clone())
-                    made = s.base.Clone()
+                    list.Add(s.Base.Clone())
+                    made = s.Base.Clone()
                 }
             }
         }
@@ -3552,13 +3552,13 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         self.SetWrapItem(it.Clone())
         self.Cache().Invalidate()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn StopWrapEdit(self) void {
         self.SetWrapItem(publish.NoItem())
         self.SetWrapHandle(-1)
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn BeginWrapDrag(self, sl PageSlot, px f64, py f64, alt bool) bool {
@@ -3573,7 +3573,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                     discard it.WrapPoints().RemoveAt(i)
                     self.Doc().Touch()
                     self.ChangedGeometry()
-                    self.base.QueueDraw()
+                    self.Base.QueueDraw()
                     self.SetDrag(DragKind.None)
                     return true
                 }
@@ -3638,12 +3638,12 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         const w = numeric.Max(1.0, maxx - minx)
         const h = numeric.Max(1.0, maxy - miny)
         const s = publish.NewShapeItem(publish.ShapeKind.Path)
-        s.base.SetIdValue(self.Pub().NextId())
-        s.base.SetLayer(self.Pub().DefaultLayer().IdValue())
-        s.base.SetX(minx)
-        s.base.SetY(miny)
-        s.base.SetW(w)
-        s.base.SetH(h)
+        s.Base.SetIdValue(self.Pub().NextId())
+        s.Base.SetLayer(self.Pub().DefaultLayer().IdValue())
+        s.Base.SetX(minx)
+        s.Base.SetY(miny)
+        s.Base.SetW(w)
+        s.Base.SetH(h)
         s.SetClosed(closed)
         for p2 in pts.Items() {
             s.Points().Add(publish.NewPoint((p2.X - minx) / w, (p2.Y - miny) / h))
@@ -3651,26 +3651,26 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         if smoothIt && s.Points().Size() >= 3 {
             s.SetPathD(publish.SvgPathSmooth(s.Points(), closed))
         }
-        s.base.SetStroke(publish.NewStrokeWith(publish.ColorRefBlack(), 1.5))
-        s.base.Stroke().SetJoin(1)
-        s.base.Stroke().SetCap(1)
+        s.Base.SetStroke(publish.NewStrokeWith(publish.ColorRefBlack(), 1.5))
+        s.Base.Stroke().SetJoin(1)
+        s.Base.Stroke().SetCap(1)
         if closed {
-            s.base.SetFill(publish.NewFillSolid(publish.ColorRefSwatch("Cyan", 20.0)))
+            s.Base.SetFill(publish.NewFillSolid(publish.ColorRefSwatch("Cyan", 20.0)))
         }
         self.Doc().Checkpoint(i18n.TrIn("singularity-publish", "Draw"), "")
-        self.ItemsForSlot(sl).Add(s.base.Clone())
+        self.ItemsForSlot(sl).Add(s.Base.Clone())
         self.Doc().Touch()
         self.Cache().Invalidate()
-        self.SelectOnly(s.base)
+        self.SelectOnly(s.Base)
         self.EmitEdited()
-        return s.base.Clone()
+        return s.Base.Clone()
     }
 
     fn FinishFreehand(self) void {
         const sl = self.DragSlot()
         if sl.IsNull() || self.FreePts().Size() < 2 {
             self.FreePts().Clear()
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
             return
         }
         const first Option<publish.Point> = .Some(self.FreePts().At(0))
@@ -3678,7 +3678,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         const closed = self.FreePts().Size() > 8 && numeric.Hypot(publish.ValuePoint(first).X - publish.ValuePoint(last).X, publish.ValuePoint(first).Y - publish.ValuePoint(last).Y) < 10.0 / self.Scale()
         discard self.MakePath(sl, self.FreePts(), closed, true)
         self.FreePts().Clear()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn FinishPen(self, closed bool) void {
@@ -3711,19 +3711,19 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 }
                 const w = numeric.Max(1.0, maxx - minx)
                 const h = numeric.Max(1.0, maxy - miny)
-                made.base.SetX(minx)
-                made.base.SetY(miny)
-                made.base.SetW(w)
-                made.base.SetH(h)
+                made.Base.SetX(minx)
+                made.Base.SetY(miny)
+                made.Base.SetW(w)
+                made.Base.SetH(h)
                 made.SetPathD(publish.SvgPathBezierD(self.PenPts(), self.PenHandles(), closed, minx, miny, w, h))
                 self.Cache().Invalidate()
-                self.base.QueueDraw()
+                self.Base.QueueDraw()
             }
         }
         self.PenPts().Clear()
         self.PenHandles().Clear()
         self.SetPenSlot(NoPageSlot())
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn FinishThread(self, target publish.TextFrame) void {
@@ -3733,7 +3733,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.SetThreadFrom(publish.NoTextFrame())
         self.Doc().Touch()
         self.Cache().Invalidate()
-        self.SelectOnly(target.base)
+        self.SelectOnly(target.Base)
         self.EmitToolChanged()
         self.EmitEdited()
         self.EmitTextChanged()
@@ -3755,10 +3755,10 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             }
         }
         if !self.ThreadFrom().IsNull() {
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
         } else {
             if self.ShowRulers() {
-                self.base.QueueDraw()
+                self.Base.QueueDraw()
             }
         }
         self.UpdateCursor()
@@ -3766,7 +3766,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
 
     fn UpdateCursor(self) void {
         var name = "default"
-        if self.ShowRulers() && (self.CurPx() < f64.From(PageCanvasRuler()) || self.CurPy() > f64.From(self.base.GetHeight() - PageCanvasRuler())) {
+        if self.ShowRulers() && (self.CurPx() < f64.From(PageCanvasRuler()) || self.CurPy() > f64.From(self.Base.GetHeight() - PageCanvasRuler())) {
             name = "col-resize" if self.CurPx() < f64.From(PageCanvasRuler()) else "row-resize"
         } else {
             if !self.ThreadFrom().IsNull() {
@@ -3831,7 +3831,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 }
             }
         }
-        self.base.SetCursorFromName(name)
+        self.Base.SetCursorFromName(name)
     }
 
     fn ApplyTool(self, t Tool) void {
@@ -3848,7 +3848,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.SetContentFrame(self.Selection().At(0).AsImageFrame() if t == Tool.Content && self.Selection().Size() == 1 && self.Selection().At(0).IsImageFrame() else publish.NoImageFrame())
         self.EmitToolChanged()
         self.UpdateCursor()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn ScaleContent(self, factor f64) void {
@@ -3860,8 +3860,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             publish.ImageStoreToManual(f, inf)
         }
         const pl = publish.ImageStorePlace(f, inf)
-        const cx = f.base.W() / 2.0
-        const cy = f.base.H() / 2.0
+        const cx = f.Base.W() / 2.0
+        const cy = f.Base.H() / 2.0
         const ix = (cx - pl.Ox()) / pl.Sx()
         const iy = (cy - pl.Oy()) / pl.Sy()
         f.SetImgScale(f.ImgScale() * factor)
@@ -3870,7 +3870,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         f.SetImgY(cy - iy * pl2.Sy())
         self.Doc().Touch()
         self.ChangedGeometry()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn OnKey(self, c sit.EventControllerKey, keyval u32, keycode u32, stateValue u32) bool {
@@ -3903,12 +3903,12 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                     }
                 }
             }
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
             return true
         }
         if keyval == sit.KeyDelete() || keyval == sit.KeyBackSpace() {
             if self.Selection().Size() == 0 return false
-            discard self.base.ActivateActionVariant("win.delete", .None)
+            discard self.Base.ActivateActionVariant("win.delete", .None)
             return true
         }
         if keyval == sit.KeyReturn() || keyval == sit.KeyKP_Enter() {
@@ -3922,7 +3922,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             }
             if self.Selection().Size() == 1 && self.Selection().At(0).IsImageFrame() {
                 self.SetContentFrame(self.Selection().At(0).AsImageFrame())
-                self.base.QueueDraw()
+                self.Base.QueueDraw()
                 return true
             }
             return false
@@ -3935,7 +3935,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             self.Doc().Checkpoint(i18n.TrIn("singularity-publish", "Nudge"), "nudge")
             for it in self.Selection().Items() {
                 if self.ItemLocked(it) continue
-                if self.ContentFrame().base.Same(it) {
+                if self.ContentFrame().Base.Same(it) {
                     const inf = publish.ImageStoreGetDefault().Info(self.Pub(), self.ContentFrame())
                     if !inf.IsNull() && self.ContentFrame().Fit() != publish.FitMode.Manual {
                         publish.ImageStoreToManual(self.ContentFrame(), inf)
@@ -3954,15 +3954,15 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             }
             self.Doc().Touch()
             self.ChangedGeometry()
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
             return true
         }
         if keyval == sit.KeyPage_Down() {
-            discard self.base.ActivateActionVariant("win.next-page", .None)
+            discard self.Base.ActivateActionVariant("win.next-page", .None)
             return true
         }
         if keyval == sit.KeyPage_Up() {
-            discard self.base.ActivateActionVariant("win.prev-page", .None)
+            discard self.Base.ActivateActionVariant("win.prev-page", .None)
             return true
         }
         if ctrl || alt return false
@@ -4012,7 +4012,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         if keyval == sit.Keyw() {
             self.SetPreview(!self.Preview())
-            self.base.QueueDraw()
+            self.Base.QueueDraw()
             self.EmitToolChanged()
             return true
         }
@@ -4028,7 +4028,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.FitAutoHeight()
         self.BumpCaret()
         self.EmitTextChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn FitAutoHeight(self) void {
@@ -4045,8 +4045,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             const f2 = fr.Frame()
             if f2.IsNull() || !f2.AutoHeight() continue
             const h = numeric.Max(12.0, fr.ContentHeight() + f2.InsetBottom())
-            if numeric.Abs(f2.base.H() - h) > 0.5 {
-                f2.base.SetH(h)
+            if numeric.Abs(f2.Base.H() - h) > 0.5 {
+                f2.Base.SetH(h)
             }
         }
         self.Cache().InvalidateStory(self.Edit().Story().IdValue())
@@ -4242,7 +4242,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             const f = self.Edit().Frame()
             const t = self.Edit().Table()
             self.EndEdit()
-            self.SelectOnly(f.base.Clone() if !f.IsNull() else t.base.Clone())
+            self.SelectOnly(f.Base.Clone() if !f.IsNull() else t.Base.Clone())
             return true
         }
         if keyval == sit.KeyLeft() {
@@ -4344,7 +4344,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.Edit().SetPending(publish.NoRun())
         self.BumpCaret()
         self.EmitSelectionChanged()
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
         return true
     }
 
@@ -4368,7 +4368,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.BeginCellEdit(t, r, c, values.Gap(), values.Gap())
         self.Edit().SetAnchor(publish.NewTextPos(0, 0))
         self.Edit().SetCaret(self.Edit().Story().EndPos())
-        self.base.QueueDraw()
+        self.Base.QueueDraw()
     }
 
     fn NewParagraph(self) void {
@@ -4472,7 +4472,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 }
 
-fn NoPageCanvas() PageCanvas { PageCanvas { base = sit.NoWidget() cell = cells.NullCell<pageCanvasData>() } }
+fn NoPageCanvas() PageCanvas { PageCanvas { Base = sit.NoWidget() cell = cells.NullCell<pageCanvasData>() } }
 
 fn pageCanvasFields() pageCanvasData {
 
@@ -4579,7 +4579,7 @@ fn pageCanvasFields() pageCanvasData {
 fn freshPageCanvas() PageCanvas {
     const custom = sit.NewCustomWidget("widget")
     custom.SetScrollable()
-    const made = PageCanvas { base = sit.WidgetOf(custom) cell = cells.NewCell(pageCanvasFields()) }
+    const made = PageCanvas { Base = sit.WidgetOf(custom) cell = cells.NewCell(pageCanvasFields()) }
     const drawn = made.Clone()
     custom.OnDraw(fn(snap sit.Snapshot, width i32, height i32) void capture($drawn) { drawn.Snapshot(snap) })
     const placed = made.Clone()
@@ -4599,11 +4599,11 @@ fn freshPageCanvas() PageCanvas {
 
 fn NewPageCanvas() PageCanvas {
     const made = freshPageCanvas()
-    made.base.SetFocusable(true)
-    made.base.SetCanFocus(true)
-    made.base.SetHexpand(true)
-    made.base.SetVexpand(true)
-    made.base.SetOverflow(sit.Overflow.Hidden)
+    made.Base.SetFocusable(true)
+    made.Base.SetCanFocus(true)
+    made.Base.SetHexpand(true)
+    made.Base.SetVexpand(true)
+    made.Base.SetOverflow(sit.Overflow.Hidden)
     made.SetRulers(NewCanvasRulers(made))
     const click = sit.NewGestureClick()
     click.SetButton(0)
@@ -4615,7 +4615,7 @@ fn NewPageCanvas() PageCanvas {
     discard click.OnReleased(fn(n i32, x f64, y f64) void capture(click) {
         if click.GetCurrentButton() == 3 return
     })
-    made.base.AddController(click)
+    made.Base.AddController(click)
     const dg = sit.NewGestureDrag()
     dg.SetButton(0)
     const sender2 = dg
@@ -4633,11 +4633,11 @@ fn NewPageCanvas() PageCanvas {
     discard dg.OnDragEnd(fn(part0 f64, part1 f64) void capture($owner4, sender4) {
         owner4.OnDragEnd(sender4, part0, part1)
     })
-    made.base.AddController(dg)
+    made.Base.AddController(dg)
     const motion = sit.NewEventControllerMotion()
     const owner5 = made.Clone()
     discard motion.OnMotion(fn(value1 f64, value2 f64) void capture($owner5) { discard owner5.OnMotion(value1, value2) })
-    made.base.AddController(motion)
+    made.Base.AddController(motion)
     const keys = sit.NewEventControllerKey()
     const sender5 = keys
     const owner6 = made.Clone()
@@ -4648,8 +4648,8 @@ fn NewPageCanvas() PageCanvas {
     discard keys.OnKeyReleased(fn(kv u32, kc u32, st u32) void capture($owner7) {
         owner7.SetShiftDown((st & sit.ModifierTypeShiftMask()) != 0 && kv != sit.KeyShift_L() && kv != sit.KeyShift_R())
     })
-    made.base.AddController(keys)
-    made.SetIm(sit.NewInputMethodContext(made.base))
+    made.Base.AddController(keys)
+    made.SetIm(sit.NewInputMethodContext(made.Base))
     const committed = made.Clone()
     made.Im().OnCommit(fn(value1 String) void capture($committed) { committed.OnCommit(value1) })
     made.SetKeyCtl(keys)
@@ -4662,14 +4662,14 @@ fn NewPageCanvas() PageCanvas {
     discard focus.OnLeave(fn() void capture($owner9) {
         owner9.Im().FocusOut()
     })
-    made.base.AddController(focus)
+    made.Base.AddController(focus)
     const scroll = sit.NewEventControllerScroll(sit.EventControllerScrollFlagsBothAxes())
     const sender6 = scroll
     const owner10 = made.Clone()
     discard scroll.OnScroll(fn(part0 f64, part1 f64) bool capture($owner10, sender6) {
         owner10.OnScroll(sender6, part0, part1)
     })
-    made.base.AddController(scroll)
+    made.Base.AddController(scroll)
     const zoomGesture = sit.NewGestureZoom()
     const zoom0 = values.NewRealVar(1.0)
     const zoom02 = zoom0.Clone()
@@ -4682,7 +4682,7 @@ fn NewPageCanvas() PageCanvas {
     discard zoomGesture.OnScaleChanged(fn(s f64) void capture($owner12, $zoom03) {
         owner12.ZoomTo(zoom03.Get() * s, -1.0, -1.0)
     })
-    made.base.AddController(zoomGesture)
+    made.Base.AddController(zoomGesture)
     made
 }
 

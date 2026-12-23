@@ -1184,7 +1184,7 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
             if !self.Ostyles().Has(selfValue) continue
             const os = NewObjectStyle(cells.OrEmpty(self.Ostyles().Get(selfValue)))
             const proto = NewTextFrame()
-            self.Common(proto.base, n2)
+            self.Common(proto.Base, n2)
             os.SetProto(proto.Clone())
             const based = IdmlReaderProp(n2, "BasedOn")
             if !based.IsNone() && self.Ostyles().Has(cells.OrEmpty(based)) && !cells.IsText(self.Ostyles().Get(cells.OrEmpty(based)), os.Name()) {
@@ -1488,7 +1488,7 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
             const found = forced.Clone()
             const g = found.Clone() if !found.IsNull() else self.Pick(geoms, (x0 + x1) / 2.0, (y0 + y1) / 2.0)
             const grp = NewGroupItem()
-            grp.base.SetIdValue(self.Pub().NextId())
+            grp.Base.SetIdValue(self.Pub().NextId())
             for c in XmlInElements(n, .None).Items() {
                 var cu = NoPageGeom()
                 const ci = self.Convert(c, ms, geoms, g, &cu)
@@ -1498,9 +1498,9 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
             }
             if grp.Children().Size() == 0 return NoItem()
             grp.FitChildren()
-            self.Common(grp.base, n)
+            self.Common(grp.Base, n)
             used = g.Clone()
-            return grp.base.Clone()
+            return grp.Base.Clone()
         }
         const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
         var paths = 0
@@ -1535,45 +1535,45 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
         const inner = NewRect(ix0, iy0, ix1 - ix0, iy1 - iy0)
         var it = NoItem()
         if name == "TextFrame" {
-            it = self.TextFrame(n, m, inner).base.Clone()
+            it = self.TextFrame(n, m, inner).Base.Clone()
         }
         if name == "GraphicLine" {
             const a = m.Apply(pts.At(0).X, pts.At(0).Y)
             const b = m.Apply(pts.At(pts.Size() - 1).X, pts.At(pts.Size() - 1).Y)
             const line = NewShapeItem(ShapeKind.Line)
-            line.base.SetX(numeric.Min(a.X, b.X))
-            line.base.SetY(numeric.Min(a.Y, b.Y))
-            line.base.SetW(numeric.Max(numeric.Abs(b.X - a.X), 0.01))
-            line.base.SetH(numeric.Max(numeric.Abs(b.Y - a.Y), 0.01))
+            line.Base.SetX(numeric.Min(a.X, b.X))
+            line.Base.SetY(numeric.Min(a.Y, b.Y))
+            line.Base.SetW(numeric.Max(numeric.Abs(b.X - a.X), 0.01))
+            line.Base.SetH(numeric.Max(numeric.Abs(b.Y - a.Y), 0.01))
             line.SetLineReverse((b.X - a.X) * (b.Y - a.Y) < 0.0)
-            it = line.base.Clone()
+            it = line.Base.Clone()
         }
         if name != "TextFrame" && name != "GraphicLine" {
             const img = IdmlReaderFindImage(n)
             if !img.IsNull() {
                 const fr = NewImageFrame()
-                self.Geometry(fr.base, m, inner)
-                fr.base.SetShapeEllipse(name == "Oval")
+                self.Geometry(fr.Base, m, inner)
+                fr.Base.SetShapeEllipse(name == "Oval")
                 self.ImageContent(fr, img, m, inner)
-                it = fr.base.Clone()
+                it = fr.Base.Clone()
             } else {
                 if name == "Oval" {
                     const s = NewShapeItem(ShapeKind.Ellipse)
-                    self.Geometry(s.base, m, inner)
-                    it = s.base.Clone()
+                    self.Geometry(s.Base, m, inner)
+                    it = s.Base.Clone()
                 } else {
                     if name == "Polygon" || pts.Size() != 4 && name == "Rectangle" {
                         const s = NewShapeItem(ShapeKind.Path)
-                        self.Geometry(s.base, m, inner)
+                        self.Geometry(s.Base, m, inner)
                         s.SetClosed(!IdmlReaderPathOpen(n))
                         for p2 in pts.Items() {
                             s.Points().Add(NewPoint((p2.X - inner.X) / inner.W if inner.W > 0.0 else 0.0, (p2.Y - inner.Y) / inner.H if inner.H > 0.0 else 0.0))
                         }
-                        it = s.base.Clone()
+                        it = s.Base.Clone()
                     } else {
                         const s = NewShapeItem(ShapeKind.Rect)
-                        self.Geometry(s.base, m, inner)
-                        it = s.base.Clone()
+                        self.Geometry(s.Base, m, inner)
+                        it = s.Base.Clone()
                     }
                 }
             }
@@ -1604,8 +1604,8 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
 
     fn TextFrame(self, n xmldoc.Node, m IdmlMatrix, inner Rect) TextFrame {
         const t = NewTextFrame()
-        t.base.SetIdValue(self.Pub().NextId())
-        self.Geometry(t.base, m, inner)
+        t.Base.SetIdValue(self.Pub().NextId())
+        self.Geometry(t.Base, m, inner)
         const tp = IdmlReaderFindDesc(n, "TextFramePreference")
         if !tp.IsNull() {
             t.SetColumns(numeric.MaxInt(1, values.IntOfF64(IdmlReaderNum(XmlInAttr(tp, "TextColumnCount"), 1.0))))
@@ -2063,8 +2063,8 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
         nr = numeric.MaxInt(nr, rows.Size())
         nc = numeric.MaxInt(nc, cols.Size())
         const t = NewTableItem(nr, nc)
-        t.base.SetIdValue(self.Pub().NextId())
-        t.base.SetLayer(self.Pub().Layers().At(self.Pub().Layers().Size() - 1).IdValue())
+        t.Base.SetIdValue(self.Pub().NextId())
+        t.Base.SetLayer(self.Pub().Layers().At(self.Pub().Layers().Size() - 1).IdValue())
         t.SetHeaderRows(values.IntOfF64(IdmlReaderNum(XmlInAttr(n, "HeaderRowCount"), 0.0)))
         const ats = cells.Or(XmlInAttr(n, "AppliedTableStyle"), "")
         for c in range(0, nc, 1) {
@@ -2092,8 +2092,8 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
         for v2 in t.RowH().Items() {
             h += v2
         }
-        t.base.SetW(w)
-        t.base.SetH(h)
+        t.Base.SetW(w)
+        t.Base.SetH(h)
         for cn in XmlInElements(n, .Some("Cell")).Items() {
             const parts = cells.Split(cells.Or(XmlInAttr(cn, "Name"), "0:0"), ":", 0)
             if parts.Size() != 2 continue
@@ -2148,7 +2148,7 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
         for l2 in self.Links().Items() {
             if !self.Stories().Has(l2.Story()) {
                 const ns = self.Pub().NewStory()
-                ns.Frames().Add(l2.Frame().base.IdValue())
+                ns.Frames().Add(l2.Frame().Base.IdValue())
                 l2.Frame().SetStory(ns.IdValue())
                 self.Warn("nostory", i18n.TrIn("singularity-publish", "Some text frames referred to missing stories and were imported empty."))
                 continue
@@ -2173,13 +2173,13 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
                 if !holds break
                 discard done.Add(cur.Clone())
                 cur.Frame().SetStory(st2.IdValue())
-                st2.Frames().Add(cur.Frame().base.IdValue())
+                st2.Frames().Add(cur.Frame().Base.IdValue())
                 cur = values.ValueOr<FrameLink>(bySelf.Get(cur.Next()), NoFrameLink()) if cur.Next() != "n" && bySelf.Has(cur.Next()) else NoFrameLink()
             }
         }
         for l4 in self.Links().Items() {
             if done.Has(l4) || !self.Stories().Has(l4.Story()) continue
-            values.ValueOr<Story>(self.Stories().Get(l4.Story()), NoStory()).Frames().Add(l4.Frame().base.IdValue())
+            values.ValueOr<Story>(self.Stories().Get(l4.Story()), NoStory()).Frames().Add(l4.Frame().Base.IdValue())
         }
     }
 
@@ -2192,13 +2192,13 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
             if r.IsNull() continue
             const f = r.Item().AsTextFrame()
             const t = pt.Table()
-            t.base.SetX(f.base.X() + f.InsetLeft())
-            t.base.SetY(f.base.Y() + f.InsetTop())
-            t.base.SetLayer(f.base.Layer())
-            t.base.SetWrap(WrapMode.Jump)
-            t.base.SetWrapOffset(6.0)
-            const idx = r.List().IndexOf(f.base)
-            r.List().Insert(idx + 1, t.base.Clone())
+            t.Base.SetX(f.Base.X() + f.InsetLeft())
+            t.Base.SetY(f.Base.Y() + f.InsetTop())
+            t.Base.SetLayer(f.Base.Layer())
+            t.Base.SetWrap(WrapMode.Jump)
+            t.Base.SetWrapOffset(6.0)
+            const idx = r.List().IndexOf(f.Base)
+            r.List().Insert(idx + 1, t.Base.Clone())
         }
     }
 

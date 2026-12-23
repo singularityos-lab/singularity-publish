@@ -16,10 +16,10 @@ struct libraryPanelData {
 }
 
 struct LibraryPanel implements cells.Handle<LibraryPanel> {
-    base Panel
+    Base Panel
     cell cells.Cell<libraryPanelData>
 
-    fn Clone(self) LibraryPanel { LibraryPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) LibraryPanel { LibraryPanel { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other LibraryPanel) bool { self.cell.Same(other.cell) }
 
@@ -32,10 +32,10 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
     fn SetHandler(self, value u64) void { self.cell.Edit(fn(&data libraryPanelData) void capture(value) { data.handler = value }) }
 
     fn Rebuild(self) void {
-        self.base.Clear()
-        if self.base.Win().Doc().IsNull() return
+        self.Base.Clear()
+        if self.Base.Win().Doc().IsNull() return
         const lib = assets.AssetLibraryGetDefault()
-        const add = self.base.Group(i18n.TrIn("singularity-publish", "Add to the Suite Library"), .Some(i18n.TrIn("singularity-publish", "Shared with Atelier, Vector, Photos and the other Singularity apps")))
+        const add = self.Base.Group(i18n.TrIn("singularity-publish", "Add to the Suite Library"), .Some(i18n.TrIn("singularity-publish", "Shared with Atelier, Vector, Photos and the other Singularity apps")))
         const ab = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Selected Objects as a Block"), i18n.TrIn("singularity-publish", "Logos, signatures and other reusable groups"))
         const abb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add"))
         abb.SetValign(sit.Align.Center)
@@ -43,15 +43,15 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
         const lib2 = lib.Clone()
         discard abb.OnClicked(fn() void capture($owner, $lib2) {
             const items = cells.Handles<publish.Item>()
-            items.AddAll(owner.base.Win().Sel())
+            items.AddAll(owner.Base.Win().Sel())
             if items.Size() == 0 {
-                owner.base.Win().Toast(i18n.TrIn("singularity-publish", "Select objects first"))
+                owner.Base.Win().Toast(i18n.TrIn("singularity-publish", "Select objects first"))
                 return
             }
             var failure Option<values.Fault> = .None
             while true {
                 const name = items.At(0).Name() if items.At(0).Name() != "" else i18n.Fill1(i18n.TrIn("singularity-publish", "Block %d"), format.I32(lib2.List(.Some("block"), .None).Size() + lib2.List(.Some("logo"), .None).Size() + 1))
-                const got = SuiteAssetsFromItems(owner.base.Win().Doc().Pub(), name, items) else fault {
+                const got = SuiteAssetsFromItems(owner.Base.Win().Doc().Pub(), name, items) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -65,7 +65,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
             }
             match failure {
                 Some(e): {
-                    owner.base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Add to the Library"), e.Message)
+                    owner.Base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Add to the Library"), e.Message)
                 }
                 None: {}
             }
@@ -80,7 +80,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
         discard swb.OnClicked(fn() void capture($owner2, $lib3) {
             var failure Option<values.Fault> = .None
             while true {
-                for s in owner2.base.Win().Doc().Pub().Swatches().Items() {
+                for s in owner2.Base.Win().Doc().Pub().Swatches().Items() {
                     if s.Name() == "Black" || s.Name() == "Paper" || s.Name() == "Registration" || s.TintOf() != "" continue
                     var exists = false
                     for a in lib3.List(.Some("color"), .None).Items() {
@@ -102,7 +102,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
             }
             match failure {
                 Some(e): {
-                    owner2.base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Add to the Library"), e.Message)
+                    owner2.Base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Add to the Library"), e.Message)
                 }
                 None: {}
             }
@@ -115,12 +115,12 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
         const owner3 = self.Clone()
         const lib4 = lib.Clone()
         discard psb.OnClicked(fn() void capture($owner3, $lib4) {
-            const para = owner3.base.Win().CurrentParagraph()
-            const st = owner3.base.Win().Doc().Pub().Styles().FindParagraph(para.Style() if !para.IsNull() else publish.StyleSheetBasic())
+            const para = owner3.Base.Win().CurrentParagraph()
+            const st = owner3.Base.Win().Doc().Pub().Styles().FindParagraph(para.Style() if !para.IsNull() else publish.StyleSheetBasic())
             if st.IsNull() return
             var failure Option<values.Fault> = .None
             while true {
-                const got = lib4.Add(SuiteAssetsFromParagraphStyle(owner3.base.Win().Doc().Pub(), st)) else fault {
+                const got = lib4.Add(SuiteAssetsFromParagraphStyle(owner3.Base.Win().Doc().Pub(), st)) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -130,7 +130,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
             }
             match failure {
                 Some(e): {
-                    owner3.base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Add to the Library"), e.Message)
+                    owner3.Base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Add to the Library"), e.Message)
                 }
                 None: {}
             }
@@ -142,7 +142,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
         for k in range(0, kinds.Size(), 1) {
             const list = lib.List(.Some(kinds.At(k)), .None)
             if list.Size() == 0 continue
-            const g = self.base.Group(titles.At(k), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d item", "%d items", list.Size()), format.I32(list.Size()))))
+            const g = self.Base.Group(titles.At(k), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d item", "%d items", list.Size()), format.I32(list.Size()))))
             for asset in list.Items() {
                 const a = asset.Clone()
                 const sub = i18n.Fill1(i18n.TrIn("singularity-publish", "From %s"), a.App()) if a.App() != "" else ""
@@ -167,14 +167,14 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                     })
                     row.AddPrefix(dot)
                 }
-                const useValue = self.base.Icon("list-add-symbolic", i18n.TrIn("singularity-publish", "Add to Swatches") if a.Kind() == "color" else (i18n.TrIn("singularity-publish", "Add to Styles") if a.Kind() == "paragraph-style" else i18n.TrIn("singularity-publish", "Place on the Page")))
+                const useValue = self.Base.Icon("list-add-symbolic", i18n.TrIn("singularity-publish", "Add to Swatches") if a.Kind() == "color" else (i18n.TrIn("singularity-publish", "Add to Styles") if a.Kind() == "paragraph-style" else i18n.TrIn("singularity-publish", "Place on the Page")))
                 const owner4 = self.Clone()
                 const a2 = a.Clone()
                 discard useValue.OnClicked(fn() void capture($owner4, $a2) {
                     owner4.UseAsset(a2)
                 })
                 row.AddSuffix(useValue)
-                const del = self.base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Remove from the Library"))
+                const del = self.Base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Remove from the Library"))
                 const lib5 = lib.Clone()
                 const a3 = a.Clone()
                 const owner5 = self.Clone()
@@ -197,27 +197,27 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
     }
 
     fn UseAsset(self, a assets.Asset) void {
-        const pubValue = self.base.Win().Doc().Pub()
+        const pubValue = self.Base.Win().Doc().Pub()
         const subject = a.Kind()
         if subject == "color" {
             const sw = SuiteAssetsToSwatch(a)
             if sw.IsNull() || !pubValue.Swatch(sw.Name()).IsNull() {
-                self.base.Win().Toast(i18n.TrIn("singularity-publish", "The swatch is already there"))
+                self.Base.Win().Toast(i18n.TrIn("singularity-publish", "The swatch is already there"))
                 return
             }
             const pubValue2 = pubValue.Clone()
             const sw2 = sw.Clone()
-            self.base.Win().Edit(i18n.TrIn("singularity-publish", "Add Swatch"), publish.NewEditFunc(fn() void capture($pubValue2, $sw2) {
+            self.Base.Win().Edit(i18n.TrIn("singularity-publish", "Add Swatch"), publish.NewEditFunc(fn() void capture($pubValue2, $sw2) {
                 pubValue2.Swatches().Add(sw2.Clone())
             }), "")
-            self.base.Win().Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Added \"%s\" to the swatches"), sw.Name()))
+            self.Base.Win().Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Added \"%s\" to the swatches"), sw.Name()))
         }
         if subject == "paragraph-style" {
             const n = values.NewIntVar(0)
             const n2 = n.Clone()
             const pubValue2 = pubValue.Clone()
             const a2 = a.Clone()
-            self.base.Win().Edit(i18n.TrIn("singularity-publish", "Add Style"), publish.NewEditFunc(fn() void capture($n2, $pubValue2, $a2) {
+            self.Base.Win().Edit(i18n.TrIn("singularity-publish", "Add Style"), publish.NewEditFunc(fn() void capture($n2, $pubValue2, $a2) {
                 var failure Option<values.Fault> = .None
                 while true {
                     const got = SuiteAssetsImportStyles(pubValue2, a2) else fault {
@@ -228,8 +228,8 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                     break
                 }
             }), "")
-            self.base.Win().Canvas().Invalidate()
-            self.base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Added %d style", "Added %d styles", n.Get()), format.I32(n.Get())))
+            self.Base.Win().Canvas().Invalidate()
+            self.Base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Added %d style", "Added %d styles", n.Get()), format.I32(n.Get())))
         }
         if subject != "color" && subject != "paragraph-style" {
             const made = values.NewVar<cells.List<publish.Item>>(cells.NullList<publish.Item>(), fn(value cells.List<publish.Item>) cells.List<publish.Item> { value.Clone() })
@@ -237,10 +237,10 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
             const pubValue2 = pubValue.Clone()
             const a2 = a.Clone()
             const owner = self.Clone()
-            self.base.Win().Edit(i18n.TrIn("singularity-publish", "Place from Library"), publish.NewEditFunc(fn() void capture($made2, $pubValue2, $a2, $owner) {
+            self.Base.Win().Edit(i18n.TrIn("singularity-publish", "Place from Library"), publish.NewEditFunc(fn() void capture($made2, $pubValue2, $a2, $owner) {
                 var failure Option<values.Fault> = .None
                 while true {
-                    const got = SuiteAssetsPlace(pubValue2, a2, owner.base.Win().Canvas().ActiveList()) else fault {
+                    const got = SuiteAssetsPlace(pubValue2, a2, owner.Base.Win().Canvas().ActiveList()) else fault {
                         failure = .Some(fault)
                         break
                     }
@@ -249,14 +249,14 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                 }
             }), "")
             if !made.Get().IsNull() && made.Get().Size() > 0 {
-                self.base.Win().Canvas().SelectOnly(made.Get().At(0))
+                self.Base.Win().Canvas().SelectOnly(made.Get().At(0))
             }
-            self.base.Win().Canvas().Invalidate()
+            self.Base.Win().Canvas().Invalidate()
         }
     }
 }
 
-fn NoLibraryPanel() LibraryPanel { LibraryPanel { base = NoPanel() cell = cells.NullCell<libraryPanelData>() } }
+fn NoLibraryPanel() LibraryPanel { LibraryPanel { Base = NoPanel() cell = cells.NullCell<libraryPanelData>() } }
 
 fn libraryPanelFields() libraryPanelData {
 
@@ -268,7 +268,7 @@ fn libraryPanelFields() libraryPanelData {
 fn freshLibraryPanel() LibraryPanel {
     const cell0 = cells.NewCell(libraryPanelFields())
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
-    LibraryPanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .LibraryPanel(cell0.Clone()) } cell = cell0 }
+    LibraryPanel { Base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .LibraryPanel(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewLibraryPanel(win PublishWindow) LibraryPanel {
@@ -276,19 +276,19 @@ fn NewLibraryPanel(win PublishWindow) LibraryPanel {
     const win2 = win.Clone()
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
-    made.base.SetWin(win2.Clone())
+    made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
     scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     scroll.SetVexpand(true)
     scroll.AddCssClass("publish-panel-scroll")
-    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
-    made.base.Content().AddCssClass("publish-panel")
-    scroll.SetChild(made.base.Content())
-    made.base.base().Append(scroll)
+    made.Base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.Base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.Base.Content())
+    made.Base.base().Append(scroll)
     const owner = made.Clone()
     made.SetHandler(assets.AssetLibraryGetDefault().OnChanged(fn() void capture($owner) {
-        if owner.base.base().GetMapped() {
+        if owner.Base.base().GetMapped() {
             owner.Rebuild()
         }
     }))

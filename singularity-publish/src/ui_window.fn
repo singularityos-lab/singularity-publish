@@ -11,6 +11,7 @@ import sinty.i18n
 import sinty.numeric
 import sinty.platform
 import sinty.printing
+import sinty.services
 import sinty.values
 import sit
 import sit.gio
@@ -288,6 +289,9 @@ struct publishWindowData {
     findCase bool
     findWord bool
     doc publish.Document
+    live PublishLive
+    changedWatch u64
+    replacedWatch u64
 }
 
 struct PublishWindow implements cells.Handle<PublishWindow> {
@@ -305,6 +309,19 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
     fn base(self) sinty.AppWindow { values.Must(self.native) }
 
     fn Weak(self) weakPublishWindow { weakPublishWindow { native = self.native cell = self.cell.Weak() } }
+
+    /// The shared session of this window, or a null handle.
+    fn Live(self) PublishLive { cells.Read(self.cell, fn(data publishWindowData) PublishLive { data.live.Clone() }) }
+
+    fn SetLive(self, value PublishLive) void { self.cell.Edit(fn(&data publishWindowData) void capture(value) { data.live = value.Clone() }) }
+
+    fn ChangedWatch(self) u64 { cells.Read(self.cell, fn(data publishWindowData) u64 { data.changedWatch }) }
+
+    fn SetChangedWatch(self, value u64) void { self.cell.Edit(fn(&data publishWindowData) void capture(value) { data.changedWatch = value }) }
+
+    fn ReplacedWatch(self) u64 { cells.Read(self.cell, fn(data publishWindowData) u64 { data.replacedWatch }) }
+
+    fn SetReplacedWatch(self, value u64) void { self.cell.Edit(fn(&data publishWindowData) void capture(value) { data.replacedWatch = value }) }
 
     fn App(self) PublishApp { cells.Read(self.cell, fn(data publishWindowData) PublishApp { data.app.Clone() }) }
 
@@ -555,15 +572,9 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         const items = cells.NewList<sit.RecentInfo>(fn(value sit.RecentInfo) sit.RecentInfo { value }, fn(left sit.RecentInfo, right sit.RecentInfo) bool { false })
         if sinty.FileHistoryEnabled() {
             const found = values.Must(sit.RecentManagerGetDefault()).GetItems()
-            const each = cells.NewList<sit.RecentInfo>(fn(value sit.RecentInfo) sit.RecentInfo { value })
             for at in range(0, found.Len()) {
                 const taken = found.At(at, fn(value sit.RecentInfo) sit.RecentInfo { value }) else { break }
-                each.Add(taken)
-            }
-            for info in each.Items() {
-                if PublishWindowIsPublication(info.GetUri()) && info.Exists() {
-                    items.Add(info)
-                }
+                if PublishWindowIsPublication(taken.GetUri()) && taken.Exists() { items.Add(taken) }
             }
         }
         items.Sort(fn(a sit.RecentInfo, b sit.RecentInfo) i32 {
@@ -680,7 +691,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             owner11.TogglePanel("format", true)
         })
         const scroll = sit.NewScrolledWindow()
-        scroll.SetChild(self.Canvas().base)
+        scroll.SetChild(self.Canvas().Base)
         scroll.SetHexpand(true)
         scroll.SetVexpand(true)
         scroll.AddCssClass("publish-stage")
@@ -709,7 +720,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         })
         const owner16 = self.Clone()
         discard self.FindBar().OnClosed(fn() void capture($owner16) {
-            discard owner16.Canvas().base.GrabFocus()
+            discard owner16.Canvas().Base.GrabFocus()
         })
         center.Append(overlay)
         center.Append(self.FindBar().Box)
@@ -731,15 +742,15 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         self.SetInspectorPanel(sinty.NewInspectorPanel(372, false))
         self.InspectorPanel().SetCompactTabs(true)
         self.InspectorPanel().AddPage("format", i18n.TrIn("singularity-publish", "Format"), "document-properties-symbolic", self.Inspector().base(), true)
-        self.InspectorPanel().AddPage("styles", i18n.TrIn("singularity-publish", "Styles"), "format-text-bold-symbolic", self.StylesPanel().base.base(), true)
-        self.InspectorPanel().AddPage("swatches", i18n.TrIn("singularity-publish", "Swatches"), "applications-graphics-symbolic", self.SwatchesPanel().base.base(), true)
+        self.InspectorPanel().AddPage("styles", i18n.TrIn("singularity-publish", "Styles"), "format-text-bold-symbolic", self.StylesPanel().Base.base(), true)
+        self.InspectorPanel().AddPage("swatches", i18n.TrIn("singularity-publish", "Swatches"), "applications-graphics-symbolic", self.SwatchesPanel().Base.base(), true)
         self.InspectorPanel().AddPage("layers", i18n.TrIn("singularity-publish", "Layers"), "view-dual-symbolic", self.LayersPanel().base(), true)
-        self.InspectorPanel().AddPage("links", i18n.TrIn("singularity-publish", "Links"), "insert-link-symbolic", self.LinksPanel().base.base(), false)
-        self.InspectorPanel().AddPage("preflight", i18n.TrIn("singularity-publish", "Preflight"), "emblem-ok-symbolic", self.PreflightPanel().base.base(), false)
-        self.InspectorPanel().AddPage("separations", i18n.TrIn("singularity-publish", "Separations"), "color-select-symbolic", self.SeparationsPanel().base.base(), false)
-        self.InspectorPanel().AddPage("review", i18n.TrIn("singularity-publish", "Review"), "mail-send-symbolic", self.ReviewPanel().base.base(), false)
-        self.InspectorPanel().AddPage("library", i18n.TrIn("singularity-publish", "Library"), "folder-symbolic", self.LibraryPanel().base.base(), false)
-        self.InspectorPanel().AddPage("merge", i18n.TrIn("singularity-publish", "Mail Merge"), "x-office-spreadsheet-symbolic", self.MergePanel().base.base(), false)
+        self.InspectorPanel().AddPage("links", i18n.TrIn("singularity-publish", "Links"), "insert-link-symbolic", self.LinksPanel().Base.base(), false)
+        self.InspectorPanel().AddPage("preflight", i18n.TrIn("singularity-publish", "Preflight"), "emblem-ok-symbolic", self.PreflightPanel().Base.base(), false)
+        self.InspectorPanel().AddPage("separations", i18n.TrIn("singularity-publish", "Separations"), "color-select-symbolic", self.SeparationsPanel().Base.base(), false)
+        self.InspectorPanel().AddPage("review", i18n.TrIn("singularity-publish", "Review"), "mail-send-symbolic", self.ReviewPanel().Base.base(), false)
+        self.InspectorPanel().AddPage("library", i18n.TrIn("singularity-publish", "Library"), "folder-symbolic", self.LibraryPanel().Base.base(), false)
+        self.InspectorPanel().AddPage("merge", i18n.TrIn("singularity-publish", "Mail Merge"), "x-office-spreadsheet-symbolic", self.MergePanel().Base.base(), false)
         const owner18 = self.Clone()
         discard self.InspectorPanel().OnPageChosen(fn(name String) void capture($owner18) {
             owner18.TogglePanel(name, true)
@@ -759,7 +770,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
     }
 
     fn BuildRibbon(self) sinty.ContextRibbon {
-        const r = unported("ui_window:296", "NewContextRibbon wants appId String")
+        const r = sinty.NewContextRibbon("dev.sinty.publish")
         self.BuildHome(r.AddContext("home", i18n.TrIn("singularity-publish", "Home"), "format-text-bold-symbolic"))
         self.BuildInsert(r.AddContext("insert", i18n.TrIn("singularity-publish", "Insert"), "list-add-symbolic"))
         self.BuildPageDesign(r.AddContext("design", i18n.TrIn("singularity-publish", "Page Design"), "publish-pages-symbolic"))
@@ -1147,7 +1158,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         const owner4 = self.Clone()
         const formatValue = self.base().AddBubbleIcon("document-properties-symbolic", i18n.TrIn("singularity-publish", "Show Inspector (Ctrl+F9)"), fn() void capture($owner4) {
             const found = owner4.RightStack().GetVisibleChildName()
-            owner4.TogglePanel(strings.Copy(found) if !false else "format", false)
+            owner4.TogglePanel(strings.Copy(found), false)
         })
         discard self.Track(formatValue.AsWidget())
         if collab.ClientInstalled() {
@@ -1157,7 +1168,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             together.Set(.Some(self.base().AddBubbleIcon("system-users-symbolic", i18n.TrIn("singularity-publish", "Work Together"), fn() void capture($owner6, $together3) {
                 if !PublishLiveOf(owner6).IsNull() {
                     const m = owner6.BubbleMenu(values.Must(together3.Get()))
-                    if unported("ui_window:598", "member Singularity.LiveSession.collab_hosting of Singularity.LiveSession") {
+                    if PublishLiveOf(owner6).Session().CollabHosting() {
                         const owner5 = owner6.Clone()
                         const together2 = together3.Clone()
                         m.AddItem(i18n.TrIn("singularity-publish", "Invite More People…"), "system-users-symbolic", fn() void capture($owner5, $together2) {
@@ -1175,7 +1186,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             }).AsWidget()))
             discard self.Track(values.Must(together.Get()))
         }
-        const export = unported("ui_window:607", "AddBubbleSuggested wants label String, emitter Emitter, code u64")
+        const export = self.base().AddBubbleSuggested(i18n.TrIn("singularity-publish", "Export"), self.App().Host().Emitter(), exportBubbleCode())
         export.SetTooltipText(i18n.TrIn("singularity-publish", "Export as PDF, images, web page, XPS, Word, ODG, IDML or Scribus"))
         const owner19 = self.Clone()
         discard export.OnClicked(fn() void capture($owner19, export) {
@@ -1247,7 +1258,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             PublishWindowPopupMenu(menu)
         })
         discard self.Track(export.AsWidget())
-        self.base().SetBubblePriority(export, unported("ui_window:631", "constant Singularity.Widgets.Window.BUBBLE_PRIORITY_PINNED"))
+        self.base().SetBubblePriority(export, sinty.BubblePriorityPinned())
     }
 
     fn TogglePanel(self, name String, force bool) void {
@@ -1336,14 +1347,14 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
 
     fn LoadDocument(self, d publish.Document) void {
         if !self.Doc().IsNull() {
-            unported("ui_window:700", "signal disconnect")
-            unported("ui_window:701", "signal disconnect")
+            self.Doc().ForgetChanged(self.ChangedWatch())
+            self.Doc().ForgetReplaced(self.ReplacedWatch())
         }
         self.SetDoc(d.Clone())
         const owner = self.Clone()
-        discard self.Doc().OnChanged(fn() void capture($owner) { discard owner.OnDocChanged() })
+        self.SetChangedWatch(self.Doc().OnChanged(fn() void capture($owner) { owner.OnDocChanged() }))
         const owner2 = self.Clone()
-        discard self.Doc().OnReplaced(fn() void capture($owner2) { discard owner2.OnDocReplaced() })
+        self.SetReplacedWatch(self.Doc().OnReplaced(fn() void capture($owner2) { owner2.OnDocReplaced() }))
         self.ContentStack().SetVisibleChildName("document")
         for w in self.DocBubbles().Items() {
             w.SetVisible(true)
@@ -1365,7 +1376,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         self.SetupAutosave()
         self.RefreshVisiblePanel()
         self.SchedulePreflight()
-        discard self.Canvas().base.GrabFocus()
+        discard self.Canvas().Base.GrabFocus()
         MacrosUiDocumentOpened(self)
     }
 
@@ -1546,7 +1557,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         self.Canvas().Selection().Clear()
         self.Canvas().SetSelLeft(false)
         self.Canvas().Relayout()
-        self.Canvas().base.QueueAllocate()
+        self.Canvas().Base.QueueAllocate()
         self.Canvas().SetFitSpread(on && self.Doc().Pub().Settings().Facing())
         self.Canvas().SetAutoFit(true)
         if self.Canvas().FitSpread() {
@@ -1559,7 +1570,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         self.MasterItem().SetActive(on)
         self.PagesPanel().ShowMasters(on)
         self.RefreshVisiblePanel()
-        self.Canvas().base.QueueDraw()
+        self.Canvas().Base.QueueDraw()
     }
 
     fn MigrationFiles(self) cells.List<String> {
@@ -1594,7 +1605,9 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         d.InsertValue("page", appcore.VariantInt32(self.Doc().CurrentPage()))
         d.InsertValue("master", appcore.VariantBoolean(self.Canvas().MasterMode()))
         d.InsertValue("master-id", appcore.VariantString(self.Canvas().MasterId()))
-        d.InsertValue("selection", unported("ui_window:915", "cast from int[] to GLib.Variant"))
+        const chosenIds = appcore.NewVariantBuilder("ai")
+        for id in ids.Items() { chosenIds.AddValue(appcore.VariantInt32(id)) }
+        d.InsertValue("selection", chosenIds.End())
         d.InsertValue("tool", appcore.VariantInt32(self.Canvas().Tool().Value()))
         d.InsertValue("scale", appcore.VariantDouble(self.Canvas().Scale()))
         d.InsertValue("auto-fit", appcore.VariantBoolean(self.Canvas().AutoFit()))
@@ -1603,7 +1616,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         d.InsertValue("panel", appcore.VariantString(self.InspectorPanel().Page() if self.RightRevealer().GetRevealChild() else ""))
         const toggles = appcore.NewVariantBuilder("a{sb}")
         for name in PublishWindowToggles().Items() {
-            const stateValue = unported("ui_window:924", "call GLib.ActionGroup.get_action_state")
+            const stateValue = appcore.VariantFrom(values.Must(self.base().Window.AsApplicationWindow()).GetActionState(name))
             if !stateValue.IsNull() {
                 toggles.AddEntry(appcore.VariantString(name), appcore.VariantBoolean(stateValue.GetBoolean()))
             }
@@ -1662,14 +1675,14 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                     on = entry2.GetChildValue(1).GetBoolean()
                 }
                 if !(!entry2.IsNull()) break
-                const stateValue = unported("ui_window:962", "call GLib.ActionGroup.get_action_state")
+                const stateValue = appcore.VariantFrom(values.Must(self.base().Window.AsApplicationWindow()).GetActionState(cells.OrEmpty(name)))
                 if !stateValue.IsNull() && stateValue.GetBoolean() != on {
-                    unported("ui_window:963", "cast from Singularity.Apps.Publish.PublishWindow to GLib.ActionGroup").ActivateAction(cells.OrEmpty(name), .None)
+                    values.Must(self.base().Window.AsApplicationWindow()).ActivateAction(cells.OrEmpty(name), .None)
                 }
             }
         }
         if d.LookupValue("separations", "b").GetBoolean() && !self.Canvas().Separations() {
-            unported("ui_window:967", "cast from Singularity.Apps.Publish.PublishWindow to GLib.ActionGroup").ActivateAction("toggle-separations", .None)
+            values.Must(self.base().Window.AsApplicationWindow()).ActivateAction("toggle-separations", .None)
         }
         const panel = d.LookupValue("panel", "s").GetString()
         if panel != "" {
@@ -1692,7 +1705,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             }
             self.Canvas().ReselectIds(ids)
         }
-        self.Canvas().base.QueueAllocate()
+        self.Canvas().Base.QueueAllocate()
         .Ok(true)
     }
 
@@ -1737,7 +1750,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         }
         const dlg = sinty.NewConfirmDialog(self.App(), i18n.TrIn("singularity-publish", "Save Changes?"), "dialog-warning", i18n.TrIn("singularity-publish", "Unsaved changes will be lost."), i18n.TrIn("singularity-publish", "Discard"), sinty.ConfirmActionStyle.Destructive)
         dlg.SetSecondary(i18n.TrIn("singularity-publish", "Save"), sinty.ConfirmActionStyle.Suggested)
-        dlg.Dialog.Window.SetTransientFor(self.Clone())
+        dlg.Dialog.Window.SetTransientFor(self.base().Window)
         const then3 = then.Clone()
         const owner2 = self.Clone()
         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($then3, $owner2) {
@@ -1802,14 +1815,17 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             const dialog = sit.NewFileDialog()
             dialog.SetTitle(i18n.TrIn("singularity-publish", "Save Publication"))
             dialog.SetInitialName(self.BaseName(i18n.TrIn("singularity-publish", "Publication")) + "." + publish.NativeFormatExt())
-            dialog.SetInitialFolder(self.DefaultFolder())
+            dialog.SetInitialFolder(self.DefaultFolder().GetUri())
             const filters = sinty.NewFileFilters()
             filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Document"), cells.TextsOf([publish.NativeFormatExt()])))
             filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Scribus Document"), cells.TextsOf(["sla"])))
             dialog.SetFilters(filters)
             var failure Option<values.Fault> = .None
             while true {
-                const file = dialog.Save(.Some(self.Clone()), .None)
+                const file = appcore.ChooseSave(.Some(self.base().Window), dialog) else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 if file.IsNull() return false
                 target = file.GetPath()
                 const k = publish.FileKindFromPath(cells.OrEmpty(target))
@@ -1854,7 +1870,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
 
     fn AskSave(self, title String, name String, suffixes cells.List<String>, filterName String) platform.File {
         const dialog = sit.NewFileDialog()
-        dialog.SetInitialFolder(self.DefaultFolder())
+        dialog.SetInitialFolder(self.DefaultFolder().GetUri())
         dialog.SetTitle(title)
         dialog.SetInitialName(name)
         const filters = sinty.NewFileFilters()
@@ -1862,7 +1878,11 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         dialog.SetFilters(filters)
         var failure Option<values.Fault> = .None
         while true {
-            return dialog.Save(.Some(self.Clone()), .None)
+            const file = appcore.ChooseSave(.Some(self.base().Window), dialog) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return file
         }
         match failure {
             Some(e): {
@@ -1905,10 +1925,13 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
     fn ExportImagesTo(self, opts publish.ExportOptions, formatValue String) void {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(i18n.TrIn("singularity-publish", "Choose a Folder for the Images"))
-        dialog.SetInitialFolder(self.DefaultFolder())
+        dialog.SetInitialFolder(self.DefaultFolder().GetUri())
         var failure Option<values.Fault> = .None
         while true {
-            const folder = dialog.SelectFolder(.Some(self.Clone()), .None)
+            const folder = appcore.ChooseFolder(.Some(self.base().Window), dialog) else fault {
+                failure = .Some(fault)
+                break
+            }
             if folder.IsNull() return
             const ex = publish.NewExporter(self.Doc().Pub(), opts)
             const got = ex.ExportImages(cells.OrEmpty(folder.GetPath()), self.BaseName(i18n.TrIn("singularity-publish", "Page")), formatValue) else fault {
@@ -1961,20 +1984,19 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         const current = self.Doc().CurrentPage() if !self.Doc().IsNull() && p.Same(self.Doc().Pub()) else 0
         const source = NewPublishPrintSource(p, self.BaseName(i18n.TrIn("singularity-publish", "Publication")), current, opts)
         const found = self.App().base().Native.GetApplicationId()
-        const found2 = printing.PresetStoreGetDefault().LastUsed(strings.Copy(found) if !false else "dev.sinty.publish")
+        const found2 = printing.PresetStoreGetDefault().LastUsed(strings.Copy(found))
         const initial = found2.Clone() if !found2.IsNull() else printing.NewJobOptions()
         initial.SetLandscape(p.Settings().Width() > p.Settings().Height() && (opts.IsNull() || opts.Impose() == publish.ImposeMode.None))
         const owner = self.Clone()
         const source2 = source.Clone()
         const initial2 = initial.Clone()
         fibers.Start(fn() void capture($owner, $source2, $initial2) {
-            discard printing.RunSource(.Some(owner.base().Window), source2.base, initial2)
+            discard printing.RunSource(.Some(owner.base().Window), source2.Base, initial2)
         })
     }
 
     fn ShowError(self, title String, message String) void {
-        const dlg = unported("ui_window:1180", "new Singularity.Widgets.ConfirmDialog (Singularity.Widgets.ConfirmDialog.message)")
-        dlg.Dialog.Window.SetTransientFor(self.Clone())
+        const dlg = sinty.NewMessageDialog(self.base().Window, title, "dialog-error", message, "")
         dlg.Present()
     }
 
@@ -2180,7 +2202,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                 const tmpl = (found.Clone() if !found.IsNull() else e.Story().FormatAt(e.Caret())).Duplicate()
                 f.Call(tmpl)
                 e.SetPending(tmpl.Clone())
-                self.Canvas().base.QueueDraw()
+                self.Canvas().Base.QueueDraw()
                 self.Inspector().SyncText()
                 return
             }
@@ -2362,8 +2384,12 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                 owner13.Package()
             })
         }), true)
-        const share = unported("ui_window:1468", "function Singularity.Share.add_action")
-        share.SetEnabled(false)
+        const shared = self.Clone()
+        services.AddShareAction(self.base(), "share", fn() Option<services.ShareContent> capture($shared) {
+            if shared.Doc().IsNull() || shared.Doc().Path().IsNone() return .None
+            .Some(services.ShareContentForFiles(values.PlainTexts(cells.TextsOf([platform.FileForPath(cells.OrEmpty(shared.Doc().Path())).GetUri()]))))
+        })
+        values.Must(values.Must(self.base().Window.AsApplicationWindow()).LookupAction("share")).SetEnabled(false)
         const owner15 = self.Clone()
         self.Act("document-setup", NewPublishWindowAct(fn() void capture($owner15) {
             DialogsDocumentSetup(owner15)
@@ -2497,13 +2523,13 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             owner41.Canvas().SetShowRulers(v)
             owner41.PlaceTools()
             owner41.App().SetBool("show-rulers", v)
-            owner41.Canvas().base.QueueDraw()
+            owner41.Canvas().Base.QueueDraw()
         }))
         const owner42 = self.Clone()
         self.ToggleAct("show-guides", true, NewBoolAct(fn(v bool) void capture($owner42) {
             owner42.Canvas().SetShowGuides(v)
             owner42.App().SetBool("show-guides", v)
-            owner42.Canvas().base.QueueDraw()
+            owner42.Canvas().Base.QueueDraw()
         }))
         const owner43 = self.Clone()
         self.ToggleAct("snap-guides", true, NewBoolAct(fn(v bool) void capture($owner43) {
@@ -2519,24 +2545,24 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         self.ToggleAct("show-baseline", false, NewBoolAct(fn(v bool) void capture($owner45) {
             owner45.Canvas().SetShowBaseline(v)
             owner45.App().SetBool("show-baseline-grid", v)
-            owner45.Canvas().base.QueueDraw()
+            owner45.Canvas().Base.QueueDraw()
         }))
         const owner46 = self.Clone()
         self.ToggleAct("frame-edges", true, NewBoolAct(fn(v bool) void capture($owner46) {
             owner46.Canvas().SetFrameEdges(v)
             owner46.App().SetBool("show-frame-edges", v)
-            owner46.Canvas().base.QueueDraw()
+            owner46.Canvas().Base.QueueDraw()
         }))
         const owner47 = self.Clone()
         self.ToggleAct("preview-mode", false, NewBoolAct(fn(v bool) void capture($owner47) {
             owner47.Canvas().SetPreview(v)
             owner47.ToolsBox().Box.SetVisible(!v)
-            owner47.Canvas().base.QueueDraw()
+            owner47.Canvas().Base.QueueDraw()
         }))
         const owner48 = self.Clone()
         self.ToggleAct("hidden-chars", false, NewBoolAct(fn(v bool) void capture($owner48) {
             owner48.Canvas().SetHiddenChars(v)
-            owner48.Canvas().base.QueueDraw()
+            owner48.Canvas().Base.QueueDraw()
         }))
         const owner49 = self.Clone()
         self.Act("panel-pages", NewPublishWindowAct(fn() void capture($owner49) {
@@ -2585,7 +2611,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                 values.AddKeys(owner59.Canvas().SepEnabled(), publish.PrepressExportPlates(owner59.Doc().Pub()))
             }
             owner59.Canvas().DropSeparations()
-            owner59.Canvas().base.QueueDraw()
+            owner59.Canvas().Base.QueueDraw()
             owner59.TogglePanel("separations", true)
         }), true)
         const owner60 = self.Clone()
@@ -3301,37 +3327,37 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             self.Edit(i18n.TrIn("singularity-publish", "Insert Text Frame"), publish.NewEditFunc(fn() void capture($made2, $owner, r) {
                 made2.Set(owner.Doc().Pub().AddTextFrame(owner.Canvas().ActiveList(), r.X, r.Y, r.W, r.H, publish.NoStory()))
             }), "")
-            self.Canvas().SelectOnly(made.Get().base)
+            self.Canvas().SelectOnly(made.Get().Base)
             self.Canvas().BeginEdit(made.Get(), true)
             return
         }
         const im = publish.NewImageFrame()
-        im.base.SetIdValue(self.Doc().Pub().NextId())
-        im.base.SetX(r.X)
-        im.base.SetY(r.Y)
-        im.base.SetW(r.W)
-        im.base.SetH(r.H)
-        im.base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
-        self.AddItem(im.base, i18n.TrIn("singularity-publish", "Insert Image Frame"))
+        im.Base.SetIdValue(self.Doc().Pub().NextId())
+        im.Base.SetX(r.X)
+        im.Base.SetY(r.Y)
+        im.Base.SetW(r.W)
+        im.Base.SetH(r.H)
+        im.Base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
+        self.AddItem(im.Base, i18n.TrIn("singularity-publish", "Insert Image Frame"))
     }
 
     fn InsertShape(self, k publish.ShapeKind) void {
         const r = self.DefaultFrameRect(120.0, 0.0 if k == publish.ShapeKind.Line else 120.0)
         const s = publish.NewShapeItem(k)
-        s.base.SetIdValue(self.Doc().Pub().NextId())
-        s.base.SetX(r.X)
-        s.base.SetY(r.Y)
-        s.base.SetW(r.W)
-        s.base.SetH(0.0 if k == publish.ShapeKind.Line else r.H)
-        s.base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
-        s.base.SetStroke(publish.NewStrokeWith(publish.ColorRefBlack(), 1.0))
+        s.Base.SetIdValue(self.Doc().Pub().NextId())
+        s.Base.SetX(r.X)
+        s.Base.SetY(r.Y)
+        s.Base.SetW(r.W)
+        s.Base.SetH(0.0 if k == publish.ShapeKind.Line else r.H)
+        s.Base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
+        s.Base.SetStroke(publish.NewStrokeWith(publish.ColorRefBlack(), 1.0))
         if k != publish.ShapeKind.Line {
-            s.base.SetFill(publish.NewFillSolid(publish.ColorRefSwatch("Cyan", 20.0)))
+            s.Base.SetFill(publish.NewFillSolid(publish.ColorRefSwatch("Cyan", 20.0)))
         }
         if k == publish.ShapeKind.Star {
             s.SetSides(5)
         }
-        self.AddItem(s.base, i18n.TrIn("singularity-publish", "Insert Shape"))
+        self.AddItem(s.Base, i18n.TrIn("singularity-publish", "Insert Shape"))
     }
 
     fn InsertTable(self, rows i32, cols i32, header i32) void {
@@ -3339,17 +3365,17 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         const w = m.W
         const h = numeric.Min(f64.From(rows) * 22.0, m.H)
         const tb = publish.NewTableItem(rows, cols)
-        tb.base.SetIdValue(self.Doc().Pub().NextId())
-        tb.base.SetX(m.X)
-        tb.base.SetY(m.Y + 20.0)
-        tb.base.SetW(w)
-        tb.base.SetH(h)
+        tb.Base.SetIdValue(self.Doc().Pub().NextId())
+        tb.Base.SetX(m.X)
+        tb.Base.SetY(m.Y + 20.0)
+        tb.Base.SetW(w)
+        tb.Base.SetH(h)
         tb.SetHeaderRows(header)
         tb.SetHeaderFill(publish.ColorRefSwatch("Black", 12.0) if header > 0 else publish.ColorRefNone())
         tb.SetAltFill(publish.ColorRefSwatch("Cyan", 6.0))
-        tb.base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
+        tb.Base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
         tb.InitCells(self.Doc().Pub())
-        self.AddItem(tb.base, i18n.TrIn("singularity-publish", "Insert Table"))
+        self.AddItem(tb.Base, i18n.TrIn("singularity-publish", "Insert Table"))
     }
 
     fn InsertFieldOrFrame(self, field String) void {
@@ -3367,7 +3393,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             const st = owner.Doc().Pub().Story(made2.Get().Story())
             discard st.InsertField(publish.NewTextPos(0, 0), field2)
         }), "")
-        self.Canvas().SelectOnly(made.Get().base)
+        self.Canvas().SelectOnly(made.Get().Base)
     }
 
     fn Place(self) void {
@@ -3385,15 +3411,11 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         dialog.SetFilters(filters)
         var failure Option<values.Fault> = .None
         while true {
-            const files Option<sit.ListModel> = .Some(dialog.OpenMultiple(.Some(self.Clone()), .None))
-            if files.IsNone() return
-            var list = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
-            var i u32 = 0
-            while i < values.Must(files).GetNItems() {
-                list.Add(unported("ui_window:1981", "cast from #sit.ModelItem? to GLib.File"))
-                i = values.AddU32(i, 1)
+            const files = appcore.ChooseSeveral(.Some(self.base().Window), dialog) else fault {
+                failure = .Some(fault)
+                break
             }
-            self.PlaceFiles(list)
+            self.PlaceFiles(files)
             break
         }
     }
@@ -3441,33 +3463,33 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                 } else {
                     if several {
                         im = publish.NewImageFrame()
-                        im.base.SetIdValue(self.Doc().Pub().NextId())
+                        im.Base.SetIdValue(self.Doc().Pub().NextId())
                         const slot = publish.PicturePlacementScratchSlot(self.Doc().Pub(), self.Canvas().ActiveList(), 0)
                         const natW = f64.From(inf.Width()) * 72.0 / inf.Dpi()
                         const natH = f64.From(inf.Height()) * 72.0 / inf.Dpi()
                         const sc = numeric.Min(slot.W / natW, slot.H / natH)
-                        im.base.SetW(natW * sc)
-                        im.base.SetH(natH * sc)
-                        im.base.SetX(slot.X)
-                        im.base.SetY(slot.Y)
+                        im.Base.SetW(natW * sc)
+                        im.Base.SetH(natH * sc)
+                        im.Base.SetX(slot.X)
+                        im.Base.SetY(slot.Y)
                         im.SetFit(publish.FitMode.Fit)
-                        im.base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
-                        self.Canvas().ActiveList().Add(im.base.Clone())
+                        im.Base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
+                        self.Canvas().ActiveList().Add(im.Base.Clone())
                         toScratch += 1
                     } else {
                         im = publish.NewImageFrame()
-                        im.base.SetIdValue(self.Doc().Pub().NextId())
+                        im.Base.SetIdValue(self.Doc().Pub().NextId())
                         const natW = f64.From(inf.Width()) * 72.0 / inf.Dpi()
                         const natH = f64.From(inf.Height()) * 72.0 / inf.Dpi()
                         const m = self.Doc().Pub().MarginRect(numeric.MaxInt(0, self.Canvas().ActivePageIndex()))
                         const sc = numeric.Min(1.0, numeric.Min(m.W / natW, m.H / natH))
-                        im.base.SetW(natW * sc)
-                        im.base.SetH(natH * sc)
-                        im.base.SetX(m.X + f64.From(k * 18))
-                        im.base.SetY(m.Y + f64.From(k * 18))
+                        im.Base.SetW(natW * sc)
+                        im.Base.SetH(natH * sc)
+                        im.Base.SetX(m.X + f64.From(k * 18))
+                        im.Base.SetY(m.Y + f64.From(k * 18))
                         im.SetFit(publish.FitMode.Fit)
-                        im.base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
-                        self.Canvas().ActiveList().Add(im.base.Clone())
+                        im.Base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
+                        self.Canvas().ActiveList().Add(im.Base.Clone())
                     }
                 }
             }
@@ -3479,7 +3501,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                 im.SetLink("")
                 im.SetMedia(self.Doc().Pub().AddMedia(data, cells.OrEmpty(file.GetBasename())))
             }
-            placed.Add(im.base.Clone())
+            placed.Add(im.Base.Clone())
             k += 1
         }
         if placed.Size() == 0 {
@@ -3500,10 +3522,13 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
     fn Relink(self, im publish.ImageFrame) void {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(i18n.TrIn("singularity-publish", "Relink Image"))
-        dialog.SetInitialFolder(self.DefaultFolder())
+        dialog.SetInitialFolder(self.DefaultFolder().GetUri())
         var failure Option<values.Fault> = .None
         while true {
-            const file = dialog.Open(.Some(self.Clone()), .None)
+            const file = appcore.ChooseOpen(.Some(self.base().Window), dialog) else fault {
+                failure = .Some(fault)
+                break
+            }
             if file.IsNull() || file.GetPath().IsNone() return
             const im2 = im.Clone()
             const file2 = file.Clone()
@@ -3551,7 +3576,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         if im.Media() == "" || !self.Doc().Pub().Media().Has(im.Media()) return
         const ext = cells.Substring(im.Media(), values.LastIndexOf(im.Media(), ".", 0) + 1, -1)
         const dir = self.DefaultFolder().GetPath()
-        const path = values.JoinPath([cells.OrEmpty(dir), self.BaseName(i18n.TrIn("singularity-publish", "Publication")) + "-" + format.I32(im.base.IdValue()) + "." + ext])
+        const path = values.JoinPath([cells.OrEmpty(dir), self.BaseName(i18n.TrIn("singularity-publish", "Publication")) + "-" + format.I32(im.Base.IdValue()) + "." + ext])
         var failure Option<values.Fault> = .None
         while true {
             const done = values.WriteFile(path, values.ValueOr<values.Octets>(self.Doc().Pub().Media().Get(im.Media()), values.NoOctets())) else fault {
@@ -3584,10 +3609,13 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         if self.Doc().IsNull() return
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(i18n.TrIn("singularity-publish", "Choose a Folder for the Package"))
-        dialog.SetInitialFolder(self.DefaultFolder())
+        dialog.SetInitialFolder(self.DefaultFolder().GetUri())
         var failure Option<values.Fault> = .None
         while true {
-            const folder = dialog.SelectFolder(.Some(self.Clone()), .None)
+            const folder = appcore.ChooseFolder(.Some(self.base().Window), dialog) else fault {
+                failure = .Some(fault)
+                break
+            }
             if folder.IsNull() return
             const name = self.BaseName(i18n.TrIn("singularity-publish", "Publication"))
             var root = values.JoinPath([cells.OrEmpty(folder.GetPath()), name + " " + i18n.TrIn("singularity-publish", "Package")])
@@ -3760,7 +3788,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             const src = values.ValueOr<publish.Story>(PublishWindowItemClipStories().Get(t.Story()), publish.NoStory()).Duplicate() if PublishWindowItemClipStories().Has(t.Story()) else publish.NewStory(0)
             src.SetIdValue(self.Doc().Pub().NextId())
             src.Frames().Clear()
-            src.Frames().Add(t.base.IdValue())
+            src.Frames().Add(t.Base.IdValue())
             self.Doc().Pub().Stories().Set(src.IdValue(), src.Clone())
             t.SetStory(src.IdValue())
         }
@@ -3785,7 +3813,11 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             var text Option<String> = .None
             var failure Option<values.Fault> = .None
             while true {
-                text = unported("ui_window:2264", "ReadTextAsync wants cancellation Option<concurrent.Cancellation>, ready fn(Clipboard, $ClipboardReadResult) void")
+                const read = appcore.ClipboardText(self.base().Window.GetClipboard()) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                text = .Some(strings.Copy(read))
                 break
             }
             if PublishWindowItemClip().Size() > 0 && strings.StartsWith(PublishWindowTextClipPlain(), (cells.CharText(1) + "items" + cells.CharText(1))) && (text.IsNone() || cells.IsText(text, PublishWindowTextClipPlain())) {
@@ -3801,7 +3833,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                     it.SetY(0.0)
                     const g = it.AsGroupItem()
                     if !g.IsNull() {
-                        const bb = g.base.Bounds()
+                        const bb = g.Base.Bounds()
                         g.MoveBy(-bb.X, -bb.Y)
                     }
                     para.Runs().Add(publish.NewRunAnchored(it, publish.NewAnchorSpec()))
@@ -3848,27 +3880,34 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         }
         var failure Option<values.Fault> = .None
         while true {
-            const tex = unported("ui_window:2318", "ReadTextureAsync wants cancellation Option<concurrent.Cancellation>, ready fn(Clipboard, $ClipboardReadResult) void")
-            if !tex.IsNone() {
-                const bytes = unported("ui_window:2320", "SaveToPngBytes returns Result<own bytes.Bytes, sit.TextureError>")
+            const tex = appcore.ClipboardTexture(self.base().Window.GetClipboard()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            if tex.GetWidth() > 0 {
+                const png = tex.SaveToPngBytes() else { break }
                 const im = publish.NewImageFrame()
-                im.base.SetIdValue(self.Doc().Pub().NextId())
-                im.SetMedia(self.Doc().Pub().AddMedia(bytes, "pasted.png"))
-                const r = self.DefaultFrameRect(f64.From(values.Must(tex).GetWidth()) * 0.75, f64.From(values.Must(tex).GetHeight()) * 0.75)
-                im.base.SetX(r.X)
-                im.base.SetY(r.Y)
-                im.base.SetW(r.W)
-                im.base.SetH(r.H)
+                im.Base.SetIdValue(self.Doc().Pub().NextId())
+                im.SetMedia(self.Doc().Pub().AddMedia(values.OctetsOfBytes(png), "pasted.png"))
+                const r = self.DefaultFrameRect(f64.From(tex.GetWidth()) * 0.75, f64.From(tex.GetHeight()) * 0.75)
+                im.Base.SetX(r.X)
+                im.Base.SetY(r.Y)
+                im.Base.SetW(r.W)
+                im.Base.SetH(r.H)
                 im.SetFit(publish.FitMode.Fit)
-                im.base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
-                self.AddItem(im.base, i18n.TrIn("singularity-publish", "Paste"))
+                im.Base.SetLayer(self.Doc().Pub().DefaultLayer().IdValue())
+                self.AddItem(im.Base, i18n.TrIn("singularity-publish", "Paste"))
                 return
             }
             break
         }
         var failure2 Option<values.Fault> = .None
         while true {
-            const text = unported("ui_window:2337", "ReadTextAsync wants cancellation Option<concurrent.Cancellation>, ready fn(Clipboard, $ClipboardReadResult) void")
+            const read = appcore.ClipboardText(self.base().Window.GetClipboard()) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const text Option<String> = .Some(strings.Copy(read))
             if text.IsNone() || cells.IsText(text, "") return
             const r = self.DefaultFrameRect(240.0, 120.0)
             const made = values.NewVar<publish.TextFrame>(publish.NoTextFrame(), fn(value publish.TextFrame) publish.TextFrame { value.Clone() })
@@ -3879,7 +3918,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                 made2.Set(owner.Doc().Pub().AddTextFrame(owner.Canvas().ActiveList(), r.X, r.Y, r.W, r.H, publish.NoStory()))
                 discard owner.Doc().Pub().Story(made2.Get().Story()).InsertText(publish.NewTextPos(0, 0), cells.OrEmpty(text2), publish.NoRun())
             }), "")
-            self.Canvas().SelectOnly(made.Get().base)
+            self.Canvas().SelectOnly(made.Get().Base)
             break
         }
     }
@@ -4074,8 +4113,8 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         const items2 = items.Clone()
         const list2 = list.Clone()
         self.Edit(i18n.TrIn("singularity-publish", "Group"), publish.NewEditFunc(fn() void capture($g2, $owner, $items2, $list2) {
-            g2.base.SetIdValue(owner.Doc().Pub().NextId())
-            g2.base.SetLayer(items2.At(items2.Size() - 1).Layer())
+            g2.Base.SetIdValue(owner.Doc().Pub().NextId())
+            g2.Base.SetLayer(items2.At(items2.Size() - 1).Layer())
             var at = list2.IndexOf(items2.At(items2.Size() - 1))
             for it2 in items2.Items() {
                 discard list2.Remove(it2)
@@ -4083,9 +4122,9 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             }
             g2.FitChildren()
             at = numeric.MinInt(at - items2.Size() + 1, list2.Size())
-            list2.Insert(numeric.MaxInt(0, at), g2.base.Clone())
+            list2.Insert(numeric.MaxInt(0, at), g2.Base.Clone())
         }), "")
-        self.Canvas().SelectOnly(g.base)
+        self.Canvas().SelectOnly(g.Base)
     }
 
     fn UngroupSelection(self) void {
@@ -4103,17 +4142,17 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         const made2 = made.Clone()
         self.Edit(i18n.TrIn("singularity-publish", "Ungroup"), publish.NewEditFunc(fn() void capture($groups2, $list2, $made2) {
             for g in groups2.Items() {
-                var at = list2.IndexOf(g.base)
-                discard list2.Remove(g.base)
+                var at = list2.IndexOf(g.Base)
+                discard list2.Remove(g.Base)
                 for c in g.Children().Items() {
-                    if g.base.Rotation() != 0.0 {
+                    if g.Base.Rotation() != 0.0 {
                         const cp = c.Center()
-                        const np = PublishWindowRotatePoint(cp, g.base.Center(), g.base.Rotation())
+                        const np = PublishWindowRotatePoint(cp, g.Base.Center(), g.Base.Rotation())
                         PublishWindowMoveItem(c, np.X - cp.X, np.Y - cp.Y)
-                        c.SetRotation(numeric.Mod(c.Rotation() + g.base.Rotation(), 360.0))
+                        c.SetRotation(numeric.Mod(c.Rotation() + g.Base.Rotation(), 360.0))
                     }
-                    if g.base.Opacity() < 1.0 {
-                        c.SetOpacity(c.Opacity() * g.base.Opacity())
+                    if g.Base.Opacity() < 1.0 {
+                        c.SetOpacity(c.Opacity() * g.Base.Opacity())
                     }
                     const before = at
                     at += 1
@@ -4156,8 +4195,8 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         self.Edit(i18n.TrIn("singularity-publish", "Center Content"), publish.NewEditFunc(fn() void capture($im2, $inf2) {
             if im2.Fit() == publish.FitMode.Manual {
                 const pl = publish.ImageStorePlace(im2, inf2)
-                im2.SetImgX((im2.base.W() - f64.From(inf2.Width()) * pl.Sx()) / 2.0)
-                im2.SetImgY((im2.base.H() - f64.From(inf2.Height()) * pl.Sy()) / 2.0)
+                im2.SetImgX((im2.Base.W() - f64.From(inf2.Width()) * pl.Sx()) / 2.0)
+                im2.SetImgY((im2.Base.H() - f64.From(inf2.Height()) * pl.Sy()) / 2.0)
             } else {
                 im2.SetFocusX(0.5)
                 im2.SetFocusY(0.5)
@@ -4176,13 +4215,13 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             const pl = publish.ImageStorePlace(im2, inf2)
             const w = f64.From(inf2.Width()) * pl.Sx()
             const h = f64.From(inf2.Height()) * pl.Sy()
-            const p = im2.base.ToPage(pl.Ox(), pl.Oy())
-            if im2.base.Rotation() == 0.0 {
-                im2.base.SetX(p.X)
-                im2.base.SetY(p.Y)
+            const p = im2.Base.ToPage(pl.Ox(), pl.Oy())
+            if im2.Base.Rotation() == 0.0 {
+                im2.Base.SetX(p.X)
+                im2.Base.SetY(p.Y)
             }
-            im2.base.SetW(w)
-            im2.base.SetH(h)
+            im2.Base.SetW(w)
+            im2.Base.SetH(h)
             im2.SetImgX(0.0)
             im2.SetImgY(0.0)
             if im2.Fit() == publish.FitMode.Manual {
@@ -4198,14 +4237,14 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         if t.IsNull() return
         const cache = self.Canvas().Cache()
         const res = cache.Story(t.Story())
-        const fr = res.FrameResult(t.base.IdValue())
+        const fr = res.FrameResult(t.Base.IdValue())
         if fr.IsNull() return
         if res.Overset() && res.Frames().At(res.Frames().Size() - 1).Frame().Same(t) {
             const t2 = t.Clone()
             const owner = self.Clone()
             self.Edit(i18n.TrIn("singularity-publish", "Fit Frame to Text"), publish.NewEditFunc(fn() void capture($t2, $owner) {
                 for i in range(0, 40, 1) {
-                    t2.base.SetH(t2.base.H() + 24.0)
+                    t2.Base.SetH(t2.Base.H() + 24.0)
                     owner.Canvas().Cache().Invalidate()
                     if !owner.Canvas().Cache().Story(t2.Story()).Overset() break
                 }
@@ -4215,7 +4254,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         const t2 = t.Clone()
         const fr2 = fr.Clone()
         self.Edit(i18n.TrIn("singularity-publish", "Fit Frame to Text"), publish.NewEditFunc(fn() void capture($t2, $fr2) {
-            t2.base.SetH(numeric.Max(12.0, fr2.ContentHeight() + t2.InsetBottom() + 1.0))
+            t2.Base.SetH(numeric.Max(12.0, fr2.ContentHeight() + t2.InsetBottom() + 1.0))
         }), "")
     }
 
@@ -4223,7 +4262,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         const t = self.SingleTextFrame()
         if t.IsNull() return
         self.Canvas().EndEdit()
-        self.Canvas().SelectOnly(t.base)
+        self.Canvas().SelectOnly(t.Base)
         self.Canvas().SetThreadFrom(t.Clone())
         self.SyncTools()
     }
@@ -4267,7 +4306,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             }
         }), "")
         self.Canvas().Relayout()
-        self.Canvas().base.QueueAllocate()
+        self.Canvas().Base.QueueAllocate()
         self.PagesPanel().Load()
         self.GoToPage(at)
     }
@@ -4385,17 +4424,17 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             if op == 8 {
                 var c = 0
                 while c < t2.Get().Cols() {
-                    t2.Get().ColW().Set(c, t2.Get().base.W() / f64.From(t2.Get().Cols()))
+                    t2.Get().ColW().Set(c, t2.Get().Base.W() / f64.From(t2.Get().Cols()))
                     c += 1
                 }
                 var r = 0
                 while r < t2.Get().Rows() {
-                    t2.Get().RowH().Set(r, t2.Get().base.H() / f64.From(t2.Get().Rows()))
+                    t2.Get().RowH().Set(r, t2.Get().Base.H() / f64.From(t2.Get().Rows()))
                     r += 1
                 }
             }
         }), "")
-        self.Canvas().SelectOnly(t.Get().base)
+        self.Canvas().SelectOnly(t.Get().Base)
     }
 
     fn AllStories(self) cells.List<publish.Story> {
@@ -4531,7 +4570,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
                 }
             }
         }
-        const host = frame.Get().base.Clone() if !frame.Get().IsNull() else table.Get().base.Clone()
+        const host = frame.Get().Base.Clone() if !frame.Get().IsNull() else table.Get().Base.Clone()
         if host.IsNull() return
         const ref = self.Doc().Pub().FindItem(host.IdValue())
         if ref.IsNull() return
@@ -4554,7 +4593,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         }
         self.Canvas().Edit().SetAnchor(h.Pos())
         self.Canvas().Edit().SetCaret(publish.NewTextPos(h.Pos().Para, h.Pos().Offset + len))
-        self.Canvas().base.QueueDraw()
+        self.Canvas().Base.QueueDraw()
     }
 
     fn FindStep(self, q String, dir i32) void {
@@ -4595,7 +4634,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
     }
 
     fn ShowCanvasMenu(self, x f64, y f64) void {
-        const menu = sinty.NewContextMenu(self.Canvas().base)
+        const menu = sinty.NewContextMenu(self.Canvas().Base)
         self.Canvas().PopupAt(menu, x, y)
         if !self.Canvas().Edit().IsNull() {
             var word = ""
@@ -4612,13 +4651,26 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             }
             const sp = sinty.DefaultSpellChecker()
             if word != "" && sp.Available() && !sp.Check(word) {
-                unported("ui_window:2913", "foreach over #texts.List")
+                const suggestions = sp.Suggest(word, 5)
+                for index in range(0, suggestions.Len()) {
+                    const suggestion = suggestions.At(index)
+                    const ss = strings.Copy(suggestion)
+                    const taken = e.Clone()
+                    const from = wa.Clone()
+                    const upTo = wb.Clone()
+                    const speller = self.Clone()
+                    menu.AddItem(suggestion, "", fn() void capture($ss, $taken, $from, $upTo, $speller) {
+                        taken.SetAnchor(from.Get())
+                        taken.SetCaret(upTo.Get())
+                        speller.Canvas().InsertText(ss)
+                    })
+                }
                 const w2 = strings.Copy(word)
                 const w22 = strings.Copy(w2)
                 const owner = self.Clone()
                 menu.AddItem(i18n.TrIn("singularity-publish", "Add to Dictionary"), "list-add-symbolic", fn() void capture(sp, $w22, $owner) {
                     sp.AddToDictionary(w22)
-                    owner.Canvas().base.QueueDraw()
+                    owner.Canvas().Base.QueueDraw()
                 })
                 menu.AddSeparator()
             }
@@ -4900,17 +4952,20 @@ fn publishWindowFields() publishWindowData {
         findCase = false
         findWord = false
         doc = publish.NoDocument()
+        live = NoPublishLive()
+        changedWatch = 0
+        replacedWatch = 0
     }
 }
 
-fn freshPublishWindow() PublishWindow {
-    const base = unported("src_ui_window.vala", "base widget Singularity.Widgets.Window")
+fn freshPublishWindow(app PublishApp) PublishWindow {
+    const base = app.Host().NewWindow(i18n.TrIn("singularity-publish", "Publish"), 1400, 900)
     PublishWindow { native = .Some(base) cell = cells.NewCell(publishWindowFields()) }
 }
 
 fn NewPublishWindow(app PublishApp) PublishWindow {
-    const made = freshPublishWindow()
-    made.base().Window.SetApplication(app.Clone())
+    const made = freshPublishWindow(app)
+    rememberPublishWindow(made)
     made.SetApp(app.Clone())
     made.base().Window.SetDefaultSize(1400, 900)
     made.base().SetTitle(i18n.TrIn("singularity-publish", "Publish"))
@@ -4923,7 +4978,7 @@ fn NewPublishWindow(app PublishApp) PublishWindow {
     made.InstallActions()
     const owner = made.Clone()
     discard made.base().Window.OnCloseRequest(fn() bool capture($owner) { owner.OnCloseRequest() })
-    const drop = sit.NewDropTarget(unported("ui_window:70", "typeof"), sit.DragActionCopy())
+    const drop = sit.NewDropTarget(sit.ContentTypeFileList(), sit.DragActionCopy())
     const owner2 = made.Clone()
     const app2 = app.Clone()
     discard drop.OnDrop(fn(valueValue sit.ContentValue, x f64, y f64) bool capture($owner2, $app2) {
@@ -5093,4 +5148,36 @@ fn PublishWindowRotatePoint(p publish.Point, c publish.Point, deg f64) publish.P
     const dx = p.X - c.X
     const dy = p.Y - c.Y
     return publish.NewPoint(c.X + dx * numeric.Cos(a) - dy * numeric.Sin(a), c.Y + dx * numeric.Sin(a) + dy * numeric.Cos(a))
+}
+
+fn exportBubbleCode() u64 { 3 }
+
+@threadlocal
+var openPublishWindows cells.List<PublishWindow> = cells.Handles<PublishWindow>()
+
+fn publishWindows() cells.List<PublishWindow> { openPublishWindows.With(fn(kept cells.List<PublishWindow>) cells.List<PublishWindow> { kept.Clone() }) }
+
+/// Keeps a window findable from its native window until it is destroyed.
+fn rememberPublishWindow(window PublishWindow) void {
+    publishWindows().Add(window.Clone())
+    const kept = window.Clone()
+    discard window.base().Window.OnDestroy(fn() void capture($kept) { discard publishWindows().Remove(kept) })
+}
+
+/// The publication window behind a native window, or nothing.
+fn PublishWindowOf(window Option<sit.Window>) PublishWindow {
+    const wanted = window else { return NoPublishWindow() }
+    for open in publishWindows().Items() {
+        if sameWidgetId(open.base().Window.Id(), wanted.Id()) return open.Clone()
+    }
+    NoPublishWindow()
+}
+
+fn windowsIn($found own collections.List<sit.Window>) cells.List<sit.Window> {
+    const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value }, fn(left sit.Window, right sit.Window) bool { sameWidgetId(left.Id(), right.Id()) })
+    for index in range(0, found.Len()) {
+        const taken = found.At(index, fn(value sit.Window) sit.Window { value }) else { break }
+        each.Add(taken)
+    }
+    each
 }

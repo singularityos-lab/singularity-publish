@@ -1,0 +1,169 @@
+package main
+
+import sinty.assets
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.publish
+import sinty.shapes
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn vectorBox(p publish.Publication, x f64, y f64, w f64, h f64, k publish.ShapeKind) publish.ShapeItem {
+    const s = publish.NewShapeItem(k)
+    s.Base.SetIdValue(p.NextId())
+    s.Base.SetX(x)
+    s.Base.SetY(y)
+    s.Base.SetW(w)
+    s.Base.SetH(h)
+    s.Base.SetFill(publish.NewFillSolid("#ff0000"))
+    return s
+}
+
+fn vectorRedAt(p publish.Publication, it publish.Item, x i32, y i32) u8 {
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 300, 300)
+    const cr = surf.Canvas()
+    cr.SetSourceRgb(1.0, 1.0, 1.0)
+    cr.Paint()
+    const r = publish.NewRenderer(p, publish.NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawItem(cr, it, false, 0)
+    const d = PixelBytes(surf)
+    return d.At(y * (surf.Width() * 4) + x * 4 + 1)
+}
+
+fn vectorTestPathfinder() void {
+    const p = publish.PublicationCreate(publish.NoDocSettings(), 1)
+    const a = vectorBox(p, 10.0, 10.0, 100.0, 100.0, publish.ShapeKind.Rect)
+    const b = vectorBox(p, 60.0, 60.0, 100.0, 100.0, publish.ShapeKind.Ellipse)
+    const items = cells.Handles<publish.Item>()
+    items.Add(a.Base.Clone())
+    items.Add(b.Base.Clone())
+    const u = PathfinderCombine(p, items, shapes.BoolOp.Union)
+    values.Assert(!u.IsNull() && u.Shape() == publish.ShapeKind.Path && strings.Contains(u.PathD(), "C"))
+    values.Assert(numeric.Abs(u.Base.X() - 10.0) < 0.5 && numeric.Abs(u.Base.W() - 150.0) < 0.5)
+    values.Assert(i32.From(vectorRedAt(p, u.Base, 20, 20)) < 50 && i32.From(vectorRedAt(p, u.Base, 150, 110)) < 50 && i32.From(vectorRedAt(p, u.Base, 150, 20)) > 200)
+    const sub = PathfinderCombine(p, items, shapes.BoolOp.Subtract)
+    values.Assert(i32.From(vectorRedAt(p, sub.Base, 20, 20)) < 50 && i32.From(vectorRedAt(p, sub.Base, 100, 100)) > 200)
+    const inter = PathfinderCombine(p, items, shapes.BoolOp.Intersect)
+    values.Assert(i32.From(vectorRedAt(p, inter.Base, 100, 100)) < 50 && i32.From(vectorRedAt(p, inter.Base, 20, 20)) > 200)
+    const ex = PathfinderCombine(p, items, shapes.BoolOp.Exclude)
+    values.Assert(i32.From(vectorRedAt(p, ex.Base, 20, 20)) < 50 && i32.From(vectorRedAt(p, ex.Base, 100, 100)) > 200 && i32.From(vectorRedAt(p, ex.Base, 150, 110)) < 50)
+    const star = vectorBox(p, 0.0, 0.0, 100.0, 100.0, publish.ShapeKind.Star)
+    const sp = PathfinderConvertToPath(p, star.Base)
+    values.Assert(!sp.IsNull() && sp.LocalPoints().Size() >= 10)
+    p.Pages().At(0).Items().Add(u.Base.Clone())
+    const got = publish.NativeFormatFromXml(publish.NativeFormatToXml(p)) else fault { panic(fault.Message) }
+    const q = got.Clone()
+    const qu = q.FindItem(u.Base.IdValue()).Item().AsShapeItem()
+    values.Assert(qu.PathD() == u.PathD() && qu.EvenOdd())
+    const items2 = cells.NewList<publish.Point>(fn(value publish.Point) publish.Point { value }, fn(left publish.Point, right publish.Point) bool { false })
+    items2.Add(publish.NewPoint(0.0, 0.0))
+    items2.Add(publish.NewPoint(100.0, 0.0))
+    const items3 = cells.NewList<publish.Point>(fn(value publish.Point) publish.Point { value }, fn(left publish.Point, right publish.Point) bool { false })
+    items3.Add(publish.NewPoint(0.0, 50.0))
+    items3.Add(publish.NewPoint(0.0, -50.0))
+    const bd = publish.SvgPathBezierD(items2, items3, false, 0.0, -50.0, 100.0, 100.0)
+    values.Assert(bd == "M 0 0.5 C 0 1 1 1 1 0.5")
+    const curve = vectorBox(p, 0.0, 0.0, 100.0, 100.0, publish.ShapeKind.Path)
+    curve.SetPathD(strings.Copy(bd))
+    curve.SetClosed(false)
+    curve.Base.SetFill(publish.NewFill())
+    curve.Base.SetStroke(publish.NewStrokeWith("#ff0000", 4.0))
+    values.Assert(i32.From(vectorRedAt(p, curve.Base, 50, 87)) < 60 && i32.From(vectorRedAt(p, curve.Base, 50, 50)) > 200)
+    const items4 = cells.NewList<publish.Point>(fn(value publish.Point) publish.Point { value }, fn(left publish.Point, right publish.Point) bool { false })
+    items4.Add(publish.NewPoint(0.0, 0.0))
+    items4.Add(publish.NewPoint(1.0, 0.0))
+    items4.Add(publish.NewPoint(1.0, 1.0))
+    values.Assert(strings.StartsWith(publish.SvgPathSmooth(items4, false), "M 0 0 C"))
+}
+
+fn vectorTestSuiteLibrary() void {
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-assets-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const lib = assets.NewAssetLibrary(values.JoinPath([strings.Copy(dir), "assets.json"]))
+    const p = publish.PublicationCreate(publish.NoDocSettings(), 1)
+    const gold = publish.NewSwatchCmyk("Gold", 0.0, 0.2, 0.8, 0.1, true)
+    p.Swatches().Add(gold.Clone())
+    const head = publish.NewParagraphStyle("Brand Head", publish.StyleSheetBasic())
+    head.Chars().SetSize(30.0)
+    head.Chars().SetFont(.Some("DejaVu Serif"))
+    p.Styles().Paragraph().Add(head.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 10.0, 10.0, 200.0, 50.0, publish.NoStory())
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Logo text")
+    p.Story(t.Story()).Paras().At(0).SetStyle("Brand Head")
+    const mark = vectorBox(p, 220.0, 10.0, 40.0, 40.0, publish.ShapeKind.Ellipse)
+    mark.Base.SetFill(publish.NewFillSolid(publish.ColorRefSwatch("Gold", 100.0)))
+    p.Pages().At(0).Items().Add(mark.Base.Clone())
+    const items = cells.Handles<publish.Item>()
+    items.Add(t.Base.Clone())
+    items.Add(mark.Base.Clone())
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = lib.Add(SuiteAssetsFromSwatch(gold)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got2 = lib.Add(SuiteAssetsFromParagraphStyle(p, head)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got3 = SuiteAssetsFromItems(p, "Signature", items) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got4 = lib.Add(got3) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard lib.Save()
+        const other = assets.NewAssetLibrary(values.JoinPath([strings.Copy(dir), "assets.json"]))
+        values.Assert(other.List(.Some("color"), .None).Size() == 1 && other.List(.Some("paragraph-style"), .None).Size() == 1 && other.List(.Some("block"), .None).Size() == 1)
+        const q = publish.PublicationCreate(publish.NoDocSettings(), 1)
+        const sw = SuiteAssetsToSwatch(other.List(.Some("color"), .None).At(0))
+        values.Assert(sw.Spot() && numeric.Abs(sw.M() - 0.2) < 1e-6 && sw.Name() == "Gold")
+        values.Assert(strings.StartsWith(other.List(.Some("color"), .None).At(0).GetField("color", ""), "#"))
+        const got5 = SuiteAssetsImportStyles(q, other.List(.Some("paragraph-style"), .None).At(0)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got5 >= 1)
+        values.Assert(q.Styles().FindParagraph("Brand Head").Chars().Size() == 30.0)
+        const got6 = SuiteAssetsPlace(q, other.List(.Some("block"), .None).At(0), q.Pages().At(0).Items()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const made = got6.Clone()
+        values.Assert(made.Size() == 2 && !q.Swatch("Gold").IsNull())
+        const mt = made.At(0).AsTextFrame()
+        values.Assert(!mt.IsNull() && q.Story(mt.Story()).PlainText() == "Logo text")
+        const ids = cells.IntSet()
+        const ids2 = ids.Clone()
+        q.Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($ids2) {
+            values.Assert(ids2.Add(r.Item().IdValue()))
+            return true
+        }))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+
+test "vector pathfinder" {
+    beginTest()
+    vectorTestPathfinder()
+    expect(testPassed())
+}
+
+test "vector suite-library" {
+    beginTest()
+    vectorTestSuiteLibrary()
+    expect(testPassed())
+}

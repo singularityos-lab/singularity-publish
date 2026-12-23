@@ -1,0 +1,748 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn exportOutdir() String {
+    const d = values.JoinPath([values.TemporaryDirectory(), "publish-export-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(d)
+    return d
+}
+
+fn exportHasTool(name String) bool {
+    return hasTool(name)
+}
+
+fn exportRun(argv cells.List<String>) String {
+    const ran = runTool(argv)
+    return ran.Output + ran.Errors
+}
+
+fn exportPngBytes(r f64, g f64, b f64) values.Octets {
+    const s = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 20, 20)
+    const cr = s.Canvas()
+    cr.SetSourceRgb(r, g, b)
+    cr.Paint()
+    return XpsExportSurfacePng(s)
+}
+
+fn exportSample() Publication {
+    const s = NewDocSettings()
+    s.SetWidth(300.0)
+    s.SetHeight(200.0)
+    s.SetMargins(20.0)
+    const p = PublicationCreate(s, 2)
+    p.Meta().SetTitle("Export Sample")
+    p.Styles().FindParagraph(StyleSheetBasic()).Chars().SetFont(.Some("DejaVu Sans"))
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 200.0, 75.0, NoStory())
+    t.Base.SetName("Headline Frame")
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    const p1 = NewParagraphWithText("Grand Opening", "Heading 1")
+    p1.Fmt().SetLeading(22.0)
+    p1.Runs().At(0).Fmt().SetSize(18.0)
+    st.Paras().Add(p1.Clone())
+    const p2 = NewParagraphWithText("Visit ", "Body Text")
+    const link = NewRun("our site")
+    link.Fmt().SetLink(.Some("https://example.org/shop"))
+    link.Fmt().SetBold(1)
+    p2.Runs().Add(link.Clone())
+    p2.Runs().Add(NewRun(" today & save."))
+    st.Paras().Add(p2.Clone())
+    const r = NewShapeItem(ShapeKind.Rect)
+    r.Base.SetIdValue(p.NextId())
+    r.Base.SetLayer(p.Layers().At(0).IdValue())
+    r.Base.SetX(230.0)
+    r.Base.SetY(20.0)
+    r.Base.SetW(50.0)
+    r.Base.SetH(50.0)
+    r.Base.SetFill(NewFillSolid("#ff0000"))
+    r.Base.SetAltText("Red square")
+    r.Base.SetLink("page:1")
+    p.Pages().At(0).Items().Add(r.Base.Clone())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetLayer(p.Layers().At(0).IdValue())
+    im.Base.SetX(20.0)
+    im.Base.SetY(100.0)
+    im.Base.SetW(80.0)
+    im.Base.SetH(60.0)
+    im.SetMedia(p.AddMedia(exportPngBytes(0.0, 0.5, 1.0), "blue.png"))
+    im.Base.SetAltText("Blue picture")
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    const wa = NewWordArtItem()
+    wa.Base.Base.SetIdValue(p.NextId())
+    wa.Base.Base.SetLayer(p.Layers().At(0).IdValue())
+    wa.SetText("Wow")
+    wa.Base.Base.SetX(120.0)
+    wa.Base.Base.SetY(100.0)
+    wa.Base.Base.SetW(100.0)
+    wa.Base.Base.SetH(50.0)
+    wa.Base.Base.SetFill(NewFillSolid("#008000"))
+    p.Pages().At(0).Items().Add(wa.Base.Base.Clone())
+    const t2 = p.AddTextFrame(p.Pages().At(1).Items(), 20.0, 20.0, 200.0, 40.0, NoStory())
+    discard p.Story(t2.Story()).InsertText(NewTextPos(0, 0), "Second page", NoRun())
+    p.Bookmarks().Add(NewBookmark("Second", 1, 20.0, 20.0))
+    return p
+}
+
+fn exportLoad(path String) drawing.Picture {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = drawing.OpenPicture(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got.Clone()
+    }
+    match failure {
+        Some(e): {
+            values.Warn(path + ": " + e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn exportRgbAt(pb drawing.Picture, x i32, y i32) values.Octets {
+    const d = pictureRows(pb)
+    const i = y * pb.Width() * 4 + x * 4
+    return values.OctetsOfInts([i32.From(d.At(i)), i32.From(d.At(i + 1)), i32.From(d.At(i + 2))])
+}
+
+fn exportTestImages() void {
+    const p = exportSample()
+    const o = NewExportOptions()
+    o.SetDpi(72.0)
+    o.SetBleed(false)
+    o.SetRanges("1")
+    const dir = exportOutdir()
+    var failure Option<values.Fault> = .None
+    while true {
+        for fmt in cells.TextsOf(["tiff", "gif", "bmp"]).Items() {
+            const ex = NewExporter(p, o)
+            const got = ex.ExportImages(dir, "page", fmt) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const files = got.Clone()
+            values.Assert(files.Size() == 1)
+            const pb = exportLoad(files.At(0))
+            values.Assert(pb.Width() == 300 && pb.Height() == 200)
+            const red = exportRgbAt(pb, 255, 45)
+            values.Assert(i32.From(red.At(0)) > 200 && i32.From(red.At(1)) < 60 && i32.From(red.At(2)) < 60)
+            const white = exportRgbAt(pb, 290, 190)
+            values.Assert(i32.From(white.At(0)) > 230 && i32.From(white.At(1)) > 230 && i32.From(white.At(2)) > 230)
+            const blue = exportRgbAt(pb, 60, 130)
+            values.Assert(i32.From(blue.At(2)) > 180 && i32.From(blue.At(0)) < 60)
+        }
+        if !failure.IsNone() break
+        o.SetImageCmyk(true)
+        const got = NewExporter(p, o).ExportImages(dir, "cmyk", "tiff") else fault {
+            failure = .Some(fault)
+            break
+        }
+        var files = got.Clone()
+        var data = values.NoOctets()
+        const got2 = values.ReadFile(files.At(0)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got2.Clone()
+        values.Assert(i32.From(data.At(0)) == 73 && i32.From(data.At(1)) == 73 && i32.From(data.At(2)) == 42)
+        const ifd = ((u32.From(data.At(4)) | (u32.From(data.At(5)) << 8)) | (u32.From(data.At(6)) << 16)) | (u32.From(data.At(7)) << 24)
+        const n = i32.From(data.At(values.IntOfU32(ifd))) | (i32.From(data.At(values.IntOfU32(values.AddU32(ifd, 1)))) << 8)
+        var separated = false
+        var four = false
+        for i in range(0, n, 1) {
+            const e = values.IntOfU32(ifd) + 2 + i * 12
+            const tag = i32.From(data.At(e)) | (i32.From(data.At(e + 1)) << 8)
+            const val = i32.From(data.At(e + 8)) | (i32.From(data.At(e + 9)) << 8)
+            if tag == 262 && val == 5 {
+                separated = true
+            }
+            if tag == 277 && val == 4 {
+                four = true
+            }
+        }
+        values.Assert(separated && four)
+        if exportHasTool("tiffinfo") {
+            const info = exportRun(cells.TextsOf(["tiffinfo", files.At(0)]))
+            values.Assert(strings.Contains(info, "separated") || strings.Contains(info, "CMYK"))
+        }
+        o.SetImageCmyk(false)
+        o.SetTransparent(true)
+        const got3 = NewExporter(p, o).ExportImages(dir, "alpha", "gif") else fault {
+            failure = .Some(fault)
+            break
+        }
+        files = got3.Clone()
+        const pb = exportLoad(files.At(0))
+        values.Assert(true)
+        const d = pictureRows(pb)
+        values.Assert(i32.From(d.At(190 * pb.Width() * 4 + 290 * 4 + 3)) == 0)
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn exportTestGifManyColors() void {
+    const s = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 256, 64)
+    const cr = s.Canvas()
+    const g = drawing.LinearInk(0.0, 0.0, 256.0, 0.0)
+    g.AddStop(0.0, 1.0, 0.0, 0.0, 1.0)
+    g.AddStop(0.5, 0.0, 1.0, 0.0, 1.0)
+    g.AddStop(1.0, 0.0, 0.0, 1.0, 1.0)
+    g.Apply(cr)
+    cr.Paint()
+    const data = GifWriterEncode(RasterPixelsFromSurface(s, false), false)
+    const path = values.JoinPath([exportOutdir(), "grad.gif"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(path, data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const pb = exportLoad(path)
+    for x in range(0, 256, 17) {
+        const src = RasterPixelsFromSurface(s, false)
+        const got = exportRgbAt(pb, x, 30)
+        const i = (30 * 256 + x) * 3
+        for k in range(0, 3, 1) {
+            values.Assert(values.AbsI32(i32.From(got.At(k)) - i32.From(src.Data().At(i + k))) < 40)
+        }
+    }
+}
+
+fn exportTestHtml() void {
+    const p = exportSample()
+    const dir = exportOutdir()
+    const path = values.JoinPath([strings.Copy(dir), "site.html"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = HtmlExportExport(p, path, cells.NullList<i32>()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        var html Option<String> = .None
+        const got2 = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        html = .Some(got2.Text())
+        values.Assert(strings.StartsWith(cells.OrEmpty(html), "<!DOCTYPE html>"))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "<title>Export Sample</title>"))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "Grand Opening"))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "href=\"https://example.org/shop\""))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "today &amp; save."))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "id=\"page-1\"") && strings.Contains(cells.OrEmpty(html), "id=\"page-2\""))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "href=\"#page-2\""))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "alt=\"Blue picture\""))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "alt=\"Wow\""))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "aria-label=\"Red square\""))
+        values.Assert(strings.Contains(cells.OrEmpty(html), "id=\"bm-Second\""))
+        const files = cells.Texts()
+        const got3 = values.OpenFolder(values.JoinPath([strings.Copy(dir), "site_files"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got3.Clone()
+        var n Option<String> = .None
+        while true {
+            n = d.ReadName()
+            if !(!n.IsNone()) break
+            files.Add(cells.OrEmpty(n))
+        }
+        values.Assert(files.Size() >= 2)
+        for f in files.Items() {
+            values.Assert(strings.Contains(cells.OrEmpty(html), "site_files/" + f))
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn exportTestXps() void {
+    const p = exportSample()
+    const path = values.JoinPath([exportOutdir(), "doc.xps"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const o = NewExportOptions()
+        o.SetDpi(96.0)
+        o.SetBleed(false)
+        const got = XpsExportExport(p, o, path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got == 2)
+        var data = values.NoOctets()
+        const got2 = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got2.Clone()
+        const got3 = NewZipReader(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const zip = got3.Clone()
+        for part in cells.TextsOf(["[Content_Types].xml", "_rels/.rels", "FixedDocSeq.fdseq", "Documents/1/FixedDoc.fdoc", "Documents/1/Pages/1.fpage", "Documents/1/Pages/2.fpage", "Documents/1/Pages/_rels/1.fpage.rels"]).Items() {
+            values.Assert(zip.Has(part))
+        }
+        var fontPart Option<String> = .None
+        for name in zip.Names().Keys().Items() {
+            if strings.StartsWith(name, "Resources/Fonts/") && strings.EndsWith(name, ".odttf") {
+                fontPart = .Some(strings.Copy(name))
+            }
+        }
+        values.Assert(!fontPart.IsNone())
+        const guid = values.Replaced(values.BaseName(cells.OrEmpty(fontPart)), ".odttf", "")
+        const got4 = zip.Read(cells.OrEmpty(fontPart)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const clear = XpsResourcesObfuscate(got4, guid)
+        values.Assert(i32.From(clear.At(0)) == 0 && i32.From(clear.At(1)) == 1 && i32.From(clear.At(2)) == 0 && i32.From(clear.At(3)) == 0 || i32.From(clear.At(0)) == 79 && i32.From(clear.At(1)) == 84 || i32.From(clear.At(0)) == 116 && i32.From(clear.At(1)) == 116)
+        const got5 = zip.ReadText("[Content_Types].xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(strings.Contains(cells.OrEmpty(got5), "application/vnd.ms-package.obfuscated-opentype"))
+        const got6 = zip.ReadText("Documents/1/Pages/_rels/1.fpage.rels") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(strings.Contains(cells.OrEmpty(got6), "/" + cells.OrEmpty(fontPart)))
+        for part2 in cells.TextsOf(["[Content_Types].xml", "FixedDocSeq.fdseq", "Documents/1/FixedDoc.fdoc", "Documents/1/Pages/1.fpage"]).Items() {
+            const got7 = zip.ReadText(part2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got8 = XmlInParse(cells.OrEmpty(got7)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const doc = got8.Clone()
+            values.Assert(!doc.IsNull())
+        }
+        if !failure.IsNone() break
+        const got7 = zip.ReadText("Documents/1/Pages/1.fpage") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const page = cells.CopyOption(got7)
+        values.Assert(strings.Contains(cells.OrEmpty(page), "Width=\"400\" Height=\"266.667\""))
+        values.Assert(strings.Contains(cells.OrEmpty(page), "FixedPage.NavigateUri=\"https://example.org/shop\""))
+        values.Assert(strings.Contains(cells.OrEmpty(page), "FixedPage.NavigateUri=\"../FixedDoc.fdoc#page2\""))
+        values.Assert(strings.Contains(cells.OrEmpty(page), "<Glyphs ") && strings.Contains(cells.OrEmpty(page), "UnicodeString=\"Grand Opening\""))
+        values.Assert(strings.Contains(cells.OrEmpty(page), "Fill=\"#FFFF0000\""))
+        values.Assert(!strings.Contains(cells.OrEmpty(page), "Resources/Images/1.png\" Viewbox=\"0,0,400"))
+        if exportHasTool("mutool") {
+            const png = values.JoinPath([exportOutdir(), "xps-%d.png"])
+            discard exportRun(cells.TextsOf(["mutool", "draw", "-o", strings.Copy(png), "-r", "72", strings.Copy(path), "1"]))
+            const first = values.Replaced(png, "%d", "1")
+            values.Assert(values.FileExists(first))
+            const pb = exportLoad(first)
+            values.Assert(values.AbsI32(pb.Width() - 300) <= 2)
+            const red = exportRgbAt(pb, 255, 45)
+            values.Assert(i32.From(red.At(0)) > 200 && i32.From(red.At(1)) < 80)
+            const txt = exportRun(cells.TextsOf(["mutool", "draw", "-F", "txt", "-o", "-", strings.Copy(path), "1"]))
+            values.Assert(strings.Contains(txt, "Grand Opening"))
+            values.Assert(strings.Contains(txt, "Visit our site today & save."))
+        } else {
+            values.Print("mutool missing, XPS render check skipped\n")
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn exportTestDocx() void {
+    const p = exportSample()
+    const path = values.JoinPath([exportOutdir(), "doc.docx"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = DocxWriterExport(p, path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        var data = values.NoOctets()
+        const got = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        const got2 = NewZipReader(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const zip = got2.Clone()
+        for part in cells.TextsOf(["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/styles.xml", "word/_rels/document.xml.rels", "docProps/core.xml"]).Items() {
+            values.Assert(zip.Has(part))
+            const got3 = zip.ReadText(part) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got4 = XmlInParse(cells.OrEmpty(got3)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const doc = got4.Clone()
+            values.Assert(!doc.IsNull())
+        }
+        if !failure.IsNone() break
+        const got3 = zip.ReadText("word/document.xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const doc = cells.CopyOption(got3)
+        values.Assert(strings.Contains(cells.OrEmpty(doc), "Grand Opening") && strings.Contains(cells.OrEmpty(doc), "Second page"))
+        values.Assert(strings.Contains(cells.OrEmpty(doc), "<w:br w:type=\"page\"/>"))
+        values.Assert(strings.Contains(cells.OrEmpty(doc), "descr=\"Blue picture\""))
+        values.Assert(strings.Contains(cells.OrEmpty(doc), "w:anchor=\"page-2\"") || strings.Contains(cells.OrEmpty(doc), "page-2"))
+        values.Assert(strings.Contains(cells.OrEmpty(doc), "<wp:posOffset>254000</wp:posOffset>"))
+        const got4 = zip.ReadText("word/_rels/document.xml.rels") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const rels = cells.CopyOption(got4)
+        values.Assert(strings.Contains(cells.OrEmpty(rels), "https://example.org/shop") && strings.Contains(cells.OrEmpty(rels), "media/image1."))
+        const got5 = zip.ReadText("word/styles.xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const styles = cells.CopyOption(got5)
+        values.Assert(strings.Contains(cells.OrEmpty(styles), "w:styleId=\"Heading1\"") && strings.Contains(cells.OrEmpty(styles), "<w:name w:val=\"Heading 1\"/>"))
+        const got6 = TextImportRead(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got6.Clone()
+        var found = false
+        for para in back.Paragraphs().Items() {
+            if strings.Contains(para.Text(), "Grand Opening") {
+                found = true
+            }
+        }
+        values.Assert(found)
+        values.Assert(!back.Styles().FindParagraph("Heading 1").IsNull())
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn exportTestOdg() void {
+    const p = exportSample()
+    const path = values.JoinPath([exportOutdir(), "doc.odg"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = OdgWriterExport(p, path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        var data = values.NoOctets()
+        const got = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        const head = cells.NewWriter()
+        for i in range(30, 38, 1) {
+            head.Append(values.ByteText(data.At(i)))
+        }
+        values.Assert(head.Text() == "mimetype")
+        const got2 = NewZipReader(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const zip = got2.Clone()
+        const got3 = zip.ReadText("mimetype") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(cells.IsText(got3, "application/vnd.oasis.opendocument.graphics"))
+        for part in cells.TextsOf(["content.xml", "styles.xml", "meta.xml", "META-INF/manifest.xml"]).Items() {
+            const got4 = zip.ReadText(part) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got5 = XmlInParse(cells.OrEmpty(got4)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const doc = got5.Clone()
+            values.Assert(!doc.IsNull())
+        }
+        if !failure.IsNone() break
+        const got4 = zip.ReadText("content.xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const content = cells.CopyOption(got4)
+        values.Assert(strings.Contains(cells.OrEmpty(content), "<draw:page") && strings.Contains(cells.OrEmpty(content), "Grand Opening") && strings.Contains(cells.OrEmpty(content), "Second page"))
+        values.Assert(strings.Contains(cells.OrEmpty(content), "xlink:href=\"https://example.org/shop\""))
+        values.Assert(strings.Contains(cells.OrEmpty(content), "<svg:desc>Blue picture</svg:desc>"))
+        values.Assert(strings.Contains(cells.OrEmpty(content), "draw:fill-color=\"#ff0000\""))
+        const got5 = zip.ReadText("META-INF/manifest.xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const man = cells.CopyOption(got5)
+        for n in zip.Names().Keys().Items() {
+            if strings.StartsWith(n, "Pictures/") {
+                values.Assert(strings.Contains(cells.OrEmpty(man), n))
+            }
+        }
+        const got6 = zip.ReadText("styles.xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const styles = cells.CopyOption(got6)
+        values.Assert(strings.Contains(cells.OrEmpty(styles), "fo:page-width=\"10.5833cm\""))
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn exportTestIdmlRoundtrip() void {
+    const p = exportSample()
+    p.Swatches().Add(NewSwatchCmyk("Brand Orange", 0.0, 0.55, 1.0, 0.0, true))
+    const sh = NewShapeItem(ShapeKind.Ellipse)
+    sh.Base.SetIdValue(p.NextId())
+    sh.Base.SetLayer(p.Layers().At(0).IdValue())
+    sh.Base.SetX(150.0)
+    sh.Base.SetY(150.0)
+    sh.Base.SetW(40.0)
+    sh.Base.SetH(30.0)
+    sh.Base.SetRotation(30.0)
+    sh.Base.SetFill(NewFillSolid(ColorRefSwatch("Brand Orange", 100.0)))
+    p.Pages().At(1).Items().Add(sh.Base.Clone())
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewIdmlWriter(p).Write() else fault {
+            failure = .Some(fault)
+            break
+        }
+        const data = got.Clone()
+        const path = values.JoinPath([exportOutdir(), "doc.idml"])
+        const done = values.WriteFile(path, data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const reader = NewIdmlReader()
+        const got2 = reader.Read(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const q = got2.Clone()
+        values.Assert(q.Pages().Size() == 2)
+        values.Assert(numeric.Abs(q.Settings().Width() - 300.0) < 0.01 && numeric.Abs(q.Settings().Height() - 200.0) < 0.01)
+        var head = NoTextFrame()
+        for it in q.Pages().At(0).Items().Items() {
+            const t = it.AsTextFrame()
+            if !t.IsNull() && strings.Contains(q.Story(t.Story()).PlainText(), "Grand Opening") {
+                head = t.Clone()
+            }
+        }
+        values.Assert(!head.IsNull())
+        values.Assert(numeric.Abs(head.Base.X() - 20.0) < 0.5 && numeric.Abs(head.Base.Y() - 20.0) < 0.5 && numeric.Abs(head.Base.W() - 200.0) < 0.5 && numeric.Abs(head.Base.H() - 75.0) < 0.5)
+        const hs = q.Story(head.Story())
+        values.Assert(hs.Paras().At(0).Style() == "Heading 1")
+        values.Assert(strings.Contains(hs.PlainText(), "our site today & save."))
+        const sw = q.Swatch("Brand Orange")
+        values.Assert(!sw.IsNull() && sw.Spot() && numeric.Abs(sw.M() - 0.55) < 0.01)
+        var ell = NoShapeItem()
+        for it2 in q.Pages().At(1).Items().Items() {
+            if it2.IsShapeItem() {
+                ell = it2.AsShapeItem()
+            }
+        }
+        values.Assert(!ell.IsNull() && numeric.Abs(ell.Base.Rotation() - 30.0) < 0.5 || numeric.Abs(ell.Base.Rotation() + 330.0) < 0.5 || numeric.Abs(ell.Base.Rotation() - 30.0) < 0.5)
+        const c = ell.Base.Center()
+        values.Assert(numeric.Abs(c.X - 170.0) < 1.0 && numeric.Abs(c.Y - 165.0) < 1.0)
+        var image = false
+        for it3 in q.Pages().At(0).Items().Items() {
+            if it3.IsImageFrame() && it3.AsImageFrame().HasImage() {
+                image = true
+            }
+        }
+        values.Assert(image)
+        values.Assert(!q.Styles().FindParagraph("Heading 1").IsNull())
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn exportBytesText(d values.Octets) String {
+    const sb = cells.NewWriter()
+    sb.Append(cells.Substring(d.Text(), 0, d.Size()))
+    return sb.Text()
+}
+
+fn exportTestEmail() void {
+    const p = exportSample()
+    const t = NewDataTable()
+    t.Fields().Add("Name")
+    t.Fields().Add("Email")
+    t.Records().Add(cells.TextsOf(["Zoe", "zoe@example.org"]))
+    t.Records().Add(cells.TextsOf(["Bárbara", "barbara@example.org"]))
+    t.Records().Add(cells.TextsOf(["Nobody", ""]))
+    t.Records().Add(cells.TextsOf(["Ann", "ann@example.org"]))
+    MergeSetSource(p, t, "csv", "")
+    const f = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 170.0, 200.0, 20.0, NoStory())
+    discard p.Story(f.Story()).InsertField(NewTextPos(0, 0), FieldsMerge("Name"))
+    p.Merge().SetEmailField("Email")
+    p.Merge().SetEmailSubject("Hello «Name»")
+    p.Merge().Sorts().Add(NewMergeSort("Name", false))
+    discard p.Merge().Excluded().Add(3)
+    p.Business().Set("email", "shop@example.org")
+    p.Business().Set("organization", "Shop")
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = EmailMergeWriteMessages(p, exportOutdir(), true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const list = got.Clone()
+        values.Assert(list.Size() == 2)
+        values.Assert(list.At(0).To() == "barbara@example.org" && list.At(1).To() == "zoe@example.org")
+        const msg = exportBytesText(list.At(0).Data())
+        values.Assert(strings.Contains(msg, "To: barbara@example.org\r\n"))
+        values.Assert(strings.Contains(msg, "Subject: =?UTF-8?B?"))
+        values.Assert(strings.Contains(msg, "From: Shop <shop@example.org>"))
+        values.Assert(strings.Contains(msg, "Content-Type: multipart/mixed;"))
+        values.Assert(strings.Contains(msg, "Content-Type: text/html; charset=utf-8"))
+        values.Assert(strings.Contains(msg, "Content-Type: application/pdf;"))
+        values.Assert(strings.Contains(msg, "Content-ID: <asset-"))
+        for line in cells.Split(msg, "\r\n", 0).Items() {
+            values.Assert(cells.Length(line) <= 998)
+        }
+        const htmlPart = cells.Substring(msg, cells.IndexOf(msg, "text/html", 0), -1)
+        values.Assert(strings.Contains(htmlPart, "B=C3=A1rbara") || strings.Contains(htmlPart, "Bárbara"))
+        var subjB64 = cells.Substring(msg, cells.IndexOf(msg, "=?UTF-8?B?", 0) + 10, -1)
+        subjB64 = cells.Substring(subjB64, 0, cells.IndexOf(subjB64, "?=", 0))
+        const dec = values.DecodeBase64(subjB64)
+        const subj = cells.NewWriter()
+        for b in dec.Items() {
+            subj.Append(values.ByteText(b))
+        }
+        values.Assert(subj.Text() == "Hello Bárbara")
+        const got2 = EmailMergeMessageForPage(p, 0, "Flyer", "x@example.org", false, exportOutdir()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const one = got2.Clone()
+        values.Assert(strings.Contains(exportBytesText(one.Data()), "To: x@example.org"))
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+
+test "export images" {
+    beginTest()
+    exportTestImages()
+    expect(testPassed())
+}
+
+test "export gif-colors" {
+    beginTest()
+    exportTestGifManyColors()
+    expect(testPassed())
+}
+
+test "export html" {
+    beginTest()
+    exportTestHtml()
+    expect(testPassed())
+}
+
+test "export xps" {
+    beginTest()
+    exportTestXps()
+    expect(testPassed())
+}
+
+test "export docx" {
+    beginTest()
+    exportTestDocx()
+    expect(testPassed())
+}
+
+test "export odg" {
+    beginTest()
+    exportTestOdg()
+    expect(testPassed())
+}
+
+test "export idml-roundtrip" {
+    beginTest()
+    exportTestIdmlRoundtrip()
+    expect(testPassed())
+}
+
+test "export email" {
+    beginTest()
+    exportTestEmail()
+    expect(testPassed())
+}

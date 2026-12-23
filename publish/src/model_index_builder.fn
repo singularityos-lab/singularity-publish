@@ -542,7 +542,7 @@ fn IndexBuilderGenerate(pubValue Publication, s IndexSettings) i32 {
         const m = pubValue.MarginRect(pi)
         const frame = pubValue.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
         frame.SetColumns(2)
-        frame.base.SetName(i18n.TrIn("singularity-publish", "Index"))
+        frame.Base.SetName(i18n.TrIn("singularity-publish", "Index"))
         s.SetStory(frame.Story())
     }
     const cache = NewLayoutCache(pubValue, -1)

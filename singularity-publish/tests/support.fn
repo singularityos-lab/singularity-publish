@@ -1,0 +1,28 @@
+package main
+
+import sinty.drawing
+import sinty.platform
+
+@threadlocal
+var failedKept bool = false
+
+/// Notes that the running test found something wrong and lets it go on.
+fn testFailed() void { failedKept.Edit(fn(&value bool) void { value = true }) }
+
+/// Starts a test in the C locale, as every test program does.
+fn beginTest() void {
+    discard platform.SetEnvironment("LC_ALL", "C.UTF-8", true)
+    failedKept.Edit(fn(&value bool) void { value = false })
+}
+
+fn testPassed() bool { !failedKept.With(fn(value bool) bool { value }) }
+
+/// A picture of one color, given as red, green, blue and alpha.
+fn filledPicture(width i32, height i32, color u32) drawing.Picture {
+    const made = drawing.NewPicture(width, height)
+    const packed = (color >> 8) | ((color & 255) << 24)
+    for y in range(0, height) {
+        for x in range(0, width) { made.Set(x, y, packed) }
+    }
+    made
+}

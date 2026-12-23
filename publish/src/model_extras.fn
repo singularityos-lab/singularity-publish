@@ -761,7 +761,7 @@ methods colorOutputSort {
 
     fn asSentinelOutput(self, node ColorOutput) SentinelOutput {
         match self {
-            SentinelOutput(held): SentinelOutput { base = node.Clone() cell = held.Clone() }
+            SentinelOutput(held): SentinelOutput { Base = node.Clone() cell = held.Clone() }
             _: NoSentinelOutput()
         }
     }
@@ -775,7 +775,7 @@ methods colorOutputSort {
 
     fn asPlateOutput(self, node ColorOutput) PlateOutput {
         match self {
-            PlateOutput(held): PlateOutput { base = node.Clone() cell = held.Clone() }
+            PlateOutput(held): PlateOutput { Base = node.Clone() cell = held.Clone() }
             _: NoPlateOutput()
         }
     }
@@ -789,7 +789,7 @@ methods colorOutputSort {
 
     fn asSolidOutput(self, node ColorOutput) SolidOutput {
         match self {
-            SolidOutput(held): SolidOutput { base = node.Clone() cell = held.Clone() }
+            SolidOutput(held): SolidOutput { Base = node.Clone() cell = held.Clone() }
             _: NoSolidOutput()
         }
     }
@@ -1419,25 +1419,25 @@ struct ObjectStyle implements cells.Handle<ObjectStyle> {
     fn ApplySelf(self, pubValue Publication, it Item) void {
         const p = self.Proto()
         if self.UseFill() {
-            it.SetFill(p.base.Fill().Duplicate())
+            it.SetFill(p.Base.Fill().Duplicate())
         }
         if self.UseStroke() {
-            it.SetStroke(p.base.Stroke().Duplicate())
+            it.SetStroke(p.Base.Stroke().Duplicate())
         }
         if self.UseEffects() {
-            it.SetOpacity(p.base.Opacity())
-            it.SetShadow(p.base.Shadow().Duplicate())
-            it.SetEffects(p.base.Effects().Duplicate())
-            it.SetBorderArt(p.base.BorderArt().Duplicate())
+            it.SetOpacity(p.Base.Opacity())
+            it.SetShadow(p.Base.Shadow().Duplicate())
+            it.SetEffects(p.Base.Effects().Duplicate())
+            it.SetBorderArt(p.Base.BorderArt().Duplicate())
         }
         if self.UseCorner() {
-            it.SetCorner(p.base.Corner())
-            it.SetCornerRadius(p.base.CornerRadius())
+            it.SetCorner(p.Base.Corner())
+            it.SetCornerRadius(p.Base.CornerRadius())
         }
         if self.UseWrap() {
-            it.SetWrap(p.base.Wrap())
-            it.SetWrapOffset(p.base.WrapOffset())
-            it.SetWrapSide(p.base.WrapSide())
+            it.SetWrap(p.Base.Wrap())
+            it.SetWrapOffset(p.Base.WrapOffset())
+            it.SetWrapSide(p.Base.WrapSide())
         }
         const t = it.AsTextFrame()
         if t.IsNull() return
@@ -1554,17 +1554,17 @@ fn NewObjectStyle(name String) ObjectStyle {
 fn ObjectStyleFromItem(name String, it Item, pubValue Publication) ObjectStyle {
     const o = NewObjectStyle(name)
     const p = o.Proto()
-    p.base.SetFill(it.Fill().Duplicate())
-    p.base.SetStroke(it.Stroke().Duplicate())
-    p.base.SetOpacity(it.Opacity())
-    p.base.SetShadow(it.Shadow().Duplicate())
-    p.base.SetEffects(it.Effects().Duplicate())
-    p.base.SetBorderArt(it.BorderArt().Duplicate())
-    p.base.SetCorner(it.Corner())
-    p.base.SetCornerRadius(it.CornerRadius())
-    p.base.SetWrap(it.Wrap())
-    p.base.SetWrapOffset(it.WrapOffset())
-    p.base.SetWrapSide(it.WrapSide())
+    p.Base.SetFill(it.Fill().Duplicate())
+    p.Base.SetStroke(it.Stroke().Duplicate())
+    p.Base.SetOpacity(it.Opacity())
+    p.Base.SetShadow(it.Shadow().Duplicate())
+    p.Base.SetEffects(it.Effects().Duplicate())
+    p.Base.SetBorderArt(it.BorderArt().Duplicate())
+    p.Base.SetCorner(it.Corner())
+    p.Base.SetCornerRadius(it.CornerRadius())
+    p.Base.SetWrap(it.Wrap())
+    p.Base.SetWrapOffset(it.WrapOffset())
+    p.Base.SetWrapSide(it.WrapSide())
     const t = it.AsTextFrame()
     o.SetUseFrame(!t.IsNull())
     if !t.IsNull() {
@@ -1757,7 +1757,7 @@ fn TableFlowAssign(pubValue Publication, t TableItem, &overset bool) cells.List<
                 hh = hh + master.RowH().At(r)
                 r += 1
             }
-            if used + hh > tables.At(i).base.H() + 0.01 && placedBody break
+            if used + hh > tables.At(i).Base.H() + 0.01 && placedBody break
             var r2 = next
             while r2 < next + span && r2 < master.Rows() {
                 rows.Add(r2)

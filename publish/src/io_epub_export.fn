@@ -250,8 +250,8 @@ struct EpubExport implements cells.Handle<EpubExport> {
             self.Images().Add(NewHtmlAsset(name, mime, bytes))
             self.ImageNames().Set(strings.Copy(key), strings.Copy(name))
         }
-        if im.base.AltDecorative() return "<img src=\"images/" + cells.OrEmpty(self.ImageNames().Get(key)) + "\" alt=\"\" role=\"presentation\"/>"
-        return "<figure><img src=\"images/" + cells.OrEmpty(self.ImageNames().Get(key)) + "\" alt=\"" + cells.EscapeMarkup(im.base.AltText()) + "\"/></figure>"
+        if im.Base.AltDecorative() return "<img src=\"images/" + cells.OrEmpty(self.ImageNames().Get(key)) + "\" alt=\"\" role=\"presentation\"/>"
+        return "<figure><img src=\"images/" + cells.OrEmpty(self.ImageNames().Get(key)) + "\" alt=\"" + cells.EscapeMarkup(im.Base.AltText()) + "\"/></figure>"
     }
 
     fn TableHtml(self, t TableItem, notes cells.Writer, file String) String {
@@ -350,7 +350,7 @@ struct EpubExport implements cells.Handle<EpubExport> {
                     continue
                 }
                 const im = it2.AsImageFrame()
-                if !im.IsNull() && !im.base.AltDecorative() {
+                if !im.IsNull() && !im.Base.AltDecorative() {
                     current.Append(self.ImageHtml(im))
                     current.Append("\n")
                     continue

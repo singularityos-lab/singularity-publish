@@ -90,7 +90,7 @@ struct AccessibilityChecker implements cells.Handle<AccessibilityChecker> {
                     pictureGroup = true
                 }
             }
-            if !pictureGroup || cells.Strip(g.base.AltText()) == "" {
+            if !pictureGroup || cells.Strip(g.Base.AltText()) == "" {
                 for c2 in g.Children().Items() {
                     self.Check(c2, page, g.Children())
                 }
@@ -98,25 +98,25 @@ struct AccessibilityChecker implements cells.Handle<AccessibilityChecker> {
             return
         }
         const im = it.AsImageFrame()
-        if !im.IsNull() && im.HasImage() && !im.base.AltDecorative() && cells.Strip(im.base.AltText()) == "" {
+        if !im.IsNull() && im.HasImage() && !im.Base.AltDecorative() && cells.Strip(im.Base.AltText()) == "" {
             const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded picture")
-            self.Add(Severity.Warning, IssueKind.AltText, i18n.Fill1(i18n.TrIn("singularity-publish", "Picture \"%s\" has no alternative text"), name), page, im.base.IdValue())
+            self.Add(Severity.Warning, IssueKind.AltText, i18n.Fill1(i18n.TrIn("singularity-publish", "Picture \"%s\" has no alternative text"), name), page, im.Base.IdValue())
         }
         const s = it.AsShapeItem()
-        if !s.IsNull() && !s.base.AltDecorative() && cells.Strip(s.base.AltText()) == "" {
-            const wa = s.base.AsWordArtItem()
+        if !s.IsNull() && !s.Base.AltDecorative() && cells.Strip(s.Base.AltText()) == "" {
+            const wa = s.Base.AsWordArtItem()
             if !wa.IsNull() {
-                self.Add(Severity.Warning, IssueKind.AltText, i18n.Fill1(i18n.TrIn("singularity-publish", "WordArt \"%s\" has no alternative text"), wa.Text()), page, s.base.IdValue())
+                self.Add(Severity.Warning, IssueKind.AltText, i18n.Fill1(i18n.TrIn("singularity-publish", "WordArt \"%s\" has no alternative text"), wa.Text()), page, s.Base.IdValue())
             } else {
-                if s.base.W() * s.base.H() > 2500.0 && s.Shape() != ShapeKind.Line && (s.base.Fill().Kind() == FillKind.Picture || s.base.Fill().Kind() == FillKind.Texture) {
-                    self.Add(Severity.Info, IssueKind.AltText, i18n.TrIn("singularity-publish", "A shape with a picture fill has no alternative text; mark it decorative if it carries no meaning"), page, s.base.IdValue())
+                if s.Base.W() * s.Base.H() > 2500.0 && s.Shape() != ShapeKind.Line && (s.Base.Fill().Kind() == FillKind.Picture || s.Base.Fill().Kind() == FillKind.Texture) {
+                    self.Add(Severity.Info, IssueKind.AltText, i18n.TrIn("singularity-publish", "A shape with a picture fill has no alternative text; mark it decorative if it carries no meaning"), page, s.Base.IdValue())
                 }
             }
         }
         const tb = it.AsTableItem()
         if !tb.IsNull() {
             if tb.HeaderRows() == 0 {
-                self.Add(Severity.Warning, IssueKind.TableHeader, i18n.TrIn("singularity-publish", "A table has no header row"), page, tb.base.IdValue())
+                self.Add(Severity.Warning, IssueKind.TableHeader, i18n.TrIn("singularity-publish", "A table has no header row"), page, tb.Base.IdValue())
             }
             var r = 0
             while r < tb.Rows() {
@@ -127,7 +127,7 @@ struct AccessibilityChecker implements cells.Handle<AccessibilityChecker> {
                     }
                 }
                 if empty && tb.Rows() > 1 {
-                    self.Add(Severity.Info, IssueKind.TableHeader, i18n.Fill1(i18n.TrIn("singularity-publish", "Row %d of a table is blank"), format.I32(r + 1)), page, tb.base.IdValue())
+                    self.Add(Severity.Info, IssueKind.TableHeader, i18n.Fill1(i18n.TrIn("singularity-publish", "Row %d of a table is blank"), format.I32(r + 1)), page, tb.Base.IdValue())
                     break
                 }
                 r += 1
@@ -144,8 +144,8 @@ struct AccessibilityChecker implements cells.Handle<AccessibilityChecker> {
 
     fn CheckText(self, t TextFrame, page i32, siblings cells.List<Item>) void {
         const st = self.Pub().Story(t.Story())
-        if st.Frames().Size() > 0 && st.Frames().At(0) != t.base.IdValue() return
-        const bg = self.BackgroundFor(t.base, siblings)
+        if st.Frames().Size() > 0 && st.Frames().At(0) != t.Base.IdValue() return
+        const bg = self.BackgroundFor(t.Base, siblings)
         var lowContrast = false
         var small = false
         var vague = false
@@ -175,13 +175,13 @@ struct AccessibilityChecker implements cells.Handle<AccessibilityChecker> {
             snippet = cells.Substring(snippet, 0, cells.CharOffset(snippet, 32)) + "…"
         }
         if lowContrast {
-            self.Add(Severity.Warning, IssueKind.Contrast, i18n.Fill1(i18n.TrIn("singularity-publish", "Text \"%s\" is hard to read against its background"), snippet), page, t.base.IdValue())
+            self.Add(Severity.Warning, IssueKind.Contrast, i18n.Fill1(i18n.TrIn("singularity-publish", "Text \"%s\" is hard to read against its background"), snippet), page, t.Base.IdValue())
         }
         if small {
-            self.Add(Severity.Info, IssueKind.SmallText, i18n.Fill2(i18n.TrIn("singularity-publish", "Text \"%s\" is smaller than %d pt"), snippet, format.I32(values.IntOfF64(self.MinSize()))), page, t.base.IdValue())
+            self.Add(Severity.Info, IssueKind.SmallText, i18n.Fill2(i18n.TrIn("singularity-publish", "Text \"%s\" is smaller than %d pt"), snippet, format.I32(values.IntOfF64(self.MinSize()))), page, t.Base.IdValue())
         }
         if vague {
-            self.Add(Severity.Info, IssueKind.LinkText, i18n.Fill1(i18n.TrIn("singularity-publish", "A hyperlink in \"%s\" does not describe its destination"), snippet), page, t.base.IdValue())
+            self.Add(Severity.Info, IssueKind.LinkText, i18n.Fill1(i18n.TrIn("singularity-publish", "A hyperlink in \"%s\" does not describe its destination"), snippet), page, t.Base.IdValue())
         }
     }
 }

@@ -261,9 +261,9 @@ fn AlternateLayoutsRemap(pubValue Publication, it Item, storyMap cells.Map<i32, 
             ns.Frames().Add(0)
         }
         if at >= 0 {
-            ns.Frames().Set(at, t.base.IdValue())
+            ns.Frames().Set(at, t.Base.IdValue())
         } else {
-            ns.Frames().Add(t.base.IdValue())
+            ns.Frames().Add(t.Base.IdValue())
         }
         ns.Frames().RemoveAll(cells.IntsOf([0]))
         t.SetStory(ns.IdValue())

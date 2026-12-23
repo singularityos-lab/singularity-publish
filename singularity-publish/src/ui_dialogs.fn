@@ -506,8 +506,11 @@ fn DialogsScreenRoom(w sit.WidgetRef) i32 {
     if !surface.IsNone() {
         mon = display.GetMonitorAtSurface(values.Must(surface))
     }
-    if mon.IsNone() && unported("ui_dialogs:24", "call GLib.ListModel.get_n_items on #collections.List<sit.Monitor>") > 0 {
-        mon = .Some(unported("ui_dialogs:24", "cast from GLib.Object? to Sit.Monitor"))
+    if mon.IsNone() {
+        for monitor in display.GetMonitors() {
+            mon = .Some(monitor)
+            break
+        }
     }
     if mon.IsNone() return 10000
     return numeric.MaxInt(320, values.Must(mon).GetGeometry().Height - 120)
@@ -537,7 +540,7 @@ fn DialogsFooter(dlg sinty.AppDialog, label String, apply Apply, closeAfter bool
     const spacer = sit.NewBox(sit.Orientation.Horizontal, 0)
     spacer.SetHexpand(true)
     bar.Append(spacer)
-    const cancel = unported("ui_dialogs:50", "AddCancelButton wants label String")
+    const cancel = dlg.AddCancelButton("")
     const ok = sit.NewButtonWithLabel(label)
     ok.AddCssClass("suggested-action")
     const apply2 = apply.Clone()
@@ -566,7 +569,7 @@ fn DialogsTemplateThumb(id String, size i32) sit.Texture {
         SetDialogsThumbs(cells.TextMap<sit.Texture>(fn(value sit.Texture) sit.Texture { value }))
     }
     const key = id + ":" + format.I32(size)
-    if DialogsThumbs().Has(key) return values.ValueOr<sit.Texture>(DialogsThumbs().Get(key), unported("", "no empty value for Sit.Texture"))
+    if DialogsThumbs().Has(key) return values.Must(DialogsThumbs().Get(key))
     const p = publish.TemplatesBuild(id)
     const ex = publish.NewExporter(p, publish.NoExportOptions())
     const px = size * 2
@@ -586,7 +589,7 @@ fn DialogsTemplateThumb(id String, size i32) sit.Texture {
     cr.SetLineWidth(1.0)
     cr.Rectangle(x + 0.5, y + 0.5, f64.From(page.Width() - 1), f64.From(page.Height() - 1))
     cr.Stroke()
-    const tex = unported("ui_dialogs:94", "function Singularity.Imaging.texture_from_pixbuf")
+    const tex = surf.Surface().Texture()
     DialogsThumbs().Set(strings.Copy(key), tex)
     return tex
 }
@@ -661,7 +664,7 @@ fn DialogsTemplates(win PublishWindow) void {
     const spacer = sit.NewBox(sit.Orientation.Horizontal, 0)
     spacer.SetHexpand(true)
     bar.Append(spacer)
-    bar.Append(unported("ui_dialogs:156", "AddCancelButton wants label String"))
+    bar.Append(dlg.AddCancelButton(""))
     dlg.Content.Append(bar)
     dlg.OpenDialog()
 }
@@ -873,7 +876,7 @@ fn DialogsDocumentSetup(win PublishWindow) void {
         }), "")
         win3.Canvas().SetUnits(ns.Units())
         win3.Canvas().Relayout()
-        win3.Canvas().base.QueueAllocate()
+        win3.Canvas().Base.QueueAllocate()
         win3.PagesPanel().Load()
         win3.RefreshVisiblePanel()
     }), true)
@@ -1020,7 +1023,7 @@ fn DialogsExportRows(box sit.Box, p publish.Publication, win PublishWindow, with
     r.SetTileOverlap(sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Tile Overlap (pt)"), i18n.TrIn("singularity-publish", "Tiled Poster: area repeated on neighbouring sheets for gluing"), 0.0, 72.0, 1.0, 18.0))
     ig.AddRow(r.TileOverlap().AsWidget())
     r.SetSignature(sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Pages per Signature"), values.PlainTexts(cells.TextsOf(["4", "8", "16"])), "16"))
-    unported("ui_dialogs:497", "assignment to Singularity.Widgets.ActionRow.subtitle")
+    r.Signature().Expander.Action.SetSubtitle(i18n.TrIn("singularity-publish", "Signatures (Perfect Binding): folded sheets gathered and glued at the spine"))
     ig.AddRow(r.Signature().AsWidget())
     r.SetCreep(sinty.NewSpinRow(i18n.TrIn("singularity-publish", "Creep (pt)"), i18n.TrIn("singularity-publish", "Signatures: inner pages move toward the spine"), 0.0, 10.0, 0.1, 0.0))
     r.Creep().Spin.SetDigits(1)
@@ -1701,7 +1704,7 @@ fn DialogsEditParagraphStyle(win PublishWindow, existing publish.ParagraphStyle)
     g.AddRow(groupRow.AsWidget())
     const tags = cells.TextsOf([i18n.TrIn("singularity-publish", "Automatic"), "P", "H1", "H2", "H3", "H4", "H5", "H6", "BlockQuote", "Caption", "Note", "Code"])
     const tagRow = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Export Tag"), values.PlainTexts(tags), st.Tag() if st.Tag() != "" else tags.At(0))
-    unported("ui_dialogs:1001", "assignment to Singularity.Widgets.ActionRow.subtitle")
+    tagRow.Expander.Action.SetSubtitle(i18n.TrIn("singularity-publish", "Role in tagged PDF and EPUB"))
     g.AddRow(tagRow.AsWidget())
     box.Append(g.AsWidget())
     const effP = publish.ParaFormatDefaults()

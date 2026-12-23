@@ -260,7 +260,7 @@ fn TypographyDialogsHyphenation(w PublishWindow) void {
     const after = TypographyDialogsSpin(g, i18n.TrIn("singularity-publish", "Before Last (letters)"), 1.0, 15.0, 1.0, f64.From(pf.HyphAfter()), 0)
     const limit = TypographyDialogsSpin(g, i18n.TrIn("singularity-publish", "Hyphen Limit (lines in a row)"), 0.0, 25.0, 1.0, f64.From(pf.HyphLimit()), 0)
     const zone = TypographyDialogsSpin(g, i18n.TrIn("singularity-publish", "Hyphenation Zone (pt)"), 0.0, 720.0, 1.0, pf.HyphZone(), 1)
-    unported("ui_typography_dialogs:132", "assignment to Singularity.Widgets.ActionRow.subtitle")
+    SetSpinSubtitle(zone, i18n.TrIn("singularity-publish", "Used for text that is not justified: no break inside the zone at the end of the line"))
     const caps = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Hyphenate Capitalized Words"), "", pf.HyphCaps() != 0)
     g.AddRow(caps.AsWidget())
     box.Append(g.AsWidget())
@@ -505,7 +505,7 @@ fn TypographyDialogsToc(w PublishWindow) void {
                 const page = numeric.MaxInt(0, w2.Doc().CurrentPage())
                 const mr = pubValue2.MarginRect(page)
                 frame = pubValue2.AddTextFrame(pubValue2.Pages().At(page).Items(), mr.X, mr.Y, mr.W, mr.H, publish.NoStory())
-                frame.base.SetName(i18n.TrIn("singularity-publish", "Table of Contents"))
+                frame.Base.SetName(i18n.TrIn("singularity-publish", "Table of Contents"))
             }
             for k in range(1, 9 + 1, 1) {
                 for l in ns2.Levels().Items() {
@@ -833,7 +833,7 @@ fn TypographyDialogsConditions(w PublishWindow) void {
                 r.SetCondition(cond4.Name())
             }), "")
         })
-        unported("ui_typography_dialogs:525", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        row.Action.AddSuffix(apply)
         cg.AddRow(row.AsWidget())
     }
     const nr = sinty.NewEntryRow(i18n.TrIn("singularity-publish", "New Condition"), "")
@@ -1204,7 +1204,7 @@ fn TypographyDialogsTableContinue(w PublishWindow) void {
     const chain = publish.TableFlowChain(pubValue, t)
     const tail = chain.At(chain.Size() - 1)
     const head = chain.At(0)
-    const ref = pubValue.FindItem(tail.base.IdValue())
+    const ref = pubValue.FindItem(tail.Base.IdValue())
     if ref.IsNull() || ref.Page().IsNull() {
         w.Toast(i18n.TrIn("singularity-publish", "Only tables on pages can continue"))
         return
@@ -1227,29 +1227,29 @@ fn TypographyDialogsTableContinue(w PublishWindow) void {
         for v in head2.RowH().Items() {
             total += v
         }
-        const hr = pubValue2.FindItem(head2.base.IdValue())
+        const hr = pubValue2.FindItem(head2.Base.IdValue())
         if !hr.IsNull() && !hr.Page().IsNull() && chain2.Size() == 1 {
             const hm = pubValue2.MarginRect(pubValue2.Pages().IndexOf(hr.Page()))
-            const room = hm.Y + hm.H - head2.base.Y()
+            const room = hm.Y + hm.H - head2.Base.Y()
             if room > 20.0 && total > room {
-                head2.base.SetH(room)
+                head2.Base.SetH(room)
             }
         }
         cont2.Set(publish.NewTableItem(0, 0))
-        cont2.Get().base.SetIdValue(pubValue2.NextId())
-        cont2.Get().base.SetLayer(tail2.base.Layer())
-        cont2.Get().base.SetX(mr.X)
-        cont2.Get().base.SetY(mr.Y)
-        cont2.Get().base.SetW(head2.base.W())
-        cont2.Get().base.SetH(mr.H)
+        cont2.Get().Base.SetIdValue(pubValue2.NextId())
+        cont2.Get().Base.SetLayer(tail2.Base.Layer())
+        cont2.Get().Base.SetX(mr.X)
+        cont2.Get().Base.SetY(mr.Y)
+        cont2.Get().Base.SetW(head2.Base.W())
+        cont2.Get().Base.SetH(mr.H)
         cont2.Get().SetBorderWidth(0.0)
-        cont2.Get().SetContinueFrom(tail2.base.IdValue())
-        tail2.SetContinueTo(cont2.Get().base.IdValue())
-        pubValue2.Pages().At(pi + 1).Items().Add(cont2.Get().base.Clone())
+        cont2.Get().SetContinueFrom(tail2.Base.IdValue())
+        tail2.SetContinueTo(cont2.Get().Base.IdValue())
+        pubValue2.Pages().At(pi + 1).Items().Add(cont2.Get().Base.Clone())
     }), "")
     if !cont.Get().IsNull() {
         w.GoToPage(pi + 1)
-        w.Canvas().SelectOnly(cont.Get().base)
+        w.Canvas().SelectOnly(cont.Get().Base)
         w.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "The table continues on page %s"), pubValue.PageLabel(pi + 1)))
     }
 }
@@ -1309,9 +1309,9 @@ fn TypographyDialogsTableOptions(w PublishWindow) void {
                         nx.SetContinueFrom(t2.ContinueFrom())
                     }
                 }
-                const me = pubValue2.FindItem(t2.base.IdValue())
+                const me = pubValue2.FindItem(t2.Base.IdValue())
                 if !me.IsNull() {
-                    discard me.List().Remove(t2.base)
+                    discard me.List().Remove(t2.Base)
                 }
             }), "")
         })
@@ -1683,7 +1683,7 @@ fn ObjectStyleDialogOpen(w PublishWindow, os publish.ObjectStyle) void {
             }))
         }), "")
         w3.StylesPanel().Rebuild()
-        w3.Canvas().base.QueueDraw()
+        w3.Canvas().Base.QueueDraw()
     }), true)
     dlg.OpenDialog()
 }

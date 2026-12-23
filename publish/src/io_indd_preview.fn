@@ -74,17 +74,17 @@ struct InddPreview implements cells.Handle<InddPreview> {
         var i = 0
         while i < n && i < pagethumbs.Size() {
             const im = NewImageFrame()
-            im.base.SetIdValue(p.NextId())
+            im.Base.SetIdValue(p.NextId())
             im.SetMedia(p.AddMedia(pagethumbs.At(i), "indd-page-" + format.I32(i + 1) + ".jpg"))
-            im.base.SetX(0.0)
-            im.base.SetY(0.0)
-            im.base.SetW(s.Width())
-            im.base.SetH(s.Height())
+            im.Base.SetX(0.0)
+            im.Base.SetY(0.0)
+            im.Base.SetW(s.Width())
+            im.Base.SetH(s.Height())
             im.SetFit(FitMode.Fit)
-            im.base.SetLocked(true)
-            im.base.SetLayer(layer.IdValue())
-            im.base.SetAltText(i18n.Fill1(i18n.TrIn("singularity-publish", "Preview of page %d of the InDesign document"), format.I32(i + 1)))
-            p.Pages().At(i).Items().Add(im.base.Clone())
+            im.Base.SetLocked(true)
+            im.Base.SetLayer(layer.IdValue())
+            im.Base.SetAltText(i18n.Fill1(i18n.TrIn("singularity-publish", "Preview of page %d of the InDesign document"), format.I32(i + 1)))
+            p.Pages().At(i).Items().Add(im.Base.Clone())
             i += 1
         }
         return p

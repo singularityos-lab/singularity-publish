@@ -1,0 +1,466 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+fn renderOutdir() String {
+    const d = cells.Or(values.EnvironmentText("PUBLISH_TEST_OUT"), values.JoinPath([values.TemporaryDirectory(), "publish-render-" + format.I64(values.MonotonicMicros())]))
+    discard values.MakeDirectories(d)
+    return d
+}
+
+fn renderPixel(s drawing.Picture, x i32, y i32) values.Octets {
+    const d = PixelBytes(s)
+    const i = y * (s.Width() * 4) + x * 4
+    return values.OctetsOfInts([i32.From(d.At(i + 2)), i32.From(d.At(i + 1)), i32.From(d.At(i)), i32.From(d.At(i + 3))])
+}
+
+fn renderCloseRgb(px values.Octets, r i32, g i32, b i32, tol i32) bool {
+    return values.AbsI32(i32.From(px.At(0)) - r) <= tol && values.AbsI32(i32.From(px.At(1)) - g) <= tol && values.AbsI32(i32.From(px.At(2)) - b) <= tol
+}
+
+fn renderRender(p Publication, page i32, scale f64) drawing.Picture {
+    const w = values.IntOfF64(p.Settings().Width() * scale)
+    const h = values.IntOfF64(p.Settings().Height() * scale)
+    const s = drawing.NewPicture(w, h)
+    const cr = s.Canvas()
+    cr.Scale(scale, scale)
+    const r = NewRenderer(p, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, page, true)
+    return s
+}
+
+fn renderRect(p Publication, x f64, y f64, w f64, h f64, fill String) ShapeItem {
+    const s = NewShapeItem(ShapeKind.Rect)
+    s.Base.SetIdValue(p.NextId())
+    s.Base.SetX(x)
+    s.Base.SetY(y)
+    s.Base.SetW(w)
+    s.Base.SetH(h)
+    s.Base.SetFill(NewFillSolid(fill))
+    s.Base.SetLayer(p.Layers().At(0).IdValue())
+    return s
+}
+
+fn renderSmall() Publication {
+    const s = NewDocSettings()
+    s.SetWidth(200.0)
+    s.SetHeight(100.0)
+    s.SetMargins(10.0)
+    return PublicationCreate(s, 2)
+}
+
+fn renderTestFillsAndLayers() void {
+    const p = renderSmall()
+    p.Pages().At(0).Items().Add(renderRect(p, 0.0, 0.0, 50.0, 50.0, "#ff0000").Base.Clone())
+    const top = renderRect(p, 25.0, 25.0, 50.0, 50.0, "#0000ff")
+    p.Pages().At(0).Items().Add(top.Base.Clone())
+    var s = renderRender(p, 0, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 10, 10), 255, 0, 0, 12))
+    values.Assert(renderCloseRgb(renderPixel(s, 40, 40), 0, 0, 255, 12))
+    values.Assert(renderCloseRgb(renderPixel(s, 150, 80), 255, 255, 255, 12))
+    const back = NewLayer(p.NextId(), "Back")
+    p.Layers().Insert(0, back.Clone())
+    top.Base.SetLayer(back.IdValue())
+    s = renderRender(p, 0, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 40, 40), 255, 0, 0, 12))
+    back.SetPrintable(false)
+    s = renderRender(p, 0, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 60, 60), 255, 255, 255, 12))
+    top.Base.SetOpacity(0.5)
+    back.SetPrintable(true)
+    top.Base.SetLayer(p.Layers().At(1).IdValue())
+    s = renderRender(p, 0, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 40, 40), 127, 0, 127, 20))
+}
+
+fn renderTestGradientShadow() void {
+    const p = renderSmall()
+    const g = renderRect(p, 0.0, 0.0, 100.0, 20.0, "")
+    g.Base.SetFill(NewFillLinear("#000000", "#ffffff", 0.0))
+    p.Pages().At(0).Items().Add(g.Base.Clone())
+    const sh = renderRect(p, 120.0, 20.0, 40.0, 40.0, "#00ff00")
+    sh.Base.Shadow().SetEnabled(true)
+    sh.Base.Shadow().SetDx(10.0)
+    sh.Base.Shadow().SetDy(10.0)
+    sh.Base.Shadow().SetBlur(2.0)
+    sh.Base.Shadow().SetOpacity(1.0)
+    p.Pages().At(0).Items().Add(sh.Base.Clone())
+    const s = renderRender(p, 0, 1.0)
+    const left = renderPixel(s, 5, 10)
+    const right = renderPixel(s, 95, 10)
+    values.Assert(i32.From(left.At(0)) < 40 && i32.From(right.At(0)) > 215)
+    values.Assert(i32.From(renderPixel(s, 50, 10).At(0)) > 90 && i32.From(renderPixel(s, 50, 10).At(0)) < 165)
+    const shadow = renderPixel(s, 165, 65)
+    values.Assert(i32.From(shadow.At(0)) < 120 && i32.From(shadow.At(1)) < 120)
+    values.Assert(renderCloseRgb(renderPixel(s, 140, 40), 0, 255, 0, 12))
+}
+
+fn renderTestImageFit() void {
+    const p = renderSmall()
+    const pb = filledPicture(20, 10, 0xff0000ff)
+    var png = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        png = pb.Png()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.SetMedia(p.AddMedia(png, "r.png"))
+    im.Base.SetX(0.0)
+    im.Base.SetY(0.0)
+    im.Base.SetW(40.0)
+    im.Base.SetH(40.0)
+    im.SetFit(FitMode.Fit)
+    im.Base.SetLayer(p.Layers().At(0).IdValue())
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    var s = renderRender(p, 0, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 20, 20), 255, 0, 0, 12))
+    values.Assert(renderCloseRgb(renderPixel(s, 20, 3), 255, 255, 255, 12))
+    im.SetFit(FitMode.Fill)
+    s = renderRender(p, 0, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 20, 3), 255, 0, 0, 12))
+    im.Base.SetShapeEllipse(true)
+    s = renderRender(p, 0, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 2, 2), 255, 255, 255, 12))
+    values.Assert(renderCloseRgb(renderPixel(s, 20, 20), 255, 0, 0, 12))
+}
+
+fn renderTestTextDraws() void {
+    const p = renderSmall()
+    const f = p.AddTextFrame(p.Pages().At(0).Items(), 10.0, 10.0, 180.0, 80.0, NoStory())
+    const st = p.Story(f.Story())
+    discard st.InsertText(NewTextPos(0, 0), "HHHHHHHHHHHHHHHHHHHH", NoRun())
+    st.ApplyChars(NewTextPos(0, 0), st.EndPos(), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetSize(30.0)
+        r.Fmt().SetColor(.Some("#0000ff"))
+    }))
+    const s = renderRender(p, 0, 1.0)
+    var blue = 0
+    for x in range(10, 190, 1) {
+        for y in range(10, 50, 1) {
+            const px = renderPixel(s, x, y)
+            if i32.From(px.At(2)) > 200 && i32.From(px.At(0)) < 80 {
+                blue += 1
+            }
+        }
+    }
+    values.Assert(blue > 300)
+}
+
+fn renderTestPdfBleedMarks() void {
+    const p = renderSmall()
+    p.Settings().SetBleed(9.0)
+    p.Pages().At(0).Items().Add(renderRect(p, -9.0, -9.0, 218.0, 118.0, "#00ffff").Base.Clone())
+    const ex = NewExporter(p, NoExportOptions())
+    ex.Opts().SetCropMarks(true)
+    ex.Opts().SetRegMarks(true)
+    ex.Opts().SetPageInfo(true)
+    const sheets = ex.Sheets()
+    values.Assert(sheets.Size() == 2)
+    const m = ex.MarksMargin()
+    values.Assert(numeric.Abs(sheets.At(0).W() - (218.0 + 2.0 * m)) < 0.01)
+    const pdf = values.JoinPath([renderOutdir(), "bleed.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ex.ExportPdf(pdf) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got == 2)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    var data = values.NoOctets()
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(pdf) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const head = BinHead(data, data.Size())
+    values.Assert(strings.StartsWith(head, "%PDF-1.4"))
+    ex.Opts().SetDpi(72.0)
+    const surf = ex.RenderSheet(sheets.At(0))
+    const cx = values.IntOfF64(m + 9.0 + 100.0)
+    values.Assert(renderCloseRgb(renderPixel(surf, cx, values.IntOfF64(m + 2.0)), 0, 255, 255, 12))
+    values.Assert(renderCloseRgb(renderPixel(surf, cx + 30, values.IntOfF64(m - 4.0)), 255, 255, 255, 12))
+    ex.Opts().SetBleed(false)
+    const ns = ex.Sheets()
+    values.Assert(numeric.Abs(ns.At(0).W() - (200.0 + 2.0 * m)) < 0.01)
+}
+
+fn renderTestNupBooklet() void {
+    const s = NewDocSettings()
+    s.SetWidth(85.0 * UnitsPtPerMm())
+    s.SetHeight(55.0 * UnitsPtPerMm())
+    const p = PublicationCreate(s, 2)
+    const ex = NewExporter(p, NoExportOptions())
+    ex.Opts().SetImpose(ImposeMode.Nup)
+    ex.Opts().SetCols(2)
+    ex.Opts().SetRows(5)
+    ex.Opts().SetStepRepeat(true)
+    ex.Opts().SetBleed(false)
+    const sheets = ex.Sheets()
+    values.Assert(sheets.Size() == 2)
+    values.Assert(sheets.At(0).Slots().Size() == 10)
+    for sl in sheets.At(0).Slots().Items() {
+        values.Assert(sl.Page() == 0)
+    }
+    for sl2 in sheets.At(1).Slots().Items() {
+        values.Assert(sl2.Page() == 1)
+    }
+    values.Assert(sheets.At(0).Slots().At(1).X() > sheets.At(0).Slots().At(0).X())
+    values.Assert(sheets.At(0).Slots().At(2).Y() > sheets.At(0).Slots().At(0).Y())
+    for sl3 in sheets.At(0).Slots().Items() {
+        values.Assert(sl3.X() >= 0.0 && sl3.X() + sl3.W() <= ex.Opts().SheetW() + 0.01)
+    }
+    p.Settings().SetBleed(3.0 * UnitsPtPerMm())
+    ex.Opts().SetBleed(true)
+    ex.Opts().SetCropMarks(true)
+    const bs0 = ex.Sheets()
+    values.Assert(bs0.At(0).Slots().At(0).Scale() == 1.0)
+    values.Assert(numeric.Abs(bs0.At(0).Slots().At(1).X() - bs0.At(0).Slots().At(0).X() - p.Settings().Width()) < 0.01)
+    const cards = values.JoinPath([renderOutdir(), "cards.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ex.ExportPdf(cards) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const b = PublicationCreate(NoDocSettings(), 6)
+    const bx = NewExporter(b, NoExportOptions())
+    bx.Opts().SetImpose(ImposeMode.Booklet)
+    bx.Opts().SetSheetW(842.0)
+    bx.Opts().SetSheetH(595.0)
+    const bs = bx.Sheets()
+    values.Assert(bs.Size() == 4)
+    values.Assert(bs.At(0).Slots().At(0).Page() == -1 || bs.At(0).Slots().Size() == 1 || bs.At(0).Slots().At(0).Page() == 7)
+    values.Assert(bs.At(0).Slots().At(bs.At(0).Slots().Size() - 1).Page() == 0)
+    values.Assert(bs.At(1).Slots().At(0).Page() == 1)
+    values.Assert(bs.At(2).Slots().At(0).Page() == 5 || bs.At(2).Slots().Size() == 2)
+    const pages = cells.Ints()
+    for sh in bs.Items() {
+        for sl4 in sh.Slots().Items() {
+            pages.Add(sl4.Page())
+        }
+    }
+    for i in range(0, 6, 1) {
+        values.Assert(pages.Contains(i))
+    }
+    const pdf = values.JoinPath([renderOutdir(), "booklet.pdf"])
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = bx.ExportPdf(pdf) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        values.Assert(got == 4)
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn renderTestSpreadsAndRanges() void {
+    const p = PublicationCreate(NoDocSettings(), 5)
+    p.Settings().SetFacing(true)
+    const ex = NewExporter(p, NoExportOptions())
+    ex.Opts().SetSpreads(true)
+    ex.Opts().SetBleed(false)
+    const sh = ex.Sheets()
+    values.Assert(sh.Size() == 3)
+    values.Assert(sh.At(1).Slots().Size() == 2)
+    values.Assert(numeric.Abs(sh.At(1).W() - 2.0 * p.Settings().Width()) < 0.01)
+    const r = ExporterParseRanges("1-2, 5, 9, 3-", 5)
+    values.Assert(r.Size() == 5 && r.At(0) == 0 && r.At(2) == 4 && r.At(3) == 2)
+    ex.Opts().SetSpreads(false)
+    ex.Opts().SetRanges("2-3")
+    values.Assert(ex.Sheets().Size() == 2)
+}
+
+fn renderTestRasterExport() void {
+    const p = renderSmall()
+    p.Pages().At(0).Items().Add(renderRect(p, 0.0, 0.0, 200.0, 100.0, "#336699").Base.Clone())
+    const ex = NewExporter(p, NoExportOptions())
+    ex.Opts().SetDpi(144.0)
+    const d = renderOutdir()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ex.ExportImages(d, "page", "png") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const files = got.Clone()
+        values.Assert(files.Size() == 2)
+        const got2 = drawing.OpenPicture(files.At(0)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const pb = got2.Clone()
+        values.Assert(pb.Width() == 400 && pb.Height() == 200)
+        const got3 = ex.ExportImages(d, "page", "jpeg") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const jf = got3.Clone()
+        values.Assert(strings.EndsWith(jf.At(0), ".jpg"))
+        const got4 = drawing.OpenPicture(jf.At(0)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const jp = got4.Clone()
+        values.Assert(jp.Width() == 400)
+        var data = values.NoOctets()
+        const got5 = values.ReadFile(jf.At(0)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got5.Clone()
+        values.Assert(i32.From(data.At(0)) == 0xFF && i32.From(data.At(1)) == 0xD8)
+        for f in files.Items() {
+            discard values.RemoveFile(f)
+        }
+        for f2 in jf.Items() {
+            discard values.RemoveFile(f2)
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const th = ex.Thumbnail(0, 100)
+    values.Assert(th.Width() == 100 && th.Height() == 50)
+}
+
+fn renderTestMasterItemsRender() void {
+    const p = renderSmall()
+    p.Master("A").Items().Add(renderRect(p, 0.0, 90.0, 200.0, 10.0, "#ff00ff").Base.Clone())
+    var s = renderRender(p, 1, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 100, 95), 255, 0, 255, 12))
+    p.Pages().At(1).SetHideMaster(true)
+    s = renderRender(p, 1, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 100, 95), 255, 255, 255, 12))
+}
+
+fn renderTestTableRender() void {
+    const p = renderSmall()
+    const t = NewTableItem(2, 2)
+    t.Base.SetIdValue(p.NextId())
+    t.Base.SetX(10.0)
+    t.Base.SetY(10.0)
+    t.Base.SetW(100.0)
+    t.Base.SetH(40.0)
+    t.SetHeaderFill("#ff0000")
+    t.SetAltFill("")
+    t.InitCells(p)
+    t.Cells().At(1).At(1).SetFill("#00ff00")
+    t.Base.SetLayer(p.Layers().At(0).IdValue())
+    p.Pages().At(0).Items().Add(t.Base.Clone())
+    const s = renderRender(p, 0, 1.0)
+    values.Assert(renderCloseRgb(renderPixel(s, 30, 20), 255, 0, 0, 12))
+    values.Assert(renderCloseRgb(renderPixel(s, 90, 45), 0, 255, 0, 12))
+    values.Assert(renderCloseRgb(renderPixel(s, 30, 45), 255, 255, 255, 12))
+}
+
+
+test "render fills-layers" {
+    beginTest()
+    renderTestFillsAndLayers()
+    expect(testPassed())
+}
+
+test "render gradient-shadow" {
+    beginTest()
+    renderTestGradientShadow()
+    expect(testPassed())
+}
+
+test "render image-fit" {
+    beginTest()
+    renderTestImageFit()
+    expect(testPassed())
+}
+
+test "render text" {
+    beginTest()
+    renderTestTextDraws()
+    expect(testPassed())
+}
+
+test "render pdf-bleed-marks" {
+    beginTest()
+    renderTestPdfBleedMarks()
+    expect(testPassed())
+}
+
+test "render nup-booklet" {
+    beginTest()
+    renderTestNupBooklet()
+    expect(testPassed())
+}
+
+test "render spreads-ranges" {
+    beginTest()
+    renderTestSpreadsAndRanges()
+    expect(testPassed())
+}
+
+test "render raster-export" {
+    beginTest()
+    renderTestRasterExport()
+    expect(testPassed())
+}
+
+test "render master-items" {
+    beginTest()
+    renderTestMasterItemsRender()
+    expect(testPassed())
+}
+
+test "render table" {
+    beginTest()
+    renderTestTableRender()
+    expect(testPassed())
+}

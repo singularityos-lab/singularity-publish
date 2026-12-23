@@ -18,10 +18,10 @@ struct publishPrintSourceData {
 }
 
 struct PublishPrintSource implements cells.Handle<PublishPrintSource> {
-    base printing.PageSource
+    Base printing.PageSource
     cell cells.Cell<publishPrintSourceData>
 
-    fn Clone(self) PublishPrintSource { PublishPrintSource { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) PublishPrintSource { PublishPrintSource { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other PublishPrintSource) bool { self.cell.Same(other.cell) }
 
@@ -54,7 +54,7 @@ struct PublishPrintSource implements cells.Handle<PublishPrintSource> {
     }
 
     fn Paginate(self, formatValue printing.PageFormat) Result<i32, values.Fault> {
-        const o = PublishPrintSourceOptionsFor(self.base.ExtraOptions(), formatValue.Width(), formatValue.Height(), self.base.PageSelection())
+        const o = PublishPrintSourceOptionsFor(self.Base.ExtraOptions(), formatValue.Width(), formatValue.Height(), self.Base.PageSelection())
         self.SetExporter(publish.NewExporter(self.Pub(), o))
         self.SetSheets(self.Exporter().Sheets())
         self.Plates().Clear()
@@ -71,8 +71,8 @@ struct PublishPrintSource implements cells.Handle<PublishPrintSource> {
             w = numeric.Max(w, sh.W())
             h = numeric.Max(h, sh.H())
         }
-        self.base.SetPageWidth(w)
-        self.base.SetPageHeight(h)
+        self.Base.SetPageWidth(w)
+        self.Base.SetPageHeight(h)
         return .Ok(self.Sheets().Size() * self.Plates().Size() if self.Plates().Size() > 0 else self.Sheets().Size())
     }
 
@@ -87,7 +87,7 @@ struct PublishPrintSource implements cells.Handle<PublishPrintSource> {
         if index2 >= self.Sheets().Size() return
         const sh = self.Sheets().At(index2)
         cr.Save()
-        cr.Translate((self.base.PageWidth() - sh.W()) / 2.0, (self.base.PageHeight() - sh.H()) / 2.0)
+        cr.Translate((self.Base.PageWidth() - sh.W()) / 2.0, (self.Base.PageHeight() - sh.H()) / 2.0)
         cr.Rectangle(0.0, 0.0, sh.W(), sh.H())
         cr.Clip()
         if plate >= 0 {
@@ -100,7 +100,7 @@ struct PublishPrintSource implements cells.Handle<PublishPrintSource> {
     }
 }
 
-fn NoPublishPrintSource() PublishPrintSource { PublishPrintSource { base = printing.NoPageSource() cell = cells.NullCell<publishPrintSourceData>() } }
+fn NoPublishPrintSource() PublishPrintSource { PublishPrintSource { Base = printing.NoPageSource() cell = cells.NullCell<publishPrintSourceData>() } }
 
 fn publishPrintSourceFields() publishPrintSourceData {
 
@@ -115,17 +115,17 @@ fn publishPrintSourceFields() publishPrintSourceData {
 
 fn freshPublishPrintSource() PublishPrintSource {
     const cell0 = cells.NewCell(publishPrintSourceFields())
-    PublishPrintSource { base = printing.FreshPageSource() cell = cell0 }
+    PublishPrintSource { Base = printing.FreshPageSource() cell = cell0 }
 }
 
 fn NewPublishPrintSource(pubValue publish.Publication, title String, current i32, initial publish.ExportOptions) PublishPrintSource {
     const made = freshPublishPrintSource()
-    printing.BuildPageSource(made.base)
+    printing.BuildPageSource(made.Base)
     made.SetPub(pubValue.Clone())
-    made.base.SetTitle(strings.Copy(title))
-    made.base.SetCurrentPage(numeric.ClampInt(current, 0, numeric.MaxInt(pubValue.Pages().Size() - 1, 0)))
-    made.base.SetDocumentPages(pubValue.Pages().Size())
-    made.base.SetExtraOptions(PublishPrintSourcePrepressOptions(pubValue, initial))
+    made.Base.SetTitle(strings.Copy(title))
+    made.Base.SetCurrentPage(numeric.ClampInt(current, 0, numeric.MaxInt(pubValue.Pages().Size() - 1, 0)))
+    made.Base.SetDocumentPages(pubValue.Pages().Size())
+    made.Base.SetExtraOptions(PublishPrintSourcePrepressOptions(pubValue, initial))
     made
 }
 

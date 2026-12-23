@@ -15,10 +15,10 @@ struct separationsPanelData {
 }
 
 struct SeparationsPanel implements cells.Handle<SeparationsPanel> {
-    base Panel
+    Base Panel
     cell cells.Cell<separationsPanelData>
 
-    fn Clone(self) SeparationsPanel { SeparationsPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) SeparationsPanel { SeparationsPanel { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other SeparationsPanel) bool { self.cell.Same(other.cell) }
 
@@ -31,24 +31,24 @@ struct SeparationsPanel implements cells.Handle<SeparationsPanel> {
     fn SetReadout(self, value sit.Label) void { self.cell.Edit(fn(&data separationsPanelData) void capture(value) { data.readout = .Some(value) }) }
 
     fn Rebuild(self) void {
-        self.base.Clear()
-        if self.base.Win().Doc().IsNull() return
-        const c = self.base.Win().Canvas()
-        const g = self.base.Group(i18n.TrIn("singularity-publish", "Separations Preview"), .Some(i18n.TrIn("singularity-publish", "Shows each ink plate on screen, with overprint simulated as on press")))
+        self.Base.Clear()
+        if self.Base.Win().Doc().IsNull() return
+        const c = self.Base.Win().Canvas()
+        const g = self.Base.Group(i18n.TrIn("singularity-publish", "Separations Preview"), .Some(i18n.TrIn("singularity-publish", "Shows each ink plate on screen, with overprint simulated as on press")))
         const on = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Preview Separations"), "", c.Separations())
         const c2 = c.Clone()
         const owner = self.Clone()
         discard on.Switch.OnNotify("active", fn() void capture($c2, on, $owner) {
             c2.SetSeparations(on.Switch.GetActive())
             if c2.Separations() && c2.SepEnabled().Size() == 0 {
-                values.AddKeys(c2.SepEnabled(), publish.PrepressExportPlates(owner.base.Pub()))
+                values.AddKeys(c2.SepEnabled(), publish.PrepressExportPlates(owner.Base.Pub()))
             }
             c2.DropSeparations()
-            c2.base.QueueDraw()
+            c2.Base.QueueDraw()
         })
         g.AddRow(on.AsWidget())
-        const plates = publish.PrepressExportPlates(self.base.Pub())
-        const pg = self.base.Group(i18n.TrIn("singularity-publish", "Inks"), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d plate", "%d plates", plates.Size()), format.I32(plates.Size()))))
+        const plates = publish.PrepressExportPlates(self.Base.Pub())
+        const pg = self.Base.Group(i18n.TrIn("singularity-publish", "Inks"), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d plate", "%d plates", plates.Size()), format.I32(plates.Size()))))
         for pl in plates.Items() {
             const name = strings.Copy(pl)
             const row = sinty.NewSwitchRow(name, "", c.SepEnabled().Size() == 0 || c.SepEnabled().Has(name))
@@ -64,11 +64,11 @@ struct SeparationsPanel implements cells.Handle<SeparationsPanel> {
                 } else {
                     discard c3.SepEnabled().Remove(name2)
                 }
-                c3.base.QueueDraw()
+                c3.Base.QueueDraw()
             })
             pg.AddRow(row.AsWidget())
         }
-        const ig = self.base.Group(i18n.TrIn("singularity-publish", "Ink Coverage"), .Some(i18n.TrIn("singularity-publish", "Move the pointer over the page while the preview is on")))
+        const ig = self.Base.Group(i18n.TrIn("singularity-publish", "Ink Coverage"), .Some(i18n.TrIn("singularity-publish", "Move the pointer over the page while the preview is on")))
         self.SetReadout(sit.NewLabel(i18n.TrIn("singularity-publish", "No reading yet")))
         self.Readout().SetXalign(0)
         self.Readout().SetWrap(true)
@@ -80,8 +80,8 @@ struct SeparationsPanel implements cells.Handle<SeparationsPanel> {
     }
 
     fn ShowInk(self, page i32, x f64, y f64) void {
-        if self.Readout().IsNull() || !self.base.Win().Canvas().Separations() return
-        const sp = self.base.Win().Canvas().SeparationFor(page)
+        if self.Readout().IsNull() || !self.Base.Win().Canvas().Separations() return
+        const sp = self.Base.Win().Canvas().SeparationFor(page)
         if sp.IsNull() return
         const sb = cells.NewWriter()
         var total = 0.0
@@ -97,7 +97,7 @@ struct SeparationsPanel implements cells.Handle<SeparationsPanel> {
     }
 }
 
-fn NoSeparationsPanel() SeparationsPanel { SeparationsPanel { base = NoPanel() cell = cells.NullCell<separationsPanelData>() } }
+fn NoSeparationsPanel() SeparationsPanel { SeparationsPanel { Base = NoPanel() cell = cells.NullCell<separationsPanelData>() } }
 
 fn separationsPanelFields() separationsPanelData {
 
@@ -109,7 +109,7 @@ fn separationsPanelFields() separationsPanelData {
 fn freshSeparationsPanel() SeparationsPanel {
     const cell0 = cells.NewCell(separationsPanelFields())
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
-    SeparationsPanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .SeparationsPanel(cell0.Clone()) } cell = cell0 }
+    SeparationsPanel { Base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .SeparationsPanel(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewSeparationsPanel(win PublishWindow) SeparationsPanel {
@@ -117,15 +117,15 @@ fn NewSeparationsPanel(win PublishWindow) SeparationsPanel {
     const win2 = win.Clone()
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
-    made.base.SetWin(win2.Clone())
+    made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
     scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     scroll.SetVexpand(true)
     scroll.AddCssClass("publish-panel-scroll")
-    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
-    made.base.Content().AddCssClass("publish-panel")
-    scroll.SetChild(made.base.Content())
-    made.base.base().Append(scroll)
+    made.Base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.Base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.Base.Content())
+    made.Base.base().Append(scroll)
     made
 }

@@ -101,7 +101,7 @@ fn DbReaderRun(db sqlite.Database, sql String) Result<DataTable, values.Fault> {
     const n = st.ColumnCount()
     for i in range(0, n, 1) {
         const found = st.ColumnName(i)
-        const name = strings.Copy(found) if !false else i18n.Fill1(i18n.TrIn("singularity-publish", "Field %d"), format.I32(i + 1))
+        const name = strings.Copy(found)
         var unique = strings.Copy(name)
         var k = 2
         while t.Fields().Contains(unique) {

@@ -1,0 +1,953 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+fn slaFixturesDir() String {
+    var root = values.EnvironmentText("PUBLISH_FIXTURES")
+    if root.IsNone() || cells.IsText(root, "") {
+        root = .Some("fixtures")
+    }
+    return values.JoinPath([cells.OrEmpty(root), "sla"])
+}
+
+fn slaNear(a f64, b f64, eps f64) bool {
+    return numeric.Abs(a - b) <= eps
+}
+
+fn slaReadFixture(name String, &reader SlaReader) Publication {
+    reader = NewSlaReader()
+    reader.SetBaseDir(slaFixturesDir())
+    var data = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(values.JoinPath([slaFixturesDir(), strings.Copy(name)])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        const got2 = reader.Read(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got2.Clone()
+    }
+    match failure {
+        Some(e): {
+            panic("could not read " + name + ": " + e.Message)
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn slaRoundTrip(p Publication, &reader SlaReader) Publication {
+    reader = NewSlaReader()
+    reader.SetBaseDir(p.BaseDir())
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewSlaWriter(p).Write() else fault {
+            failure = .Some(fault)
+            break
+        }
+        const xml = strings.Copy(got)
+        const got2 = reader.Read(values.OctetsOfText(xml)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got2.Clone()
+    }
+    match failure {
+        Some(e): {
+            panic("round trip failed: " + e.Message)
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn slaParaText(s Story, i i32) String {
+    return s.Paras().At(i).Text()
+}
+
+fn slaTestFixtureDocument() void {
+    var r = NoSlaReader()
+    const p = slaReadFixture("brochure.sla", &r)
+    const s = p.Settings()
+    values.Assert(p.Pages().Size() == 2)
+    values.Assert(slaNear(s.Width(), 595.28, 0.01) && slaNear(s.Height(), 841.89, 0.01))
+    values.Assert(slaNear(s.MarginInside(), 40.0, 0.01) && slaNear(s.MarginOutside(), 30.0, 0.01) && slaNear(s.MarginTop(), 50.0, 0.01) && slaNear(s.MarginBottom(), 60.0, 0.01))
+    values.Assert(slaNear(s.BleedTop(), 8.5, 0.01) && slaNear(s.BleedInside(), 8.5, 0.01) && slaNear(s.BleedOutside(), 8.5, 0.01) && slaNear(s.BleedBottom(), 8.5, 0.01))
+    values.Assert(!s.Facing())
+    values.Assert(s.Units() == "mm")
+    values.Assert(s.PageSize() == "a4")
+    values.Assert(s.Columns() == 2 && slaNear(s.Gutter(), 12.0, 0.01))
+    values.Assert(p.Meta().Title() == "Spring Brochure" && p.Meta().Author() == "Test Author" && p.Meta().Subject() == "Offers")
+    values.Assert(p.Sections().Size() == 1 && p.Sections().At(0).Style() == NumberStyle.RomanLower && p.Sections().At(0).StartNumber() == 3)
+    values.Assert(p.PageLabel(0) == "iii" && p.PageLabel(1) == "iv")
+    values.Assert(p.Pages().At(0).Guides().Size() == 2 && p.Pages().At(0).Guides().At(0).Vertical() && slaNear(p.Pages().At(0).Guides().At(1).Pos(), 200.0, 0.01))
+    var foundRender = false
+    for w in r.Warnings().Items() {
+        if strings.Contains(w, "render frames") {
+            foundRender = true
+        }
+    }
+    values.Assert(foundRender)
+}
+
+fn slaTestFixtureColors() void {
+    var r = NoSlaReader()
+    const p = slaReadFixture("brochure.sla", &r)
+    const blue = p.Swatch("Brand Blue")
+    values.Assert(!blue.IsNull() && blue.Model() == ColorModel.Cmyk)
+    values.Assert(slaNear(blue.C(), 1.0, 0.01) && slaNear(blue.M(), 0.6, 0.01) && slaNear(blue.Y(), 0.0, 0.01) && slaNear(blue.K(), 0.1, 0.01))
+    const spot = p.Swatch("Pantone 185 C")
+    values.Assert(!spot.IsNull() && spot.Spot() && slaNear(spot.M(), 0.9, 0.01))
+    const orange = p.Swatch("Web Orange")
+    values.Assert(!orange.IsNull() && orange.Model() == ColorModel.Rgb && slaNear(orange.R(), 1.0, 0.01) && slaNear(orange.G(), 128.0 / 255.0, 0.01))
+    values.Assert(!p.Swatch("Registration").IsNull() && !p.Swatch("Paper").IsNull() && !p.Swatch("White").IsNull())
+}
+
+fn slaTestFixtureStyles() void {
+    var r = NoSlaReader()
+    const p = slaReadFixture("brochure.sla", &r)
+    const basic = p.Styles().FindParagraph(StyleSheetBasic())
+    values.Assert(!basic.IsNull())
+    values.Assert(cells.IsText(basic.Chars().Font(), "DejaVu Sans") && basic.Chars().Bold() == 0 && slaNear(basic.Chars().Size(), 10.0, 0.01))
+    values.Assert(slaNear(basic.Para().Leading(), 13.0, 0.01))
+    const body = p.Styles().FindParagraph("Body")
+    values.Assert(body.BasedOn() == StyleSheetBasic() && body.Para().Align() == TextAlign.Justify.Value() && slaNear(body.Para().FirstIndent(), 12.0, 0.01))
+    const tabs = TabStopParse(body.Para().Tabs())
+    values.Assert(tabs.Size() == 1 && tabs.At(0).Kind() == TabKind.Right && slaNear(tabs.At(0).Pos(), 200.0, 0.01) && tabs.At(0).Leader() == ".")
+    const head = p.Styles().FindParagraph("Heading")
+    values.Assert(head.Chars().Bold() == 1 && slaNear(head.Chars().Size(), 24.0, 0.01) && slaNear(head.Para().SpaceBefore(), 4.0, 0.01) && slaNear(head.Para().SpaceAfter(), 6.0, 0.01) && head.Para().KeepNext() == 1)
+    const sub = p.Styles().FindParagraph("Subheading")
+    values.Assert(sub.BasedOn() == "Heading" && cells.IsText(sub.Chars().Color(), "swatch:Brand Blue@80"))
+    const pf = NewParaFormat()
+    const cf = NewCharFormat()
+    p.Styles().ResolveParagraph("Subheading", pf, cf)
+    values.Assert(cf.Bold() == 1 && slaNear(cf.Size(), 16.0, 0.01) && slaNear(pf.Leading(), 28.0, 0.01))
+    const intro = p.Styles().FindParagraph("Intro")
+    values.Assert(intro.BasedOn() == "Body" && intro.Para().DropLines() == 3 && intro.Para().DropChars() == 1)
+    const pts = p.Styles().FindParagraph("Points")
+    values.Assert(pts.Para().ListType() == 1 && cells.IsText(pts.Para().Bullet(), "-") && slaNear(pts.Para().LeftIndent(), 14.0, 0.01) && slaNear(pts.Para().FirstIndent(), -10.0, 0.01))
+    const accent = p.Styles().FindCharacter("Accent")
+    values.Assert(!accent.IsNull() && accent.Chars().Underline() == 1 && cells.IsText(accent.Chars().Color(), "swatch:Brand Blue"))
+    const loud = p.Styles().FindCharacter("Loud")
+    values.Assert(loud.BasedOn() == "Accent" && loud.Chars().Bold() == 1 && cells.IsText(loud.Chars().Font(), "DejaVu Sans"))
+    values.Assert(p.Styles().FindCharacter("Default Character Style").IsNull())
+}
+
+fn slaTestFixtureLayersMasters() void {
+    var r = NoSlaReader()
+    const p = slaReadFixture("brochure.sla", &r)
+    values.Assert(p.Layers().Size() == 2)
+    values.Assert(p.Layers().At(0).Name() == "Background" && p.Layers().At(1).Name() == "Text" && p.Layers().At(1).Locked() && !p.Layers().At(0).Locked())
+    values.Assert(p.Masters().Size() == 1 && p.Masters().At(0).Name() == "Normal" && p.Masters().At(0).IdValue() == "A")
+    values.Assert(p.Pages().At(0).Master() == "A" && p.Pages().At(1).Master() == "A")
+    const m = p.Masters().At(0)
+    values.Assert(m.Items().Size() == 1 && m.Guides().Size() == 1 && !m.Guides().At(0).Vertical())
+    const mt = m.Items().At(0).AsTextFrame()
+    values.Assert(slaNear(mt.Base.X(), 500.0, 0.01) && slaNear(mt.Base.Y(), 800.0, 0.01))
+    const ms = values.ValueOr<Story>(p.Stories().Get(mt.Story()), NoStory())
+    values.Assert(ms.Fields().Contains(FieldsPage()))
+    values.Assert(ms.Paras().At(0).Fmt().Align() == TextAlign.Right.Value())
+}
+
+fn slaTestFixtureText() void {
+    var r = NoSlaReader()
+    const p = slaReadFixture("brochure.sla", &r)
+    const f1 = p.Pages().At(0).Items().At(0).AsTextFrame()
+    values.Assert(slaNear(f1.Base.X(), 40.0, 0.01) && slaNear(f1.Base.Y(), 50.0, 0.01) && slaNear(f1.Base.W(), 300.0, 0.01) && slaNear(f1.Base.H(), 400.0, 0.01))
+    values.Assert(f1.Columns() == 2 && slaNear(f1.Gutter(), 12.0, 0.01))
+    values.Assert(slaNear(f1.InsetLeft(), 2.0, 0.01) && slaNear(f1.InsetTop(), 3.0, 0.01) && slaNear(f1.InsetBottom(), 4.0, 0.01) && slaNear(f1.InsetRight(), 5.0, 0.01))
+    values.Assert(f1.Valign() == 1)
+    values.Assert(f1.Base.Layer() == p.Layers().At(1).IdValue())
+    const st = values.ValueOr<Story>(p.Stories().Get(f1.Story()), NoStory())
+    values.Assert(st.Paras().Size() == 4)
+    values.Assert(slaParaText(st, 0) == "Spring Sale" && st.Paras().At(0).Style() == "Heading")
+    values.Assert(slaParaText(st, 1) == "Our best offers this week\t12" && st.Paras().At(1).Style() == "Body")
+    var accent = false
+    for run in st.Paras().At(1).Runs().Items() {
+        if run.Cstyle() == "Accent" && run.Text() == "this week" {
+            accent = true
+        }
+    }
+    values.Assert(accent)
+    values.Assert(slaParaText(st, 2) == "Second paragraph with  bold italic and sup")
+    values.Assert(st.Paras().At(2).Style() == "Intro" && st.Paras().At(2).Fmt().Align() == TextAlign.Center.Value())
+    var bi = NoRun()
+    var sup = NoRun()
+    for run2 in st.Paras().At(2).Runs().Items() {
+        if run2.Text() == "bold italic" {
+            bi = run2.Clone()
+        }
+        if run2.Text() == "sup" {
+            sup = run2.Clone()
+        }
+    }
+    values.Assert(!bi.IsNull() && cells.IsText(bi.Fmt().Font(), "DejaVu Sans") && bi.Fmt().Bold() == 1 && bi.Fmt().Italic() == 1 && slaNear(bi.Fmt().Size(), 11.0, 0.01) && cells.IsText(bi.Fmt().Color(), "swatch:Web Orange"))
+    values.Assert(!sup.IsNull() && sup.Fmt().Position() == 1)
+    values.Assert(slaParaText(st, 3) == "First point" && st.Paras().At(3).Style() == "Points" && st.Paras().At(3).Runs().At(0).Cstyle() == "Loud")
+    const f2 = p.Pages().At(1).Items().At(0).AsTextFrame()
+    values.Assert(f2.Story() == f1.Story())
+    values.Assert(st.Frames().Size() == 2 && st.Frames().At(0) == f1.Base.IdValue() && st.Frames().At(1) == f2.Base.IdValue())
+    values.Assert(slaNear(f2.Base.X(), 40.0, 0.01) && slaNear(f2.Base.Y(), 50.0, 0.01))
+    const thread = p.ThreadFrames(st.IdValue())
+    values.Assert(thread.Size() == 2 && thread.At(1).Same(f2))
+}
+
+fn slaTestFixtureGraphics() void {
+    var r = NoSlaReader()
+    const p = slaReadFixture("brochure.sla", &r)
+    const items = p.Pages().At(0).Items()
+    values.Assert(items.Size() == 7)
+    const im = items.At(1).AsImageFrame()
+    values.Assert(slaNear(im.Base.X(), 350.0, 0.01) && slaNear(im.Base.Y(), 60.0, 0.01) && slaNear(im.Base.W(), 150.0, 0.01))
+    values.Assert(cells.IsText(platform.FileForPath(values.JoinPath([slaFixturesDir(), "photo.png"])).GetPath(), im.Link()))
+    values.Assert(im.Fit() == FitMode.Manual && slaNear(im.ImgScale(), 0.5, 0.01) && slaNear(im.ImgX(), 5.0, 0.01) && slaNear(im.ImgY(), 10.0, 0.01))
+    values.Assert(im.Base.ShapeEllipse() && im.Base.Wrap() == WrapMode.Contour)
+    values.Assert(ImageStoreStatus(p, im) == LinkStatus.Ok)
+    const el = items.At(2).AsShapeItem()
+    values.Assert(el.Shape() == ShapeKind.Ellipse && el.Base.Fill().Color() == "swatch:Brand Blue@50" && slaNear(el.Base.Stroke().Width(), 2.0, 0.01) && el.Base.Stroke().Color() == "swatch:Black")
+    values.Assert(slaNear(el.Base.Opacity(), 0.75, 0.01) && el.Base.Wrap() == WrapMode.BoundingBox)
+    values.Assert(el.Base.Shadow().Enabled() && slaNear(el.Base.Shadow().Dx(), 4.0, 0.01) && slaNear(el.Base.Shadow().Dy(), 5.0, 0.01) && slaNear(el.Base.Shadow().Blur(), 7.0, 0.01) && slaNear(el.Base.Shadow().Opacity(), 0.5, 0.01))
+    const rect = items.At(3).AsShapeItem()
+    values.Assert(rect.Shape() == ShapeKind.Rect && slaNear(rect.Base.Rotation(), 90.0, 0.01) && rect.Base.Locked())
+    values.Assert(slaNear(rect.Base.X(), 225.0, 0.01) && slaNear(rect.Base.Y(), 525.0, 0.01) && slaNear(rect.Base.W(), 100.0, 0.01) && slaNear(rect.Base.H(), 50.0, 0.01))
+    const tl = rect.Base.ToPage(0.0, 0.0)
+    values.Assert(slaNear(tl.X, 300.0, 0.01) && slaNear(tl.Y, 500.0, 0.01))
+    values.Assert(rect.Base.Fill().Color() == "swatch:Pantone 185 C")
+    const line = items.At(4).AsShapeItem()
+    values.Assert(line.Shape() == ShapeKind.Line && slaNear(line.Base.X(), 50.0, 0.01) && slaNear(line.Base.Y(), 700.0, 0.01) && slaNear(line.Base.W(), 100.0, 0.01) && slaNear(line.Base.H(), 0.0, 0.01) && line.Base.Stroke().Dash() == DashKind.Dash)
+    const tri = items.At(5).AsShapeItem()
+    values.Assert(tri.Shape() == ShapeKind.Path && tri.Points().Size() == 3 && slaNear(tri.Points().At(2).X, 0.5, 0.01) && slaNear(tri.Points().At(2).Y, 1.0, 0.01) && tri.Closed())
+    const g = items.At(6).AsGroupItem()
+    values.Assert(g.Children().Size() == 2)
+    values.Assert(slaNear(g.Children().At(1).X(), 460.0, 0.01) && slaNear(g.Children().At(1).Y(), 660.0, 0.01))
+    values.Assert(g.Children().At(1).Corner() == CornerKind.Rounded && slaNear(g.Children().At(1).CornerRadius(), 6.0, 0.01))
+    values.Assert(slaNear(g.Base.X(), 400.0, 0.01) && slaNear(g.Base.W(), 100.0, 0.01))
+    const tb = p.Pages().At(1).Items().At(1).AsTableItem()
+    values.Assert(tb.Rows() == 2 && tb.Cols() == 2 && slaNear(tb.ColW().At(1), 70.0, 0.01) && slaNear(tb.RowH().At(1), 30.0, 0.01))
+    values.Assert(tb.Cells().At(0).At(0).Story().PlainText() == "A1" && tb.Cells().At(1).At(1).Story().PlainText() == "B2")
+    values.Assert(tb.Cells().At(1).At(1).Fill() == "swatch:Web Orange")
+    values.Assert(p.Pages().At(1).Items().Size() == 2)
+}
+
+fn slaTestFixtureGzip() void {
+    var r = NoSlaReader()
+    const p = slaReadFixture("brochure.sla.gz", &r)
+    values.Assert(p.Pages().Size() == 2)
+    values.Assert(!p.Swatch("Brand Blue").IsNull())
+    var data = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(values.JoinPath([slaFixturesDir(), "brochure.sla.gz"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(FileKindSniff(data) == FileKind.Sla)
+}
+
+fn slaTestFixtureLegacy() void {
+    var r = NoSlaReader()
+    const p = slaReadFixture("legacy.sla", &r)
+    values.Assert(p.Pages().Size() == 1 && p.Settings().Facing() && p.Settings().Units() == "in")
+    const black = p.Swatch("Black")
+    values.Assert(black.Model() == ColorModel.Cmyk && slaNear(black.K(), 1.0, 0.01) && slaNear(black.C(), 0.0, 0.01))
+    const red = p.Swatch("Red")
+    values.Assert(red.Model() == ColorModel.Rgb && slaNear(red.R(), 1.0, 0.01) && slaNear(red.G(), 0.0, 0.01))
+    const deep = p.Swatch("Deep")
+    values.Assert(deep.Spot() && slaNear(deep.C(), 1.0, 0.01) && slaNear(deep.M(), 128.0 / 255.0, 0.01))
+    const basic = p.Styles().FindParagraph(StyleSheetBasic())
+    values.Assert(slaNear(basic.Para().Leading(), 0.0, 0.01) && cells.IsText(basic.Chars().Font(), "Liberation Serif"))
+    const f1 = p.Pages().At(0).Items().At(0).AsTextFrame()
+    const f2 = p.Pages().At(0).Items().At(1).AsTextFrame()
+    values.Assert(f1.Story() == f2.Story())
+    const st = values.ValueOr<Story>(p.Stories().Get(f1.Story()), NoStory())
+    values.Assert(st.Paras().Size() == 2 && slaParaText(st, 0) == "Hello legacy" && slaParaText(st, 1) == "Second line")
+    values.Assert(cells.IsText(st.Paras().At(0).Runs().At(0).Fmt().Color(), "swatch:Red"))
+    values.Assert(st.Frames().Size() == 2 && st.Frames().At(0) == f1.Base.IdValue())
+    values.Assert(slaNear(f1.Base.X(), 36.0, 0.01) && slaNear(f1.Base.Y(), 36.0, 0.01))
+}
+
+fn slaTestInvalid() void {
+    const r = NewSlaReader()
+    var failed = false
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = r.Read(values.OctetsOfText("<html><body/></html>")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    failed = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = r.Read(values.OctetsOfText("not xml at all")) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+}
+
+fn slaBuildSample() Publication {
+    const s = NewDocSettings()
+    s.SetWidth(420.0)
+    s.SetHeight(595.0)
+    s.SetBleed(9.0)
+    s.SetMarginTop(30.0)
+    s.SetMarginBottom(40.0)
+    s.SetMarginInside(25.0)
+    s.SetMarginOutside(35.0)
+    s.SetUnits("pt")
+    const p = PublicationCreate(s, 2)
+    p.SetBaseDir(slaFixturesDir())
+    p.Meta().SetTitle("Round Trip")
+    p.Meta().SetAuthor("Tester")
+    p.Swatches().Add(NewSwatchCmyk("Teal", 0.8, 0.1, 0.4, 0.05, false))
+    p.Swatches().Add(NewSwatchCmyk("Gold Spot", 0.0, 0.2, 0.9, 0.1, true))
+    p.Swatches().Add(NewSwatchRgb("Screen Pink", 1.0, 0.4, 0.7))
+    const l2 = NewLayer(p.NextId(), "Artwork")
+    l2.SetPrintable(false)
+    p.Layers().Add(l2.Clone())
+    const title = NewParagraphStyle("Title", StyleSheetBasic())
+    title.Chars().SetSize(30.0)
+    title.Chars().SetBold(1)
+    title.Chars().SetColor(.Some("swatch:Teal"))
+    title.Para().SetAlign(TextAlign.Center.Value())
+    title.Para().SetSpaceAfter(10.0)
+    p.Styles().Paragraph().Add(title.Clone())
+    const sub = NewParagraphStyle("Title Small", "Title")
+    sub.Chars().SetSize(18.0)
+    sub.Chars().SetItalic(1)
+    p.Styles().Paragraph().Add(sub.Clone())
+    const body = p.Styles().FindParagraph("Body Text")
+    const tabs = cells.Handles<TabStop>()
+    tabs.Add(NewTabStop(150.0, TabKind.Right, "."))
+    tabs.Add(NewTabStop(60.0, TabKind.Center, ""))
+    body.Para().SetTabs(.Some(TabStopSerialize(tabs)))
+    const hi = NewCharacterStyle("Highlight", "")
+    hi.Chars().SetColor(.Some("swatch:Gold Spot@60"))
+    hi.Chars().SetUnderline(1)
+    p.Styles().Character().Add(hi.Clone())
+    const master = p.Masters().At(0)
+    const mf = p.AddTextFrame(master.Items(), 300.0, 560.0, 80.0, 20.0, NoStory())
+    const ms = values.ValueOr<Story>(p.Stories().Get(mf.Story()), NoStory())
+    ms.Paras().Clear()
+    const mp = NewParagraph("Basic Paragraph")
+    mp.Runs().Add(NewRun("Page "))
+    mp.Runs().Add(NewRunFieldRun(FieldsPage()))
+    mp.Runs().Add(NewRun(" of "))
+    mp.Runs().Add(NewRunFieldRun(FieldsPages()))
+    ms.Paras().Add(mp.Clone())
+    const f1 = p.AddTextFrame(p.Pages().At(0).Items(), 30.0, 40.0, 200.0, 150.0, NoStory())
+    f1.SetColumns(2)
+    f1.SetGutter(10.0)
+    f1.SetInsetLeft(3.0)
+    f1.SetInsetTop(4.0)
+    f1.SetValign(2)
+    const st = values.ValueOr<Story>(p.Stories().Get(f1.Story()), NoStory())
+    st.Paras().Clear()
+    st.Paras().Add(NewParagraphWithText("Welcome", "Title"))
+    const p2 = NewParagraph("Body Text")
+    p2.Runs().Add(NewRun("Plain then "))
+    const hr = NewRun("golden")
+    hr.SetCstyle("Highlight")
+    p2.Runs().Add(hr.Clone())
+    const br = NewRun(" bold\tend")
+    br.Fmt().SetBold(1)
+    br.Fmt().SetSize(12.5)
+    p2.Runs().Add(br.Clone())
+    p2.Fmt().SetFirstIndent(8.0)
+    p2.Fmt().SetDropLines(2)
+    p2.Fmt().SetDropChars(1)
+    st.Paras().Add(p2.Clone())
+    st.Paras().Add(NewParagraphWithText("Line one line two", "Title Small"))
+    const p4 = NewParagraphWithText("Numbered", "Numbered List")
+    st.Paras().Add(p4.Clone())
+    const f2 = p.AddTextFrame(p.Pages().At(1).Items(), 30.0, 60.0, 200.0, 200.0, st)
+    f2.SetStory(st.IdValue())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetX(250.0)
+    im.Base.SetY(40.0)
+    im.Base.SetW(120.0)
+    im.Base.SetH(90.0)
+    im.Base.SetLayer(p.Layers().At(0).IdValue())
+    im.SetLink(values.JoinPath([slaFixturesDir(), "photo.png"]))
+    im.SetFit(FitMode.Manual)
+    im.SetImgScale(1.5)
+    im.SetImgX(-6.0)
+    im.SetImgY(4.0)
+    im.Base.SetStroke(NewStrokeWith("swatch:Black", 1.5))
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    const el = NewShapeItem(ShapeKind.Ellipse)
+    el.Base.SetIdValue(p.NextId())
+    el.Base.SetX(60.0)
+    el.Base.SetY(250.0)
+    el.Base.SetW(90.0)
+    el.Base.SetH(70.0)
+    el.Base.SetLayer(l2.IdValue())
+    el.Base.SetFill(NewFillSolid("swatch:Teal@40"))
+    el.Base.SetWrap(WrapMode.Contour)
+    el.Base.SetWrapOffset(6.0)
+    el.Base.SetOpacity(0.8)
+    p.Pages().At(0).Items().Add(el.Base.Clone())
+    const rr = NewShapeItem(ShapeKind.Rect)
+    rr.Base.SetIdValue(p.NextId())
+    rr.Base.SetX(200.0)
+    rr.Base.SetY(300.0)
+    rr.Base.SetW(120.0)
+    rr.Base.SetH(40.0)
+    rr.Base.SetRotation(30.0)
+    rr.Base.SetLayer(p.Layers().At(0).IdValue())
+    rr.Base.SetFill(NewFillSolid("#336699"))
+    rr.Base.SetStroke(NewStrokeWith("swatch:Screen Pink", 3.0))
+    rr.Base.Stroke().SetDash(DashKind.Dot)
+    rr.Base.SetCorner(CornerKind.Rounded)
+    rr.Base.SetCornerRadius(8.0)
+    rr.Base.Shadow().SetEnabled(true)
+    rr.Base.Shadow().SetDx(2.0)
+    rr.Base.Shadow().SetDy(3.0)
+    rr.Base.Shadow().SetBlur(5.0)
+    rr.Base.Shadow().SetOpacity(0.4)
+    rr.Base.SetLocked(true)
+    p.Pages().At(0).Items().Add(rr.Base.Clone())
+    const star = NewShapeItem(ShapeKind.Star)
+    star.Base.SetIdValue(p.NextId())
+    star.Base.SetX(300.0)
+    star.Base.SetY(400.0)
+    star.Base.SetW(60.0)
+    star.Base.SetH(60.0)
+    star.SetSides(5)
+    star.Base.SetLayer(p.Layers().At(0).IdValue())
+    star.Base.SetFill(NewFillLinear("swatch:Teal", "swatch:Gold Spot", 0.0))
+    p.Pages().At(0).Items().Add(star.Base.Clone())
+    const line = NewShapeItem(ShapeKind.Line)
+    line.Base.SetIdValue(p.NextId())
+    line.Base.SetX(40.0)
+    line.Base.SetY(500.0)
+    line.Base.SetW(100.0)
+    line.Base.SetH(30.0)
+    line.SetLineReverse(true)
+    line.Base.SetLayer(p.Layers().At(0).IdValue())
+    line.Base.SetStroke(NewStrokeWith("swatch:Black", 2.0))
+    line.Base.Stroke().SetArrowEnd(1)
+    p.Pages().At(1).Items().Add(line.Base.Clone())
+    const tb = NewTableItem(2, 3)
+    tb.Base.SetIdValue(p.NextId())
+    tb.Base.SetX(40.0)
+    tb.Base.SetY(320.0)
+    tb.Base.SetW(180.0)
+    tb.Base.SetH(60.0)
+    tb.Base.SetLayer(p.Layers().At(0).IdValue())
+    tb.InitCells(p)
+    tb.Cells().At(0).At(0).Story().Paras().At(0).Runs().At(0).SetText("Name")
+    tb.Cells().At(1).At(2).Story().Paras().At(0).Runs().At(0).SetText("42")
+    tb.Cells().At(1).At(2).SetFill("swatch:Gold Spot")
+    tb.Merge(0, 1, 0, 2)
+    p.Pages().At(1).Items().Add(tb.Base.Clone())
+    const g = NewGroupItem()
+    g.Base.SetIdValue(p.NextId())
+    g.Base.SetLayer(p.Layers().At(0).IdValue())
+    const a = NewShapeItem(ShapeKind.Rect)
+    a.Base.SetIdValue(p.NextId())
+    a.Base.SetX(250.0)
+    a.Base.SetY(450.0)
+    a.Base.SetW(30.0)
+    a.Base.SetH(30.0)
+    a.Base.SetLayer(p.Layers().At(0).IdValue())
+    a.Base.SetFill(NewFillSolid("swatch:Black"))
+    const b = NewShapeItem(ShapeKind.Ellipse)
+    b.Base.SetIdValue(p.NextId())
+    b.Base.SetX(300.0)
+    b.Base.SetY(490.0)
+    b.Base.SetW(40.0)
+    b.Base.SetH(20.0)
+    b.Base.SetLayer(p.Layers().At(0).IdValue())
+    b.Base.SetFill(NewFillSolid("swatch:Screen Pink"))
+    g.Children().Add(a.Base.Clone())
+    g.Children().Add(b.Base.Clone())
+    g.FitChildren()
+    p.Pages().At(1).Items().Add(g.Base.Clone())
+    p.Sections().At(0).SetStyle(NumberStyle.Arabic)
+    const sec = NewSection(1)
+    sec.SetStyle(NumberStyle.RomanUpper)
+    sec.SetStartNumber(5)
+    sec.SetName("Back")
+    p.Sections().Add(sec.Clone())
+    p.Pages().At(0).Guides().Add(NewGuide(true, 123.5))
+    p.Pages().At(1).Guides().Add(NewGuide(false, 77.0))
+    return p
+}
+
+fn slaTestRoundTripDocument() void {
+    const src = slaBuildSample()
+    var r = NoSlaReader()
+    const p = slaRoundTrip(src, &r)
+    values.Assert(p.Pages().Size() == 2)
+    values.Assert(slaNear(p.Settings().Width(), 420.0, 0.01) && slaNear(p.Settings().Height(), 595.0, 0.01))
+    values.Assert(slaNear(p.Settings().BleedTop(), 9.0, 0.01) && slaNear(p.Settings().BleedOutside(), 9.0, 0.01))
+    values.Assert(slaNear(p.Settings().MarginInside(), 25.0, 0.01) && slaNear(p.Settings().MarginOutside(), 35.0, 0.01) && slaNear(p.Settings().MarginBottom(), 40.0, 0.01))
+    values.Assert(p.Settings().Units() == "pt")
+    values.Assert(p.Meta().Title() == "Round Trip" && p.Meta().Author() == "Tester")
+    values.Assert(p.Layers().Size() == 2 && p.Layers().At(1).Name() == "Artwork" && !p.Layers().At(1).Printable())
+    values.Assert(p.Masters().Size() == 1 && p.Masters().At(0).Name() == src.Masters().At(0).Name() && p.Masters().At(0).Items().Size() == 1)
+    values.Assert(p.Pages().At(0).Master() == "A" && p.Pages().At(1).Master() == "A")
+    values.Assert(p.Sections().Size() == 2 && p.Sections().At(1).StartPage() == 1 && p.Sections().At(1).Style() == NumberStyle.RomanUpper && p.Sections().At(1).StartNumber() == 5)
+    values.Assert(p.PageLabel(1) == "V")
+    values.Assert(p.Pages().At(0).Guides().Size() == 1 && p.Pages().At(0).Guides().At(0).Vertical() && slaNear(p.Pages().At(0).Guides().At(0).Pos(), 123.5, 0.01))
+    values.Assert(p.Pages().At(1).Guides().Size() == 1 && !p.Pages().At(1).Guides().At(0).Vertical() && slaNear(p.Pages().At(1).Guides().At(0).Pos(), 77.0, 0.01))
+    const mt = p.Masters().At(0).Items().At(0).AsTextFrame()
+    const ms = values.ValueOr<Story>(p.Stories().Get(mt.Story()), NoStory())
+    values.Assert(ms.Fields().Contains(FieldsPage()) && ms.Fields().Contains(FieldsPages()))
+    values.Assert(strings.StartsWith(ms.PlainText(), "Page "))
+}
+
+fn slaTestRoundTripSwatchesStyles() void {
+    const src = slaBuildSample()
+    var r = NoSlaReader()
+    const p = slaRoundTrip(src, &r)
+    for sw in src.Swatches().Items() {
+        const o = p.Swatch(sw.Name())
+        values.Assert(!o.IsNull())
+        values.Assert(o.Model() == sw.Model() && o.Spot() == sw.Spot())
+        if sw.Model() == ColorModel.Cmyk {
+            values.Assert(slaNear(o.C(), sw.C(), 0.001) && slaNear(o.M(), sw.M(), 0.001) && slaNear(o.Y(), sw.Y(), 0.001) && slaNear(o.K(), sw.K(), 0.001))
+        } else {
+            values.Assert(slaNear(o.R(), sw.R(), 0.003) && slaNear(o.G(), sw.G(), 0.003) && slaNear(o.B(), sw.B(), 0.003))
+        }
+    }
+    for ps in src.Styles().Paragraph().Items() {
+        const o = p.Styles().FindParagraph(ps.Name())
+        values.Assert(!o.IsNull())
+        values.Assert(o.BasedOn() == ps.BasedOn())
+        const a1 = ParaFormatDefaults()
+        const c1 = CharFormatDefaults()
+        src.Styles().ResolveParagraph(ps.Name(), a1, c1)
+        const a2 = ParaFormatDefaults()
+        const c2 = CharFormatDefaults()
+        p.Styles().ResolveParagraph(ps.Name(), a2, c2)
+        values.Assert(a1.Align() == a2.Align())
+        values.Assert(slaNear(a1.Leading(), a2.Leading(), 0.01) && slaNear(a1.SpaceAfter(), a2.SpaceAfter(), 0.01) && slaNear(a1.FirstIndent(), a2.FirstIndent(), 0.01) && slaNear(a1.LeftIndent(), a2.LeftIndent(), 0.01))
+        values.Assert(a1.ListType() == a2.ListType())
+        values.Assert(cells.SameOption(c1.Font(), c2.Font()) && slaNear(c1.Size(), c2.Size(), 0.01) && c1.Bold() == c2.Bold() && c1.Italic() == c2.Italic() && cells.SameOption(c1.Color(), c2.Color()))
+        values.Assert(TabStopSerialize(TabStopParse(a1.Tabs())) == TabStopSerialize(TabStopParse(a2.Tabs())))
+    }
+    const hi = p.Styles().FindCharacter("Highlight")
+    values.Assert(!hi.IsNull() && hi.Chars().Underline() == 1 && cells.IsText(hi.Chars().Color(), "swatch:Gold Spot@60"))
+}
+
+fn slaTestRoundTripTextThreading() void {
+    const src = slaBuildSample()
+    var r = NoSlaReader()
+    const p = slaRoundTrip(src, &r)
+    const f1 = p.Pages().At(0).Items().At(0).AsTextFrame()
+    const f2 = p.Pages().At(1).Items().At(0).AsTextFrame()
+    values.Assert(f1.Story() == f2.Story())
+    const st = values.ValueOr<Story>(p.Stories().Get(f1.Story()), NoStory())
+    const sst = values.ValueOr<Story>(src.Stories().Get(src.Pages().At(0).Items().At(0).AsTextFrame().Story()), NoStory())
+    values.Assert(st.Paras().Size() == sst.Paras().Size())
+    var i = 0
+    while i < st.Paras().Size() {
+        values.Assert(st.Paras().At(i).Text() == sst.Paras().At(i).Text())
+        values.Assert(st.Paras().At(i).Style() == sst.Paras().At(i).Style())
+        i += 1
+    }
+    values.Assert(st.Frames().Size() == 2 && st.Frames().At(0) == f1.Base.IdValue() && st.Frames().At(1) == f2.Base.IdValue())
+    values.Assert(f1.Columns() == 2 && slaNear(f1.Gutter(), 10.0, 0.01) && slaNear(f1.InsetLeft(), 3.0, 0.01) && slaNear(f1.InsetTop(), 4.0, 0.01) && f1.Valign() == 2)
+    values.Assert(slaNear(f1.Base.X(), 30.0, 0.01) && slaNear(f1.Base.Y(), 40.0, 0.01) && slaNear(f1.Base.W(), 200.0, 0.01) && slaNear(f1.Base.H(), 150.0, 0.01))
+    values.Assert(slaNear(f2.Base.X(), 30.0, 0.01) && slaNear(f2.Base.Y(), 60.0, 0.01))
+    var golden = NoRun()
+    var bold = NoRun()
+    for run in st.Paras().At(1).Runs().Items() {
+        if run.Text() == "golden" {
+            golden = run.Clone()
+        }
+        if strings.StartsWith(run.Text(), " bold") {
+            bold = run.Clone()
+        }
+    }
+    values.Assert(!golden.IsNull() && golden.Cstyle() == "Highlight")
+    values.Assert(!bold.IsNull() && bold.Fmt().Bold() == 1 && slaNear(bold.Fmt().Size(), 12.5, 0.01))
+    values.Assert(st.Paras().At(1).Fmt().DropLines() == 2 && slaNear(st.Paras().At(1).Fmt().FirstIndent(), 8.0, 0.01))
+    const cache = NewLayoutCache(p, -1)
+    const res = cache.Story(st.IdValue())
+    values.Assert(res.Frames().Size() == 2)
+}
+
+fn slaTestRoundTripGraphics() void {
+    const src = slaBuildSample()
+    var r = NoSlaReader()
+    const p = slaRoundTrip(src, &r)
+    const items = p.Pages().At(0).Items()
+    values.Assert(items.Size() == 5)
+    const im = items.At(1).AsImageFrame()
+    values.Assert(cells.IsText(platform.FileForPath(values.JoinPath([slaFixturesDir(), "photo.png"])).GetPath(), im.Link()))
+    values.Assert(im.Fit() == FitMode.Manual && slaNear(im.ImgScale(), 1.5, 0.01) && slaNear(im.ImgX(), -6.0, 0.01) && slaNear(im.ImgY(), 4.0, 0.01))
+    values.Assert(slaNear(im.Base.X(), 250.0, 0.01) && slaNear(im.Base.Y(), 40.0, 0.01) && slaNear(im.Base.W(), 120.0, 0.01) && slaNear(im.Base.H(), 90.0, 0.01))
+    values.Assert(im.Base.Stroke().Color() == "swatch:Black" && slaNear(im.Base.Stroke().Width(), 1.5, 0.01))
+    const el = items.At(2).AsShapeItem()
+    values.Assert(el.Shape() == ShapeKind.Ellipse && el.Base.Wrap() == WrapMode.Contour && slaNear(el.Base.WrapOffset(), 6.0, 0.01))
+    values.Assert(el.Base.Fill().Color() == "swatch:Teal@40" && slaNear(el.Base.Opacity(), 0.8, 0.01))
+    values.Assert(el.Base.Layer() == p.Layers().At(1).IdValue())
+    const rr = items.At(3).AsShapeItem()
+    const srr = src.Pages().At(0).Items().At(3).AsShapeItem()
+    values.Assert(slaNear(rr.Base.X(), srr.Base.X(), 0.01) && slaNear(rr.Base.Y(), srr.Base.Y(), 0.01) && slaNear(rr.Base.W(), srr.Base.W(), 0.01) && slaNear(rr.Base.H(), srr.Base.H(), 0.01) && slaNear(rr.Base.Rotation(), 30.0, 0.01))
+    values.Assert(rr.Base.Fill().Color() == "#336699")
+    values.Assert(rr.Base.Stroke().Color() == "swatch:Screen Pink" && rr.Base.Stroke().Dash() == DashKind.Dot && slaNear(rr.Base.Stroke().Width(), 3.0, 0.01))
+    values.Assert(rr.Base.Corner() == CornerKind.Rounded && slaNear(rr.Base.CornerRadius(), 8.0, 0.01))
+    values.Assert(rr.Base.Shadow().Enabled() && slaNear(rr.Base.Shadow().Dx(), 2.0, 0.01) && slaNear(rr.Base.Shadow().Opacity(), 0.4, 0.01) && rr.Base.Locked())
+    const star = items.At(4).AsShapeItem()
+    const sstar = src.Pages().At(0).Items().At(4).AsShapeItem()
+    values.Assert(star.Shape() == ShapeKind.Path && star.Points().Size() == 10)
+    const o1 = star.Outline()
+    const o2 = sstar.Outline()
+    for i in range(0, 10, 1) {
+        values.Assert(slaNear(o1.At(i).X, o2.At(i).X, 0.01) && slaNear(o1.At(i).Y, o2.At(i).Y, 0.01))
+    }
+    values.Assert(star.Base.Fill().Kind() == FillKind.Linear && star.Base.Fill().Stops().Size() == 2 && star.Base.Fill().Stops().At(1).Color() == "swatch:Gold Spot" && slaNear(star.Base.Fill().Angle(), 0.0, 0.01))
+    const p1 = p.Pages().At(1).Items()
+    values.Assert(p1.Size() == 4)
+    const line = p1.At(1).AsShapeItem()
+    values.Assert(line.Shape() == ShapeKind.Line && line.LineReverse() && slaNear(line.Base.X(), 40.0, 0.01) && slaNear(line.Base.Y(), 500.0, 0.01) && slaNear(line.Base.W(), 100.0, 0.01) && slaNear(line.Base.H(), 30.0, 0.01))
+    values.Assert(line.Base.Stroke().ArrowEnd() == 1 && slaNear(line.Base.Stroke().Width(), 2.0, 0.01))
+    const tb = p1.At(2).AsTableItem()
+    values.Assert(tb.Rows() == 2 && tb.Cols() == 3 && tb.Cells().At(0).At(0).Story().PlainText() == "Name" && tb.Cells().At(1).At(2).Story().PlainText() == "42")
+    values.Assert(tb.Cells().At(1).At(2).Fill() == "swatch:Gold Spot" && tb.Cells().At(0).At(1).ColSpan() == 2 && tb.Cells().At(0).At(2).Covered())
+    values.Assert(slaNear(tb.Base.X(), 40.0, 0.01) && slaNear(tb.Base.Y(), 320.0, 0.01) && slaNear(tb.ColW().At(0), 60.0, 0.01))
+    const g = p1.At(3).AsGroupItem()
+    values.Assert(g.Children().Size() == 2 && slaNear(g.Children().At(1).X(), 300.0, 0.01) && slaNear(g.Children().At(1).Y(), 490.0, 0.01) && slaNear(g.Children().At(0).X(), 250.0, 0.01))
+}
+
+fn slaTestInlineImage() void {
+    const p = PublicationCreate(NoDocSettings(), 1)
+    var png = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(values.JoinPath([slaFixturesDir(), "photo.png"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        png = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetW(50.0)
+    im.Base.SetH(50.0)
+    im.Base.SetLayer(p.Layers().At(0).IdValue())
+    im.SetMedia(p.AddMedia(png, "photo.png"))
+    im.SetFit(FitMode.Fit)
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    var xml Option<String> = .None
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = NewSlaWriter(p).Write() else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        xml = .Some(strings.Copy(got))
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(strings.Contains(cells.OrEmpty(xml), "isInlineImage=\"1\""))
+    const r = NewSlaReader()
+    var q = NoPublication()
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const got = r.Read(values.OctetsOfText(cells.OrEmpty(xml))) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        q = got.Clone()
+        break
+    }
+    match failure3 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const qi = q.Pages().At(0).Items().At(0).AsImageFrame()
+    values.Assert(qi.Media() != "" && qi.Fit() == FitMode.Fit)
+    const bytes = values.ValueOr<values.Octets>(q.Media().Get(qi.Media()), values.NoOctets()).Copy()
+    values.Assert(bytes.Size() == png.Size() && values.CompareBytes(bytes, 0, png, 0, png.Size()) == 0)
+    const inf = ImageStoreGetDefault().Info(q, qi)
+    values.Assert(!inf.IsNull() && inf.Width() == 40 && inf.Height() == 20)
+}
+
+fn slaTestWriterStructure() void {
+    const src = slaBuildSample()
+    var xml Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewSlaWriter(src).Write() else fault {
+            failure = .Some(fault)
+            break
+        }
+        xml = .Some(strings.Copy(got))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const doc = xmldoc.Parse(cells.OrEmpty(xml), 0)
+    values.Assert(!doc.IsNull())
+    const root = doc.Root()
+    values.Assert(root.Name() == "SCRIBUSUTF8NEW" && cells.IsText(XmlInAttr(root, "Version"), "1.5.8"))
+    const dn = XmlInChild(root, "DOCUMENT")
+    values.Assert(cells.IsText(XmlInAttr(dn, "ANZPAGES"), "2"))
+    values.Assert(XmlInElements(dn, .Some("PAGE")).Size() == 2)
+    values.Assert(XmlInElements(dn, .Some("MASTERPAGE")).Size() == 1)
+    values.Assert(XmlInElements(dn, .Some("MASTEROBJECT")).Size() == 1)
+    values.Assert(XmlInElements(dn, .Some("LAYERS")).Size() == 2)
+    const colors = XmlInElements(dn, .Some("COLOR")).Size()
+    values.Assert(colors == src.Swatches().Size() + 1)
+    var adhoc = false
+    for c in XmlInElements(dn, .Some("COLOR")).Items() {
+        if cells.IsText(XmlInAttr(c, "NAME"), "FromPublish #336699") {
+            adhoc = true
+        }
+    }
+    values.Assert(adhoc)
+    var defaults = 0
+    for s in XmlInElements(dn, .Some("STYLE")).Items() {
+        if cells.IsText(XmlInAttr(s, "DefaultStyle"), "1") {
+            defaults += 1
+        }
+    }
+    values.Assert(defaults == 1)
+    const pages = XmlInElements(dn, .Some("PAGE"))
+    values.Assert(slaNear(values.ParseReal(cells.OrEmpty(XmlInAttr(pages.At(1), "PAGEYPOS"))), f64.From(20 + 595 + 40), 0.01))
+    var withStory = 0
+    for o in XmlInElements(dn, .Some("PAGEOBJECT")).Items() {
+        if !cells.IsText(XmlInAttr(o, "PTYPE"), "4") continue
+        const st = XmlInChild(o, "StoryText")
+        values.Assert(!st.IsNull())
+        if XmlInElements(st, .Some("ITEXT")).Size() > 0 {
+            withStory += 1
+        }
+    }
+    values.Assert(withStory == 1)
+}
+
+fn slaTestFacingMasters() void {
+    const s = NewDocSettings()
+    s.SetFacing(true)
+    const p = PublicationCreate(s, 3)
+    const m = p.Masters().At(0)
+    const r1 = NewShapeItem(ShapeKind.Rect)
+    r1.Base.SetIdValue(p.NextId())
+    r1.Base.SetX(10.0)
+    r1.Base.SetY(10.0)
+    r1.Base.SetW(20.0)
+    r1.Base.SetH(20.0)
+    r1.Base.SetLayer(p.Layers().At(0).IdValue())
+    m.Items().Add(r1.Base.Clone())
+    const l1 = NewShapeItem(ShapeKind.Ellipse)
+    l1.Base.SetIdValue(p.NextId())
+    l1.Base.SetX(50.0)
+    l1.Base.SetY(10.0)
+    l1.Base.SetW(20.0)
+    l1.Base.SetH(20.0)
+    l1.Base.SetLayer(p.Layers().At(0).IdValue())
+    m.LeftItems().Add(l1.Base.Clone())
+    var r = NoSlaReader()
+    const q = slaRoundTrip(p, &r)
+    values.Assert(q.Settings().Facing())
+    values.Assert(q.Masters().Size() == 1)
+    values.Assert(q.Masters().At(0).Items().Size() == 1 && q.Masters().At(0).LeftItems().Size() == 1)
+    values.Assert(q.Masters().At(0).LeftItems().At(0).AsShapeItem().Shape() == ShapeKind.Ellipse)
+    values.Assert(q.Pages().Size() == 3 && q.Pages().At(1).Master() == q.Masters().At(0).IdValue())
+    values.Assert(q.MasterItemsFor(1).Size() == 1 && q.MasterItemsFor(1).At(0).IsShapeItem() && q.MasterItemsFor(1).At(0).AsShapeItem().Shape() == ShapeKind.Ellipse)
+}
+
+fn slaTestDocumentOpenDispatch() void {
+    var note Option<String> = .None
+    var data = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(values.JoinPath([slaFixturesDir(), "brochure.sla"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        var result String = ""
+        const got2 = DocumentLoadBytes(data, "brochure.sla", &result) else fault {
+            failure = .Some(fault)
+            break
+        }
+        note = .Some(strings.Copy(result))
+        const p = got2.Clone()
+        values.Assert(p.Pages().Size() == 2)
+        values.Assert(strings.Contains(cells.OrEmpty(note), "render frames"))
+        const got3 = DocumentSerialize(p, FileKind.Sla) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got3.Clone()
+        var result2 String = ""
+        const got4 = DocumentLoadBytes(bytes, "copy.sla", &result2) else fault {
+            failure = .Some(fault)
+            break
+        }
+        note = .Some(strings.Copy(result2))
+        const q = got4.Clone()
+        values.Assert(q.Pages().Size() == 2)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+
+test "sla fixture document" {
+    beginTest()
+    slaTestFixtureDocument()
+    expect(testPassed())
+}
+
+test "sla fixture colors" {
+    beginTest()
+    slaTestFixtureColors()
+    expect(testPassed())
+}
+
+test "sla fixture styles" {
+    beginTest()
+    slaTestFixtureStyles()
+    expect(testPassed())
+}
+
+test "sla fixture layers-masters" {
+    beginTest()
+    slaTestFixtureLayersMasters()
+    expect(testPassed())
+}
+
+test "sla fixture text" {
+    beginTest()
+    slaTestFixtureText()
+    expect(testPassed())
+}
+
+test "sla fixture graphics" {
+    beginTest()
+    slaTestFixtureGraphics()
+    expect(testPassed())
+}
+
+test "sla fixture gzip" {
+    beginTest()
+    slaTestFixtureGzip()
+    expect(testPassed())
+}
+
+test "sla fixture legacy" {
+    beginTest()
+    slaTestFixtureLegacy()
+    expect(testPassed())
+}
+
+test "sla invalid" {
+    beginTest()
+    slaTestInvalid()
+    expect(testPassed())
+}
+
+test "sla roundtrip document" {
+    beginTest()
+    slaTestRoundTripDocument()
+    expect(testPassed())
+}
+
+test "sla roundtrip swatches-styles" {
+    beginTest()
+    slaTestRoundTripSwatchesStyles()
+    expect(testPassed())
+}
+
+test "sla roundtrip text-threading" {
+    beginTest()
+    slaTestRoundTripTextThreading()
+    expect(testPassed())
+}
+
+test "sla roundtrip graphics" {
+    beginTest()
+    slaTestRoundTripGraphics()
+    expect(testPassed())
+}
+
+test "sla roundtrip inline-image" {
+    beginTest()
+    slaTestInlineImage()
+    expect(testPassed())
+}
+
+test "sla roundtrip facing-masters" {
+    beginTest()
+    slaTestFacingMasters()
+    expect(testPassed())
+}
+
+test "sla writer structure" {
+    beginTest()
+    slaTestWriterStructure()
+    expect(testPassed())
+}
+
+test "sla document-dispatch" {
+    beginTest()
+    slaTestDocumentOpenDispatch()
+    expect(testPassed())
+}

@@ -1891,7 +1891,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
                 if !targets.Has(pseq) continue
                 const mr = self.Pub().MarginRect(0)
                 const t = self.MakeText(si, mr.X, mr.Y, mr.W, mr.H)
-                values.ValueOr<cells.List<Item>>(targets.Get(pseq), cells.NullList<Item>()).Add(t.base.Clone())
+                values.ValueOr<cells.List<Item>>(targets.Get(pseq), cells.NullList<Item>()).Add(t.Base.Clone())
             }
         }
         const table2 = self.Texts()
@@ -1982,13 +1982,13 @@ struct PubLayout implements cells.Handle<PubLayout> {
             return
         }
         const g = NewGroupItem()
-        g.base.SetIdValue(self.Pub().NextId())
-        g.base.SetLayer(self.Pub().DefaultLayer().IdValue())
-        g.base.SetFill(NewFill())
-        g.base.SetStroke(NewStroke())
+        g.Base.SetIdValue(self.Pub().NextId())
+        g.Base.SetLayer(self.Pub().DefaultLayer().IdValue())
+        g.Base.SetFill(NewFill())
+        g.Base.SetStroke(NewStroke())
         g.Children().AddAll(kids)
         g.FitChildren()
-        outItems.Add(g.base.Clone())
+        outItems.Add(g.Base.Clone())
         outSeqs.Add(groupSeq if groupSeq != 0 else kidSeqs.At(0))
     }
 
@@ -2127,7 +2127,7 @@ struct PubLayout implements cells.Handle<PubLayout> {
         var item = NoItem()
         const pxid = values.IntOfU32(values.ValueOr<u32>(fo.Get(0x4104), 0)) if fo.Has(0x4104) else 0
         if !si.IsNull() && si.ChunkType() == 0x10 && si.Rows() > 0 && si.Cols() > 0 {
-            item = self.MakeTable(si, x, y, w, h).base.Clone()
+            item = self.MakeTable(si, x, y, w, h).Base.Clone()
         } else {
             if !si.IsNull() && si.TextId() >= 0 && self.Texts().Has(values.UintOfI32(si.TextId())) && !self.UsedText().Has(values.UintOfI32(si.TextId())) {
                 const t = self.MakeText(si, x, y, w, h)
@@ -2149,11 +2149,11 @@ struct PubLayout implements cells.Handle<PubLayout> {
                 if tv.Has(0x008D) {
                     t.SetGutter(f64.From(values.ValueOr<u32>(tv.Get(0x008D), 0)) / PubLayoutEmuPt())
                 }
-                item = t.base.Clone()
+                item = t.Base.Clone()
             } else {
                 if pxid > 0 {
                     const im = NewImageFrame()
-                    im.base.SetIdValue(self.Pub().NextId())
+                    im.Base.SetIdValue(self.Pub().NextId())
                     im.SetFit(FitMode.Stretch)
                     const mid = self.MediaFor(pxid)
                     if !mid.IsNone() {
@@ -2167,9 +2167,9 @@ struct PubLayout implements cells.Handle<PubLayout> {
                         const cv = f64.From(values.ValueOr<u32>(fo.Get(0x0108), 0)) / 65536.0
                         im.SetContrast(numeric.Clamp(1.0 - 1.0 / cv if cv >= 1.0 else cv - 1.0, -1.0, 1.0))
                     }
-                    item = im.base.Clone()
+                    item = im.Base.Clone()
                 } else {
-                    item = self.MakeShape(mso, fo, complex, w, h).base.Clone()
+                    item = self.MakeShape(mso, fo, complex, w, h).Base.Clone()
                     self.SetPlacedShapes(self.PlacedShapes() + 1)
                 }
             }
@@ -2328,8 +2328,8 @@ struct PubLayout implements cells.Handle<PubLayout> {
         if mso == 2 {
             s = NewShapeItem(ShapeKind.Rect)
             const adj = f64.From(values.IntOfU32(values.ValueOr<u32>(fo.Get(0x0147), 0))) / 21600.0 if fo.Has(0x0147) else 3600.0 / 21600.0
-            s.base.SetCorner(CornerKind.Rounded)
-            s.base.SetCornerRadius(numeric.Min(w, h) * numeric.Clamp(adj, 0.0, 0.5))
+            s.Base.SetCorner(CornerKind.Rounded)
+            s.Base.SetCornerRadius(numeric.Min(w, h) * numeric.Clamp(adj, 0.0, 0.5))
             return s
         }
         const preset = PubLayoutPresetFor(mso)
@@ -2577,11 +2577,11 @@ struct PubLayout implements cells.Handle<PubLayout> {
 
     fn MakeTable(self, si PubShapeInfo, x f64, y f64, w f64, h f64) TableItem {
         const tb = NewTableItem(si.Rows(), si.Cols())
-        tb.base.SetIdValue(self.Pub().NextId())
-        tb.base.SetX(x)
-        tb.base.SetY(y)
-        tb.base.SetW(w)
-        tb.base.SetH(h)
+        tb.Base.SetIdValue(self.Pub().NextId())
+        tb.Base.SetX(x)
+        tb.Base.SetY(y)
+        tb.Base.SetW(w)
+        tb.Base.SetH(h)
         tb.Cells().Clear()
         var r = 0
         while r < si.Rows() {

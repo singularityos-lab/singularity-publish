@@ -306,7 +306,7 @@ struct OdgWriter implements cells.Handle<OdgWriter> {
 
     fn ItemBody(self, x XmlOut, it Item, master bool, pageIndex i32) void {
         const g = it.AsGroupItem()
-        if !g.IsNull() && !g.base.Effects().Any() && !g.base.Shadow().Enabled() && g.base.Rotation() == 0.0 {
+        if !g.IsNull() && !g.Base.Effects().Any() && !g.Base.Shadow().Enabled() && g.Base.Rotation() == 0.0 {
             discard x.Start("draw:g")
             for c in self.Renderer().Ordered(g.Children()).Items() {
                 self.Item(x, c, master, pageIndex)
@@ -318,16 +318,16 @@ struct OdgWriter implements cells.Handle<OdgWriter> {
         const t = it.AsTextFrame()
         if !t.IsNull() && plain && !t.Vertical() {
             const res = self.Cache().MasterStory(t.Story(), pageIndex) if master else self.Cache().Story(t.Story())
-            const fr = res.FrameResult(t.base.IdValue())
+            const fr = res.FrameResult(t.Base.IdValue())
             var chosen String = ""
-            if t.base.Name() != "" {
-                chosen = t.base.Name()
+            if t.Base.Name() != "" {
+                chosen = t.Base.Name()
             } else {
                 self.SetShapeCounter(self.ShapeCounter() + 1)
                 chosen = "Text " + format.I32(self.ShapeCounter())
             }
-            discard x.Start("draw:frame").A("draw:name", chosen).A("draw:style-name", self.GraphicStyle(t.base, true))
-            self.Place(x, t.base)
+            discard x.Start("draw:frame").A("draw:name", chosen).A("draw:style-name", self.GraphicStyle(t.Base, true))
+            self.Place(x, t.Base)
             discard x.Start("draw:text-box")
             if !fr.IsNull() && !fr.Empty() {
                 self.Story(x, self.Pub().Story(t.Story()).CopyRange(fr.First(), fr.Last()), pageIndex)
@@ -335,12 +335,12 @@ struct OdgWriter implements cells.Handle<OdgWriter> {
                 discard x.Empty("text:p")
             }
             discard x.End()
-            self.TitleDesc(x, t.base)
+            self.TitleDesc(x, t.Base)
             discard x.End()
             return
         }
         const im = it.AsImageFrame()
-        if !im.IsNull() && plain && !im.Adjusted() && im.ClipShape() == "" && !im.base.ShapeEllipse() && im.MergeField() == "" && im.Fit() != FitMode.Manual {
+        if !im.IsNull() && plain && !im.Adjusted() && im.ClipShape() == "" && !im.Base.ShapeEllipse() && im.MergeField() == "" && im.Fit() != FitMode.Manual {
             const data = ImageStoreGetDefault().BytesFor(self.Pub(), im)
             const inf = ImageStoreGetDefault().Info(self.Pub(), im)
             if !data.IsNull() && !inf.IsNull() {
@@ -353,11 +353,11 @@ struct OdgWriter implements cells.Handle<OdgWriter> {
                 const ih = f64.From(inf.Height()) * pl.Sy()
                 const cl = numeric.Max(0.0, -pl.Ox())
                 const ctop = numeric.Max(0.0, -pl.Oy())
-                const cr = numeric.Max(0.0, pl.Ox() + iw - im.base.W())
-                const cb = numeric.Max(0.0, pl.Oy() + ih - im.base.H())
+                const cr = numeric.Max(0.0, pl.Ox() + iw - im.Base.W())
+                const cb = numeric.Max(0.0, pl.Oy() + ih - im.Base.H())
                 const props = cells.NewWriterWith("<style:graphic-properties draw:fill=\"none\"")
-                if im.base.Stroke().Visible() {
-                    props.Append(" draw:stroke=\"solid\" svg:stroke-color=\"" + self.Hex(im.base.Stroke().Color()) + "\" svg:stroke-width=\"" + OdgWriterCm(im.base.Stroke().Width()) + "\"")
+                if im.Base.Stroke().Visible() {
+                    props.Append(" draw:stroke=\"solid\" svg:stroke-color=\"" + self.Hex(im.Base.Stroke().Color()) + "\" svg:stroke-width=\"" + OdgWriterCm(im.Base.Stroke().Width()) + "\"")
                 } else {
                     props.Append(" draw:stroke=\"none\"")
                 }
@@ -366,55 +366,55 @@ struct OdgWriter implements cells.Handle<OdgWriter> {
                 }
                 props.Append("/>")
                 var chosen String = ""
-                if im.base.Name() != "" {
-                    chosen = im.base.Name()
+                if im.Base.Name() != "" {
+                    chosen = im.Base.Name()
                 } else {
                     self.SetShapeCounter(self.ShapeCounter() + 1)
                     chosen = "Picture " + format.I32(self.ShapeCounter())
                 }
                 discard x.Start("draw:frame").A("draw:name", chosen).A("draw:style-name", self.AutoStyle("graphic", props.Text()))
-                self.Place(x, im.base)
+                self.Place(x, im.Base)
                 discard x.Start("draw:image").A("xlink:href", self.AddPicture(data, ext)).A("xlink:type", "simple").A("xlink:show", "embed").A("xlink:actuate", "onLoad").End()
-                self.TitleDesc(x, im.base)
+                self.TitleDesc(x, im.Base)
                 discard x.End()
                 return
             }
         }
         const s = it.AsShapeItem()
-        if !s.IsNull() && plain && !s.base.IsWordArtItem() && s.base.Fill().Kind() != FillKind.Linear && s.base.Fill().Kind() != FillKind.Radial {
-            const style = self.GraphicStyle(s.base, false)
+        if !s.IsNull() && plain && !s.Base.IsWordArtItem() && s.Base.Fill().Kind() != FillKind.Linear && s.Base.Fill().Kind() != FillKind.Radial {
+            const style = self.GraphicStyle(s.Base, false)
             const subject = s.Shape()
             match subject {
                 Rect: {
                     discard x.Start("draw:rect").A("draw:style-name", style)
-                    if s.base.Corner() == CornerKind.Rounded && s.base.CornerRadius() > 0.0 {
-                        discard x.A("draw:corner-radius", OdgWriterCm(s.base.CornerRadius()))
+                    if s.Base.Corner() == CornerKind.Rounded && s.Base.CornerRadius() > 0.0 {
+                        discard x.A("draw:corner-radius", OdgWriterCm(s.Base.CornerRadius()))
                     }
-                    self.Place(x, s.base)
-                    self.TitleDesc(x, s.base)
+                    self.Place(x, s.Base)
+                    self.TitleDesc(x, s.Base)
                     discard x.End()
                     return
                 }
                 Ellipse: {
                     discard x.Start("draw:ellipse").A("draw:style-name", style)
-                    self.Place(x, s.base)
-                    self.TitleDesc(x, s.base)
+                    self.Place(x, s.Base)
+                    self.TitleDesc(x, s.Base)
                     discard x.End()
                     return
                 }
                 Line: {
                     const pts = s.LocalPoints()
-                    const a = s.base.ToPage(pts.At(0).X, pts.At(0).Y)
-                    const b = s.base.ToPage(pts.At(1).X, pts.At(1).Y)
+                    const a = s.Base.ToPage(pts.At(0).X, pts.At(0).Y)
+                    const b = s.Base.ToPage(pts.At(1).X, pts.At(1).Y)
                     discard x.Start("draw:line").A("draw:style-name", style).A("svg:x1", OdgWriterCm(a.X)).A("svg:y1", OdgWriterCm(a.Y)).A("svg:x2", OdgWriterCm(b.X)).A("svg:y2", OdgWriterCm(b.Y))
-                    self.TitleDesc(x, s.base)
+                    self.TitleDesc(x, s.Base)
                     discard x.End()
                     return
                 }
                 _: {
                     const lp = s.LocalPoints()
-                    const vw = numeric.Max(1.0, s.base.W())
-                    const vh = numeric.Max(1.0, s.base.H())
+                    const vw = numeric.Max(1.0, s.Base.W())
+                    const vh = numeric.Max(1.0, s.Base.H())
                     const sb = cells.NewWriter()
                     for p in lp.Items() {
                         if sb.Len() > 0 {
@@ -424,9 +424,9 @@ struct OdgWriter implements cells.Handle<OdgWriter> {
                     }
                     const openPath = s.Shape() == ShapeKind.Path && !s.Closed()
                     discard x.Start("draw:polyline" if openPath else "draw:polygon").A("draw:style-name", style)
-                    self.Place(x, s.base)
+                    self.Place(x, s.Base)
                     discard x.A("svg:viewBox", "0 0 10000 10000").A("draw:points", sb.Text())
-                    self.TitleDesc(x, s.base)
+                    self.TitleDesc(x, s.Base)
                     discard x.End()
                     return
                 }

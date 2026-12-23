@@ -282,7 +282,7 @@ fn NativeFormatToXml(pubValue Publication) String {
         discard x.Start("object-styles")
         for os in pubValue.ObjectStyles().Items() {
             discard x.Start("object-style").A("name", os.Name()).A("based-on", os.BasedOn()).A("use", os.Flags()).A("para-style", os.ParaStyle())
-            NativeFormatWriteItem(x, os.Proto().base)
+            NativeFormatWriteItem(x, os.Proto().Base)
             discard x.End()
         }
         discard x.End()
@@ -875,7 +875,7 @@ fn NativeFormatReadItem(n xmldoc.Node) Item {
     const subject = n.Name()
     if subject == "text" {
         const t = NewTextFrame()
-        NativeFormatReadCommon(n, t.base)
+        NativeFormatReadCommon(n, t.Base)
         t.SetStory(XmlInIntAttr(n, "story", 0))
         t.SetColumns(XmlInIntAttr(n, "columns", 1))
         t.SetGutter(XmlInDoubleAttr(n, "gutter", 12.0))
@@ -892,11 +892,11 @@ fn NativeFormatReadItem(n xmldoc.Node) Item {
         t.SetGridStart(XmlInDoubleAttr(n, "grid-start", 0.0))
         t.SetGridStep(XmlInDoubleAttr(n, "grid-step", 12.0))
         t.SetGridColor(cells.Or(XmlInAttr(n, "grid-color"), "#99c2f2"))
-        return t.base.Clone()
+        return t.Base.Clone()
     }
     if subject == "image" {
         const im = NewImageFrame()
-        NativeFormatReadCommon(n, im.base)
+        NativeFormatReadCommon(n, im.Base)
         im.SetLink(cells.Or(XmlInAttr(n, "link"), ""))
         im.SetMedia(cells.Or(XmlInAttr(n, "media"), ""))
         im.SetFit(FitModeParse(cells.Or(XmlInAttr(n, "fit"), "fill")))
@@ -918,7 +918,7 @@ fn NativeFormatReadItem(n xmldoc.Node) Item {
         im.SetContourSource(XmlInIntAttr(n, "contour-source", 0))
         im.SetClipPath(XmlInIntAttr(n, "clip-path", 0) == 1)
         im.SetPdfPage(XmlInIntAttr(n, "pdf-page", 0))
-        return im.base.Clone()
+        return im.Base.Clone()
     }
     if subject == "shape" {
         const kind = ShapeKindParse(cells.Or(XmlInAttr(n, "shape"), "rect"))
@@ -932,11 +932,11 @@ fn NativeFormatReadItem(n xmldoc.Node) Item {
             wa.SetWarp(WarpKindParse(cells.Or(XmlInAttr(n, "warp"), "none")))
             wa.SetWarpAmount(XmlInDoubleAttr(n, "warp-amount", 0.5))
             wa.SetEvenHeight(XmlInIntAttr(n, "even-height", 0) == 1)
-            s = wa.base.Clone()
+            s = wa.Base.Clone()
         } else {
             s = NewShapeItem(kind)
         }
-        NativeFormatReadCommon(n, s.base)
+        NativeFormatReadCommon(n, s.Base)
         s.SetSides(XmlInIntAttr(n, "sides", 6))
         s.SetStarInset(XmlInDoubleAttr(n, "star-inset", 0.5))
         s.SetLineReverse(XmlInIntAttr(n, "line-reverse", 0) == 1)
@@ -952,11 +952,11 @@ fn NativeFormatReadItem(n xmldoc.Node) Item {
                 }
             }
         }
-        return s.base.Clone()
+        return s.Base.Clone()
     }
     if subject == "table" {
         const tb = NewTableItem(XmlInIntAttr(n, "rows", 1), XmlInIntAttr(n, "cols", 1))
-        NativeFormatReadCommon(n, tb.base)
+        NativeFormatReadCommon(n, tb.Base)
         tb.SetColW(NativeFormatSplitDoubles(XmlInAttr(n, "col-w")))
         tb.SetRowH(NativeFormatSplitDoubles(XmlInAttr(n, "row-h")))
         tb.SetHeaderRows(XmlInIntAttr(n, "header-rows", 1))
@@ -989,18 +989,18 @@ fn NativeFormatReadItem(n xmldoc.Node) Item {
             tb.Cells().Add(row.Clone())
         }
         NativeFormatNormalizeTable(tb)
-        return tb.base.Clone()
+        return tb.Base.Clone()
     }
     if subject == "group" {
         const g = NewGroupItem()
-        NativeFormatReadCommon(n, g.base)
+        NativeFormatReadCommon(n, g.Base)
         for cn in XmlInElements(n, .None).Items() {
             const c = NativeFormatReadItem(cn)
             if !c.IsNull() {
                 g.Children().Add(c.Clone())
             }
         }
-        return g.base.Clone()
+        return g.Base.Clone()
     }
     return NoItem()
 }
@@ -1024,13 +1024,13 @@ fn NativeFormatNormalizeTable(tb TableItem) void {
         }
     }
     while tb.ColW().Size() < cols {
-        tb.ColW().Add(tb.base.W() / f64.From(cols))
+        tb.ColW().Add(tb.Base.W() / f64.From(cols))
     }
     while tb.ColW().Size() > cols {
         discard tb.ColW().RemoveAt(tb.ColW().Size() - 1)
     }
     while tb.RowH().Size() < tb.Rows() {
-        tb.RowH().Add(tb.base.H() / f64.From(tb.Rows()))
+        tb.RowH().Add(tb.Base.H() / f64.From(tb.Rows()))
     }
     while tb.RowH().Size() > tb.Rows() {
         discard tb.RowH().RemoveAt(tb.RowH().Size() - 1)

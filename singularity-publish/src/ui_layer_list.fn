@@ -35,10 +35,17 @@ fn NewAct($run fn() void) Act { Act { cell = cells.NewCell<actData>(actData { ru
 
 fn runAct(call fn() void) void { call() }
 
+/// A row that stands for an object of the page.
+struct LayerItemRow {
+    Row sit.WidgetId
+    Item publish.Item
+}
+
 struct layerListData {
     win weakPublishWindow
     list Option<sit.ListBox>
     expanded cells.Set<i32>
+    itemRows cells.List<LayerItemRow>
     current i32
     editing i32
     dropRow Option<sit.ListBoxRow>
@@ -73,6 +80,8 @@ struct LayerList implements cells.Handle<LayerList> {
     fn Expanded(self) cells.Set<i32> { cells.Read(self.cell, fn(data layerListData) cells.Set<i32> { data.expanded.Clone() }) }
 
     fn SetExpanded(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data layerListData) void capture(value) { data.expanded = value.Clone() }) }
+
+    fn ItemRows(self) cells.List<LayerItemRow> { cells.Read(self.cell, fn(data layerListData) cells.List<LayerItemRow> { data.itemRows.Clone() }) }
 
     fn Current(self) i32 { cells.Read(self.cell, fn(data layerListData) i32 { data.current }) }
 
@@ -144,6 +153,7 @@ struct LayerList implements cells.Handle<LayerList> {
             if !(!c.IsNone()) break
             self.List().Remove(values.Must(c))
         }
+        self.ItemRows().Clear()
         self.SetDropRow(.None)
         if self.Win().Doc().IsNull() return
         if self.IndexOf(self.Current()) < 0 {
@@ -414,7 +424,7 @@ struct LayerList implements cells.Handle<LayerList> {
 
     fn AddItemRow(self, it publish.Item) void {
         const row = sit.NewListBoxRow()
-        unported("ui_layer_list:264", "call GLib.Object.set_data on Sit.ListBoxRow")
+        self.ItemRows().Add(LayerItemRow { Row = row.Id() Item = it.Clone() })
         if self.Win().Canvas().Selection().Contains(it) {
             row.AddCssClass("sx-layer-selected")
         }
@@ -434,9 +444,9 @@ struct LayerList implements cells.Handle<LayerList> {
     }
 
     fn OnRowActivated(self, row sit.ListBoxRow) void {
-        const it = unported("ui_layer_list:281", "call GLib.Object.get_data on Sit.ListBoxRow")
-        if !it.IsNull() {
-            self.Win().Canvas().SelectOnly(it)
+        for entry in self.ItemRows().Items() {
+            if !sameWidgetId(entry.Row, row.Id()) continue
+            self.Win().Canvas().SelectOnly(entry.Item)
             return
         }
         const id = values.ParseInt(cells.Or(sinty.WidgetData(row, "sx-layer"), "0")) - 1
@@ -629,6 +639,7 @@ fn layerListFields() layerListData {
         win = NoPublishWindow().Weak()
         list = .None
         expanded = cells.IntSet()
+        itemRows = cells.NewList<LayerItemRow>(fn(value LayerItemRow) LayerItemRow { LayerItemRow { Row = value.Row Item = value.Item.Clone() } }, fn(left LayerItemRow, right LayerItemRow) bool { false })
         current = -1
         editing = -1
         dropRow = .None
@@ -695,3 +706,5 @@ fn NewLayerList(win PublishWindow) LayerList {
     made.base().Append(bar)
     made
 }
+
+fn sameWidgetId(left sit.WidgetId, right sit.WidgetId) bool { left.Slot == right.Slot && left.Generation == right.Generation }

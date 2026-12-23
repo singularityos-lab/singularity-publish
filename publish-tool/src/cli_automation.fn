@@ -344,7 +344,7 @@ fn AutomationRun(args cells.List<String>, &output String) i32 {
                 const found2 = found.Clone()
                 p.Get().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($name2, $p2, $text2, $found2) {
                     const t = r.Item().AsTextFrame()
-                    if !t.IsNull() && strings.Equal(t.base.Name(), name2) {
+                    if !t.IsNull() && strings.Equal(t.Base.Name(), name2) {
                         const st = p2.Get().Story(t.Story())
                         const style = st.Paras().At(0).Style() if st.Paras().Size() > 0 else publish.StyleSheetBasic()
                         const keep = st.Paras().At(0).Runs().At(0).CloneFormat("") if st.Paras().Size() > 0 && st.Paras().At(0).Runs().Size() > 0 else publish.NewRun("")

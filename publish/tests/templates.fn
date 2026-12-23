@@ -1,0 +1,304 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+@threadlocal
+var templatesFailuresKept i32 = 0
+
+fn templatesFailures() i32 { templatesFailuresKept.With(fn(value i32) i32 { value }) }
+
+fn templatesSetFailures(fresh i32) void {
+    templatesFailuresKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+fn templatesOutDir() String {
+    var d = values.EnvironmentText("PUBLISH_TEST_OUT")
+    if d.IsNone() || cells.IsText(d, "") {
+        d = .Some(values.TemporaryDirectory())
+    }
+    discard values.MakeDirectories(cells.OrEmpty(d))
+    return cells.OrEmpty(d)
+}
+
+fn templatesExpectedPages(id String) i32 {
+    if id == "brochure" || id == "business-cards" || id == "greeting-card" || id == "postcard" return 2
+    if id == "newsletter" || id == "program" return 4
+    if id == "calendar" return 12
+    return 1
+}
+
+fn templatesFontsInstalled(p Publication) bool {
+    for f in p.UsedFonts().Items() {
+        if !PreflightSystemHasFont(f) return false
+    }
+    return true
+}
+
+fn templatesCheckNoOverset(p Publication, id String) void {
+    if !templatesFontsInstalled(p) {
+        values.PrintError(id + ": template fonts are not all installed, fitting is checked with the substitutes the user sees\n")
+    }
+    const cache = NewLayoutCache(p, -1)
+    for s in p.Stories().Values().Items() {
+        const frames = p.ThreadFrames(s.IdValue())
+        if frames.Size() == 0 continue
+        const r = p.FindItem(frames.At(0).Base.IdValue())
+        var res = NoStoryResult()
+        if !r.IsNull() && !r.Master().IsNull() {
+            var i = 0
+            while i < p.Pages().Size() {
+                res = cache.MasterStory(s.IdValue(), i)
+                if res.Overset() {
+                    values.PrintError(id + ": master story " + format.I32(s.IdValue()) + " overset on page " + format.I32(i) + " by " + format.I32(res.OversetChars()) + " characters: " + s.PlainText() + "\n")
+                    templatesSetFailures(templatesFailures() + 1)
+                }
+                i += 1
+            }
+            continue
+        }
+        res = cache.Story(s.IdValue())
+        if res.Overset() {
+            values.PrintError(id + ": story " + format.I32(s.IdValue()) + " overset by " + format.I32(res.OversetChars()) + " characters: " + cells.Substring(s.PlainText(), 0, numeric.MinInt(80, cells.Length(s.PlainText()))) + "\n")
+            templatesSetFailures(templatesFailures() + 1)
+        }
+    }
+    const pf = NewPreflight(p)
+    pf.SetFontCheck(NewFontCheck(fn(f String) bool {
+        true
+    }))
+    for issue in pf.Run().Items() {
+        if issue.Kind() == IssueKind.Overset || issue.Kind() == IssueKind.OutsideBleed {
+            const r = p.FindItem(issue.Item())
+            values.PrintError(id + ": page " + format.I32(issue.Page()) + " " + issue.Message() + " " + (r.Item().Name() + " " + values.Fixed(r.Item().X(), 0) + "," + values.Fixed(r.Item().Y(), 0) + " " + values.Fixed(r.Item().W(), 0) + "x" + values.Fixed(r.Item().H(), 0) if !r.IsNull() else "") + "\n")
+            templatesSetFailures(templatesFailures() + 1)
+        }
+    }
+}
+
+fn templatesTestCatalogue() void {
+    const list = TemplatesAll()
+    values.Assert(list.Size() == 20)
+    const ids = cells.TextSet()
+    for t in list.Items() {
+        values.Assert(t.Name() != "" && t.Description() != "" && t.Category() != "")
+        values.Assert(!ids.Has(t.IdValue()))
+        discard ids.Add(t.IdValue())
+        values.Assert(!TemplatesFind(t.IdValue()).IsNull())
+    }
+    values.Assert(TemplatesFind("missing").IsNull())
+}
+
+fn templatesTestBuildAll() void {
+    templatesSetFailures(0)
+    for t in TemplatesAll().Items() {
+        const p = TemplatesBuild(t.IdValue())
+        values.Assert(p.Pages().Size() == templatesExpectedPages(t.IdValue()))
+        values.Assert(p.Layers().Size() >= 1)
+        values.Assert(p.Masters().Size() >= 1)
+        var items = 0
+        for pg in p.Pages().Items() {
+            items = items + pg.Items().Size()
+        }
+        items = items + p.Masters().At(0).Items().Size()
+        values.Assert(items >= 5)
+        for s in p.Stories().Values().Items() {
+            for fid in s.Frames().Items() {
+                const r = p.FindItem(fid)
+                values.Assert(!r.IsNull() && r.Item().IsTextFrame() && r.Item().AsTextFrame().Story() == s.IdValue())
+            }
+        }
+        templatesCheckNoOverset(p, t.IdValue())
+    }
+    values.Assert(templatesFailures() == 0)
+}
+
+fn templatesTestMasters() void {
+    for id in cells.TextsOf(["newsletter", "program", "letterhead"]).Items() {
+        const p = TemplatesBuild(id)
+        values.Assert(p.Masters().At(0).Items().Size() > 0)
+        if p.Settings().Facing() {
+            values.Assert(p.Masters().At(0).LeftItems().Size() > 0)
+        }
+    }
+    const n = TemplatesBuild("newsletter")
+    values.Assert(n.Settings().Facing())
+    values.Assert(n.Pages().At(0).HideMaster())
+    values.Assert(!n.Pages().At(1).HideMaster())
+    var pageField = false
+    for s in n.Stories().Values().Items() {
+        if s.Fields().Contains(FieldsPage()) {
+            pageField = true
+        }
+    }
+    values.Assert(pageField)
+    var threaded = false
+    for s2 in n.Stories().Values().Items() {
+        if s2.Frames().Size() < 2 continue
+        const a = n.FindItem(s2.Frames().At(0))
+        const z = n.FindItem(s2.Frames().At(s2.Frames().Size() - 1))
+        if !a.Page().Same(z.Page()) {
+            threaded = true
+        }
+    }
+    values.Assert(threaded)
+    const b = TemplatesBlank(NewDocSettings(), 3)
+    values.Assert(b.Pages().Size() == 3)
+    values.Assert(b.Masters().At(0).Items().Size() > 0)
+}
+
+fn templatesTestSpecifics() void {
+    const cards = TemplatesBuild("business-cards")
+    values.Assert(cards.Settings().Impose() == "nup:2x5:a4")
+    values.Assert(numeric.Abs(cards.Settings().Width() - 85.0 * UnitsPtPerMm()) < 0.1)
+    values.Assert(cards.Settings().BleedTop() > 0.0)
+    const menu = TemplatesBuild("menu")
+    var leaders = false
+    for ps in menu.Styles().Paragraph().Items() {
+        for t in TabStopParse(ps.Para().Tabs()).Items() {
+            if t.Leader() == "." && t.Kind() == TabKind.Right {
+                leaders = true
+            }
+        }
+    }
+    values.Assert(leaders)
+    const prog = TemplatesBuild("program")
+    var table = false
+    for it in prog.Pages().At(2).Items().Items() {
+        if it.IsTableItem() {
+            table = true
+        }
+    }
+    values.Assert(table)
+    const cert = TemplatesBuild("certificate")
+    values.Assert(cert.Settings().Landscape())
+    const news = TemplatesBuild("newsletter")
+    var drop = false
+    for ps2 in news.Styles().Paragraph().Items() {
+        if ps2.Para().DropLines() >= 2 {
+            drop = true
+        }
+    }
+    values.Assert(drop)
+    const wrap = values.NewFlagVar(false)
+    const wrap2 = wrap.Clone()
+    news.Walk(NewItemVisitor(fn(r ItemRef) bool capture($wrap2) {
+        if r.Item().Wrap() != WrapMode.None {
+            wrap2.Set(true)
+        }
+        return true
+    }))
+    values.Assert(wrap.Get())
+    const bro = TemplatesBuild("brochure")
+    values.Assert(bro.Settings().Columns() == 3 && bro.Pages().At(0).Guides().Size() == 2)
+    const inherit = news.Styles().FindParagraph("News Lead")
+    values.Assert(!inherit.IsNull() && inherit.BasedOn() == "News Body")
+    const pf = NewParaFormat()
+    const cf = CharFormatDefaults()
+    news.Styles().ResolveParagraph("News Lead", pf, cf)
+    values.Assert(cells.IsText(cf.Font(), "DejaVu Serif") && pf.DropLines() == 3)
+}
+
+fn templatesTestRoundTrip() void {
+    for t in TemplatesAll().Items() {
+        const p = TemplatesBuild(t.IdValue())
+        var q = NoPublication()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            q = got.Clone()
+            break
+        }
+        match failure {
+            Some(e): {
+                values.PrintError(t.IdValue() + ": " + e.Message + "\n")
+                panic("not reached")
+            }
+            None: {}
+        }
+        values.Assert(q.Pages().Size() == p.Pages().Size())
+        for i in range(0, p.Pages().Size(), 1) {
+            values.Assert(q.Pages().At(i).Items().Size() == p.Pages().At(i).Items().Size())
+        }
+        values.Assert(q.Masters().At(0).Items().Size() == p.Masters().At(0).Items().Size())
+        values.Assert(q.Stories().Size() == p.Stories().Size())
+        for s in p.Stories().Values().Items() {
+            values.Assert(q.Stories().Has(s.IdValue()))
+            values.Assert(values.ValueOr<Story>(q.Stories().Get(s.IdValue()), NoStory()).PlainText() == s.PlainText())
+            values.Assert(values.ValueOr<Story>(q.Stories().Get(s.IdValue()), NoStory()).Frames().Size() == s.Frames().Size())
+        }
+        values.Assert(q.Swatches().Size() == p.Swatches().Size())
+        values.Assert(q.Styles().Paragraph().Size() == p.Styles().Paragraph().Size())
+        values.Assert(q.Settings().Impose() == p.Settings().Impose())
+    }
+}
+
+fn templatesTestRender() void {
+    const dir = templatesOutDir()
+    for t in TemplatesAll().Items() {
+        const p = TemplatesBuild(t.IdValue())
+        const ex = NewExporter(p, NoExportOptions())
+        const thumb = ex.Thumbnail(0, 640)
+        values.Assert(drawing.StatusOf(thumb.WritePng(values.JoinPath([strings.Copy(dir), "tpl-" + t.IdValue() + ".png"]))) == 0)
+        var i = 1
+        while i < p.Pages().Size() {
+            const other = ex.Thumbnail(i, 640)
+            values.Assert(drawing.StatusOf(other.WritePng(values.JoinPath([strings.Copy(dir), "tpl-" + t.IdValue() + "-" + format.I32(i + 1) + ".png"]))) == 0)
+            i += 1
+        }
+        const data = PixelBytes(thumb)
+        var nonWhite = false
+        const total = thumb.Width() * 4 * thumb.Height()
+        for i2 in range(0, total, 1) {
+            if i2 % 4 != 3 && i32.From(data.At(i2)) < 200 {
+                nonWhite = true
+                break
+            }
+        }
+        values.Assert(nonWhite)
+    }
+}
+
+
+test "templates catalogue" {
+    beginTest()
+    templatesTestCatalogue()
+    expect(testPassed())
+}
+
+test "templates build" {
+    beginTest()
+    templatesTestBuildAll()
+    expect(testPassed())
+}
+
+test "templates masters" {
+    beginTest()
+    templatesTestMasters()
+    expect(testPassed())
+}
+
+test "templates specifics" {
+    beginTest()
+    templatesTestSpecifics()
+    expect(testPassed())
+}
+
+test "templates round-trip" {
+    beginTest()
+    templatesTestRoundTrip()
+    expect(testPassed())
+}
+
+test "templates render" {
+    beginTest()
+    templatesTestRender()
+    expect(testPassed())
+}

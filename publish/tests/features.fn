@@ -1,0 +1,1509 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.platform
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct featuresFakeHostData {
+    pubValue Publication
+    page i32
+    actions cells.List<String>
+    typed cells.Writer
+    messages cells.List<String>
+}
+
+struct featuresFakeHost implements cells.Handle<featuresFakeHost> {
+    base MacroHost
+    cell cells.Cell<featuresFakeHostData>
+
+    fn Clone(self) featuresFakeHost { featuresFakeHost { base = self.Base.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other featuresFakeHost) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pub(self) Publication { cells.Read(self.cell, fn(data featuresFakeHostData) Publication { data.pubValue.Clone() }) }
+
+    fn SetPub(self, value Publication) void { self.cell.Edit(fn(&data featuresFakeHostData) void capture(value) { data.pubValue = value.Clone() }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data featuresFakeHostData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data featuresFakeHostData) void capture(value) { data.page = value }) }
+
+    fn Actions(self) cells.List<String> { cells.Read(self.cell, fn(data featuresFakeHostData) cells.List<String> { data.actions.Clone() }) }
+
+    fn SetActions(self, value cells.List<String>) void { self.cell.Edit(fn(&data featuresFakeHostData) void capture(value) { data.actions = value.Clone() }) }
+
+    fn Typed(self) cells.Writer { cells.Read(self.cell, fn(data featuresFakeHostData) cells.Writer { data.typed.Clone() }) }
+
+    fn SetTyped(self, value cells.Writer) void { self.cell.Edit(fn(&data featuresFakeHostData) void capture(value) { data.typed = value.Clone() }) }
+
+    fn Messages(self) cells.List<String> { cells.Read(self.cell, fn(data featuresFakeHostData) cells.List<String> { data.messages.Clone() }) }
+
+    fn SetMessages(self, value cells.List<String>) void { self.cell.Edit(fn(&data featuresFakeHostData) void capture(value) { data.messages = value.Clone() }) }
+
+    fn Publication(self) Publication {
+        return self.Pub()
+    }
+
+    fn RunAction(self, name String, param Option<String>) bool {
+        if name == "missing" return false
+        self.Actions().Add(name + ":" + cells.OrEmpty(param) if !param.IsNone() else strings.Copy(name))
+        if name == "add-page" {
+            discard self.Pub().AddPage(-1, "A")
+        }
+        return true
+    }
+
+    fn InsertText(self, text String) void {
+        self.Typed().Append(text)
+    }
+
+    fn GoToPage(self, index i32) void {
+        self.SetPage(index)
+    }
+
+    fn SelectItems(self, items cells.List<Item>) void {
+        self.Actions().Add("select:" + format.I32(items.Size()))
+    }
+
+    fn PageItems(self, index i32) cells.List<Item> {
+        return self.Pub().Pages().At(index).Items()
+    }
+
+    fn FormatChars(self, key String, valueValue String) void {
+        self.Actions().Add("fmt:" + key + "=" + valueValue)
+    }
+
+    fn ApplyStyle(self, name String) void {
+        self.Actions().Add("style:" + name)
+    }
+
+    fn ExportPdf(self, path String) Result<bool, values.Fault> {
+        const got = NewExporter(self.Pub(), NewExportOptions()).ExportPdf(path) else fault { return .Err(fault) }
+        .Ok(true)
+    }
+
+    fn Changed(self) void {
+
+    }
+
+    fn Message(self, text String) void {
+        self.Messages().Add(strings.Copy(text))
+    }
+}
+
+fn featuresNoFakeHost() featuresFakeHost { featuresFakeHost { base = NoMacroHost() cell = cells.NullCell<featuresFakeHostData>() } }
+
+fn featuresFakeHostFields() featuresFakeHostData {
+
+    featuresFakeHostData {
+        pubValue = NoPublication()
+        page = 0
+        actions = cells.Texts()
+        typed = cells.NewWriter()
+        messages = cells.Texts()
+    }
+}
+
+fn featuresFreshFakeHost() featuresFakeHost {
+    const cell0 = cells.NewCell(featuresFakeHostFields())
+    featuresFakeHost { base = MacroHost { cell = cells.NewCell(macroHostFields()) sort = .FakeHost(cell0.Clone()) } cell = cell0 }
+}
+
+fn featuresNewFakeHost() featuresFakeHost {
+    const made = featuresFreshFakeHost()
+    made
+}
+
+fn featuresOutdir() String {
+    const d = values.JoinPath([values.TemporaryDirectory(), "publish-features-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(d)
+    return d
+}
+
+fn featuresLorem(n i32) String {
+    const words = cells.TextsOf(["the", "quick", "brown", "fox", "jumps", "over", "lazy", "dogs", "while", "printing", "presses", "hum", "quietly", "along"])
+    const sb = cells.NewWriter()
+    for i in range(0, n, 1) {
+        if i > 0 {
+            sb.Append(" ")
+        }
+        sb.Append(words.At(i % words.Size()))
+    }
+    return sb.Text()
+}
+
+fn featuresBasePub(pages i32) Publication {
+    const s = NewDocSettings()
+    s.SetWidth(300.0)
+    s.SetHeight(300.0)
+    s.SetMargins(20.0)
+    const p = PublicationCreate(s, pages)
+    p.Styles().FindParagraph(StyleSheetBasic()).Para().SetHyphenate(0)
+    p.Styles().FindParagraph(StyleSheetBasic()).Chars().SetFont(.Some("DejaVu Sans"))
+    p.Styles().FindParagraph("Body Text").Para().SetAlign(TextAlign.Left.Value())
+    return p
+}
+
+fn featuresFill(p Publication, f TextFrame, paras i32, words i32) void {
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    for i in range(0, paras, 1) {
+        s.Paras().Add(NewParagraphWithText(featuresLorem(words), "Body Text"))
+    }
+}
+
+fn featuresRect(p Publication, x f64, y f64, w f64, h f64, fill String) ShapeItem {
+    const s = NewShapeItem(ShapeKind.Rect)
+    s.Base.SetIdValue(p.NextId())
+    s.Base.SetX(x)
+    s.Base.SetY(y)
+    s.Base.SetW(w)
+    s.Base.SetH(h)
+    s.Base.SetFill(NewFillSolid(fill))
+    s.Base.SetLayer(p.Layers().At(0).IdValue())
+    return s
+}
+
+fn featuresRender(p Publication, page i32) drawing.Picture {
+    const s = drawing.NewPicture(values.IntOfF64(p.Settings().Width()), values.IntOfF64(p.Settings().Height()))
+    const cr = s.Canvas()
+    const r = NewRenderer(p, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, page, true)
+    return s
+}
+
+fn featuresPx(s drawing.Picture, x i32, y i32) values.Octets {
+    const d = PixelBytes(s)
+    const i = y * (s.Width() * 4) + x * 4
+    return values.OctetsOfInts([i32.From(d.At(i + 2)), i32.From(d.At(i + 1)), i32.From(d.At(i)), i32.From(d.At(i + 3))])
+}
+
+fn featuresWhite(c values.Octets) bool {
+    return i32.From(c.At(0)) > 245 && i32.From(c.At(1)) > 245 && i32.From(c.At(2)) > 245
+}
+
+fn featuresCountNonWhite(s drawing.Picture, x0 i32, y0 i32, x1 i32, y1 i32) i32 {
+    var n = 0
+    for y in range(y0, y1, 1) {
+        for x in range(x0, x1, 1) {
+            if !featuresWhite(featuresPx(s, x, y)) {
+                n += 1
+            }
+        }
+    }
+    return n
+}
+
+fn featuresTestRoundtripNewFields() void {
+    const p = featuresBasePub(2)
+    const sh = featuresRect(p, 10.0, 10.0, 80.0, 60.0, ColorRefSwatch("Cyan", 100.0))
+    sh.Base.SetAltText("A blue box")
+    sh.Base.SetLink("https://example.org/a b")
+    sh.Base.SetOverprintFill(true)
+    sh.Base.Effects().SetGlow(true)
+    sh.Base.Effects().SetGlowSize(7.0)
+    sh.Base.Effects().SetSoftEdges(4.0)
+    sh.Base.Effects().SetReflection(true)
+    sh.Base.Effects().SetBevel(true)
+    sh.Base.BorderArt().SetDesign("stars")
+    sh.Base.BorderArt().SetSize(12.0)
+    sh.Base.SetWrap(WrapMode.Through)
+    sh.Base.WrapPoints().Add(NewPoint(0.0, 0.0))
+    sh.Base.WrapPoints().Add(NewPoint(1.0, 0.2))
+    sh.Base.WrapPoints().Add(NewPoint(0.5, 1.0))
+    sh.Base.Fill().SetKind(FillKind.Pattern)
+    sh.Base.Fill().SetPattern("dots-50")
+    sh.Base.Fill().SetBgColor(ColorRefSwatch("Yellow", 100.0))
+    p.Pages().At(0).Items().Add(sh.Base.Clone())
+    const wa = NewWordArtItem()
+    wa.Base.Base.SetIdValue(p.NextId())
+    wa.SetText("Hello")
+    wa.SetWarp(WarpKind.ArchUp)
+    wa.SetWarpAmount(0.7)
+    wa.Base.Base.SetX(10.0)
+    wa.Base.Base.SetY(100.0)
+    wa.Base.Base.SetW(200.0)
+    wa.Base.Base.SetH(60.0)
+    wa.Base.Base.SetFill(NewFillSolid(ColorRefSwatch("Red", 100.0)))
+    p.Pages().At(0).Items().Add(wa.Base.Base.Clone())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.SetBrightness(0.25)
+    im.SetContrast(-0.5)
+    im.SetRecolor(2)
+    im.SetClipShape("heart")
+    im.Base.SetAltDecorative(true)
+    p.Pages().At(1).Items().Add(im.Base.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 200.0, 200.0, 60.0, NoStory())
+    t.SetAutofit(1)
+    t.SetVertical(true)
+    const st = p.Story(t.Story())
+    discard st.InsertText(NewTextPos(0, 0), "Linked text", NoRun())
+    st.ApplyChars(NewTextPos(0, 0), st.EndPos(), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetLink(.Some("bookmark:Intro"))
+        r.Fmt().SetOutlineColor(.Some(ColorRefBlack()))
+        r.Fmt().SetOutlineWidth(0.8)
+        r.Fmt().SetTextShadow(1)
+        r.Fmt().SetEmboss(2)
+    }))
+    p.Bookmarks().Add(NewBookmark("Intro", 1, 30.0, 40.0))
+    p.Business().SetSetName("Main")
+    p.Business().Set("name", "Ada Lovelace")
+    p.SetColorScheme("Aqua")
+    p.SetFontScheme("Modern")
+    p.Macros().Add(NewMacroDef("Tidy", "replace \"a\" \"b\"\n"))
+    p.Merge().Fields().Add("Name")
+    p.Merge().Records().Add(cells.TextsOf(["x"]))
+    p.Merge().Filters().Add(NewMergeFilter("Name", FilterOp.Contains, "x", false))
+    p.Merge().Sorts().Add(NewMergeSort("Name", true))
+    discard p.Merge().Excluded().Add(0)
+    p.Merge().SetEmailField("Name")
+    p.Settings().SetIccProfile("/nowhere.icc")
+    p.Settings().SetIntent(0)
+    p.Settings().SetOverprintBlack(false)
+    var q = NoPublication()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        q = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const s2 = q.Pages().At(0).Items().At(0).AsShapeItem()
+    values.Assert(s2.Base.AltText() == "A blue box" && s2.Base.Link() == "https://example.org/a b" && s2.Base.OverprintFill())
+    values.Assert(s2.Base.Effects().Glow() && s2.Base.Effects().GlowSize() == 7.0 && s2.Base.Effects().SoftEdges() == 4.0 && s2.Base.Effects().Reflection() && s2.Base.Effects().Bevel())
+    values.Assert(s2.Base.BorderArt().Design() == "stars" && s2.Base.BorderArt().Size() == 12.0)
+    values.Assert(s2.Base.Wrap() == WrapMode.Through && s2.Base.WrapPoints().Size() == 3)
+    values.Assert(s2.Base.Fill().Kind() == FillKind.Pattern && s2.Base.Fill().Pattern() == "dots-50" && s2.Base.Fill().BgColor() == ColorRefSwatch("Yellow", 100.0))
+    const w2 = q.Pages().At(0).Items().At(1).AsWordArtItem()
+    values.Assert(!w2.IsNull() && w2.Text() == "Hello" && w2.Warp() == WarpKind.ArchUp && numeric.Abs(w2.WarpAmount() - 0.7) < 0.001)
+    const i2 = q.Pages().At(1).Items().At(0).AsImageFrame()
+    values.Assert(numeric.Abs(i2.Brightness() - 0.25) < 0.001 && numeric.Abs(i2.Contrast() + 0.5) < 0.001 && i2.Recolor() == 2 && i2.ClipShape() == "heart" && i2.Base.AltDecorative())
+    const t2 = q.Pages().At(0).Items().At(2).AsTextFrame()
+    values.Assert(t2.Autofit() == 1 && t2.Vertical())
+    const r2 = q.Story(t2.Story()).Paras().At(0).Runs().At(0)
+    values.Assert(cells.IsText(r2.Fmt().Link(), "bookmark:Intro") && r2.Fmt().OutlineWidth() == 0.8 && r2.Fmt().TextShadow() == 1 && r2.Fmt().Emboss() == 2)
+    values.Assert(q.Bookmarks().Size() == 1 && q.Bookmarks().At(0).Name() == "Intro" && q.Bookmarks().At(0).Page() == 1)
+    values.Assert(q.Business().Get("name") == "Ada Lovelace" && q.ColorScheme() == "Aqua" && q.FontScheme() == "Modern")
+    values.Assert(q.Macros().Size() == 1 && strings.Contains(q.Macros().At(0).Script(), "replace"))
+    values.Assert(q.Merge().Filters().Size() == 1 && q.Merge().Filters().At(0).Op() == FilterOp.Contains && q.Merge().Sorts().At(0).Descending() && q.Merge().Excluded().Has(0) && q.Merge().EmailField() == "Name")
+    values.Assert(q.Settings().IccProfile() == "/nowhere.icc" && q.Settings().Intent() == 0 && !q.Settings().OverprintBlack())
+    const c = p.Duplicate()
+    values.Assert(c.Pages().At(0).Items().At(0).AsShapeItem().Base.Effects().Glow())
+    values.Assert(c.Bookmarks().Size() == 1 && c.Macros().Size() == 1 && c.Merge().Filters().Size() == 1)
+}
+
+fn featuresTestAutofit() void {
+    const p = featuresBasePub(1)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 200.0, 80.0, NoStory())
+    featuresFill(p, t, 6, 40)
+    const cache = NewLayoutCache(p, -1)
+    values.Assert(cache.Story(t.Story()).Overset())
+    t.SetAutofit(1)
+    cache.Invalidate()
+    const r = cache.Story(t.Story())
+    values.Assert(!r.Overset())
+    values.Assert(r.Scale() < 0.9 && r.Scale() > 0.05)
+    const t2 = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 150.0, 250.0, 120.0, NoStory())
+    const st = p.Story(t2.Story())
+    discard st.InsertText(NewTextPos(0, 0), "Big", NoRun())
+    t2.SetAutofit(2)
+    const r2 = cache.Story(t2.Story())
+    values.Assert(!r2.Overset())
+    values.Assert(r2.Scale() > 2.0)
+    t2.SetAutofit(1)
+    cache.Invalidate()
+    values.Assert(cache.Story(t2.Story()).Scale() == 1.0)
+}
+
+fn featuresTestAutoflow() void {
+    const p = featuresBasePub(1)
+    const m = p.MarginRect(0)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), m.X, m.Y, m.W, m.H, NoStory())
+    featuresFill(p, t, 30, 60)
+    const added = AutoflowRun(p, t.Story(), 500)
+    values.Assert(added >= 2)
+    values.Assert(p.Pages().Size() == 1 + added)
+    const engine = NewTextEngine(p)
+    values.Assert(!engine.LayoutStory(t.Story(), -2, NoTextFrame()).Overset())
+    values.Assert(p.ThreadFrames(t.Story()).Size() == 1 + added)
+}
+
+fn featuresTestWrapThrough() void {
+    const o = NewObstacle()
+    o.SetOffset(0.0)
+    o.SetMode(WrapMode.Through)
+    const items = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    items.Add(NewPoint(0.0, 0.0))
+    items.Add(NewPoint(30.0, 0.0))
+    items.Add(NewPoint(30.0, 100.0))
+    items.Add(NewPoint(70.0, 100.0))
+    items.Add(NewPoint(70.0, 0.0))
+    items.Add(NewPoint(100.0, 0.0))
+    items.Add(NewPoint(100.0, 120.0))
+    items.Add(NewPoint(0.0, 120.0))
+    for pt in items.Items() {
+        o.Poly().Add(pt)
+    }
+    const cuts = o.Intervals(20.0, 30.0)
+    values.Assert(cuts.Size() == 2)
+    values.Assert(cuts.At(0).A() <= 0.1 && numeric.Abs(cuts.At(0).B() - 30.0) < 0.1)
+    values.Assert(numeric.Abs(cuts.At(1).A() - 70.0) < 0.1)
+    const bottom = o.Intervals(105.0, 110.0)
+    values.Assert(bottom.Size() == 1 && bottom.At(0).B() >= 99.9)
+    const p = featuresBasePub(1)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 260.0, 260.0, NoStory())
+    featuresFill(p, t, 8, 50)
+    const u = NewShapeItem(ShapeKind.Path)
+    u.Base.SetIdValue(p.NextId())
+    u.Base.SetX(20.0)
+    u.Base.SetY(20.0)
+    u.Base.SetW(260.0)
+    u.Base.SetH(150.0)
+    u.Base.SetLayer(p.Layers().At(0).IdValue())
+    const items2 = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
+    items2.Add(NewPoint(0.0, 0.0))
+    items2.Add(NewPoint(0.2, 0.0))
+    items2.Add(NewPoint(0.2, 0.9))
+    items2.Add(NewPoint(0.8, 0.9))
+    items2.Add(NewPoint(0.8, 0.0))
+    items2.Add(NewPoint(1.0, 0.0))
+    items2.Add(NewPoint(1.0, 1.0))
+    items2.Add(NewPoint(0.0, 1.0))
+    for pt2 in items2.Items() {
+        u.Points().Add(pt2)
+    }
+    u.Base.SetWrap(WrapMode.Through)
+    u.Base.SetWrapOffset(2.0)
+    p.Pages().At(0).Items().Add(u.Base.Clone())
+    const cache = NewLayoutCache(p, -1)
+    var fr = cache.Story(t.Story()).Frames().At(0)
+    var inside = 0
+    for l in fr.Lines().Items() {
+        if l.Baseline() < 120.0 && l.X() > 45.0 && l.X() < 200.0 {
+            inside += 1
+        }
+    }
+    values.Assert(inside > 0)
+    u.Base.SetWrap(WrapMode.Contour)
+    cache.Invalidate()
+    fr = cache.Story(t.Story()).Frames().At(0)
+    var inside2 = 0
+    for l2 in fr.Lines().Items() {
+        if l2.Baseline() < 120.0 && l2.X() > 45.0 && l2.X() < 200.0 {
+            inside2 += 1
+        }
+    }
+    values.Assert(inside2 == 0)
+    u.Base.SetWrap(WrapMode.Behind)
+    cache.Invalidate()
+    fr = cache.Story(t.Story()).Frames().At(0)
+    values.Assert(fr.Lines().At(0).X() < 10.0)
+    const r = NewRenderer(p, NoLayoutCache())
+    var order = r.Ordered(p.Pages().At(0).Items())
+    values.Assert(order.At(0).Same(u.Base))
+    u.Base.SetWrap(WrapMode.InFront)
+    order = r.Ordered(p.Pages().At(0).Items())
+    values.Assert(order.At(order.Size() - 1).Same(u.Base))
+}
+
+fn featuresTestWrapPoints() void {
+    const p = featuresBasePub(1)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 260.0, 260.0, NoStory())
+    featuresFill(p, t, 8, 50)
+    const s = featuresRect(p, 20.0, 20.0, 120.0, 120.0, ColorRefSwatch("Cyan", 100.0))
+    s.Base.SetWrap(WrapMode.Contour)
+    s.Base.SetWrapOffset(0.0)
+    p.Pages().At(0).Items().Add(s.Base.Clone())
+    const cache = NewLayoutCache(p, -1)
+    var fr = cache.Story(t.Story()).Frames().At(0)
+    const xFull = fr.Lines().At(1).X()
+    values.Assert(xFull > 115.0)
+    s.Base.WrapPoints().Add(NewPoint(0.0, 0.0))
+    s.Base.WrapPoints().Add(NewPoint(0.25, 0.0))
+    s.Base.WrapPoints().Add(NewPoint(0.25, 1.0))
+    s.Base.WrapPoints().Add(NewPoint(0.0, 1.0))
+    cache.Invalidate()
+    fr = cache.Story(t.Story()).Frames().At(0)
+    values.Assert(fr.Lines().At(1).X() < 60.0)
+}
+
+fn featuresTestVertical() void {
+    const p = featuresBasePub(1)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 60.0, 250.0, NoStory())
+    featuresFill(p, t, 1, 12)
+    const cache = NewLayoutCache(p, -1)
+    var fr = cache.Story(t.Story()).Frames().At(0)
+    const horiz = fr.Lines().Size()
+    t.SetVertical(true)
+    cache.Invalidate()
+    fr = cache.Story(t.Story()).Frames().At(0)
+    values.Assert(fr.Lines().Size() < horiz)
+    for l in fr.Lines().Items() {
+        values.Assert(l.X() + l.Width() <= f64.From(250 + 1))
+    }
+    const s = featuresRender(p, 0)
+    values.Assert(featuresCountNonWhite(s, 20, 20, 80, 270) > 50)
+}
+
+fn featuresTestFillsAndEffects() void {
+    const p = featuresBasePub(1)
+    const pat = featuresRect(p, 10.0, 10.0, 80.0, 80.0, ColorRefSwatch("Black", 100.0))
+    pat.Base.Fill().SetKind(FillKind.Pattern)
+    pat.Base.Fill().SetPattern("checker-large")
+    pat.Base.Fill().SetBgColor(ColorRefPaper())
+    p.Pages().At(0).Items().Add(pat.Base.Clone())
+    const tex = featuresRect(p, 110.0, 10.0, 80.0, 80.0, "")
+    tex.Base.Fill().SetKind(FillKind.Texture)
+    tex.Base.Fill().SetTexture("wood")
+    p.Pages().At(0).Items().Add(tex.Base.Clone())
+    var s = featuresRender(p, 0)
+    var dark = 0
+    var light = 0
+    for y in range(12, 88, 2) {
+        for x in range(12, 88, 2) {
+            const c = featuresPx(s, x, y)
+            if i32.From(c.At(0)) < 60 {
+                dark += 1
+            } else {
+                if i32.From(c.At(0)) > 200 {
+                    light += 1
+                }
+            }
+        }
+    }
+    values.Assert(dark > 50 && light > 50)
+    const a = featuresPx(s, 120, 20)
+    const b = featuresPx(s, 170, 70)
+    values.Assert(!featuresWhite(a) && i32.From(a.At(0)) > i32.From(a.At(2)))
+    var varies = false
+    for x in range(115, 185, 1) {
+        const c = featuresPx(s, x, 50)
+        if numeric.Abs(f64.From(i32.From(c.At(0)) - i32.From(a.At(0)))) > 12.0 {
+            varies = true
+        }
+    }
+    values.Assert(varies)
+    values.Assert(!featuresWhite(b))
+    const q = featuresBasePub(1)
+    const g = featuresRect(q, 100.0, 100.0, 60.0, 60.0, "#2050ff")
+    g.Base.Effects().SetGlow(true)
+    g.Base.Effects().SetGlowSize(10.0)
+    g.Base.Effects().SetGlowColor("#ff0000")
+    g.Base.Effects().SetGlowOpacity(1.0)
+    q.Pages().At(0).Items().Add(g.Base.Clone())
+    s = featuresRender(q, 0)
+    const halo = featuresPx(s, 95, 130)
+    values.Assert(i32.From(halo.At(0)) > i32.From(halo.At(2)) && !featuresWhite(halo))
+    values.Assert(featuresWhite(featuresPx(s, 70, 130)))
+    const r = featuresBasePub(1)
+    const refl = featuresRect(r, 100.0, 40.0, 60.0, 60.0, "#000000")
+    refl.Base.Effects().SetReflection(true)
+    refl.Base.Effects().SetReflectionSize(0.5)
+    refl.Base.Effects().SetReflectionOpacity(0.8)
+    r.Pages().At(0).Items().Add(refl.Base.Clone())
+    s = featuresRender(r, 0)
+    values.Assert(!featuresWhite(featuresPx(s, 130, 110)))
+    values.Assert(featuresWhite(featuresPx(s, 130, 170)))
+    const e = featuresBasePub(1)
+    const soft = featuresRect(e, 100.0, 100.0, 80.0, 80.0, "#000000")
+    soft.Base.Effects().SetSoftEdges(20.0)
+    e.Pages().At(0).Items().Add(soft.Base.Clone())
+    s = featuresRender(e, 0)
+    const edge = featuresPx(s, 101, 140)
+    const mid = featuresPx(s, 140, 140)
+    values.Assert(i32.From(mid.At(0)) < 30)
+    values.Assert(i32.From(edge.At(0)) > i32.From(mid.At(0)) + 60)
+    const bv = featuresBasePub(1)
+    const bev = featuresRect(bv, 100.0, 100.0, 80.0, 80.0, "#808080")
+    bev.Base.Effects().SetBevel(true)
+    bev.Base.Effects().SetBevelDepth(8.0)
+    bv.Pages().At(0).Items().Add(bev.Base.Clone())
+    s = featuresRender(bv, 0)
+    values.Assert(i32.From(featuresPx(s, 103, 103).At(0)) > i32.From(featuresPx(s, 176, 176).At(0)) + 30)
+}
+
+fn featuresTestWordartAndBorder() void {
+    const p = featuresBasePub(1)
+    const wa = NewWordArtItem()
+    wa.Base.Base.SetIdValue(p.NextId())
+    wa.Base.Base.SetLayer(p.Layers().At(0).IdValue())
+    wa.SetText("WORDART")
+    wa.SetFont("DejaVu Sans")
+    wa.Base.Base.SetX(20.0)
+    wa.Base.Base.SetY(20.0)
+    wa.Base.Base.SetW(260.0)
+    wa.Base.Base.SetH(80.0)
+    wa.Base.Base.SetFill(NewFillSolid("#ff0000"))
+    p.Pages().At(0).Items().Add(wa.Base.Base.Clone())
+    var s = featuresRender(p, 0)
+    const plain = featuresCountNonWhite(s, 20, 20, 280, 100)
+    values.Assert(plain > 2000)
+    values.Assert(featuresCountNonWhite(s, 0, 110, 300, 300) == 0)
+    wa.SetWarp(WarpKind.ArchUp)
+    wa.SetWarpAmount(1.0)
+    s = featuresRender(p, 0)
+    values.Assert(featuresCountNonWhite(s, 20, 20, 280, 100) > 500)
+    const topMid = featuresCountNonWhite(s, 120, 20, 180, 45)
+    const topSide = featuresCountNonWhite(s, 20, 20, 60, 45)
+    values.Assert(topMid > topSide)
+    values.Assert(featuresCountNonWhite(s, 0, 102, 300, 300) == 0)
+    values.Assert(featuresCountNonWhite(s, 282, 0, 300, 300) == 0)
+    const q = featuresBasePub(1)
+    const b = featuresRect(q, 40.0, 40.0, 200.0, 200.0, ColorRefNone())
+    b.Base.SetFill(NewFill())
+    b.Base.BorderArt().SetDesign("stars")
+    b.Base.BorderArt().SetSize(20.0)
+    b.Base.BorderArt().SetColor("#0000ff")
+    q.Pages().At(0).Items().Add(b.Base.Clone())
+    s = featuresRender(q, 0)
+    values.Assert(featuresCountNonWhite(s, 40, 40, 240, 60) > 200)
+    values.Assert(featuresCountNonWhite(s, 70, 70, 210, 210) == 0)
+    for id in FxRenderBorderIds().Items() {
+        b.Base.BorderArt().SetDesign(strings.Copy(id))
+        s = featuresRender(q, 0)
+        values.Assert(featuresCountNonWhite(s, 40, 40, 240, 240) > 50)
+    }
+}
+
+fn featuresTestTextEffectsAndLinks() void {
+    const p = featuresBasePub(1)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 260.0, 100.0, NoStory())
+    const st = p.Story(t.Story())
+    discard st.InsertText(NewTextPos(0, 0), "OUTLINE", NoRun())
+    st.ApplyChars(NewTextPos(0, 0), st.EndPos(), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetSize(48.0)
+        r.Fmt().SetColor(.Some(ColorRefPaper()))
+        r.Fmt().SetOutlineColor(.Some("#ff0000"))
+        r.Fmt().SetOutlineWidth(2.0)
+        r.Fmt().SetFont(.Some("DejaVu Sans"))
+    }))
+    var s = featuresRender(p, 0)
+    var red = 0
+    for y in range(20, 120, 1) {
+        for x in range(20, 280, 1) {
+            const c = featuresPx(s, x, y)
+            if i32.From(c.At(0)) > 200 && i32.From(c.At(1)) < 80 && i32.From(c.At(2)) < 80 {
+                red += 1
+            }
+        }
+    }
+    values.Assert(red > 100)
+    st.ApplyChars(NewTextPos(0, 0), st.EndPos(), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetOutlineColor(.Some(""))
+        r.Fmt().SetColor(.Some(ColorRefBlack()))
+        r.Fmt().SetTextShadow(1)
+        r.Fmt().SetGlowColor(.Some("#00ff00"))
+        r.Fmt().SetGlowSize(6.0)
+        r.Fmt().SetReflection(1)
+    }))
+    s = featuresRender(p, 0)
+    var green = 0
+    for y in range(10, 130, 1) {
+        for x in range(10, 290, 1) {
+            const c = featuresPx(s, x, y)
+            if i32.From(c.At(1)) > i32.From(c.At(0)) + 40 && i32.From(c.At(1)) > i32.From(c.At(2)) + 40 {
+                green += 1
+            }
+        }
+    }
+    values.Assert(green > 100)
+    st.ApplyChars(NewTextPos(0, 0), NewTextPos(0, 3), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetLink(.Some("https://example.org/"))
+    }))
+    p.Bookmarks().Add(NewBookmark("Top Of Page", 0, 0.0, 0.0))
+    const t2 = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 200.0, 200.0, 40.0, NoStory())
+    discard p.Story(t2.Story()).InsertText(NewTextPos(0, 0), "Back", NoRun())
+    p.Story(t2.Story()).ApplyChars(NewTextPos(0, 0), NewTextPos(0, 4), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetLink(.Some("bookmark:Top Of Page"))
+    }))
+    const box = featuresRect(p, 240.0, 200.0, 40.0, 40.0, "#000000")
+    box.Base.SetLink("mailto:someone@example.org")
+    p.Pages().At(0).Items().Add(box.Base.Clone())
+    const path = values.JoinPath([featuresOutdir(), "links.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewExporter(p, NewExportOptions()).ExportPdf(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        var data = values.NoOctets()
+        const got2 = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got2.Clone()
+        const got3 = PdfFileParse(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const f = got3.Clone()
+        const page = f.Pages().At(0)
+        const annots = f.Deref(page.Get("Annots"))
+        values.Assert(!annots.IsNull() && annots.Items().Size() >= 3)
+        var uris = 0
+        var gotos = 0
+        for a in annots.Items().Items() {
+            const ad = f.Deref(a)
+            if ad.Get("A").IsNull() {
+                if !ad.Get("Dest").IsNull() {
+                    gotos += 1
+                }
+                continue
+            }
+            const act = f.Deref(ad.Get("A"))
+            const sname = act.NameOf("S")
+            if sname == "URI" {
+                uris += 1
+            } else {
+                if sname == "GoTo" {
+                    gotos += 1
+                }
+            }
+        }
+        values.Assert(uris >= 2 && gotos >= 1)
+        const root = f.Deref(f.Trailer().Get("Root"))
+        values.Assert(!root.Get("Outlines").IsNull())
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn featuresTestImageCorrections() void {
+    const p = featuresBasePub(1)
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 40, 40)
+    const cr = surf.Canvas()
+    cr.SetSourceRgb(1.0, 0.2, 0.1)
+    cr.Paint()
+    const path = values.JoinPath([featuresOutdir(), "red.png"])
+    discard drawing.StatusOf(surf.WritePng(path))
+    var data = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetLayer(p.Layers().At(0).IdValue())
+    im.Base.SetX(50.0)
+    im.Base.SetY(50.0)
+    im.Base.SetW(100.0)
+    im.Base.SetH(100.0)
+    im.SetMedia(p.AddMedia(data, "red.png"))
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    var s = featuresRender(p, 0)
+    const c0 = featuresPx(s, 100, 100)
+    values.Assert(i32.From(c0.At(0)) > 200 && i32.From(c0.At(1)) < 100)
+    im.SetRecolor(1)
+    s = featuresRender(p, 0)
+    const c1 = featuresPx(s, 100, 100)
+    values.Assert(numeric.Abs(f64.From(i32.From(c1.At(0)) - i32.From(c1.At(1)))) < 4.0 && numeric.Abs(f64.From(i32.From(c1.At(1)) - i32.From(c1.At(2)))) < 4.0)
+    im.SetRecolor(0)
+    im.SetBrightness(0.6)
+    s = featuresRender(p, 0)
+    values.Assert(i32.From(featuresPx(s, 100, 100).At(1)) > i32.From(c0.At(1)) + 60)
+    im.SetBrightness(0.0)
+    im.SetTransparentColor("#ff3319")
+    s = featuresRender(p, 0)
+    values.Assert(featuresWhite(featuresPx(s, 100, 100)))
+    im.SetTransparentColor("")
+    im.SetClipShape("ellipse")
+    s = featuresRender(p, 0)
+    values.Assert(featuresWhite(featuresPx(s, 52, 52)))
+    values.Assert(!featuresWhite(featuresPx(s, 100, 100)))
+    const other = im.Duplicate().AsImageFrame()
+    other.Base.SetIdValue(p.NextId())
+    other.SetMedia("")
+    PictureStylesSwap(im, other)
+    values.Assert(im.Media() == "" && other.Media() != "")
+    PictureStylesApply(other, "simple-white")
+    values.Assert(other.Base.Stroke().Visible() && other.Base.Shadow().Enabled())
+    PictureStylesApply(other, "oval")
+    values.Assert(other.ClipShape() == "ellipse" && !other.Base.Stroke().Visible())
+    const g = CaptionsAdd(p, p.Pages().At(0).Items(), other, "below", "A caption")
+    values.Assert(g.Children().Size() == 2 && g.Children().At(0).Same(other.Base) && g.Children().At(1).IsTextFrame())
+    values.Assert(p.Story(g.Children().At(1).AsTextFrame().Story()).PlainText() == "A caption")
+    values.Assert(p.Pages().At(0).Items().Contains(g.Base) && !p.Pages().At(0).Items().Contains(other.Base))
+}
+
+fn featuresTestSchemesAndBlocks() void {
+    const p = featuresBasePub(1)
+    const cs = ColorSchemeFind("Aqua")
+    values.Assert(!cs.IsNull())
+    cs.Apply(p)
+    const mainSw = p.Swatch("Main")
+    values.Assert(!mainSw.IsNull() && mainSw.Rgba().ToHex() != "#000000")
+    const accent = p.Swatch("Accent 1")
+    var want = ZeroRgba()
+    discard RgbaParseHex(cs.Colors().At(1), &want)
+    const got = accent.Rgba()
+    values.Assert(numeric.Abs(got.R - want.R) < 0.15 && numeric.Abs(got.G - want.G) < 0.15 && numeric.Abs(got.B - want.B) < 0.15)
+    values.Assert(ColorSchemeBuiltins().Size() >= 40)
+    const fs = FontSchemeFind("Archival")
+    fs.Apply(p)
+    values.Assert(cells.IsText(p.Styles().FindParagraph("Heading 1").Chars().Font(), fs.HeadingFont()))
+    values.Assert(cells.IsText(p.Styles().FindParagraph(StyleSheetBasic()).Chars().Font(), fs.BodyFont()))
+    var built = 0
+    const overset = cells.Texts()
+    for b in BuildingBlocksBuiltins().Items() {
+        const g = BuildingBlocksBuild(p, b.IdValue(), 10.0, 10.0)
+        values.Assert(!g.IsNull() && g.Children().Size() > 0)
+        values.Assert(numeric.Abs(g.Base.X() - 10.0) < 0.01 && numeric.Abs(g.Base.Y() - 10.0) < 0.01)
+        p.Pages().At(0).Items().Add(g.Base.Clone())
+        const lc = NewLayoutCache(p, -1)
+        for ch in g.Children().Items() {
+            const tf = ch.AsTextFrame()
+            if tf.IsNull() continue
+            if lc.Story(tf.Story()).Overset() {
+                overset.Add(b.IdValue())
+            }
+        }
+        discard p.Pages().At(0).Items().Remove(g.Base)
+        built += 1
+    }
+    values.Assert(built >= 30)
+    if overset.Size() > 0 {
+        panic("building blocks with overset text: " + cells.Join(", ", overset.Copy()))
+    }
+    SetBuildingBlocksCalendarYear(2026)
+    SetBuildingBlocksCalendarMonth(2)
+    const cal = BuildingBlocksBuild(p, "calendar-grid", 0.0, 0.0)
+    var tb = NoTableItem()
+    for c in cal.Children().Items() {
+        if c.IsTableItem() {
+            tb = c.AsTableItem()
+        }
+    }
+    values.Assert(!tb.IsNull() && tb.Cols() == 7)
+    var days = 0
+    var r = 1
+    while r < tb.Rows() {
+        for cell in tb.Cells().At(r).Items() {
+            if !cell.Story().IsEmpty() {
+                days += 1
+            }
+        }
+        r += 1
+    }
+    values.Assert(days == 28)
+    p.Business().Set("organization", "Northwind")
+    const biz = BuildingBlocksBuild(p, "biz-contact", 0.0, 0.0)
+    p.Pages().At(0).Items().Add(biz.Base.Clone())
+    const fc = NewFieldContext(p)
+    values.Assert(fc.Resolve(FieldsBiz("organization")) == "Northwind")
+    const dir = featuresOutdir()
+    discard platform.SetEnvironment("XDG_DATA_HOME", dir, true)
+    var failure Option<values.Fault> = .None
+    while true {
+        const items = cells.Handles<Item>()
+        items.Add(biz.Base.Clone())
+        const got2 = BuildingBlocksSaveUser(p, items, "Mine") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const id = strings.Copy(got2)
+        var listed = false
+        for b2 in BuildingBlocksUserBlocks().Items() {
+            if b2.IdValue() == id && b2.Name() == "Mine" {
+                listed = true
+            }
+        }
+        values.Assert(listed)
+        const back = BuildingBlocksBuild(p, id, 50.0, 60.0)
+        values.Assert(!back.IsNull() && numeric.Abs(back.Base.X() - 50.0) < 0.01)
+        var foundField = false
+        p.Pages().At(0).Items().Add(back.Base.Clone())
+        for r2 in p.AllItems().Items() {
+            const t = r2.Item().AsTextFrame()
+            if !t.IsNull() && p.Story(t.Story()).Fields().Contains(FieldsBiz("organization")) {
+                foundField = true
+            }
+        }
+        values.Assert(foundField)
+        BuildingBlocksDeleteUser(id)
+        values.Assert(BuildingBlocksUserBlocks().Size() == 0)
+        const info = NewBusinessInfo()
+        info.SetSetName("Home")
+        info.Set("email", "me@example.org")
+        const done = BusinessSetsSave(info) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        values.Assert(BusinessSetsFind("Home").Get("email") == "me@example.org")
+        const custom = NewColorScheme("Mine", cs.Colors())
+        const done2 = ColorSchemeSaveCustom(custom) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        values.Assert(!ColorSchemeFind("Mine").IsNull() && ColorSchemeFind("Mine").Custom())
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+    const t = NewTableItem(4, 3)
+    t.Base.SetIdValue(p.NextId())
+    t.Base.SetW(150.0)
+    t.Base.SetH(80.0)
+    t.InitCells(p)
+    discard t.Cells().At(0).At(0).Story().InsertText(NewTextPos(0, 0), "Head", NoRun())
+    TableFormatsApply(p, t, "medium-1")
+    values.Assert(t.HeaderFill() == ColorSchemeSlotSpec(1, 100.0) && t.AltFill() != ColorRefNone())
+    values.Assert(cells.IsText(t.Cells().At(0).At(0).Story().Paras().At(0).Runs().At(0).Fmt().Color(), ColorRefPaper()))
+    for id in TableFormatsIds().Items() {
+        TableFormatsApply(p, t, id)
+    }
+    for sp in ShapeLibAll().Items() {
+        values.Assert(ShapeLibPoints(sp.IdValue()).Size() >= 3)
+    }
+}
+
+fn featuresTestAccessibility() void {
+    const p = featuresBasePub(1)
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.SetMedia(p.AddMedia(values.OctetsOfInts([1, 2, 3]), "x.png"))
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 10.0, 10.0, 200.0, 40.0, NoStory())
+    discard p.Story(t.Story()).InsertText(NewTextPos(0, 0), "faint text", NoRun())
+    p.Story(t.Story()).ApplyChars(NewTextPos(0, 0), p.Story(t.Story()).EndPos(), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetColor(.Some("#dddddd"))
+    }))
+    const tb = NewTableItem(2, 2)
+    tb.Base.SetIdValue(p.NextId())
+    tb.SetHeaderRows(0)
+    tb.InitCells(p)
+    p.Pages().At(0).Items().Add(tb.Base.Clone())
+    const pf = NewPreflight(p)
+    pf.SetCheckAccessibility(true)
+    pf.SetCheckPrint(false)
+    pf.SetCheckGeneral(false)
+    discard pf.Run()
+    var alt = false
+    var contrast = false
+    var title = false
+    var header = false
+    for i in pf.Issues().Items() {
+        if i.Kind() == IssueKind.AltText {
+            alt = true
+        }
+        if i.Kind() == IssueKind.Contrast {
+            contrast = true
+        }
+        if i.Kind() == IssueKind.NoTitle {
+            title = true
+        }
+        if i.Kind() == IssueKind.TableHeader {
+            header = true
+        }
+        values.Assert(i.Category() == "Accessibility")
+    }
+    values.Assert(alt && contrast && title && header)
+    im.Base.SetAltDecorative(true)
+    p.Meta().SetTitle("Flyer")
+    p.Story(t.Story()).ApplyChars(NewTextPos(0, 0), p.Story(t.Story()).EndPos(), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetColor(.Some(ColorRefBlack()))
+    }))
+    tb.SetHeaderRows(1)
+    for row in tb.Cells().Items() {
+        for c in row.Items() {
+            discard c.Story().InsertText(NewTextPos(0, 0), "x", NoRun())
+        }
+    }
+    discard pf.Run()
+    values.Assert(pf.Count(Severity.Warning) == 0 && pf.Count(Severity.Error) == 0)
+    values.Assert(AccessibilityCheckerContrast(NewRgba(0.0, 0.0, 0.0, 1.0), NewRgba(1.0, 1.0, 1.0, 1.0)) > 20.0)
+    values.Assert(AccessibilityCheckerVagueLink("click here"))
+}
+
+fn featuresTestMergeSelection() void {
+    const p = featuresBasePub(1)
+    const t = NewDataTable()
+    t.Fields().Add("Name")
+    t.Fields().Add("City")
+    t.Fields().Add("Age")
+    const rows = values.GridOf<String>(cells.TextsOf(["Ann", "Rome", "31", "Bob", "Milan", "9", "Cid", "Rome", "45", "Dan", "Turin", "22"]), 3)
+    for i in range(0, 4, 1) {
+        t.Records().Add(cells.TextsOf([rows.At(i, 0), rows.At(i, 1), rows.At(i, 2)]))
+    }
+    MergeSetSource(p, t, "csv", "")
+    const f = p.AddTextFrame(p.Pages().At(0).Items(), 10.0, 10.0, 200.0, 40.0, NoStory())
+    discard p.Story(f.Story()).InsertField(NewTextPos(0, 0), FieldsMerge("Name"))
+    p.Merge().Filters().Add(NewMergeFilter("City", FilterOp.Equals, "rome", false))
+    var sel = p.Merge().SelectedRecords()
+    values.Assert(sel.Size() == 2 && sel.At(0) == 0 && sel.At(1) == 2)
+    p.Merge().Filters().Add(NewMergeFilter("Age", FilterOp.Less, "25", true))
+    sel = p.Merge().SelectedRecords()
+    values.Assert(sel.Size() == 4)
+    p.Merge().Filters().Clear()
+    p.Merge().Sorts().Add(NewMergeSort("Age", true))
+    sel = p.Merge().SelectedRecords()
+    values.Assert(sel.At(0) == 2 && sel.At(3) == 1)
+    discard p.Merge().Excluded().Add(2)
+    sel = p.Merge().SelectedRecords()
+    values.Assert(sel.Size() == 3 && sel.At(0) == 0)
+    const outPub = MergeExpand(p, -1, -1)
+    values.Assert(outPub.Pages().Size() == 3)
+    const first = outPub.Pages().At(0).Items().At(0).AsTextFrame()
+    values.Assert(outPub.Story(first.Story()).PlainText() == "Ann")
+}
+
+fn featuresTestMacros() void {
+    const p = featuresBasePub(3)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 10.0, 10.0, 100.0, 40.0, NoStory())
+    discard p.Story(t.Story()).InsertText(NewTextPos(0, 0), "colour colour", NoRun())
+    discard p.AddTextFrame(p.Pages().At(1).Items(), 10.0, 10.0, 100.0, 40.0, NoStory())
+    const host = featuresNewFakeHost()
+    host.SetPub(p.Clone())
+    const engine = NewMacroEngine()
+    var failure Option<values.Fault> = .None
+    while true {
+        const script = "# tidy up\nreplace \"colour\" \"color\"\nrepeat 2\n  type \"ab\"\nend\nfor-each-page\n  action bold\nend\nfor-each-text-frame\n  size 14\nend\nstyle \"Body Text\"\nnew-page\nmessage done here\n"
+        const got = engine.Run(host.Base, script) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(p.Story(t.Story()).PlainText() == "color color")
+        values.Assert(host.Typed().Text() == "abab")
+        var bolds = 0
+        var selects = 0
+        var sizes = 0
+        for a in host.Actions().Items() {
+            if a == "bold" {
+                bolds += 1
+            }
+            if strings.StartsWith(a, "select:") {
+                selects += 1
+            }
+            if a == "fmt:size=14" {
+                sizes += 1
+            }
+        }
+        values.Assert(bolds == 3 && selects == 2 && sizes == 2)
+        values.Assert(host.Actions().Contains("style:Body Text") && p.Pages().Size() == 4)
+        values.Assert(host.Messages().Size() == 1 && host.Messages().At(0) == "done here")
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+    var failed = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = MacroEngineParse("repeat 2\ntype x\n") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    failed = false
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const got = MacroEngineParse("launch rockets\n") else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure3 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    failed = false
+    var failure4 Option<values.Fault> = .None
+    while true {
+        const got = engine.Run(host.Base, "action missing\n") else fault {
+            failure4 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure4 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+}
+
+fn featuresTestThesaurus() void {
+    const dir = featuresOutdir()
+    const dat = "UTF-8\nhappy|2\n(adj)|glad|cheerful|content\n(adj)|lucky|fortunate\nsad|1\n(adj)|unhappy|blue\n"
+    const happyOff = cells.Length("UTF-8\n")
+    const sadOff = cells.IndexOf(dat, "sad|", 0)
+    const idx = "UTF-8\n2\nhappy|" + format.I32(happyOff) + "\nsad|" + format.I32(sadOff) + "\n"
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(values.JoinPath([strings.Copy(dir), "th_en_US_v2.dat"]), values.OctetsOfText(dat)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = values.WriteFile(values.JoinPath([strings.Copy(dir), "th_en_US_v2.idx"]), values.OctetsOfText(idx)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    discard platform.SetEnvironment("PUBLISH_THESAURUS_PATH", dir, true)
+    values.Assert(ThesaurusLanguages().Contains("en_US"))
+    const th = ThesaurusForLanguage("en_US")
+    values.Assert(!th.IsNull())
+    const res = th.Lookup("Happy")
+    values.Assert(res.Size() == 2 && res.At(0).Part() == "adj" && res.At(0).Words().Contains("cheerful") && res.At(1).Words().Contains("fortunate"))
+    values.Assert(th.Lookup("sad").At(0).Words().At(0) == "unhappy")
+    values.Assert(th.Lookup("nothing").Size() == 0)
+}
+
+fn featuresTestTiling() void {
+    const p = featuresBasePub(1)
+    p.Settings().SetWidth(595.0)
+    p.Settings().SetHeight(842.0)
+    const o = NewExportOptions()
+    o.SetImpose(ImposeMode.Tile)
+    o.SetTileScale(2.0)
+    o.SetTileOverlap(18.0)
+    o.SetBleed(false)
+    o.SetSheetW(595.0)
+    o.SetSheetH(842.0)
+    const ex = NewExporter(p, o)
+    const sheets = ex.Sheets()
+    values.Assert(sheets.Size() == 9)
+    for sh in sheets.Items() {
+        values.Assert(sh.Tile().W > 0.0 && sh.Tile().H > 0.0)
+        values.Assert(sh.Tile().X >= 17.9 && sh.Tile().X + sh.Tile().W <= 595.0 - 17.9)
+    }
+    values.Assert(sheets.At(0).Slots().At(0).Row() == 0 && sheets.At(8).Slots().At(0).Row() == 2 && sheets.At(8).Slots().At(0).Col() == 2)
+    const path = values.JoinPath([featuresOutdir(), "tiles.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ex.ExportPdf(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got == 9)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    o.SetTileScale(0.5)
+    values.Assert(NewExporter(p, o).Sheets().Size() == 1)
+}
+
+fn featuresFakeFont(fsType u16) values.Octets {
+    const b = values.NewOctets(0)
+    b.AddAll(values.OctetsOfInts([0, 1, 0, 0, 0, 1, 0, 16, 0, 0, 0, 0]))
+    b.AddAll(values.OctetsOfText("OS/2"))
+    b.AddAll(values.OctetsOfInts([0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, 10]))
+    b.AddAll(values.OctetsOfInts([0, 3, 1, 244, 0, 5, 0, 0, i32.From(values.ByteOfU16(fsType >> 8)), i32.From(values.ByteOfI32(i32.From(fsType) & 0xFF))]))
+    return b.Clone()
+}
+
+fn featuresTestFontPackage() void {
+    values.Assert(FontPackagerLicenceOf(featuresFakeFont(0)) == FontLicence.Installable)
+    values.Assert(FontPackagerLicenceOf(featuresFakeFont(2)) == FontLicence.Restricted)
+    values.Assert(FontPackagerLicenceOf(featuresFakeFont(4)) == FontLicence.PrintPreview)
+    values.Assert(FontPackagerLicenceOf(featuresFakeFont(8)) == FontLicence.Editable)
+    values.Assert(FontPackagerLicenceOf(values.NewOctets(40)) == FontLicence.Unknown)
+    values.Assert(!FontLicence.Restricted.MayCopy())
+    values.Assert(FontLicence.Installable.MayCopy())
+    var dir Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.MakeTemporaryFolder("fontpkg-XXXXXX") else fault {
+            failure = .Some(fault)
+            break
+        }
+        dir = .Some(strings.Copy(got))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    const none = cells.Texts()
+    none.Add("No Such Family Qwxz")
+    values.Assert(FontPackagerCollect(none, cells.OrEmpty(dir)).Size() == 0)
+    const fm = 0
+    var fams = cells.NullList<String>()
+    fams = typeset.Families()
+    var family Option<String> = .None
+    for f in fams.Items() {
+        if FontPackagerFilesFor(f).Size() > 0 {
+            family = .Some(f)
+            break
+        }
+    }
+    if family.IsNone() {
+        discard values.RemoveFile(cells.OrEmpty(dir))
+        return
+    }
+    const want = cells.Texts()
+    want.Add(cells.OrEmpty(family))
+    const got = FontPackagerCollect(want, cells.OrEmpty(dir))
+    values.Assert(got.Size() > 0)
+    for pf in got.Items() {
+        const dst = values.JoinPath([cells.OrEmpty(dir), values.BaseName(pf.File())])
+        values.Assert(pf.Copied() == pf.Licence().MayCopy())
+        values.Assert(values.FileExists(dst) == pf.Copied())
+        if pf.Copied() {
+            discard values.RemoveFile(dst)
+        }
+    }
+    discard values.RemoveFile(cells.OrEmpty(dir))
+}
+
+fn featuresTestPicturePlacement() void {
+    const p = PublicationCreate(NewDocSettings(), 1)
+    const items = p.Pages().At(0).Items()
+    const a = NewImageFrame()
+    a.Base.SetX(300.0)
+    a.Base.SetY(100.0)
+    a.Base.SetW(100.0)
+    a.Base.SetH(100.0)
+    const b = NewImageFrame()
+    b.Base.SetX(50.0)
+    b.Base.SetY(102.0)
+    b.Base.SetW(100.0)
+    b.Base.SetH(100.0)
+    const full = NewImageFrame()
+    full.Base.SetX(50.0)
+    full.Base.SetY(20.0)
+    full.Base.SetW(100.0)
+    full.Base.SetH(50.0)
+    full.SetMedia("m1")
+    const c = NewImageFrame()
+    c.Base.SetX(50.0)
+    c.Base.SetY(400.0)
+    c.Base.SetW(100.0)
+    c.Base.SetH(100.0)
+    items.Add(a.Base.Clone())
+    items.Add(b.Base.Clone())
+    items.Add(full.Base.Clone())
+    items.Add(c.Base.Clone())
+    const e = PicturePlacementEmptyFrames(items)
+    values.Assert(e.Size() == 3)
+    values.Assert(e.At(0).Same(b) && e.At(1).Same(a) && e.At(2).Same(c))
+    const s0 = PicturePlacementScratchSlot(p, items, 0)
+    values.Assert(s0.X > p.Settings().Width())
+    const extra = NewImageFrame()
+    extra.Base.SetX(s0.X)
+    extra.Base.SetY(s0.Y)
+    extra.Base.SetW(s0.W)
+    extra.Base.SetH(s0.H)
+    items.Add(extra.Base.Clone())
+    const s1 = PicturePlacementScratchSlot(p, items, 0)
+    values.Assert(s1.X != s0.X || s1.Y != s0.Y)
+    const r0 = NewRect(s0.X, s0.Y, s0.W, s0.H)
+    const r1 = NewRect(s1.X, s1.Y, s1.W, s1.H)
+    values.Assert(!r0.Intersects(r1))
+}
+
+fn featuresTestMacroLanguage() void {
+    const p = featuresBasePub(2)
+    const a = p.AddTextFrame(p.Pages().At(0).Items(), 10.0, 10.0, 200.0, 60.0, NoStory())
+    p.Story(a.Story()).Paras().Clear()
+    p.Story(a.Story()).Paras().Add(NewParagraphWithText("Summer sale", StyleSheetBasic()))
+    p.Story(a.Story()).Paras().Add(NewParagraphWithText("All week", StyleSheetBasic()))
+    a.Base.SetName("Title")
+    const b = p.AddTextFrame(p.Pages().At(1).Items(), 10.0, 10.0, 200.0, 60.0, NoStory())
+    p.Story(b.Story()).Paras().Clear()
+    p.Story(b.Story()).Paras().Add(NewParagraphWithText("Footer", StyleSheetBasic()))
+    const host = featuresNewFakeHost()
+    host.SetPub(p.Clone())
+    const engine = NewMacroEngine()
+    const script = "\nset total = 0\nset words = \"\"\nfor-each-item text\n  set total = total + 1\n  if item.name == \"Title\"\n    set-item x 50\n    set-item fill \"#ff0000\"\n  elif item.y > 5\n    set-item name \"Other\"\n  else\n    message \"never\"\n  end\nend\ndefine-style \"Big Head\" font \"DejaVu Sans\" size 30 bold on align center space-after 6\nfor-each-item text\n  for-each-paragraph\n    if paragraph.number == 1 and contains(paragraph.text, \"sale\")\n      set-paragraph style \"Big Head\"\n    end\n    set words = words + upper(paragraph.text) + \";\"\n  end\nend\nset n = 0\nwhile n < 100\n  set n = n + 7\n  if n > 20\n    break\n  end\nend\nfor i from 1 to 3\n  add-shape ellipse {i * 10} 400 20 20 \"#00ff00\"\nend\npage 2\nadd-text-frame 30 30 100 40 \"Made on page {page.number} of {pages.count}\"\nmessage \"{total} frames, n={n}, shapes={count('shape')}\"\n"
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = engine.Run(host.Base, script) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    values.Assert(values.ValueOr<MacroValue>(engine.Vars().Get("total"), NoMacroValue()).ToNum() == 2.0)
+    values.Assert(a.Base.X() == 50.0 && a.Base.Fill().Color() == "#ff0000")
+    values.Assert(b.Base.Name() == "Other")
+    const bh = p.Styles().FindParagraph("Big Head")
+    values.Assert(!bh.IsNull() && bh.Chars().Size() == 30.0 && bh.Chars().Bold() == 1 && bh.Para().Align() == TextAlign.Center.Value())
+    values.Assert(p.Story(a.Story()).Paras().At(0).Style() == "Big Head")
+    values.Assert(p.Story(a.Story()).Paras().At(1).Style() != "Big Head")
+    values.Assert(values.ValueOr<MacroValue>(engine.Vars().Get("words"), NoMacroValue()).ToString() == "SUMMER SALE;ALL WEEK;FOOTER;")
+    values.Assert(values.ValueOr<MacroValue>(engine.Vars().Get("n"), NoMacroValue()).ToNum() == 21.0)
+    var shapes = 0
+    for it in p.Pages().At(0).Items().Items() {
+        if it.IsShapeItem() {
+            shapes += 1
+        }
+    }
+    values.Assert(shapes == 3)
+    var made = false
+    for it2 in p.Pages().At(1).Items().Items() {
+        const t = it2.AsTextFrame()
+        if !t.IsNull() && p.Story(t.Story()).PlainText() == "Made on page 2 of 2" {
+            made = true
+        }
+    }
+    values.Assert(made)
+    values.Assert(host.Messages().At(host.Messages().Size() - 1) == "2 frames, n=21, shapes=3")
+    var failed = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = MacroEngineParse("else\n") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    failed = false
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const got = engine.Run(host.Base, "set x = 1 / 0\n") else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure3 {
+        Some(e): {
+            failed = strings.Contains(e.Message, "zero")
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    failed = false
+    var failure4 Option<values.Fault> = .None
+    while true {
+        const got = engine.Run(host.Base, "message {nosuch}\n") else fault {
+            failure4 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure4 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    const m = NewMacroDef("Stamp", "message hi\n")
+    m.SetEvent("open")
+    p.Macros().Add(m.Clone())
+    values.Assert(MacroEngineForEvent(p, "open").Same(m))
+    values.Assert(MacroEngineForEvent(p, "save").IsNull())
+    var failure5 Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {
+            failure5 = .Some(fault)
+            break
+        }
+        const q = got.Clone()
+        values.Assert(!MacroEngineForEvent(q, "open").IsNull() && MacroEngineForEvent(q, "open").Name() == "Stamp")
+        break
+    }
+    match failure5 {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+
+test "features roundtrip" {
+    beginTest()
+    featuresTestRoundtripNewFields()
+    expect(testPassed())
+}
+
+test "features autofit" {
+    beginTest()
+    featuresTestAutofit()
+    expect(testPassed())
+}
+
+test "features autoflow" {
+    beginTest()
+    featuresTestAutoflow()
+    expect(testPassed())
+}
+
+test "features wrap-through" {
+    beginTest()
+    featuresTestWrapThrough()
+    expect(testPassed())
+}
+
+test "features wrap-points" {
+    beginTest()
+    featuresTestWrapPoints()
+    expect(testPassed())
+}
+
+test "features vertical" {
+    beginTest()
+    featuresTestVertical()
+    expect(testPassed())
+}
+
+test "features fills-effects" {
+    beginTest()
+    featuresTestFillsAndEffects()
+    expect(testPassed())
+}
+
+test "features wordart-border" {
+    beginTest()
+    featuresTestWordartAndBorder()
+    expect(testPassed())
+}
+
+test "features text-effects-links" {
+    beginTest()
+    featuresTestTextEffectsAndLinks()
+    expect(testPassed())
+}
+
+test "features image-corrections" {
+    beginTest()
+    featuresTestImageCorrections()
+    expect(testPassed())
+}
+
+test "features schemes-blocks" {
+    beginTest()
+    featuresTestSchemesAndBlocks()
+    expect(testPassed())
+}
+
+test "features accessibility" {
+    beginTest()
+    featuresTestAccessibility()
+    expect(testPassed())
+}
+
+test "features merge-selection" {
+    beginTest()
+    featuresTestMergeSelection()
+    expect(testPassed())
+}
+
+test "features macros" {
+    beginTest()
+    featuresTestMacros()
+    expect(testPassed())
+}
+
+test "features macro-language" {
+    beginTest()
+    featuresTestMacroLanguage()
+    expect(testPassed())
+}
+
+test "features thesaurus" {
+    beginTest()
+    featuresTestThesaurus()
+    expect(testPassed())
+}
+
+test "features tiling" {
+    beginTest()
+    featuresTestTiling()
+    expect(testPassed())
+}
+
+test "features font-package" {
+    beginTest()
+    featuresTestFontPackage()
+    expect(testPassed())
+}
+
+test "features picture-placement" {
+    beginTest()
+    featuresTestPicturePlacement()
+    expect(testPassed())
+}

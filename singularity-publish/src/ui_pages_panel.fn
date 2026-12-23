@@ -9,6 +9,7 @@ import sinty.jsondoc
 import sinty.numeric
 import sinty.values
 import sit
+import std.format
 import std.text as strings
 
 struct pagesPanelData {
@@ -111,7 +112,7 @@ struct PagesPanel implements cells.Handle<PagesPanel> {
             r.DrawPage(cr, page, true)
         }
         const pb = publish.ExporterSurfaceToPixbuf(surf, false)
-        return unported("ui_pages_panel:82", "function Singularity.Imaging.texture_from_pixbuf")
+        return pb.Surface().Texture().AsPaintable()
     }
 
     fn Load(self) void {
@@ -186,13 +187,14 @@ struct PagesPanel implements cells.Handle<PagesPanel> {
         const drag = sit.NewDragSource()
         drag.SetActions(sit.DragActionMove())
         discard drag.OnPrepare(fn(x f64, y f64) Option<sit.ContentProvider> capture(p) {
-            .Some(sit.NewContentProviderForValue(p))
+            .Some(sit.NewContentProviderForValue(pageValue(p)))
         })
         b.AddController(drag)
-        const drop = sit.NewDropTarget(jsondoc.ValueKind.Int, sit.DragActionMove())
+        const drop = sit.NewDropTarget(pageValueKind(), sit.DragActionMove())
         const owner3 = self.Clone()
         discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture(p, $owner3) {
-            const from = unported("ui_pages_panel:150", "call GLib.Value.get_int on #sit.ContentValue")
+            if !val.Holds(pageValueKind()) return false
+            const from = values.ParseInt(val.Text)
             if from != p {
                 owner3.Win().MovePage(from, p)
             }
@@ -455,7 +457,7 @@ fn pagesPanelFields() pagesPanelData {
 }
 
 fn freshPagesPanel() PagesPanel {
-    const base = unported("src_ui_pages_panel.vala", "base widget Singularity.Widgets.AppSidebar")
+    const base = sinty.NewAppSidebar(208)
     PagesPanel { native = .Some(base) cell = cells.NewCell(pagesPanelFields()) }
 }
 
@@ -463,7 +465,6 @@ fn NewPagesPanel(win PublishWindow) PagesPanel {
     const made = freshPagesPanel()
     made.base().Root.SetOrientation(sit.Orientation.Vertical)
     made.base().Root.SetSpacing(0)
-    unported("ui_pages_panel:18", "assignment to Singularity.Widgets.AppSidebar.sidebar_width")
     made.SetWin(win.Clone())
     made.SetSwitcher(sinty.NewBubbleSwitcher())
     made.Switcher().AddOption("pages", i18n.TrIn("singularity-publish", "Pages"))
@@ -504,5 +505,15 @@ fn PagesPanelClear(b sit.Box) void {
         c = b.GetFirstChild()
         if !(!c.IsNone()) break
         b.Remove(values.Must(c))
+    }
+}
+
+fn pageValueKind() String { "PublishPage" }
+
+/// The number of a page as a value to drag.
+fn pageValue(page i32) sit.ContentValue {
+    sit.ContentValue {
+        Type = pageValueKind() Text = format.I32(page) Uris = "" Color = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        Image = .None Handle = 0
     }
 }

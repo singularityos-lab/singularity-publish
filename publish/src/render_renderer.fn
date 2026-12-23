@@ -172,14 +172,14 @@ struct LayoutCache implements cells.Handle<LayoutCache> {
             }
         }
         frames.Sort(fn(a TextFrame, b TextFrame) i32 {
-            if numeric.Abs(a.base.Y() - b.base.Y()) > 1.0 {
-                return -1 if a.base.Y() < b.base.Y() else 1
+            if numeric.Abs(a.Base.Y() - b.Base.Y()) > 1.0 {
+                return -1 if a.Base.Y() < b.Base.Y() else 1
             }
-            return -1 if a.base.X() < b.base.X() else (1 if a.base.X() > b.base.X() else 0)
+            return -1 if a.Base.X() < b.Base.X() else (1 if a.Base.X() > b.Base.X() else 0)
         })
         for t in frames.Items() {
             const res = self.Story(t.Story())
-            const fr = res.FrameResult(t.base.IdValue())
+            const fr = res.FrameResult(t.Base.IdValue())
             if fr.IsNull() continue
             const st = self.Pub().Story(t.Story())
             for l in fr.Lines().Items() {
@@ -294,7 +294,7 @@ struct LayoutCache implements cells.Handle<LayoutCache> {
 
     fn Frame(self, f TextFrame, masterInstance bool, pageIndex i32) FrameResult {
         const res = self.MasterStory(f.Story(), pageIndex) if masterInstance else self.Story(f.Story())
-        return res.FrameResult(f.base.IdValue())
+        return res.FrameResult(f.Base.IdValue())
     }
 
     fn Cell(self, s Story, w f64, h f64, pageIndex i32) FrameResult {
@@ -408,7 +408,7 @@ methods glyphSinkSort {
 
     fn asXpsGlyphSink(self, node GlyphSink) XpsGlyphSink {
         match self {
-            XpsGlyphSink(held): XpsGlyphSink { base = node.Clone() cell = held.Clone() }
+            XpsGlyphSink(held): XpsGlyphSink { Base = node.Clone() cell = held.Clone() }
             _: NoXpsGlyphSink()
         }
     }
@@ -457,10 +457,10 @@ struct solidOutputData {
 }
 
 struct SolidOutput implements cells.Handle<SolidOutput> {
-    base ColorOutput
+    Base ColorOutput
     cell cells.Cell<solidOutputData>
 
-    fn Clone(self) SolidOutput { SolidOutput { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) SolidOutput { SolidOutput { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other SolidOutput) bool { self.cell.Same(other.cell) }
 
@@ -482,7 +482,7 @@ struct SolidOutput implements cells.Handle<SolidOutput> {
     }
 }
 
-fn NoSolidOutput() SolidOutput { SolidOutput { base = NoColorOutput() cell = cells.NullCell<solidOutputData>() } }
+fn NoSolidOutput() SolidOutput { SolidOutput { Base = NoColorOutput() cell = cells.NullCell<solidOutputData>() } }
 
 fn solidOutputFields() solidOutputData {
 
@@ -493,7 +493,7 @@ fn solidOutputFields() solidOutputData {
 
 fn freshSolidOutput() SolidOutput {
     const cell0 = cells.NewCell(solidOutputFields())
-    SolidOutput { base = ColorOutput { cell = cells.NewCell(colorOutputFields()) sort = .SolidOutput(cell0.Clone()) } cell = cell0 }
+    SolidOutput { Base = ColorOutput { cell = cells.NewCell(colorOutputFields()) sort = .SolidOutput(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewSolidOutput() SolidOutput {
@@ -896,7 +896,7 @@ struct Renderer implements cells.Handle<Renderer> {
             const solid = NewSolidOutput()
             const c = self.Pub().Resolve(sh.Color())
             solid.SetColor(NewRgba(c.R, c.G, c.B, sh.Opacity()))
-            self.Pub().SetOutput(solid.base.Clone())
+            self.Pub().SetOutput(solid.Base.Clone())
             const savedMarks = self.Opts().OversetMarks()
             self.Opts().SetOversetMarks(false)
             cr.Save()
@@ -1082,7 +1082,7 @@ struct Renderer implements cells.Handle<Renderer> {
         match subject {
             Group: {
                 const g = it.AsGroupItem()
-                cr.Translate(-g.base.X(), -g.base.Y())
+                cr.Translate(-g.Base.X(), -g.Base.Y())
                 for c in self.Ordered(g.Children()).Items() {
                     if self.ItemVisible(c) {
                         self.DrawItem(cr, c, master, pageIndex)
@@ -1121,31 +1121,31 @@ struct Renderer implements cells.Handle<Renderer> {
     }
 
     fn DrawShape(self, cr sit.Canvas, s ShapeItem) void {
-        self.Overprint(s.base.OverprintFill())
-        if s.base.IsWordArtItem() {
-            if s.base.Fill().Visible() {
-                self.ShapePath(cr, s.base)
-                self.ApplyFill(cr, s.base.Fill(), s.base.W(), s.base.H())
+        self.Overprint(s.Base.OverprintFill())
+        if s.Base.IsWordArtItem() {
+            if s.Base.Fill().Visible() {
+                self.ShapePath(cr, s.Base)
+                self.ApplyFill(cr, s.Base.Fill(), s.Base.W(), s.Base.H())
                 cr.Fill()
             }
-            self.Overprint(s.base.OverprintStroke())
-            if s.base.Stroke().Visible() {
-                self.ShapePath(cr, s.base)
-                self.ApplyStroke(cr, s.base.Stroke())
+            self.Overprint(s.Base.OverprintStroke())
+            if s.Base.Stroke().Visible() {
+                self.ShapePath(cr, s.Base)
+                self.ApplyStroke(cr, s.Base.Stroke())
                 cr.SetLineJoin(sit.LineJoin.Round)
                 cr.Stroke()
             }
             return
         }
-        if s.Shape() != ShapeKind.Line && s.base.Fill().Visible() {
-            self.ShapePath(cr, s.base)
-            self.ApplyFill(cr, s.base.Fill(), s.base.W(), s.base.H())
+        if s.Shape() != ShapeKind.Line && s.Base.Fill().Visible() {
+            self.ShapePath(cr, s.Base)
+            self.ApplyFill(cr, s.Base.Fill(), s.Base.W(), s.Base.H())
             cr.Fill()
         }
-        self.Overprint(s.base.OverprintStroke())
-        if s.base.Stroke().Visible() {
-            self.ShapePath(cr, s.base)
-            self.ApplyStroke(cr, s.base.Stroke())
+        self.Overprint(s.Base.OverprintStroke())
+        if s.Base.Stroke().Visible() {
+            self.ShapePath(cr, s.Base)
+            self.ApplyStroke(cr, s.Base.Stroke())
             cr.Stroke()
             if s.Shape() == ShapeKind.Line {
                 self.DrawArrows(cr, s)
@@ -1156,14 +1156,14 @@ struct Renderer implements cells.Handle<Renderer> {
     fn DrawArrows(self, cr sit.Canvas, s ShapeItem) void {
         const pts = s.LocalPoints()
         if pts.Size() < 2 return
-        const size = numeric.Max(6.0, s.base.Stroke().Width() * 4.0)
-        self.SetColor(cr, s.base.Stroke().Color(), 1.0)
+        const size = numeric.Max(6.0, s.Base.Stroke().Width() * 4.0)
+        self.SetColor(cr, s.Base.Stroke().Color(), 1.0)
         cr.SetSolid()
-        if s.base.Stroke().ArrowEnd() > 0 {
-            RendererArrowHead(cr, pts.At(0), pts.At(1), size, s.base.Stroke().ArrowEnd())
+        if s.Base.Stroke().ArrowEnd() > 0 {
+            RendererArrowHead(cr, pts.At(0), pts.At(1), size, s.Base.Stroke().ArrowEnd())
         }
-        if s.base.Stroke().ArrowStart() > 0 {
-            RendererArrowHead(cr, pts.At(1), pts.At(0), size, s.base.Stroke().ArrowStart())
+        if s.Base.Stroke().ArrowStart() > 0 {
+            RendererArrowHead(cr, pts.At(1), pts.At(0), size, s.Base.Stroke().ArrowStart())
         }
     }
 
@@ -1186,12 +1186,12 @@ struct Renderer implements cells.Handle<Renderer> {
     }
 
     fn DrawImage(self, cr sit.Canvas, f ImageFrame, decorations bool) void {
-        self.DrawFrameBox(cr, f.base)
+        self.DrawFrameBox(cr, f.Base)
         const src = self.MergeSource(f)
         const inf = ImageStoreGetDefault().Info(self.Pub(), src)
         if !inf.IsNull() && !inf.Surface().IsNull() {
             cr.Save()
-            self.ShapePath(cr, f.base)
+            self.ShapePath(cr, f.Base)
             cr.Clip()
             const pl = ImageStorePlace(src, inf)
             cr.Translate(pl.Ox(), pl.Oy())
@@ -1202,7 +1202,7 @@ struct Renderer implements cells.Handle<Renderer> {
                     cr.Scale(inf.Dpi() / 72.0, inf.Dpi() / 72.0)
                     art.Render(cr, src.PdfPage())
                     cr.Restore()
-                    self.DrawFrameStroke(cr, f.base)
+                    self.DrawFrameStroke(cr, f.Base)
                     return
                 }
             }
@@ -1234,16 +1234,16 @@ struct Renderer implements cells.Handle<Renderer> {
                 const missing = f.HasImage()
                 cr.SetSourceRgba(0.85 if missing else 0.55, 0.25 if missing else 0.55, 0.2 if missing else 0.6, 0.6)
                 cr.SetLineWidth(0.75)
-                cr.Rectangle(0.0, 0.0, f.base.W(), f.base.H())
+                cr.Rectangle(0.0, 0.0, f.Base.W(), f.Base.H())
                 cr.MoveTo(0.0, 0.0)
-                cr.LineTo(f.base.W(), f.base.H())
-                cr.MoveTo(f.base.W(), 0.0)
-                cr.LineTo(0.0, f.base.H())
+                cr.LineTo(f.Base.W(), f.Base.H())
+                cr.MoveTo(f.Base.W(), 0.0)
+                cr.LineTo(0.0, f.Base.H())
                 cr.Stroke()
                 cr.Restore()
             }
         }
-        self.DrawFrameStroke(cr, f.base)
+        self.DrawFrameStroke(cr, f.Base)
     }
 
     fn MergeSource(self, f ImageFrame) ImageFrame {
@@ -1312,12 +1312,12 @@ struct Renderer implements cells.Handle<Renderer> {
     }
 
     fn DrawTextFrame(self, cr sit.Canvas, t TextFrame, master bool, pageIndex i32, decorations bool) void {
-        self.DrawFrameBox(cr, t.base)
+        self.DrawFrameBox(cr, t.Base)
         const fr = self.Cache().Frame(t, master, pageIndex)
-        self.Overprint(t.base.OverprintFill())
+        self.Overprint(t.Base.OverprintFill())
         if !fr.IsNull() {
             cr.Save()
-            RendererTextSpace(cr, t.base)
+            RendererTextSpace(cr, t.Base)
             if self.Opts().Tagged() {
                 self.DrawTagged(cr, t, fr)
             } else {
@@ -1326,28 +1326,28 @@ struct Renderer implements cells.Handle<Renderer> {
             }
             cr.Restore()
         }
-        self.DrawFrameStroke(cr, t.base)
+        self.DrawFrameStroke(cr, t.Base)
         if !self.Opts().Print() && decorations {
             const res = self.Cache().MasterStory(t.Story(), pageIndex) if master else self.Cache().Story(t.Story())
             const frames = res.Frames()
             const last = frames.Size() > 0 && frames.At(frames.Size() - 1).Frame().Same(t)
-            if self.Opts().OversetMarks() && last && res.Overset() && (self.Opts().Selected().IsNull() || !self.Opts().Selected().Has(t.base.IdValue())) {
-                RendererDrawOversetMark(cr, t.base)
+            if self.Opts().OversetMarks() && last && res.Overset() && (self.Opts().Selected().IsNull() || !self.Opts().Selected().Has(t.Base.IdValue())) {
+                RendererDrawOversetMark(cr, t.Base)
             }
             if self.Opts().FrameEdges() {
                 cr.Save()
                 cr.SetSourceRgba(0.3, 0.5, 0.9, 0.55)
                 cr.SetLineWidth(0.5)
                 drawing.SetDash(cr, cells.RealsOf([2.0, 2.0]), 0.0)
-                cr.Rectangle(0.0, 0.0, t.base.W(), t.base.H())
+                cr.Rectangle(0.0, 0.0, t.Base.W(), t.Base.H())
                 cr.Stroke()
                 if t.Columns() > 1 {
-                    const iw = t.base.W() - t.InsetLeft() - t.InsetRight()
+                    const iw = t.Base.W() - t.InsetLeft() - t.InsetRight()
                     const cw = (iw - t.Gutter() * f64.From(t.Columns() - 1)) / f64.From(t.Columns())
                     var i = 1
                     while i < t.Columns() {
                         const x = t.InsetLeft() + f64.From(i) * cw + f64.From(i - 1) * t.Gutter()
-                        cr.Rectangle(x, t.InsetTop(), t.Gutter(), t.base.H() - t.InsetTop() - t.InsetBottom())
+                        cr.Rectangle(x, t.InsetTop(), t.Gutter(), t.Base.H() - t.InsetTop() - t.InsetBottom())
                         cr.Stroke()
                         i += 1
                     }
@@ -1494,7 +1494,7 @@ struct Renderer implements cells.Handle<Renderer> {
     }
 
     fn DrawTable(self, cr sit.Canvas, t TableItem, pageIndex i32) void {
-        self.DrawFrameBox(cr, t.base)
+        self.DrawFrameBox(cr, t.Base)
         var m = NoTableItem()
         var overset = false
         const rows = TableFlowRowsFor(self.Pub(), t, &m, &overset)
@@ -1502,7 +1502,7 @@ struct Renderer implements cells.Handle<Renderer> {
         for v in m.ColW().Items() {
             tw += v
         }
-        const sx = t.base.W() / tw if !t.Same(m) && tw > 0.0 else 1.0
+        const sx = t.Base.W() / tw if !t.Same(m) && tw > 0.0 else 1.0
         const cwList = cells.Reals()
         for v2 in m.ColW().Items() {
             cwList.Add(v2 * sx)
@@ -1598,9 +1598,9 @@ struct Renderer implements cells.Handle<Renderer> {
                         cr.Save()
                         cr.Translate(x, ry)
                         const dummy = NewShapeItem(ShapeKind.Rect)
-                        dummy.base.SetW(cw)
-                        dummy.base.SetH(ch)
-                        RendererDrawOversetMark(cr, dummy.base)
+                        dummy.Base.SetW(cw)
+                        dummy.Base.SetH(ch)
+                        RendererDrawOversetMark(cr, dummy.Base)
                         cr.Restore()
                     }
                     if self.Opts().Tagged() {
@@ -1647,11 +1647,11 @@ struct Renderer implements cells.Handle<Renderer> {
         }
         if overset && !self.Opts().Print() && self.Opts().OversetMarks() && t.Flows() {
             const dummy = NewShapeItem(ShapeKind.Rect)
-            dummy.base.SetW(t.base.W())
-            dummy.base.SetH(numeric.Max(t.base.H(), totalH))
-            RendererDrawOversetMark(cr, dummy.base)
+            dummy.Base.SetW(t.Base.W())
+            dummy.Base.SetH(numeric.Max(t.Base.H(), totalH))
+            RendererDrawOversetMark(cr, dummy.Base)
         }
-        self.DrawFrameStroke(cr, t.base)
+        self.DrawFrameStroke(cr, t.Base)
     }
 }
 
@@ -1686,14 +1686,14 @@ fn RendererSetRgba(cr sit.Canvas, c Rgba, alpha f64) void {
 fn RendererTextSpace(cr sit.Canvas, it Item) void {
     const t = it.AsTextFrame()
     if !t.IsNull() && t.Vertical() {
-        cr.Translate(t.base.W(), 0.0)
+        cr.Translate(t.Base.W(), 0.0)
         cr.Rotate(numeric.Pi() / 2.0)
     }
 }
 
 fn RendererToTextSpace(it Item, local Point) Point {
     const t = it.AsTextFrame()
-    if !t.IsNull() && t.Vertical() return NewPoint(local.Y, t.base.W() - local.X)
+    if !t.IsNull() && t.Vertical() return NewPoint(local.Y, t.Base.W() - local.X)
     return local
 }
 

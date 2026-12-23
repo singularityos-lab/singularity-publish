@@ -513,7 +513,7 @@ struct StoryResult implements cells.Handle<StoryResult> {
 
     fn FrameResult(self, frameId i32) FrameResult {
         for f in self.Frames().Items() {
-            if !f.Frame().IsNull() && f.Frame().base.IdValue() == frameId return f.Clone()
+            if !f.Frame().IsNull() && f.Frame().Base.IdValue() == frameId return f.Clone()
         }
         return NoFrameResult()
     }
@@ -1126,13 +1126,13 @@ struct TextEngine implements cells.Handle<TextEngine> {
         const list = cells.Handles<ColumnBox>()
         var ix = f.InsetLeft()
         var iy = f.InsetTop()
-        var iw = f.base.W() - f.InsetLeft() - f.InsetRight()
-        var ih = f.base.H() - f.InsetTop() - f.InsetBottom()
+        var iw = f.Base.W() - f.InsetLeft() - f.InsetRight()
+        var ih = f.Base.H() - f.InsetTop() - f.InsetBottom()
         if f.Vertical() {
             ix = f.InsetTop()
             iy = f.InsetRight()
-            iw = f.base.H() - f.InsetTop() - f.InsetBottom()
-            ih = f.base.W() - f.InsetLeft() - f.InsetRight()
+            iw = f.Base.H() - f.InsetTop() - f.InsetBottom()
+            ih = f.Base.W() - f.InsetLeft() - f.InsetRight()
         }
         if f.AutoHeight() {
             ih = 100000.0
@@ -1151,7 +1151,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
     }
 
     fn PageOfFrame(self, f TextFrame) i32 {
-        const r = self.Pub().FindItem(f.base.IdValue())
+        const r = self.Pub().FindItem(f.Base.IdValue())
         if r.IsNull() || r.Page().IsNull() return -1
         return self.Pub().Pages().IndexOf(r.Page())
     }
@@ -1164,7 +1164,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
             items.AddAll(self.Pub().MasterItemsFor(pageIndex))
             items.AddAll(self.Pub().Pages().At(pageIndex).Items())
         } else {
-            const r = self.Pub().FindItem(f.base.IdValue())
+            const r = self.Pub().FindItem(f.Base.IdValue())
             if !r.IsNull() && !r.Master().IsNull() {
                 items.AddAll(r.List())
             }
@@ -1176,11 +1176,11 @@ struct TextEngine implements cells.Handle<TextEngine> {
     }
 
     fn CollectObstacles(self, it Item, f TextFrame, list cells.List<Obstacle>) void {
-        if it.IdValue() == f.base.IdValue() || it.Hidden() return
+        if it.IdValue() == f.Base.IdValue() || it.Hidden() return
         const layer = self.Pub().Layer(it.Layer())
         if !layer.IsNull() && !layer.Visible() return
         const g = it.AsGroupItem()
-        if !g.IsNull() && !g.base.Wrap().Wraps() {
+        if !g.IsNull() && !g.Base.Wrap().Wraps() {
             for c in g.Children().Items() {
                 self.CollectObstacles(c, f, list)
             }
@@ -1197,7 +1197,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
         } else {
             if it.Wrap() == WrapMode.Contour || it.Wrap() == WrapMode.Through {
                 const im = it.AsImageFrame()
-                if !im.IsNull() && !self.AlphaRows().IsNull() && im.base.Rotation() == 0.0 && f.base.Rotation() == 0.0 && it.Wrap() == WrapMode.Contour {
+                if !im.IsNull() && !self.AlphaRows().IsNull() && im.Base.Rotation() == 0.0 && f.Base.Rotation() == 0.0 && it.Wrap() == WrapMode.Contour {
                     var y0 = 0.0
                     var step = 0.0
                     const rows = self.AlphaRows().Call(im, &y0, &step)
@@ -1207,10 +1207,10 @@ struct TextEngine implements cells.Handle<TextEngine> {
                             if values.IsGap(v) {
                                 o.Rows().Add(0.0)
                             } else {
-                                o.Rows().Add(v - f.base.X())
+                                o.Rows().Add(v - f.Base.X())
                             }
                         }
-                        o.SetRowY0(y0 - f.base.Y())
+                        o.SetRowY0(y0 - f.Base.Y())
                         o.SetRowStep(step)
                     }
                 }
@@ -1224,7 +1224,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
             }
         }
         for p in pts.Items() {
-            o.Poly().Add(f.base.ToLocal(p.X, p.Y))
+            o.Poly().Add(f.Base.ToLocal(p.X, p.Y))
         }
         list.Add(o.Clone())
     }
@@ -1327,16 +1327,16 @@ struct TextEngine implements cells.Handle<TextEngine> {
             }
             return f.GridStart() + kk * f.GridStep()
         }
-        if f.base.Rotation() != 0.0 return baseline
+        if f.Base.Rotation() != 0.0 return baseline
         const step = self.Pub().Settings().BaselineStep()
         if step < 1.0 return baseline
-        const pageY = f.base.Y() + baseline
+        const pageY = f.Base.Y() + baseline
         const start = self.Pub().Settings().BaselineStart()
         var k = numeric.Ceil((pageY - start) / step - 1e-6)
         if k < 0.0 {
             k = 0.0
         }
-        return start + k * step - f.base.Y()
+        return start + k * step - f.Base.Y()
     }
 
     fn LayoutStory(self, storyId i32, pageOverride i32, only TextFrame) StoryResult {
@@ -1354,7 +1354,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
                 pages.Add(pageOverride)
                 masters.Add(true)
             } else {
-                const r = self.Pub().FindItem(f.base.IdValue())
+                const r = self.Pub().FindItem(f.Base.IdValue())
                 pages.Add(self.Pub().Pages().IndexOf(r.Page()) if !r.IsNull() && !r.Page().IsNull() else -1)
                 masters.Add(!r.IsNull() && !r.Master().IsNull())
             }
@@ -1368,11 +1368,11 @@ struct TextEngine implements cells.Handle<TextEngine> {
         for fr in r.Frames().Items() {
             if fr.Frame().IsNull() continue
             const f = fr.Frame()
-            const limit = f.base.H() - f.InsetBottom() + 0.5
+            const limit = f.Base.H() - f.InsetBottom() + 0.5
             for l in fr.Lines().Items() {
                 if l.Baseline() + l.Descent() > limit return false
             }
-            const right = f.base.W() - f.InsetRight() + 0.5
+            const right = f.Base.W() - f.InsetRight() + 0.5
             for l2 in fr.Lines().Items() {
                 if l2.IsDrop() continue
                 var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
@@ -1433,8 +1433,8 @@ struct TextEngine implements cells.Handle<TextEngine> {
 
     fn LayoutBox(self, story Story, w f64, h f64, pageIndex i32) FrameResult {
         const f = NewTextFrame()
-        f.base.SetW(w)
-        f.base.SetH(h)
+        f.Base.SetW(w)
+        f.Base.SetH(h)
         f.SetIgnoreWrap(true)
         const frames = cells.Handles<TextFrame>()
         frames.Add(f.Clone())
@@ -1690,7 +1690,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
             const colValue = columns.At(st.Column())
             const fr = res.Frames().At(st.FrameI())
             if !self.Pub().Output().IsNull() {
-                self.Pub().Output().SetOverprint(frame.base.OverprintFill())
+                self.Pub().Output().SetOverprint(frame.Base.OverprintFill())
             }
             var obstacles = cells.NullList<Obstacle>()
             if !useObstacles {
@@ -1723,7 +1723,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
             const desc = b.MaxSize() * 0.25 if autoLead else lead * 0.2
             const top = numeric.IsNaN(st.Baseline())
             var baseline = colValue.Y() + asc if top else st.Baseline() + lead + (pf.SpaceBefore() if first && !st.AtTop() else 0.0)
-            if pf.AlignGrid() == 1 && (frame.base.Rotation() == 0.0 || frame.OwnGrid()) {
+            if pf.AlignGrid() == 1 && (frame.Base.Rotation() == 0.0 || frame.OwnGrid()) {
                 baseline = self.SnapGrid(frame, baseline)
             }
             if baseline + desc > bottom + 0.01 {
@@ -1798,13 +1798,13 @@ struct TextEngine implements cells.Handle<TextEngine> {
             }
             if top {
                 baseline = colValue.Y() + lineAsc
-                if pf.AlignGrid() == 1 && (frame.base.Rotation() == 0.0 || frame.OwnGrid()) {
+                if pf.AlignGrid() == 1 && (frame.Base.Rotation() == 0.0 || frame.OwnGrid()) {
                     baseline = self.SnapGrid(frame, baseline)
                 }
             } else {
                 if autoLead {
                     baseline = st.Baseline() + 1.2 * numeric.Max(b.MaxSize(), lineAsc / 0.95) + (pf.SpaceBefore() if first && !st.AtTop() else 0.0)
-                    if pf.AlignGrid() == 1 && (frame.base.Rotation() == 0.0 || frame.OwnGrid()) {
+                    if pf.AlignGrid() == 1 && (frame.Base.Rotation() == 0.0 || frame.OwnGrid()) {
                         baseline = self.SnapGrid(frame, baseline)
                     }
                 }

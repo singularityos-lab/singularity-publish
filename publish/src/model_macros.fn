@@ -870,19 +870,19 @@ struct MacroEngine implements cells.Handle<MacroEngine> {
             for l in cells.Split(c.Arg(4, ""), "\n", 0).Items() {
                 tst.Paras().Add(NewParagraphWithText(l, c.Arg(5, "") if c.Args().Size() > 5 else StyleSheetBasic()))
             }
-            self.SetCurrentItem(tf.base.Clone())
+            self.SetCurrentItem(tf.Base.Clone())
         }
         if subject == "add-shape" {
             const sh = NewShapeItem(ShapeKindParse(c.Arg(0, "")))
-            sh.base.SetIdValue(pubValue.NextId())
-            sh.base.SetLayer(pubValue.DefaultLayer().IdValue())
-            sh.base.SetX(UnitsParseNum(.Some(c.Arg(1, "")), 36.0))
-            sh.base.SetY(UnitsParseNum(.Some(c.Arg(2, "")), 36.0))
-            sh.base.SetW(UnitsParseNum(.Some(c.Arg(3, "")), 100.0))
-            sh.base.SetH(UnitsParseNum(.Some(c.Arg(4, "")), 100.0))
-            sh.base.SetFill(NewFillSolid(MacroEngineColorSpec(c.Arg(5, "Cyan"))))
-            self.PageList(pubValue).Add(sh.base.Clone())
-            self.SetCurrentItem(sh.base.Clone())
+            sh.Base.SetIdValue(pubValue.NextId())
+            sh.Base.SetLayer(pubValue.DefaultLayer().IdValue())
+            sh.Base.SetX(UnitsParseNum(.Some(c.Arg(1, "")), 36.0))
+            sh.Base.SetY(UnitsParseNum(.Some(c.Arg(2, "")), 36.0))
+            sh.Base.SetW(UnitsParseNum(.Some(c.Arg(3, "")), 100.0))
+            sh.Base.SetH(UnitsParseNum(.Some(c.Arg(4, "")), 100.0))
+            sh.Base.SetFill(NewFillSolid(MacroEngineColorSpec(c.Arg(5, "Cyan"))))
+            self.PageList(pubValue).Add(sh.Base.Clone())
+            self.SetCurrentItem(sh.Base.Clone())
         }
         if subject == "delete-item" {
             if self.CurrentItem().IsNull() {
@@ -893,7 +893,7 @@ struct MacroEngine implements cells.Handle<MacroEngine> {
             }
             const dt = self.CurrentItem().AsTextFrame()
             if !dt.IsNull() && pubValue.Stories().Has(dt.Story()) {
-                discard values.ValueOr<Story>(pubValue.Stories().Get(dt.Story()), NoStory()).Frames().Remove(dt.base.IdValue())
+                discard values.ValueOr<Story>(pubValue.Stories().Get(dt.Story()), NoStory()).Frames().Remove(dt.Base.IdValue())
                 if values.ValueOr<Story>(pubValue.Stories().Get(dt.Story()), NoStory()).Frames().Size() == 0 {
                     discard pubValue.Stories().Unset(dt.Story())
                 }

@@ -276,13 +276,13 @@ fn ReviewTextUnder(pubValue Publication, page i32, x f64, y f64, w f64, h f64) S
     for it in pubValue.Pages().At(page).Items().Items() {
         const t = it.AsTextFrame()
         if t.IsNull() continue
-        const fr = cache.Story(t.Story()).FrameResult(t.base.IdValue())
+        const fr = cache.Story(t.Story()).FrameResult(t.Base.IdValue())
         if fr.IsNull() continue
         for l in fr.Lines().Items() {
-            const ly = t.base.Y() + l.Baseline()
+            const ly = t.Base.Y() + l.Baseline()
             if ly < y || ly - l.Ascent() > y + h + 2.0 continue
-            const i0 = l.Hit(x - t.base.X())
-            const i1 = l.Hit(x + w - t.base.X())
+            const i0 = l.Hit(x - t.Base.X())
+            const i1 = l.Hit(x + w - t.Base.X())
             const st = pubValue.Story(t.Story())
             if l.Para() < 0 || l.Para() >= st.Paras().Size() continue
             const pt = st.Paras().At(l.Para()).Text()

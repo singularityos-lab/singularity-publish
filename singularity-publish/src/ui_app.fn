@@ -11,6 +11,7 @@ import sinty.platform
 import sinty.values
 import sit
 import std.text as strings
+import texts
 
 struct weakPublishApp {
     native Option<sinty.Application>
@@ -23,9 +24,8 @@ struct weakPublishApp {
 
 struct publishAppData {
     settings appcore.Settings
-    dockMenu Option<sinty.DockMenu>
     rebuilt bool
-    collabBusId u32
+    begun bool
 }
 
 struct PublishApp implements cells.Handle<PublishApp> {
@@ -48,42 +48,29 @@ struct PublishApp implements cells.Handle<PublishApp> {
 
     fn SetSettings(self, value appcore.Settings) void { self.cell.Edit(fn(&data publishAppData) void capture(value) { data.settings = value.Clone() }) }
 
-    fn DockMenu(self) Option<sinty.DockMenu> { cells.Read(self.cell, fn(data publishAppData) Option<sinty.DockMenu> { data.dockMenu }) }
-
-    fn SetDockMenu(self, value Option<sinty.DockMenu>) void { self.cell.Edit(fn(&data publishAppData) void capture(value) { data.dockMenu = value }) }
-
     fn Rebuilt(self) bool { cells.Read(self.cell, fn(data publishAppData) bool { data.rebuilt }) }
 
     fn SetRebuilt(self, value bool) void { self.cell.Edit(fn(&data publishAppData) void capture(value) { data.rebuilt = value }) }
 
-    fn CollabBusId(self) u32 { cells.Read(self.cell, fn(data publishAppData) u32 { data.collabBusId }) }
+    fn Begun(self) bool { cells.Read(self.cell, fn(data publishAppData) bool { data.begun }) }
 
-    fn SetCollabBusId(self, value u32) void { self.cell.Edit(fn(&data publishAppData) void capture(value) { data.collabBusId = value }) }
+    fn SetBegun(self, value bool) void { self.cell.Edit(fn(&data publishAppData) void capture(value) { data.begun = value }) }
 
-    fn HandleLocalOptions(self, options appcore.VariantDict) i32 {
-        var actionValue Option<String> = .None
-        if options.Contains("new") {
-            actionValue = .Some("new")
-        } else {
-            if options.Contains("templates") {
-                actionValue = .Some("new-from-template")
-            }
-        }
-        if actionValue.IsNone() return -1
-        var failure Option<values.Fault> = .None
-        while true {
-            unported("ui_app:22", "call GLib.Application.register")
-            break
-        }
-        match failure {
-            Some(e): {
-                values.Warn("publish: " + e.Message)
-                return 1
-            }
-            None: {}
-        }
-        self.base().Native.ActivateAction(cells.OrEmpty(actionValue), .None)
-        return 0 if self.base().Native.GetIsRemote() else -1
+    /// The application as the shared host sees it.
+    fn Host(self) sinty.AppHost { sinty.AppHost { Application = sinty.ApplicationHandle(self.base()) } }
+
+    /// Answers --new and --templates; a running application only runs the action.
+    fn CommandLine(self, arguments texts.List, directory String) Option<sinty.StartupRequest> {
+        const first = !self.Begun()
+        self.SetBegun(true)
+        const parsed = PublishAppOptions().Parse(arguments) else { return sinty.CommandLineRequest(arguments, directory) }
+        var wanted = ""
+        if parsed.Has("templates") { wanted = "new-from-template" }
+        if parsed.Has("new") { wanted = "new" }
+        if wanted == "" return sinty.CommandLineRequest(arguments, directory)
+        self.base().Native.ActivateAction(wanted, .None)
+        if !first return .None
+        sinty.CommandLineRequest(arguments, directory)
     }
 
     fn GetString(self, key String, fallback String) String {
@@ -122,30 +109,15 @@ struct PublishApp implements cells.Handle<PublishApp> {
         return w
     }
 
-    fn DbusRegister(self, connection Unported_GLib_DBusConnection, objectPath String) Result<bool, values.Fault> {
-        if !unported("ui_app:68", "call GLib.Application.dbus_register") return .Ok(false)
-        self.SetCollabBusId(unported("ui_app:69", "call GLib.DBusConnection.register_object on GLib.DBusConnection"))
-        return .Ok(true)
-    }
-
-    fn DbusUnregister(self, connection Unported_GLib_DBusConnection, objectPath String) void {
-        if self.CollabBusId() != 0 {
-            unported("ui_app:74", "call GLib.DBusConnection.unregister_object on GLib.DBusConnection")
-        }
-        self.SetCollabBusId(0)
-        unported("ui_app:76", "call GLib.Application.dbus_unregister")
-    }
-
-    fn Startup(self) void {
-        unported("ui_app:80", "emission of GLib.Application.startup")
-        const source = unported("ui_app:81", "function GLib.SettingsSchemaSource.get_default")
-        if !source.IsNone() && !unported("ui_app:82", "call GLib.SettingsSchemaSource.lookup on GLib.SettingsSchemaSource?").IsNone() {
-            self.SetSettings(appcore.NewSettings("dev.sinty.publish"))
-        }
-        unported("ui_app:83", "assignment to Singularity.Application.about_description")
-        sit.IconThemeGetForDisplay(values.Must(sit.DisplayGetDefault())).AddResourcePath("/dev/sinty/publish/icons")
+    fn Startup(self, host sinty.AppHost) void {
+        if sinty.SafeSettings("dev.sinty.publish").IsSome() { self.SetSettings(appcore.NewSettings("dev.sinty.publish")) }
+        var about = sinty.NewAboutInfo()
+        about.Description = i18n.TrIn("singularity-publish", "Lay out flyers, brochures, newsletters and cards for print")
+        self.base().SetAbout($about)
+        host.AddIcons("singularity-publish/icons")
         sinty.AddAppCss(PublishAppCss())
-        unported("ui_app:86", "function Singularity.Text.SpellIntegration.install")
+        sinty.InstallSpellIntegration(self.base().Native)
+        ServePublishCollab(host)
         const newAction = sit.NewSimpleAction("new", .None)
         const owner = self.Clone()
         const chosen = fn(parameter appcore.Variant) void capture($owner) {
@@ -157,21 +129,21 @@ struct PublishApp implements cells.Handle<PublishApp> {
             DialogsNewDocument(w)
         }
         discard newAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base().AddAction(newAction)
+        self.base().Native.AddAction(newAction)
         const templateAction = sit.NewSimpleAction("new-from-template", .None)
         const owner2 = self.Clone()
         const chosen2 = fn(parameter appcore.Variant) void capture($owner2) {
             DialogsTemplates(owner2.TargetWindow())
         }
         discard templateAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
-        self.base().AddAction(templateAction)
+        self.base().Native.AddAction(templateAction)
         const openAction = sit.NewSimpleAction("open", .None)
         const owner3 = self.Clone()
         const chosen3 = fn(parameter appcore.Variant) void capture($owner3) {
             owner3.ChooseFile(owner3.TargetWindow())
         }
         discard openAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantFrom(value)) })
-        self.base().AddAction(openAction)
+        self.base().Native.AddAction(openAction)
         const openOnline = sit.NewSimpleAction("open-online", .None)
         const owner6 = self.Clone()
         const chosen4 = fn(parameter appcore.Variant) void capture($owner6) {
@@ -187,7 +159,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
             })
         }
         discard openOnline.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(appcore.VariantFrom(value)) })
-        self.base().AddAction(openOnline)
+        self.base().Native.AddAction(openOnline)
         const openFiles = sit.NewSimpleAction("open-files", .Some("as"))
         const owner7 = self.Clone()
         const chosen5 = fn(param appcore.Variant) void capture($owner7) {
@@ -196,55 +168,58 @@ struct PublishApp implements cells.Handle<PublishApp> {
             }
         }
         discard openFiles.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(appcore.VariantFrom(value)) })
-        self.base().AddAction(openFiles)
+        self.base().Native.AddAction(openFiles)
         const quit = sit.NewSimpleAction("quit", .None)
         const owner8 = self.Clone()
         const chosen6 = fn(parameter appcore.Variant) void capture($owner8) {
-            for w in unported("ui_app:117", "call GLib.List.copy on #collections.List<sit.Window>").Items() {
-                w.Close()
+            for w in publishWindows().Copy().Items() {
+                w.base().Window.Close()
             }
         }
         discard quit.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(appcore.VariantFrom(value)) })
-        self.base().AddAction(quit)
+        self.base().Native.AddAction(quit)
         const settingsAction = sit.NewSimpleAction("settings", .None)
         const chosen7 = fn(parameter appcore.Variant) void {
-            var failure Option<values.Fault> = .None
-            while true {
-                const shell = unported("ui_app:123", "function GLib.Bus.get_proxy_sync")
-                unported("ui_app:124", "call Singularity.Shell.ShellService.open_app_settings on Singularity.Shell.ShellService?")
-                break
-            }
-            match failure {
-                Some(e): {
-                    values.Warn("Failed to open settings: " + e.Message)
-                }
-                None: {}
-            }
+            if !sinty.OpenAppSettings("dev.sinty.publish") { values.Warn("Failed to open settings") }
         }
         discard settingsAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen7) { chosen7(appcore.VariantFrom(value)) })
-        self.base().AddAction(settingsAction)
+        self.base().Native.AddAction(settingsAction)
         self.BuildMenu()
         const accels = values.GridOf<String>(cells.TextsOf(["app.quit", "<Control>q", "app.new", "<Control>n", "app.open", "<Control>o", "app.new-from-template", "<Control><Shift>n", "app.settings", "<Control>comma", "win.save", "<Control>s", "win.save-as", "<Control><Shift>s", "win.print", "<Control>p", "win.place", "<Control>d", "win.export-pdf", "<Control>e", "win.export-images", "<Control><Alt>e", "win.document-setup", "<Control><Alt>p", "win.close-doc", "<Control>w", "win.close", "<Control><Shift>w", "win.undo", "<Control>z", "win.cut", "<Control>x", "win.copy", "<Control>c", "win.paste", "<Control>v", "win.paste-in-place", "<Control><Alt><Shift>v", "win.duplicate", "<Control><Alt><Shift>d", "win.step-repeat", "<Control><Alt>u", "win.select-all", "<Control>a", "win.deselect", "<Control><Shift>a", "win.find", "<Control>f", "win.spelling", "<Control>i", "win.story-editor", "<Control>y", "win.preflight", "<Control><Alt><Shift>f", "win.package", "<Control><Alt><Shift>p", "win.bold", "<Control>b", "win.italic", "<Control><Shift>i", "win.underline", "<Control>u", "win.strike", "<Control><Shift>slash", "win.superscript", "<Control><Shift>equal", "win.subscript", "<Control><Alt><Shift>equal", "win.all-caps", "<Control><Shift>k", "win.small-caps", "<Control><Shift>h", "win.align-left", "<Control><Shift>l", "win.align-center", "<Control><Shift>c", "win.align-right", "<Control><Shift>r", "win.align-justify", "<Control><Shift>j", "win.align-justify-all", "<Control><Shift>f", "win.font-bigger", "<Control><Shift>greater", "win.font-smaller", "<Control><Shift>less", "win.frame-options", "<Control><Alt>b", "win.fit-frame", "<Control><Alt>c", "win.insert-page-number", "<Control><Alt><Shift>n", "win.insert-next-page", "<Control><Alt><Shift>bracketright", "win.insert-prev-page", "<Control><Alt><Shift>bracketleft", "win.group", "<Control>g", "win.ungroup", "<Control><Shift>g", "win.lock", "<Control>l", "win.unlock-all", "<Control><Alt>l", "win.hide", "<Control>3", "win.show-all", "<Control><Alt>3", "win.bring-front", "<Control><Shift>bracketright", "win.bring-forward", "<Control>bracketright", "win.send-backward", "<Control>bracketleft", "win.send-back", "<Control><Shift>bracketleft", "win.fit-fill", "<Control><Alt><Shift>c", "win.fit-content", "<Control><Alt><Shift>e", "win.add-page", "<Control><Shift>p", "win.go-to-page", "<Control>j", "win.first-page", "<Control><Shift>Page_Up", "win.last-page", "<Control><Shift>Page_Down", "win.show-rulers", "<Control>r", "win.show-guides", "<Control>semicolon", "win.snap-guides", "<Control><Shift>semicolon", "win.smart-guides", "<Control>u", "win.show-baseline", "<Control><Alt>apostrophe", "win.frame-edges", "<Control>h", "win.preview-mode", "<Control><Alt>w", "win.panel-pages", "F12", "win.panel-format", "<Control>F9", "win.panel-styles", "F11", "win.panel-swatches", "F5", "win.panel-layers", "F7", "win.panel-links", "<Control><Shift>d", "win.panel-merge", "<Control><Alt>m", "win.zoom-fit", "<Control>0", "win.zoom-actual", "<Control>1", "win.zoom-spread", "<Control><Alt>0", "win.merge-preview", "<Control><Alt>r"]), 2)
         var i = 0
         while i < accels.Rows() {
-            self.base().SetAccelsForAction(accels.At(i, 0), [accels.At(i, 1)])
+            self.base().SetAccels(accels.At(i, 0), [accels.At(i, 1)])
             i += 1
         }
-        self.base().SetAccelsForAction("win.smart-guides", [])
-        self.base().SetAccelsForAction("win.panel-pages", ["F9", "F12"])
-        self.base().SetAccelsForAction("win.redo", ["<Control><Shift>z", "<Control>y"])
-        self.base().SetAccelsForAction("win.story-editor", ["<Control><Alt>y"])
-        self.base().SetAccelsForAction("win.zoom-in", ["<Control>plus", "<Control>equal"])
-        self.base().SetAccelsForAction("win.zoom-out", ["<Control>minus"])
+        self.base().SetAccels("win.smart-guides", [])
+        self.base().SetAccels("win.panel-pages", ["F9", "F12"])
+        self.base().SetAccels("win.redo", ["<Control><Shift>z", "<Control>y"])
+        self.base().SetAccels("win.story-editor", ["<Control><Alt>y"])
+        self.base().SetAccels("win.zoom-in", ["<Control>plus", "<Control>equal"])
+        self.base().SetAccels("win.zoom-out", ["<Control>minus"])
         self.SetupDockMenu()
     }
 
     fn SetupDockMenu(self) void {
-        self.SetDockMenu(.Some(unported("ui_app:176", "NewDockMenu wants bus Bus, identifier String, emitter Emitter, code u64")))
-        values.Must(self.DockMenu()).AddItem("new", i18n.TrIn("singularity-publish", "New Publication"), "document-new-symbolic")
-        values.Must(self.DockMenu()).AddItem("templates", i18n.TrIn("singularity-publish", "New from Template"), "x-office-document-template-symbolic")
-        unported("ui_app:179", "signal Singularity.DockMenu.activated")
-        values.Must(self.DockMenu()).Publish()
+        const host = self.Host()
+        const bus = host.Application.Bus() else { return }
+        var menu = sinty.NewDockMenu(bus, "dev.sinty.publish", host.Emitter(), dockMenuCode())
+        menu.AddItem("new", i18n.TrIn("singularity-publish", "New Publication"), "document-new-symbolic")
+        menu.AddItem("templates", i18n.TrIn("singularity-publish", "New from Template"), "x-office-document-template-symbolic")
+        menu.Publish()
+        keepDockMenu(.Some($menu))
+    }
+
+    /// Runs the entry chosen in the menu of the dock.
+    fn DockChosen(self, id String) void {
+        if id == "new" { self.base().Native.ActivateAction("new", .None) }
+        if id == "templates" { self.base().Native.ActivateAction("new-from-template", .None) }
+    }
+
+    /// Takes the menu and the shared objects away.
+    fn Shutdown(self) void {
+        keepDockMenu(.None)
+        ClosePublishCollab()
     }
 
     fn BuildMenu(self) void {
@@ -414,30 +389,6 @@ struct PublishApp implements cells.Handle<PublishApp> {
         PublishIntentsInstall(self)
     }
 
-    fn BuildPlan(self, request sinty.StartupRequest) sinty.StartupPlan {
-        const plan = unported("ui_app:387", "NewStartupPlan wants kind StartupPlanKind")
-        plan.Version = "publish-1"
-        if request.Kind == sinty.StartupRequestKind.Service {
-            unported("ui_app:390", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
-            return plan
-        }
-        if request.Kind == sinty.StartupRequestKind.Open {
-            const files = request.Files()
-            unported("ui_app:398", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
-            return plan
-        }
-        unported("ui_app:406", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
-        return plan
-    }
-
-    fn HandleRequest(self, request sinty.StartupRequest) void {
-        if request.Kind == sinty.StartupRequestKind.Open {
-            self.OpenFiles(request.Files())
-        } else {
-            discard self.ShowWindow()
-        }
-    }
-
     fn ShowWindow(self) sit.Window {
         var w = self.base().Native.GetActiveWindow()
         if w.IsNone() {
@@ -466,11 +417,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
     fn Files(self) cells.List<String> {
         var found = cells.Texts()
         const found2 = self.base().Native.GetWindows()
-        const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
-        for at in range(0, found2.Len()) {
-            const taken = found2.At(at, fn(value sit.Window) sit.Window { value }) else { break }
-            each.Add(taken)
-        }
+        const each = windowsIn($found2)
         for w in each.Items() {
             const pw = PublishWindowOf(.Some(w))
             if pw.IsNull() continue
@@ -483,20 +430,9 @@ struct PublishApp implements cells.Handle<PublishApp> {
         return found.Copy()
     }
 
-    fn PrepareMove(self) Result<bool, values.Fault> {
-        const found = self.base().Native.GetWindows()
-        const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
-        for at in range(0, found.Len()) {
-            const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
-            each.Add(taken)
-        }
-        for w in each.Items() {
-            const pw = PublishWindowOf(.Some(w))
-            if !pw.IsNull() {
-                pw.PrepareMove()
-            }
-        }
-        .Ok(true)
+    fn PrepareMove(self) Result<void, sinty.MigrationError> {
+        for window in publishWindows().Copy().Items() { window.PrepareMove() }
+        .Ok
     }
 
     fn RebuildWindow(self, kind String, data appcore.Variant) Result<Option<sit.Window>, values.Fault> {
@@ -505,11 +441,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
             self.SetRebuilt(true)
             const empty = cells.Handles<PublishWindow>()
             const found = self.base().Native.GetWindows()
-            const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
-            for at in range(0, found.Len()) {
-                const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
-                each.Add(taken)
-            }
+            const each = windowsIn($found)
             for open in each.Items() {
                 const pw = PublishWindowOf(.Some(open))
                 if !pw.IsNull() && pw.Doc().IsNull() {
@@ -536,11 +468,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
         const path = file.GetPath()
         if path.IsNone() return
         const found = self.base().Native.GetWindows()
-        const each = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
-        for at in range(0, found.Len()) {
-            const taken = found.At(at, fn(value sit.Window) sit.Window { value }) else { break }
-            each.Add(taken)
-        }
+        const each = windowsIn($found)
         for w in each.Items() {
             const pw = PublishWindowOf(.Some(w))
             if !pw.IsNull() && !pw.Doc().IsNull() && cells.SameOption(pw.Doc().Path(), path) {
@@ -551,11 +479,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
         var win = target.Clone() if !target.IsNull() && target.IsEmpty() else NoPublishWindow()
         if win.IsNull() {
             const found2 = self.base().Native.GetWindows()
-            const each2 = cells.NewList<sit.Window>(fn(value sit.Window) sit.Window { value })
-            for at2 in range(0, found2.Len()) {
-                const taken = found2.At(at2, fn(value sit.Window) sit.Window { value }) else { break }
-                each2.Add(taken)
-            }
+            const each2 = windowsIn($found2)
             for w2 in each2.Items() {
                 const pw = PublishWindowOf(.Some(w2))
                 if !pw.IsNull() && pw.IsEmpty() {
@@ -616,10 +540,13 @@ struct PublishApp implements cells.Handle<PublishApp> {
         const parent2 = parent.Clone()
         const owner = self.Clone()
         fibers.Start(fn() void capture(dialog, $parent2, $owner) {
-            const outcome = dialog.Open(.Some(parent2.Clone()), .None)
+            const outcome = appcore.ChooseOpen(.Some(parent2.base().Window), dialog)
             var failure Option<values.Fault> = .None
             while true {
-                const file = outcome
+                const file = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 if !file.IsNull() {
                     owner.OpenFile(file, parent2)
                 }
@@ -635,24 +562,29 @@ fn publishAppFields() publishAppData {
 
     publishAppData {
         settings = appcore.NoSettings()
-        dockMenu = .None
         rebuilt = false
-        collabBusId = 0
+        begun = false
     }
 }
 
-fn freshPublishApp() PublishApp {
-    const base = unported("src_ui_app.vala", "base widget Singularity.Application")
-    PublishApp { native = .Some(base) cell = cells.NewCell(publishAppFields()) }
+fn NewPublishApp(host sinty.AppHost) PublishApp {
+    PublishApp { native = .Some(sinty.ApplicationHandle(host.Application)) cell = cells.NewCell(publishAppFields()) }
 }
 
-fn NewPublishApp() PublishApp {
-    const made = freshPublishApp()
-    unported("ui_app:11", "property application_id")
-    made.base().Native.SetFlags(unported("ui_app:11", "enum value GLib.ApplicationFlags.HANDLES_OPEN"))
-    unported("ui_app:12", "call GLib.Application.add_main_option")
-    unported("ui_app:13", "call GLib.Application.add_main_option")
-    made
+/// The command line options of Publish.
+fn PublishAppOptions() sinty.AppOptions {
+    var options = sinty.NewAppOptions("singularity-publish")
+    options.Add("new", "", i18n.TrIn("singularity-publish", "Start a new publication"), "")
+    options.Add("templates", "", i18n.TrIn("singularity-publish", "Choose a template for a new publication"), "")
+    options
+}
+
+@threadlocal
+var dockMenuKept Option<sinty.DockMenu> = .None
+
+fn keepDockMenu($menu Option<sinty.DockMenu>) void {
+    var pending = menu
+    dockMenuKept.Edit(fn(&kept Option<sinty.DockMenu>) void capture(&pending) { kept = replace pending with .None })
 }
 
 fn PublishAppCss() String { "\n.publish-stage {\n    border-radius: 12px;\n    margin: 0 12px 12px 12px;\n}\n\n.sx-inspector {\n    border-left: 1px solid alpha(@window_fg_color, 0.08);\n}\n\n.sx-inspector-header {\n    margin: 0 14px 10px 14px;\n}\n\n.sx-layer-list {\n    background: transparent;\n}\n\n.sx-layer-list row {\n    padding: 0;\n    margin: 0 0 1px 0;\n    border-radius: 8px;\n    min-height: 0;\n}\n\n.sx-layer-list row:hover {\n    background-color: alpha(@window_fg_color, 0.05);\n}\n\n.sx-layer-list row.sx-layer-active {\n    background-color: alpha(@accent_bg_color, 0.12);\n}\n\n.sx-layer-list row.sx-layer-selected {\n    background-color: alpha(@accent_bg_color, 0.22);\n}\n\n.sx-layer-list row.sx-drop-before {\n    box-shadow: inset 0 2px 0 @accent_bg_color;\n}\n\n.sx-layer-list row.sx-drop-after {\n    box-shadow: inset 0 -2px 0 @accent_bg_color;\n}\n\n.sx-layer-list row.sx-drop-into {\n    box-shadow: inset 0 0 0 2px @accent_bg_color;\n}\n\n.sx-layer-toggle {\n    min-width: 24px;\n    min-height: 24px;\n    padding: 0;\n    border-radius: 6px;\n}\n\n.sx-layer-toggle.sx-off {\n    opacity: 0.45;\n}\n\n.sx-layer-thumb {\n    border-radius: 4px;\n    background-color: @view_bg_color;\n    box-shadow: 0 0 0 1px alpha(@window_fg_color, 0.12);\n}\n\n.sx-layer-name.sx-layer-is-layer {\n    font-weight: 600;\n}\n\n.sx-layer-edit {\n    min-height: 0;\n    padding: 2px 6px;\n}\n\n.sx-layer-list-bar {\n    padding-top: 8px;\n    border-top: 1px solid alpha(@window_fg_color, 0.08);\n}\n\n.publish-panel {\n    padding: 2px 14px 24px 14px;\n}\n\n.publish-page-thumb {\n    border-radius: 3px;\n    box-shadow: 0 1px 3px alpha(black, 0.28);\n}\n\n.publish-page-cell {\n    border-radius: 10px;\n    padding: 6px;\n}\n\n.publish-page-cell.current {\n    background-color: alpha(@accent_color, 0.16);\n}\n\n.publish-page-cell.current .publish-page-thumb {\n    box-shadow: 0 0 0 2px @accent_color;\n}\n\n.publish-page-label {\n    font-feature-settings: \"tnum\";\n    font-size: 12px;\n}\n\n.publish-template-card {\n    border-radius: 12px;\n    padding: 6px;\n}\n\n.publish-template-thumb {\n    border-radius: 4px;\n    box-shadow: 0 1px 4px alpha(black, 0.3);\n}\n\n.publish-recent-row {\n    border-radius: 10px;\n    padding: 8px 10px;\n}\n\n.publish-swatch {\n    min-width: 22px;\n    min-height: 22px;\n    padding: 0;\n    border-radius: 6px;\n    box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.2);\n}\n\n.publish-issue-row {\n    border-radius: 10px;\n    padding: 6px 8px;\n}\n\n.publish-story-editor textview,\n.publish-story-editor textview text {\n    font-family: monospace;\n}\n\n.publish-style-gutter {\n    font-size: 11px;\n}\n" }

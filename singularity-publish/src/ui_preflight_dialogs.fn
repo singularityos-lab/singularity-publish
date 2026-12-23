@@ -2,6 +2,7 @@ package main
 
 import publish
 import sinty
+import sinty.appcore
 import sinty.cells
 import sinty.fibers
 import sinty.i18n
@@ -322,13 +323,16 @@ fn PreflightProfilesImportProfile(w PublishWindow) void {
     const filters = sinty.NewFileFilters()
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Preflight Profile"), cells.TextsOf(["pfprofile", "xml"])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     const w3 = w.Clone()
     fibers.Start(fn() void capture(dialog, $w3) {
-        const outcome = dialog.Open(.Some(w3.Clone()), .None)
+        const outcome = appcore.ChooseOpen(.Some(w3.base().Window), dialog)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = outcome else fault {
+                failure = .Some(fault)
+                break
+            }
             if f.IsNull() || f.GetPath().IsNone() return
             var text Option<String> = .None
             const got = values.ReadFile(cells.OrEmpty(f.GetPath())) else fault {

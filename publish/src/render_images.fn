@@ -332,7 +332,7 @@ struct ImageStore implements cells.Handle<ImageStore> {
     }
 
     fn AlphaRows(self, pubValue Publication, f ImageFrame, &y0 f64, &step f64) cells.List<f64> {
-        y0 = f.base.Y()
+        y0 = f.Base.Y()
         step = 2.0
         const inf = self.Info(pubValue, f)
         if inf.IsNull() || inf.Surface().IsNull() return cells.NullList<f64>()
@@ -342,7 +342,7 @@ struct ImageStore implements cells.Handle<ImageStore> {
         const data = PixelBytes(surf)
         const stride = surf.Width() * 4
         const aoff = 3 if 1234 == 1234 else 0
-        const rows = values.IntOfF64(numeric.Ceil(f.base.H() / step))
+        const rows = values.IntOfF64(numeric.Ceil(f.Base.H() / step))
         const list = cells.Reals()
         const pxStep = numeric.MaxInt(1, inf.Width() / 400)
         for r in range(0, rows, 1) {
@@ -379,10 +379,10 @@ struct ImageStore implements cells.Handle<ImageStore> {
                 list.Add(0.0)
                 list.Add(0.0)
             } else {
-                const lx0 = numeric.Clamp(pl.Ox() + f64.From(minx) * pl.Sx(), 0.0, f.base.W())
-                const lx1 = numeric.Clamp(pl.Ox() + f64.From(maxx + 1) * pl.Sx(), 0.0, f.base.W())
-                list.Add(f.base.X() + lx0)
-                list.Add(f.base.X() + lx1)
+                const lx0 = numeric.Clamp(pl.Ox() + f64.From(minx) * pl.Sx(), 0.0, f.Base.W())
+                const lx1 = numeric.Clamp(pl.Ox() + f64.From(maxx + 1) * pl.Sx(), 0.0, f.Base.W())
+                list.Add(f.Base.X() + lx0)
+                list.Add(f.Base.X() + lx1)
             }
         }
         return list
@@ -578,15 +578,15 @@ fn ImageStorePlace(f ImageFrame, info ImageInfo) PublishPlacement {
     const subject = f.Fit()
     match subject {
         Fit: {
-            const s = numeric.Min(f.base.W() / iw, f.base.H() / ih)
+            const s = numeric.Min(f.Base.W() / iw, f.Base.H() / ih)
             p.SetSy(s)
             p.SetSx(p.Sy())
-            p.SetOx((f.base.W() - iw * s) * f.FocusX())
-            p.SetOy((f.base.H() - ih * s) * f.FocusY())
+            p.SetOx((f.Base.W() - iw * s) * f.FocusX())
+            p.SetOy((f.Base.H() - ih * s) * f.FocusY())
         }
         Stretch: {
-            p.SetSx(f.base.W() / iw)
-            p.SetSy(f.base.H() / ih)
+            p.SetSx(f.Base.W() / iw)
+            p.SetSy(f.Base.H() / ih)
             p.SetOx(0.0)
             p.SetOy(0.0)
         }
@@ -597,11 +597,11 @@ fn ImageStorePlace(f ImageFrame, info ImageInfo) PublishPlacement {
             p.SetOy(f.ImgY())
         }
         _: {
-            const s = numeric.Max(f.base.W() / iw, f.base.H() / ih)
+            const s = numeric.Max(f.Base.W() / iw, f.Base.H() / ih)
             p.SetSy(s)
             p.SetSx(p.Sy())
-            p.SetOx((f.base.W() - iw * s) * f.FocusX())
-            p.SetOy((f.base.H() - ih * s) * f.FocusY())
+            p.SetOx((f.Base.W() - iw * s) * f.FocusX())
+            p.SetOy((f.Base.H() - ih * s) * f.FocusY())
         }
     }
     return p

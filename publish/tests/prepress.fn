@@ -1,0 +1,547 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn prepressOutdir() String {
+    const d = values.JoinPath([values.TemporaryDirectory(), "publish-prepress-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(d)
+    return d
+}
+
+fn prepressHasTool(name String) bool {
+    return hasTool(name)
+}
+
+fn prepressRun(argv cells.List<String>) String {
+    const ran = runTool(argv)
+    return ran.Output + ran.Errors
+}
+
+fn prepressRect(p Publication, x f64, y f64, w f64, h f64, fill String) ShapeItem {
+    const s = NewShapeItem(ShapeKind.Rect)
+    s.Base.SetIdValue(p.NextId())
+    s.Base.SetX(x)
+    s.Base.SetY(y)
+    s.Base.SetW(w)
+    s.Base.SetH(h)
+    s.Base.SetFill(NewFillSolid(fill))
+    s.Base.SetLayer(p.Layers().At(0).IdValue())
+    return s
+}
+
+fn prepressRedPng() values.Octets {
+    const s = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 16, 16)
+    const cr = s.Canvas()
+    cr.SetSourceRgb(1.0, 0.0, 0.0)
+    cr.Paint()
+    const p = values.JoinPath([prepressOutdir(), "red.png"])
+    discard drawing.StatusOf(s.WritePng(p))
+    var data = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(p) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    return data.Copy()
+}
+
+fn prepressSample() Publication {
+    const s = NewDocSettings()
+    s.SetWidth(300.0)
+    s.SetHeight(200.0)
+    s.SetMargins(20.0)
+    s.SetBleed(9.0)
+    const p = PublicationCreate(s, 2)
+    p.Meta().SetTitle("Prepress Sample")
+    const spot = NewSwatchCmyk("PMS Orange", 0.0, 0.6, 1.0, 0.0, true)
+    p.Swatches().Add(spot.Clone())
+    p.Pages().At(0).Items().Add(prepressRect(p, -9.0, -9.0, 150.0, 100.0, ColorRefSwatch("PMS Orange", 100.0)).Base.Clone())
+    p.Pages().At(0).Items().Add(prepressRect(p, 150.0, 0.0, 159.0, 209.0, ColorRefSwatch("Cyan", 100.0)).Base.Clone())
+    const g = prepressRect(p, 20.0, 120.0, 100.0, 40.0, "")
+    g.Base.SetFill(NewFillLinear(ColorRefSwatch("Magenta", 100.0), ColorRefSwatch("Yellow", 100.0), 0.0))
+    p.Pages().At(0).Items().Add(g.Base.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 160.0, 20.0, 120.0, 80.0, NoStory())
+    const st = p.Story(t.Story())
+    discard st.InsertText(NewTextPos(0, 0), "BLACK TEXT OVER CYAN", NoRun())
+    st.ApplyChars(NewTextPos(0, 0), st.EndPos(), NewRunFunc(fn(r prepressRun) void {
+        r.Fmt().SetSize(28.0)
+        r.Fmt().SetColor(.Some(ColorRefBlack()))
+    }))
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetX(200.0)
+    im.Base.SetY(120.0)
+    im.Base.SetW(60.0)
+    im.Base.SetH(60.0)
+    im.Base.SetLayer(p.Layers().At(0).IdValue())
+    im.SetMedia(p.AddMedia(prepressRedPng(), "red.png"))
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    p.Pages().At(1).Items().Add(prepressRect(p, 50.0, 50.0, 100.0, 100.0, ColorRefSwatch("PMS Orange", 50.0)).Base.Clone())
+    return p
+}
+
+fn prepressTextOf(d values.Octets) String {
+    const sb = cells.NewWriter()
+    for c in d.Items() {
+        sb.Append(values.ByteText(c if i32.From(c) >= 32 && i32.From(c) < 127 || i32.From(c) == 10 else 46))
+    }
+    return sb.Text()
+}
+
+fn prepressTestSentinel() void {
+    const p = prepressSample()
+    const cm = ColorManagerForSettings(p.Settings())
+    const so = NewSentinelOutput(p, cm)
+    var op = false
+    const c = so.Map(p, ColorRefSwatch("Cyan", 40.0), NewRgba(0.0, 0.0, 0.0, 0.5))
+    values.Assert(numeric.Abs(c.A - 0.5) < 1e-9)
+    var ink = so.Decode(c.R, c.G, c.B, &op)
+    values.Assert(!ink.IsNull() && ink.Kind() == InkKind.Process)
+    values.Assert(numeric.Abs(ink.C() - 0.4) < 1e-6 && ink.M() < 1e-9 && ink.K() < 1e-9)
+    values.Assert(!op)
+    const b = so.Map(p, ColorRefBlack(), NewRgba(0.0, 0.0, 0.0, 1.0))
+    ink = so.Decode(b.R, b.G, b.B, &op)
+    values.Assert(!ink.IsNull() && numeric.Abs(ink.K() - 1.0) < 1e-9 && op)
+    const r16 = values.UshortOfF64(numeric.Round(b.R * 65535.0))
+    const g16 = values.UshortOfF64(numeric.Round(b.G * 65535.0))
+    const b16 = values.UshortOfF64(numeric.Round(b.B * 65535.0))
+    ink = so.Decode(f64.From(r16) / 65535.0, f64.From(g16) / 65535.0, f64.From(b16) / 65535.0, &op)
+    values.Assert(!ink.IsNull() && op)
+    const s = so.Map(p, ColorRefSwatch("PMS Orange", 30.0), NewRgba(0.0, 0.0, 0.0, 1.0))
+    ink = so.Decode(s.R, s.G, s.B, &op)
+    values.Assert(ink.Kind() == InkKind.Spot && ink.Spot() == "PMS Orange" && numeric.Abs(ink.Tint() - 0.3) < 1e-6 && numeric.Abs(ink.Y() - 1.0) < 1e-9)
+    const reg = so.Map(p, "swatch:Registration", NewRgba(0.0, 0.0, 0.0, 1.0))
+    ink = so.Decode(reg.R, reg.G, reg.B, &op)
+    values.Assert(ink.Kind() == InkKind.All)
+    so.Base.SetOverprint(true)
+    const o = so.Map(p, ColorRefSwatch("Magenta", 100.0), NewRgba(0.0, 0.0, 0.0, 1.0))
+    discard so.Decode(o.R, o.G, o.B, &op)
+    values.Assert(op)
+    values.Assert(so.Decode(1.0, 1.0, 1.0, &op).IsNull())
+    const plates = PrepressExportPlates(p)
+    values.Assert(plates.Contains("Cyan") && plates.Contains("PMS Orange") && plates.Size() == 5)
+}
+
+fn prepressTestColorManager() void {
+    const p = prepressSample()
+    const cm = ColorManagerForSettings(p.Settings())
+    values.Assert(cm.ProfileData().Size() > 128)
+    const data = cm.ProfileData()
+    values.Assert(i32.From(data.At(36)) == 97 && i32.From(data.At(37)) == 99 && i32.From(data.At(38)) == 115 && i32.From(data.At(39)) == 112)
+    values.Assert(i32.From(data.At(16)) == 67 && i32.From(data.At(17)) == 77 && i32.From(data.At(18)) == 89 && i32.From(data.At(19)) == 75)
+    var c = 0.0
+    var m = 0.0
+    var y = 0.0
+    var k = 0.0
+    cm.RgbToCmyk(1.0, 1.0, 1.0, &c, &m, &y, &k)
+    values.Assert(c + m + y + k < 0.05)
+    cm.RgbToCmyk(0.0, 0.0, 0.0, &c, &m, &y, &k)
+    values.Assert(k > 0.8)
+    cm.RgbToCmyk(0.0, 1.0, 1.0, &c, &m, &y, &k)
+    values.Assert(c > 0.6 && m < 0.2 && y < 0.2)
+    const w = cm.CmykToRgb(0.0, 0.0, 0.0, 0.0)
+    values.Assert(w.R > 0.95 && w.G > 0.95 && w.B > 0.95)
+    const cy = cm.CmykToRgb(1.0, 0.0, 0.0, 0.0)
+    values.Assert(cy.R < 0.3 && cy.B > 0.7)
+    const surf = drawing.NewPicture(2, 1)
+    const cr = surf.Canvas()
+    cr.SetSourceRgb(1.0, 0.0, 0.0)
+    cr.Rectangle(0.0, 0.0, 1.0, 1.0)
+    cr.Fill()
+    const px = cm.SurfaceToCmyk(surf)
+    values.Assert(px.Size() == 8)
+    values.Assert(i32.From(px.At(1)) > 180 && i32.From(px.At(2)) > 180 && i32.From(px.At(0)) < 60)
+    values.Assert(i32.From(px.At(4)) < 10 && i32.From(px.At(5)) < 10 && i32.From(px.At(6)) < 10 && i32.From(px.At(7)) < 10)
+    values.Assert(ColorManagerGet("/nonexistent.icc", 1).Description() == ColorManagerGenericName())
+    for info in ColorManagerCmykProfiles().Items() {
+        const real = ColorManagerGet(info.Path(), 0)
+        if real.HasIcc() {
+            real.RgbToCmyk(0.0, 0.0, 0.0, &c, &m, &y, &k)
+            values.Assert(k > 0.85 || c + m + y > 2.5)
+        }
+    }
+}
+
+fn prepressExport(p Publication, mode ColorMode, name String, &bytes values.Octets, separations bool) PdfFile {
+    const o = NewExportOptions()
+    o.SetColorMode(mode)
+    o.SetSeparations(separations)
+    o.SetBleed(true)
+    o.SetCropMarks(true)
+    const path = values.JoinPath([prepressOutdir(), strings.Copy(name)])
+    var failure Option<values.Fault> = .None
+    while true {
+        const ex = NewExporter(p, o)
+        const got = ex.ExportPdf(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got2 = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        bytes = got2.Clone()
+        const got3 = PdfFileParse(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got3.Clone()
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn prepressPageContent(f PdfFile, page PdfObj) String {
+    const e = f.EntryOf(page.Get("Contents"))
+    values.Assert(!e.IsNull())
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = f.Decoded(e) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return prepressTextOf(got)
+    }
+    match failure {
+        Some(err): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn prepressTestPdfx4() void {
+    const p = prepressSample()
+    var bytes = values.NoOctets()
+    const f = prepressExport(p, ColorMode.Pdfx4, "x4.pdf", &bytes, false)
+    values.Assert(prepressTextOf(bytes.Slice(0, 9)) == "%PDF-1.6\n")
+    const pages = f.Pages()
+    values.Assert(pages.Size() == 2)
+    for pg in pages.Items() {
+        const mediaValue = f.Deref(pg.Get("MediaBox"))
+        const trim = f.Deref(pg.Get("TrimBox"))
+        const bleed = f.Deref(pg.Get("BleedBox"))
+        values.Assert(trim.Items().Size() == 4 && bleed.Items().Size() == 4)
+        const tw = trim.Items().At(2).Num() - trim.Items().At(0).Num()
+        const th = trim.Items().At(3).Num() - trim.Items().At(1).Num()
+        values.Assert(numeric.Abs(tw - 300.0) < 0.01 && numeric.Abs(th - 200.0) < 0.01)
+        values.Assert(numeric.Abs(trim.Items().At(0).Num() - bleed.Items().At(0).Num() - 9.0) < 0.01)
+        values.Assert(numeric.Abs(bleed.Items().At(3).Num() - trim.Items().At(3).Num() - 9.0) < 0.01)
+        values.Assert(bleed.Items().At(0).Num() >= mediaValue.Items().At(0).Num() && bleed.Items().At(2).Num() <= mediaValue.Items().At(2).Num())
+        const g = f.Deref(pg.Get("Group"))
+        if g.Type() == PdfType.Dict {
+            values.Assert(g.NameOf("CS") != "DeviceRGB")
+        }
+    }
+    const root = f.Deref(f.Trailer().Get("Root"))
+    const intents = f.Deref(root.Get("OutputIntents"))
+    values.Assert(intents.Items().Size() == 1)
+    const intent = f.Deref(intents.Items().At(0))
+    values.Assert(intent.NameOf("S") == "GTS_PDFX")
+    const icc = f.EntryOf(intent.Get("DestOutputProfile"))
+    values.Assert(!icc.IsNull() && values.IntOfF64(icc.Obj().Get("N").Num()) == 4)
+    const meta = f.EntryOf(root.Get("Metadata"))
+    values.Assert(!meta.IsNull() && strings.Contains(prepressTextOf(meta.Stream()), "<pdfxid:GTS_PDFXVersion>PDF/X-4</pdfxid:GTS_PDFXVersion>"))
+    const info = f.Deref(f.Trailer().Get("Info"))
+    values.Assert(info.NameOf("Trapped") == "False")
+    values.Assert(f.Deref(f.Trailer().Get("ID")).Items().Size() == 2)
+    const c0 = prepressPageContent(f, pages.At(0))
+    values.Assert(!strings.Contains(c0, " rg") && !strings.Contains(c0, " RG"))
+    values.Assert(strings.Contains(c0, " k") || strings.Contains(c0, " k\n"))
+    values.Assert(strings.Contains(c0, "/CSs0 cs 1 scn"))
+    values.Assert(strings.Contains(c0, "/GSop gs"))
+    values.Assert(strings.Contains(c0, "1 1 1 1 K") || strings.Contains(c0, "/CSall CS 1 SCN") || strings.Contains(c0, "/CSall CS"))
+    const c1 = prepressPageContent(f, pages.At(1))
+    values.Assert(strings.Contains(c1, "/CSs0 cs 0.5 scn"))
+    const res = f.Deref(pages.At(0).Get("Resources"))
+    const cs = f.Deref(f.Deref(res.Get("ColorSpace")).Get("CSs0"))
+    values.Assert(cs.Items().Size() == 4 && cs.Items().At(0).Name() == "Separation" && cs.Items().At(1).Name() == "PMS Orange" && cs.Items().At(2).Name() == "DeviceCMYK")
+    const gs = f.Deref(f.Deref(res.Get("ExtGState")).Get("GSop"))
+    values.Assert(gs.Get("OP").Bval() && gs.Get("op").Bval() && values.IntOfF64(gs.Get("OPM").Num()) == 1)
+    var images = 0
+    var rgbImages = 0
+    var shadings = 0
+    var rgbShadings = 0
+    for e in f.Objs().Values().Items() {
+        const o = e.Obj()
+        if o.Type() != PdfType.Dict continue
+        if o.NameOf("Subtype") == "Image" {
+            images += 1
+            if f.Deref(o.Get("ColorSpace")).IsName("DeviceRGB") {
+                rgbImages += 1
+            }
+            if f.Deref(o.Get("ColorSpace")).IsName("DeviceCMYK") {
+                const got = f.Decoded(e) else fault { panic(fault.Message) }
+                const px = got.Clone()
+                values.Assert(!px.IsNull() && px.Size() >= 4 && i32.From(px.At(1)) > 150 && i32.From(px.At(2)) > 150)
+            }
+        }
+        if !o.Get("ShadingType").IsNull() {
+            shadings += 1
+            if f.Deref(o.Get("ColorSpace")).IsName("DeviceRGB") {
+                rgbShadings += 1
+            }
+        }
+    }
+    values.Assert(images >= 1 && rgbImages == 0)
+    values.Assert(shadings >= 1 && rgbShadings == 0)
+    const path = values.JoinPath([prepressOutdir(), "x4-check.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(path, bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e2): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    if prepressHasTool("pdfinfo") {
+        const outS = prepressRun(cells.TextsOf(["pdfinfo", "-box", strings.Copy(path)]))
+        values.Assert(strings.Contains(outS, "TrimBox:"))
+        values.Assert(strings.Contains(outS, "BleedBox:"))
+        values.Assert(strings.Contains(outS, "Pages:           2"))
+    } else {
+        values.Print("pdfinfo missing, box check skipped\n")
+    }
+    if prepressHasTool("mutool") {
+        const outS = prepressRun(cells.TextsOf(["mutool", "info", strings.Copy(path)]))
+        values.Assert(strings.Contains(outS, "Pages: 2"))
+        values.Assert(!strings.Contains(values.Down(outS), "error"))
+    }
+    if prepressHasTool("gs") {
+        prepressCheckSeparationsWithGs(path)
+    } else {
+        values.Print("gs missing, separation check skipped\n")
+    }
+}
+
+fn prepressPlatePixel(file String, x i32, y i32) u8 {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = drawing.OpenPicture(file) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const pb = got.Clone()
+        const px = pictureRows(pb)
+        return px.At(y * pb.Width() * 4 + x * 4)
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn prepressCheckSeparationsWithGs(pdf String) void {
+    const dir = prepressOutdir()
+    const baseName = values.JoinPath([strings.Copy(dir), "sep.tif"])
+    discard prepressRun(cells.TextsOf(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=tiffsep", "-r36", "-dFirstPage=1", "-dLastPage=1", "-dUseTrimBox", "-sOutputFile=" + baseName, strings.Copy(pdf)]))
+    const cyan = values.JoinPath([strings.Copy(dir), "sep(Cyan).tif"])
+    const black = values.JoinPath([strings.Copy(dir), "sep(Black).tif"])
+    const spot = values.JoinPath([strings.Copy(dir), "sep(PMS Orange).tif"])
+    const magenta = values.JoinPath([strings.Copy(dir), "sep(Magenta).tif"])
+    values.Assert(values.FileExists(cyan))
+    values.Assert(values.FileExists(spot))
+    const paper = prepressPlatePixel(cyan, 5, 95)
+    const inked = prepressPlatePixel(cyan, 145, 95)
+    values.Assert(i32.From(paper) != i32.From(inked))
+    const spotIn = prepressPlatePixel(spot, 30, 20)
+    const spotOut = prepressPlatePixel(spot, 145, 95)
+    values.Assert(i32.From(spotIn) != i32.From(spotOut))
+    values.Assert(i32.From(prepressPlatePixel(magenta, 30, 20)) == i32.From(prepressPlatePixel(magenta, 5, 95)))
+    const got = drawing.OpenPicture(black) else fault { panic(fault.Message) }
+    const pb = got.Clone()
+    var bx = -1
+    var by = -1
+    const px = pictureRows(pb)
+    const blackPaper = px.At(0)
+    var y = 10
+    while y < 45 && bx < 0 {
+        for x in range(80, 140, 1) {
+            if i32.From(px.At(y * pb.Width() * 4 + x * 4)) != i32.From(blackPaper) {
+                bx = x
+                by = y
+                break
+            }
+        }
+        y += 1
+    }
+    values.Assert(bx >= 0)
+    values.Assert(i32.From(prepressPlatePixel(cyan, bx, by)) == i32.From(inked))
+}
+
+fn prepressTestPdfx1a() void {
+    const p = prepressSample()
+    var bytes = values.NoOctets()
+    const f = prepressExport(p, ColorMode.Pdfx1a, "x1a.pdf", &bytes, false)
+    values.Assert(prepressTextOf(bytes.Slice(0, 9)) == "%PDF-1.4\n")
+    const info = f.Deref(f.Trailer().Get("Info"))
+    values.Assert(prepressTextOf(info.Get("GTS_PDFXVersion").Raw()) == "(PDF/X-1:2003)")
+    values.Assert(prepressTextOf(info.Get("GTS_PDFXConformance").Raw()) == "(PDF/X-1a:2003)")
+    const root = f.Deref(f.Trailer().Get("Root"))
+    values.Assert(f.Deref(root.Get("OutputIntents")).Items().Size() == 1)
+    var cb = values.NoOctets()
+    const cf = prepressExport(p, ColorMode.Cmyk, "cmyk.pdf", &cb, false)
+    const croot = cf.Deref(cf.Trailer().Get("Root"))
+    values.Assert(croot.Get("OutputIntents").IsNull())
+    values.Assert(!strings.Contains(prepressPageContent(cf, cf.Pages().At(0)), " rg"))
+}
+
+fn prepressTestSeparations() void {
+    const p = prepressSample()
+    var bytes = values.NoOctets()
+    const f = prepressExport(p, ColorMode.Rgb, "sep.pdf", &bytes, true)
+    values.Assert(f.Pages().Size() == 2 * 5)
+    for pg in f.Pages().Items() {
+        values.Assert(!pg.Get("TrimBox").IsNull())
+    }
+    const o = NewExportOptions()
+    o.SetSeparations(true)
+    o.Plates().Add("Black")
+    o.Plates().Add("PMS Orange")
+    const path = values.JoinPath([prepressOutdir(), "sep2.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = PrepressExportExportPdf(p, o, path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const n = got
+        values.Assert(n == 4)
+        const got2 = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        bytes = got2.Clone()
+        const got3 = PdfFileParse(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got3.Pages().Size() == 4)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const plate = PrepressExportPlatePublication(p, "PMS Orange")
+    var s = drawing.NewPicture(300, 200)
+    var cr = s.Canvas()
+    var r = NewRenderer(plate, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, 0, true)
+    var d = PixelBytes(s)
+    const inside = 30 * (s.Width() * 4) + 30 * 4
+    const outside = 150 * (s.Width() * 4) + 200 * 4
+    values.Assert(i32.From(d.At(inside)) < 20)
+    values.Assert(i32.From(d.At(outside)) > 235)
+    const kp = PrepressExportPlatePublication(p, "Black")
+    s = drawing.NewPicture(300, 200)
+    cr = s.Canvas()
+    r = NewRenderer(kp, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, 0, true)
+    d = PixelBytes(s)
+    values.Assert(i32.From(d.At(inside)) > 235)
+}
+
+fn prepressTestPdfRoundtrip() void {
+    const f = NewPdfFile()
+    const d = PdfObjDict()
+    d.Set("Type", PdfObjOfName("Catalog"))
+    d.Set("Name", PdfObjOfName("PMS 021 C"))
+    d.Set("T", PdfObjOfText("Café (x)"))
+    const n = f.Add(d, values.NoOctets())
+    f.Trailer().Set("Root", PdfObjOfRef(n, 0))
+    const bytes = f.Serialize("1.4")
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = PdfFileParse(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const g = got.Clone()
+        const root = g.Deref(g.Trailer().Get("Root"))
+        values.Assert(root.NameOf("Name") == "PMS 021 C")
+        values.Assert(strings.StartsWith(prepressTextOf(root.Get("T").Raw()), "<FEFF"))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+
+test "prepress sentinel" {
+    beginTest()
+    prepressTestSentinel()
+    expect(testPassed())
+}
+
+test "prepress color-manager" {
+    beginTest()
+    prepressTestColorManager()
+    expect(testPassed())
+}
+
+test "prepress roundtrip" {
+    beginTest()
+    prepressTestPdfRoundtrip()
+    expect(testPassed())
+}
+
+test "prepress pdfx4" {
+    beginTest()
+    prepressTestPdfx4()
+    expect(testPassed())
+}
+
+test "prepress pdfx1a" {
+    beginTest()
+    prepressTestPdfx1a()
+    expect(testPassed())
+}
+
+test "prepress separations" {
+    beginTest()
+    prepressTestSeparations()
+    expect(testPassed())
+}

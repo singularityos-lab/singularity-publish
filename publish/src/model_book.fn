@@ -216,11 +216,11 @@ struct Book implements cells.Handle<Book> {
             const pg = p.AddPage(0, p.Pages().At(0).Master() if p.Pages().Size() > 0 else "")
             const m = p.MarginRect(0)
             const frame = p.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
-            frame.base.SetName(i18n.TrIn("singularity-publish", "Contents"))
+            frame.Base.SetName(i18n.TrIn("singularity-publish", "Contents"))
             s.SetStory(frame.Story())
         }
         const frame = TocFrameOf(p, s.Story())
-        const width = frame.base.W() - frame.InsetLeft() - frame.InsetRight() if !frame.IsNull() else 300.0
+        const width = frame.Base.W() - frame.InsetLeft() - frame.InsetRight() if !frame.IsNull() else 300.0
         const labels = cells.Handles<TocEntry>()
         for e in entries.Items() {
             labels.Add(e.Clone())
@@ -246,7 +246,7 @@ struct Book implements cells.Handle<Book> {
             const m = p.MarginRect(pi)
             const frame = p.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
             frame.SetColumns(2)
-            frame.base.SetName(i18n.TrIn("singularity-publish", "Index"))
+            frame.Base.SetName(i18n.TrIn("singularity-publish", "Index"))
             s.SetStory(frame.Story())
         }
         IndexBuilderFill(all, s, p.Story(s.Story()), root)

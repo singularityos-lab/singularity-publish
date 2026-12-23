@@ -1,0 +1,213 @@
+package main
+
+import sinty.cells
+import sinty.fibers
+import sinty.numeric
+import sinty.printing
+import sinty.publish
+import sinty.values
+import std.format
+
+fn printA4W() f64 { 595.28 }
+
+fn printA4H() f64 { 841.89 }
+
+fn printCard(pages i32, bleed f64) publish.Publication {
+    const s = publish.NewDocSettings()
+    s.SetWidth(255.1)
+    s.SetHeight(155.9)
+    s.SetMargins(10.0)
+    s.SetBleed(bleed)
+    return publish.PublicationCreate(s, pages)
+}
+
+fn printA4() printing.PageFormat {
+    const f = printing.NewPageFormat()
+    f.SetWidth(printA4W())
+    f.SetHeight(printA4H())
+    return f
+}
+
+fn printRunPaginate(src PublishPrintSource, f printing.PageFormat) i32 {
+    const loop = fibers.NewMainLoop()
+    const n = values.NewIntVar(-1)
+    const src2 = src.Clone()
+    const f2 = f.Clone()
+    const n2 = n.Clone()
+    const loop2 = loop.Clone()
+    fibers.Start(fn() void capture($src2, $f2, $n2, $loop2) {
+        const outcome = src2.Paginate(f2)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = outcome else fault {
+                failure = .Some(fault)
+                break
+            }
+            n2.Set(got)
+            break
+        }
+        match failure {
+            Some(e): {
+                panic("paginate failed: " + e.Message)
+            }
+            None: {}
+        }
+        loop2.Quit()
+    })
+    loop.Run()
+    return n.Get()
+}
+
+fn printTestOptions() void {
+    const p = printCard(3, 8.5)
+    p.Settings().SetImpose("nup:2x5:a4")
+    const x = PublishPrintSourcePrepressOptions(p, publish.NoExportOptions())
+    values.Assert(x.GetChoice("imposition") == "nup")
+    values.Assert(x.GetNumber("across") == 2.0 && x.GetNumber("down") == 5.0)
+    values.Assert(x.GetBool("crop-marks") && x.GetBool("step-repeat"))
+    values.Assert(!x.GetBool("bleed"))
+    values.Assert(x.IsVisible("across") && !x.IsVisible("bleed-marks"))
+    x.SetChoice("imposition", "none")
+    values.Assert(!x.IsVisible("across") && x.IsVisible("bleed-marks"))
+    values.Assert(!x.Find("colour").IsNull() && x.Find("colour").Kind() == printing.ExtraKind.Note)
+    var o = PublishPrintSourceOptionsFor(x, printA4W(), printA4H(), cells.IntsOf([0, 2]))
+    values.Assert(o.Impose() == publish.ImposeMode.None && o.Ranges() == "1, 3")
+    x.SetChoice("imposition", "booklet")
+    o = PublishPrintSourceOptionsFor(x, printA4W(), printA4H(), cells.Ints())
+    values.Assert(o.Impose() == publish.ImposeMode.Booklet && o.SheetW() > o.SheetH() && o.Ranges() == "")
+}
+
+fn printTestSinglePagesWithMarks() void {
+    const p = printCard(3, 8.5)
+    const src = NewPublishPrintSource(p, "Cards", 1, publish.NoExportOptions())
+    values.Assert(src.ImposesPages() && src.Base.DocumentPages() == 3 && src.Base.CurrentPage() == 1)
+    const x = src.Base.ExtraOptions()
+    x.SetChoice("imposition", "none")
+    x.SetBool("crop-marks", false)
+    values.Assert(printRunPaginate(src, printA4()) == 3)
+    values.Assert(numeric.Abs(src.Base.PageWidth() - 255.1) < 0.01 && numeric.Abs(src.Base.PageHeight() - 155.9) < 0.01)
+    x.SetBool("bleed", true)
+    discard printRunPaginate(src, printA4())
+    values.Assert(numeric.Abs(src.Base.PageWidth() - (255.1 + 17.0)) < 0.01)
+    x.SetBool("crop-marks", true)
+    discard printRunPaginate(src, printA4())
+    const m = f64.From(6 + 18)
+    values.Assert(numeric.Abs(src.Base.PageWidth() - (255.1 + 17.0 + 2.0 * m)) < 0.01)
+    values.Assert(numeric.Abs(src.Base.PageHeight() - (155.9 + 17.0 + 2.0 * m)) < 0.01)
+    src.Base.SetPageSelection(cells.IntsOf([0, 2]))
+    values.Assert(printRunPaginate(src, printA4()) == 2)
+    values.Assert(src.Sheets().At(0).Slots().At(0).Page() == 0 && src.Sheets().At(1).Slots().At(0).Page() == 2)
+}
+
+fn printTestNupOnDialogPaper() void {
+    const p = printCard(5, 0.0)
+    const src = NewPublishPrintSource(p, "Cards", 0, publish.NoExportOptions())
+    const x = src.Base.ExtraOptions()
+    x.SetChoice("imposition", "nup")
+    x.SetNumber("across", 2.0)
+    x.SetNumber("down", 2.0)
+    x.SetBool("step-repeat", false)
+    values.Assert(printRunPaginate(src, printA4()) == 2)
+    values.Assert(src.Sheets().At(0).Slots().Size() == 4 && src.Sheets().At(1).Slots().Size() == 1)
+    values.Assert(numeric.Abs(src.Base.PageWidth() - printA4W()) < 0.01 || numeric.Abs(src.Base.PageWidth() - printA4H()) < 0.01)
+    for sl in src.Sheets().At(0).Slots().Items() {
+        values.Assert(sl.X() >= 0.0 && sl.Y() >= 0.0)
+        values.Assert(sl.X() + sl.W() <= src.Sheets().At(0).W() + 0.01 && sl.Y() + sl.H() <= src.Sheets().At(0).H() + 0.01)
+    }
+    x.SetBool("step-repeat", true)
+    x.SetNumber("down", 5.0)
+    values.Assert(printRunPaginate(src, printA4()) == 5)
+    for sl2 in src.Sheets().At(3).Slots().Items() {
+        values.Assert(sl2.Page() == 3)
+    }
+    const f = printA4()
+    f.SetWidth(printA4H())
+    f.SetHeight(printA4W())
+    discard printRunPaginate(src, f)
+    values.Assert(src.Sheets().At(0).W() * src.Sheets().At(0).H() > 0.0)
+}
+
+fn printTestBooklet() void {
+    const p = printCard(5, 0.0)
+    const src = NewPublishPrintSource(p, "Folded", 0, publish.NoExportOptions())
+    const x = src.Base.ExtraOptions()
+    x.SetChoice("imposition", "booklet")
+    values.Assert(printRunPaginate(src, printA4()) == 4)
+    values.Assert(src.Sheets().At(0).W() > src.Sheets().At(0).H())
+    values.Assert(src.Sheets().At(0).Slots().Size() == 1 && src.Sheets().At(0).Slots().At(0).Page() == 0)
+    values.Assert(src.Sheets().At(1).Slots().Size() == 1 && src.Sheets().At(1).Slots().At(0).Page() == 1)
+    values.Assert(src.Sheets().At(3).Slots().Size() == 2 && src.Sheets().At(3).Slots().At(0).Page() == 3 && src.Sheets().At(3).Slots().At(1).Page() == 4)
+}
+
+fn printTestPdfThroughSheetRenderer() void {
+    const p = printCard(4, 8.5)
+    const src = NewPublishPrintSource(p, "Cards", 0, publish.NoExportOptions())
+    const x = src.Base.ExtraOptions()
+    x.SetChoice("imposition", "nup")
+    x.SetBool("step-repeat", false)
+    x.SetBool("bleed", true)
+    x.SetBool("crop-marks", true)
+    const n = printRunPaginate(src, printA4())
+    const opts = printing.NewJobOptions()
+    const r = printing.NewSheetRenderer(src.Base, opts)
+    const spec = printing.NewLayoutSpec()
+    spec.SetPageWidth(src.Base.PageWidth())
+    spec.SetPageHeight(src.Base.PageHeight())
+    spec.SetSheetWidth(printA4W())
+    spec.SetSheetHeight(printA4H())
+    var pages = cells.Ints()
+    for i in range(0, n, 1) {
+        pages.Add(i)
+    }
+    const sides = printing.Impose(pages, spec)
+    values.Assert(sides.Size() == 1)
+    const path = values.JoinPath([values.TemporaryDirectory(), "publish-print-" + format.I64(values.MonotonicMicros()) + ".pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = r.WritePdf(path, sides) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("pdf: " + e.Message)
+        }
+        None: {}
+    }
+    values.Assert(values.FileExists(path))
+    discard values.RemoveFile(path)
+}
+
+
+test "print options" {
+    beginTest()
+    printTestOptions()
+    expect(testPassed())
+}
+
+test "print single-pages-with-marks" {
+    beginTest()
+    printTestSinglePagesWithMarks()
+    expect(testPassed())
+}
+
+test "print nup-on-dialog-paper" {
+    beginTest()
+    printTestNupOnDialogPaper()
+    expect(testPassed())
+}
+
+test "print booklet" {
+    beginTest()
+    printTestBooklet()
+    expect(testPassed())
+}
+
+test "print pdf-through-sheet-renderer" {
+    beginTest()
+    printTestPdfThroughSheetRenderer()
+    expect(testPassed())
+}

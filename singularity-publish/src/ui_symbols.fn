@@ -164,9 +164,9 @@ fn SymbolDialogOpen(w PublishWindow) void {
     const chars2 = chars.Clone()
     const w2 = w.Clone()
     insertSelected.Set(NewDone(fn() void capture(flow, $chars2, $w2) {
-        const selc = flow.GetSelectedChildren()
-        if unported("ui_symbols:92", "call GLib.List.length on GLib.List<Sit.FlowBoxChild>") == 0 return
-        const ch = chars2.At(unported("ui_symbols:93", "call Sit.FlowBoxChild.get_index on GLib.List<Sit.FlowBoxChild>"))
+        const selc = FlowSelected(flow)
+        if selc < 0 return
+        const ch = chars2.At(selc)
         if w2.Canvas().Edit().IsNull() {
             w2.Toast(i18n.TrIn("singularity-publish", "Click in a text frame first"))
             return
@@ -193,7 +193,6 @@ fn SymbolDialogOpen(w PublishWindow) void {
         const fd = drawing.NewFontSpec()
         fd.SetFamily(cells.Strip(fontRow.Entry.GetText()) if cells.Strip(fontRow.Entry.GetText()) != "" else "Inter")
         fd.SetAbsoluteSize(f64.From(20 * 1024))
-        const font = unported("ui_symbols:111", "call Pango.Context.load_font on Pango.Context")
         var blk Option<Block> = .None
         for b in bl2.Items() {
             if strings.Equal(b.Name, blockRow.CurrentValue()) {
@@ -202,27 +201,20 @@ fn SymbolDialogOpen(w PublishWindow) void {
         }
         if blk.IsNone() return
         const record = valueBlock(blk)
-        var u = record.Start
-        while true {
-            const record2 = valueBlock(blk)
-            if !(u <= record2.End) break
-            const uc = u
-            if !values.IsChar(uc) || values.IsControl(uc) || platform.UnicharType(uc) == unported("ui_symbols:117", "enum value GLib.UnicodeType.UNASSIGNED") {
-                u = values.AddU32(u, 1)
-                continue
-            }
-            if !font.IsNone() && !unported("ui_symbols:118", "call Pango.Font.has_char on Pango.Font?") {
-                u = values.AddU32(u, 1)
-                continue
-            }
-            const s = cells.CharText(uc)
+        var letters = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        match sit.FontCharacters(fd.Family(), record.Start, record.End) {
+            Some(drawn): { for code in drawn { letters.Add(code) } }
+            None: { for code in range(record.Start, record.End + 1) { letters.Add(code) } }
+        }
+        for u in letters.Items() {
+            if !values.IsChar(u) || values.IsControl(u) || platform.UnicharType(u) == 2 continue
+            const s = cells.CharText(u)
             chars3.Add(strings.Copy(s))
             const l = sit.NewLabel("")
             l.SetMarkup("<span font_family=\"" + cells.EscapeMarkup(fd.Family()) + "\" size=\"x-large\">" + cells.EscapeMarkup(s) + "</span>")
             l.SetTooltipText("U+" + values.HexUpper(u64.From(u), 4))
             l.SetSizeRequest(32, 36)
             flow.Append(l)
-            u = values.AddU32(u, 1)
         }
         info.SetLabel(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d character", "%d characters", chars3.Size()), format.I32(chars3.Size())))
         var rc Option<sit.WidgetRef> = .None

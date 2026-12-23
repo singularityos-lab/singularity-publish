@@ -17,10 +17,10 @@ struct reviewPanelData {
 }
 
 struct ReviewPanel implements cells.Handle<ReviewPanel> {
-    base Panel
+    Base Panel
     cell cells.Cell<reviewPanelData>
 
-    fn Clone(self) ReviewPanel { ReviewPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) ReviewPanel { ReviewPanel { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other ReviewPanel) bool { self.cell.Same(other.cell) }
 
@@ -29,9 +29,9 @@ struct ReviewPanel implements cells.Handle<ReviewPanel> {
     fn Id(self) u64 { self.cell.Id() }
 
     fn Rebuild(self) void {
-        self.base.Clear()
-        if self.base.Win().Doc().IsNull() return
-        if self.base.Pub().Comments().Size() == 0 {
+        self.Base.Clear()
+        if self.Base.Win().Doc().IsNull() return
+        if self.Base.Pub().Comments().Size() == 0 {
             const wp = sinty.NewWelcomePage("", "", "")
             wp.SetSection(true)
             wp.SetCompact(true)
@@ -39,30 +39,30 @@ struct ReviewPanel implements cells.Handle<ReviewPanel> {
             wp.SetSubtitle(i18n.TrIn("singularity-publish", "Send a PDF proof for comments and bring the comments back as notes on the pages"))
             const owner = self.Clone()
             wp.AddAction("singularity-share-send-files", i18n.TrIn("singularity-publish", "Send for Review"), i18n.TrIn("singularity-publish", "Export a proof PDF and open it in Reader"), fn() void capture($owner) {
-                owner.base.Win().Run("send-for-review")
+                owner.Base.Win().Run("send-for-review")
             })
             const owner2 = self.Clone()
             wp.AddAction("document-open", i18n.TrIn("singularity-publish", "Import Comments"), i18n.TrIn("singularity-publish", "Read the comments of a reviewed PDF"), fn() void capture($owner2) {
-                owner2.base.Win().Run("import-comments")
+                owner2.Base.Win().Run("import-comments")
             })
-            self.base.Content().Append(wp.Root)
+            self.Base.Content().Append(wp.Root)
             return
         }
         var open = 0
-        for c in self.base.Pub().Comments().Items() {
+        for c in self.Base.Pub().Comments().Items() {
             if !c.Resolved() {
                 open += 1
             }
         }
-        const g = self.base.Group(i18n.TrIn("singularity-publish", "Comments"), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d open comment", "%d open comments", open), format.I32(open))))
+        const g = self.Base.Group(i18n.TrIn("singularity-publish", "Comments"), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d open comment", "%d open comments", open), format.I32(open))))
         const owner = self.Clone()
-        discard self.base.HeaderButton(g, i18n.TrIn("singularity-publish", "Import…"), publish.NewEditFunc(fn() void capture($owner) {
-            owner.base.Win().Run("import-comments")
+        discard self.Base.HeaderButton(g, i18n.TrIn("singularity-publish", "Import…"), publish.NewEditFunc(fn() void capture($owner) {
+            owner.Base.Win().Run("import-comments")
         }))
-        for cm in self.base.Pub().Comments().Items() {
+        for cm in self.Base.Pub().Comments().Items() {
             const c2 = cm.Clone()
             const title = c2.Text() if c2.Text() != "" else c2.Kind()
-            var sub = (c2.Author() if c2.Author() != "" else i18n.TrIn("singularity-publish", "Reviewer")) + ", " + i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.base.Pub().PageLabel(c2.Page()))
+            var sub = (c2.Author() if c2.Author() != "" else i18n.TrIn("singularity-publish", "Reviewer")) + ", " + i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.Base.Pub().PageLabel(c2.Page()))
             if c2.Quoted() != "" {
                 sub += ", “" + c2.Quoted() + "”"
             }
@@ -89,49 +89,49 @@ struct ReviewPanel implements cells.Handle<ReviewPanel> {
             discard done.OnToggled(fn() void capture(done, $owner2, $c23) {
                 const v = done.GetActive()
                 const c22 = c23.Clone()
-                owner2.base.Win().Edit(i18n.TrIn("singularity-publish", "Resolve Comment"), publish.NewEditFunc(fn() void capture($c22, v) {
+                owner2.Base.Win().Edit(i18n.TrIn("singularity-publish", "Resolve Comment"), publish.NewEditFunc(fn() void capture($c22, v) {
                     c22.SetResolved(v)
                 }), "")
-                owner2.base.Win().Canvas().base.QueueDraw()
+                owner2.Base.Win().Canvas().Base.QueueDraw()
                 owner2.Rebuild()
             })
-            const go = self.base.Icon("find-location-symbolic", i18n.TrIn("singularity-publish", "Show"))
+            const go = self.Base.Icon("find-location-symbolic", i18n.TrIn("singularity-publish", "Show"))
             const owner3 = self.Clone()
             const c24 = c2.Clone()
             discard go.OnClicked(fn() void capture($owner3, $c24) {
-                owner3.base.Win().GoToPage(c24.Page())
+                owner3.Base.Win().GoToPage(c24.Page())
             })
             row.AddSuffix(go)
-            const del = self.base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete"))
+            const del = self.Base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete"))
             const owner5 = self.Clone()
             const c26 = c2.Clone()
             discard del.OnClicked(fn() void capture($owner5, $c26) {
                 const owner4 = owner5.Clone()
                 const c25 = c26.Clone()
-                owner5.base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Comment"), publish.NewEditFunc(fn() void capture($owner4, $c25) {
-                    discard owner4.base.Pub().Comments().Remove(c25)
+                owner5.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Comment"), publish.NewEditFunc(fn() void capture($owner4, $c25) {
+                    discard owner4.Base.Pub().Comments().Remove(c25)
                 }), "")
                 owner5.Rebuild()
-                owner5.base.Win().Canvas().base.QueueDraw()
+                owner5.Base.Win().Canvas().Base.QueueDraw()
             })
             row.AddSuffix(del)
             row.AddSuffix(done)
             g.AddRow(row.AsWidget())
         }
-        const sg = self.base.Group(i18n.TrIn("singularity-publish", "Proofs"), .None)
+        const sg = self.Base.Group(i18n.TrIn("singularity-publish", "Proofs"), .None)
         const send = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Send for Review"), i18n.TrIn("singularity-publish", "Export a proof PDF and open it in Reader"))
         const sb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Send"))
         sb.SetValign(sit.Align.Center)
         const owner2 = self.Clone()
         discard sb.OnClicked(fn() void capture($owner2) {
-            owner2.base.Win().Run("send-for-review")
+            owner2.Base.Win().Run("send-for-review")
         })
         send.AddSuffix(sb)
         sg.AddRow(send.AsWidget())
     }
 }
 
-fn NoReviewPanel() ReviewPanel { ReviewPanel { base = NoPanel() cell = cells.NullCell<reviewPanelData>() } }
+fn NoReviewPanel() ReviewPanel { ReviewPanel { Base = NoPanel() cell = cells.NullCell<reviewPanelData>() } }
 
 fn reviewPanelFields() reviewPanelData {
 
@@ -143,7 +143,7 @@ fn reviewPanelFields() reviewPanelData {
 fn freshReviewPanel() ReviewPanel {
     const cell0 = cells.NewCell(reviewPanelFields())
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
-    ReviewPanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .ReviewPanel(cell0.Clone()) } cell = cell0 }
+    ReviewPanel { Base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .ReviewPanel(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewReviewPanel(win PublishWindow) ReviewPanel {
@@ -151,16 +151,16 @@ fn NewReviewPanel(win PublishWindow) ReviewPanel {
     const win2 = win.Clone()
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
-    made.base.SetWin(win2.Clone())
+    made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
     scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     scroll.SetVexpand(true)
     scroll.AddCssClass("publish-panel-scroll")
-    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
-    made.base.Content().AddCssClass("publish-panel")
-    scroll.SetChild(made.base.Content())
-    made.base.base().Append(scroll)
+    made.Base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.Base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.Base.Content())
+    made.Base.base().Append(scroll)
     made
 }
 
@@ -203,10 +203,13 @@ fn ReviewPanelInstall(w PublishWindow) void {
         dialog.SetFilters(filters)
         const w5 = w6.Clone()
         fibers.Start(fn() void capture(dialog, $w5) {
-            const outcome = dialog.Open(.Some(w5.Clone()), .None)
+            const outcome = appcore.ChooseOpen(.Some(w5.base().Window), dialog)
             var failure Option<values.Fault> = .None
             while true {
-                const f = outcome
+                const f = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 if f.IsNull() || f.GetPath().IsNone() return
                 const n = values.NewIntVar(0)
                 const err = values.NewVar<values.Fault>(values.NoFault(), fn(value values.Fault) values.Fault { value.Clone() })
@@ -237,7 +240,7 @@ fn ReviewPanelInstall(w PublishWindow) void {
                 }
                 w5.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Imported %d comment", "Imported %d comments", n.Get()), format.I32(n.Get())))
                 w5.TogglePanel("review", true)
-                w5.Canvas().base.QueueDraw()
+                w5.Canvas().Base.QueueDraw()
                 break
             }
             match failure {
@@ -254,18 +257,14 @@ fn ReviewPanelInstall(w PublishWindow) void {
 
 fn ReviewPanelOpenInReader(w PublishWindow, path String) void {
     const file = platform.FileForPath(path)
-    var info Unported_GLib_AppInfo_ = .None
-    for a in unported("ui_review_panel:123", "function GLib.AppInfo.get_all").Items() {
-        if cells.IsText(unported("ui_review_panel:123", "call GLib.AppInfo.get_id on GLib.AppInfo"), "dev.sinty.reader.desktop") {
-            info = .Some(a)
-        }
-    }
     var failure Option<values.Fault> = .None
     while true {
-        const list = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
-        list.Add(file.Clone())
-        if !info.IsNone() {
-            unported("ui_review_panel:127", "call GLib.AppInfo.launch on GLib.AppInfo?")
+        if sinty.DesktopAppInstalled("dev.sinty.reader") {
+            const problem = sinty.LaunchDesktopAppWithUri("dev.sinty.reader", file.GetUri())
+            if problem != "" {
+                failure = .Some(values.NewFault("GLib.IOError.FAILED", problem))
+                break
+            }
         } else {
             const got = appcore.LaunchUri(file.GetUri()) else fault {
                 failure = .Some(fault)

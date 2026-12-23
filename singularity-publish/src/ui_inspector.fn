@@ -859,7 +859,7 @@ struct Inspector implements cells.Handle<Inspector> {
         self.SetXRow(.Some(self.Len(g, i18n.TrIn("singularity-publish", "X"), it.X(), NewSpinApply(fn(v f64) void capture($it2) {
             const gi = it2.AsGroupItem()
             if !gi.IsNull() {
-                gi.MoveBy(v - gi.base.X(), 0.0)
+                gi.MoveBy(v - gi.Base.X(), 0.0)
             } else {
                 it2.SetX(v)
             }
@@ -868,7 +868,7 @@ struct Inspector implements cells.Handle<Inspector> {
         self.SetYRow(.Some(self.Len(g, i18n.TrIn("singularity-publish", "Y"), it.Y(), NewSpinApply(fn(v f64) void capture($it3) {
             const gi = it3.AsGroupItem()
             if !gi.IsNull() {
-                gi.MoveBy(0.0, v - gi.base.Y())
+                gi.MoveBy(0.0, v - gi.Base.Y())
             } else {
                 it3.SetY(v)
             }
@@ -1111,16 +1111,16 @@ struct Inspector implements cells.Handle<Inspector> {
             const paths = publish.ImageStoreGetDefault().ImagePaths(self.Pub(), im)
             if !paths.IsNull() {
                 const path = paths.Preferred()
-                unported("ui_inspector:644", "assignment to Singularity.Widgets.ActionRow.subtitle")
+                row.Expander.Action.SetSubtitle(i18n.Fill1(i18n.TrIn("singularity-publish", "Picture path \"%s\""), path.Name()))
                 const im3 = im.Clone()
                 discard self.Toggle(g, i18n.TrIn("singularity-publish", "Clip to Picture Path"), .Some(i18n.TrIn("singularity-publish", "Hide the parts of the picture outside its path")), im.ClipPath(), NewBoolApply(fn(v bool) void capture($im3) {
                     im3.SetClipPath(v)
                 }))
             } else {
                 if im.ContourSource() == publish.ImageStoreContourPath() {
-                    unported("ui_inspector:647", "assignment to Singularity.Widgets.ActionRow.subtitle")
+                    row.Expander.Action.SetSubtitle(i18n.TrIn("singularity-publish", "This picture has no saved path"))
                 } else {
-                    unported("ui_inspector:649", "assignment to Singularity.Widgets.ActionRow.subtitle")
+                    row.Expander.Action.SetSubtitle(i18n.TrIn("singularity-publish", "Transparent edges when the picture has them"))
                 }
             }
         }
@@ -1460,8 +1460,8 @@ struct Inspector implements cells.Handle<Inspector> {
             }), "pdf-page")
         }
         const im3 = im.Clone()
-        discard self.Toggle(g, i18n.TrIn("singularity-publish", "Ellipse Frame"), .None, im.base.ShapeEllipse(), NewBoolApply(fn(v bool) void capture($im3) {
-            im3.base.SetShapeEllipse(v)
+        discard self.Toggle(g, i18n.TrIn("singularity-publish", "Ellipse Frame"), .None, im.Base.ShapeEllipse(), NewBoolApply(fn(v bool) void capture($im3) {
+            im3.Base.SetShapeEllipse(v)
         }))
         if self.Pub().Merge().Active() {
             var fields = cells.TextsOf([i18n.TrIn("singularity-publish", "None")])
@@ -1591,7 +1591,7 @@ struct Inspector implements cells.Handle<Inspector> {
                 for x in t10.RowH().Items() {
                     h += x
                 }
-                t10.base.SetH(h)
+                t10.Base.SetH(h)
             }), "row-h", 4.0)
             const t11 = t.Clone()
             discard self.Len(cg, i18n.TrIn("singularity-publish", "Column Width"), t.ColW().At(c1), NewSpinApply(fn(v f64) void capture(c1, c2, $t11) {
@@ -1602,7 +1602,7 @@ struct Inspector implements cells.Handle<Inspector> {
                 for x in t11.ColW().Items() {
                     w += x
                 }
-                t11.base.SetW(w)
+                t11.Base.SetW(w)
             }), "col-w", 4.0)
         }
     }
@@ -1647,7 +1647,7 @@ struct Inspector implements cells.Handle<Inspector> {
             t10.SetIgnoreWrap(v)
         }))
         const st = self.Pub().Story(t.Story())
-        const idx = st.Frames().IndexOf(t.base.IdValue())
+        const idx = st.Frames().IndexOf(t.Base.IdValue())
         var thread = i18n.Fill2(i18n.TrIn("singularity-publish", "Frame %d of %d in this story"), format.I32(idx + 1), format.I32(st.Frames().Size())) if st.Frames().Size() > 1 else i18n.TrIn("singularity-publish", "Not threaded")
         const res = self.Win().Canvas().Cache().Story(t.Story())
         if res.Overset() {
@@ -1720,12 +1720,7 @@ struct Inspector implements cells.Handle<Inspector> {
         const cg = self.Group(i18n.TrIn("singularity-publish", "Character"), .None)
         const fams = InspectorFontFamilies()
         const famRow = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Font"), "")
-        const model = sit.NewStringList(texts.NewList())
-        for f in fams.Items() {
-            model.Append(f)
-        }
-        const expr = unported("ui_inspector:978", "new Sit.PropertyExpression (Sit.PropertyExpression)")
-        const dd = unported("ui_inspector:979", "NewChoiceButton takes only model Option<sit.ListModel>")
+        const dd = sinty.NewChoiceButtonFromStrings(values.PlainTexts(fams))
         dd.SetEnableSearch(true)
         dd.Button.SetValign(sit.Align.Center)
         dd.Button.SetSizeRequest(170, -1)
@@ -1998,7 +1993,7 @@ struct Inspector implements cells.Handle<Inspector> {
         pg.AddRow(optical.AsWidget())
         const dirs = cells.TextsOf([i18n.TrIn("singularity-publish", "Left to Right"), i18n.TrIn("singularity-publish", "Right to Left")])
         const dir = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Paragraph Direction"), values.PlainTexts(dirs), dirs.At(1 if pf.Direction() == 1 else 0))
-        unported("ui_inspector:1153", "assignment to Singularity.Widgets.ActionRow.subtitle")
+        dir.Expander.Action.SetSubtitle(i18n.TrIn("singularity-publish", "Arabic, Hebrew and other right-to-left scripts"))
         const owner18 = self.Clone()
         const dirs2 = dirs.Clone()
         discard dir.OnSelected(fn(v String) void capture($owner18, $dirs2) {

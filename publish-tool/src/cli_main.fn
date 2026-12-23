@@ -6,10 +6,9 @@ import sinty.values
 import std.text as strings
 
 fn main(args [String]) i32 {
-    values.UseLocale()
     i18n.SetLocale("singularity-publish", i18n.ProgramLocaleDirectory())
     var output = ""
-    const status = AutomationRun(values.Arguments(args), &output)
+    const status = AutomationRun(cells.TextsOf(args), &output)
     values.Print(output)
     status
 }

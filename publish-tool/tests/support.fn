@@ -1,0 +1,17 @@
+package main
+
+import sinty.platform
+
+@threadlocal
+var failedKept bool = false
+
+/// Notes that the running test found something wrong and lets it go on.
+fn testFailed() void { failedKept.Edit(fn(&value bool) void { value = true }) }
+
+/// Starts a test in the C locale, as every test program does.
+fn beginTest() void {
+    discard platform.SetEnvironment("LC_ALL", "C.UTF-8", true)
+    failedKept.Edit(fn(&value bool) void { value = false })
+}
+
+fn testPassed() bool { !failedKept.With(fn(value bool) bool { value }) }

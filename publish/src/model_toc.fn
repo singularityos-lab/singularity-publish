@@ -281,13 +281,13 @@ fn TocCollect(pubValue Publication, s TocSettings, cache LayoutCache) cells.List
             }
         }
         frames.Sort(fn(a TextFrame, b TextFrame) i32 {
-            if numeric.Abs(a.base.Y() - b.base.Y()) > 2.0 {
-                return -1 if a.base.Y() < b.base.Y() else 1
+            if numeric.Abs(a.Base.Y() - b.Base.Y()) > 2.0 {
+                return -1 if a.Base.Y() < b.Base.Y() else 1
             }
-            return -1 if a.base.X() < b.base.X() else (1 if a.base.X() > b.base.X() else 0)
+            return -1 if a.Base.X() < b.Base.X() else (1 if a.Base.X() > b.Base.X() else 0)
         })
         for t in frames.Items() {
-            const fr = cache.Story(t.Story()).FrameResult(t.base.IdValue())
+            const fr = cache.Story(t.Story()).FrameResult(t.Base.IdValue())
             if fr.IsNull() continue
             const st = pubValue.Story(t.Story())
             for l in fr.Lines().Items() {
@@ -360,7 +360,7 @@ fn TocUpdate(pubValue Publication, s TocSettings) i32 {
     if frame.IsNull() return -1
     const cache = NewLayoutCache(pubValue, -1)
     const entries = TocCollect(pubValue, s, cache)
-    var width = frame.base.W() - frame.InsetLeft() - frame.InsetRight()
+    var width = frame.Base.W() - frame.InsetLeft() - frame.InsetRight()
     if frame.Columns() > 1 {
         width = (width - frame.Gutter() * f64.From(frame.Columns() - 1)) / f64.From(frame.Columns())
     }

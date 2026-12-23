@@ -1,0 +1,449 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.sqlite
+import sinty.values
+import std.format
+import std.text as strings
+
+fn importW() String { "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"" }
+
+fn importOutdir() String {
+    const d = values.JoinPath([values.TemporaryDirectory(), "publish-import-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(d)
+    return d
+}
+
+fn importWriteZip(name String, parts values.Grid<String>) String {
+    const z = NewZipWriter()
+    var failure Option<values.Fault> = .None
+    while true {
+        var i = 0
+        while i < parts.Rows() {
+            const done = z.AddText(parts.At(i, 0), parts.At(i, 1), i != 0 || parts.At(i, 0) != "mimetype") else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            i += 1
+        }
+        if !failure.IsNone() break
+        const p = values.JoinPath([importOutdir(), strings.Copy(name)])
+        const done = values.WriteFile(p, z.Finish()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        return p
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn importTestDocx() void {
+    const styles = "<?xml version=\"1.0\"?><w:styles " + importW() + "><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Carlito\"/><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault></w:docDefaults>" + "<w:style w:type=\"paragraph\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"160\"/></w:pPr></w:style>" + "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"2F5496\"/><w:sz w:val=\"32\"/></w:rPr></w:style>" + "<w:style w:type=\"character\" w:styleId=\"Strong\"><w:name w:val=\"Strong\"/><w:rPr><w:b/></w:rPr></w:style>" + "<w:style w:type=\"paragraph\" w:styleId=\"ListParagraph\"><w:name w:val=\"List Paragraph\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:ind w:left=\"720\"/></w:pPr></w:style></w:styles>"
+    const numbering = "<?xml version=\"1.0\"?><w:numbering " + importW() + "><w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"bullet\"/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId=\"1\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"decimal\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num><w:num w:numId=\"2\"><w:abstractNumId w:val=\"1\"/></w:num></w:numbering>"
+    const rels = "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId9\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"https://example.org/\" TargetMode=\"External\"/></Relationships>"
+    const doc = "<?xml version=\"1.0\"?><w:document " + importW() + "><w:body>" + "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Annual Report</w:t></w:r></w:p>" + "<w:p><w:r><w:t xml:space=\"preserve\">Plain </w:t></w:r><w:r><w:rPr><w:i/><w:u w:val=\"single\"/><w:color w:val=\"FF0000\"/><w:sz w:val=\"28\"/></w:rPr><w:t>red italic</w:t></w:r><w:r><w:rPr><w:rStyle w:val=\"Strong\"/></w:rPr><w:t xml:space=\"preserve\"> strong</w:t></w:r><w:r><w:tab/><w:t>tab</w:t><w:br/><w:t>line</w:t></w:r></w:p>" + "<w:p><w:hyperlink r:id=\"rId9\"><w:r><w:t>a link</w:t></w:r></w:hyperlink></w:p>" + "<w:p><w:pPr><w:pStyle w:val=\"ListParagraph\"/><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr><w:r><w:t>bullet one</w:t></w:r></w:p>" + "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"1\"/><w:numId w:val=\"2\"/></w:numPr><w:ind w:left=\"1440\" w:hanging=\"360\"/><w:spacing w:before=\"120\" w:line=\"300\" w:lineRule=\"exact\"/></w:pPr><w:r><w:t>number two</w:t></w:r></w:p>" + "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>A1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>B1</w:t></w:r></w:p></w:tc></w:tr></w:tbl>" + "</w:body></w:document>"
+    const parts = values.GridOf<String>(cells.TextsOf(["[Content_Types].xml", "<Types/>", "word/document.xml", strings.Copy(doc), "word/styles.xml", strings.Copy(styles), "word/numbering.xml", strings.Copy(numbering), "word/_rels/document.xml.rels", strings.Copy(rels)]), 2)
+    const path = importWriteZip("t.docx", parts)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = TextImportRead(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const t = got.Clone()
+        values.Assert(t.Format() == "docx")
+        values.Assert(t.Paragraphs().Size() == 6)
+        values.Assert(t.Paragraphs().At(0).Style() == "Heading 1" && t.Paragraphs().At(0).Text() == "Annual Report")
+        const h1 = t.Styles().FindParagraph("Heading 1")
+        values.Assert(!h1.IsNull() && h1.BasedOn() == "Normal" && h1.Next() == "Normal" && h1.Chars().Bold() == 1 && h1.Chars().Size() == 16.0 && cells.IsText(h1.Chars().Color(), "#2f5496") && h1.Para().Align() == 1 && h1.Para().KeepNext() == 1)
+        values.Assert(cells.IsText(t.Styles().FindParagraph("Normal").Chars().Font(), "Carlito"))
+        values.Assert(!t.Styles().FindCharacter("Strong").IsNull())
+        const p1 = t.Paragraphs().At(1)
+        values.Assert(p1.Text() == "Plain red italic strong\ttab line")
+        var red = NoRun()
+        var strong = NoRun()
+        for r in p1.Runs().Items() {
+            if r.Text() == "red italic" {
+                red = r.Clone()
+            }
+            if r.Cstyle() == "Strong" {
+                strong = r.Clone()
+            }
+        }
+        values.Assert(!red.IsNull() && red.Fmt().Italic() == 1 && red.Fmt().Underline() == 1 && cells.IsText(red.Fmt().Color(), "#ff0000") && red.Fmt().Size() == 14.0)
+        values.Assert(!strong.IsNull())
+        values.Assert(cells.IsText(t.Paragraphs().At(2).Runs().At(0).Fmt().Link(), "https://example.org/"))
+        values.Assert(t.Paragraphs().At(3).Fmt().ListType() == 1 && t.Paragraphs().At(3).Style() == "List Paragraph")
+        values.Assert(t.Paragraphs().At(4).Fmt().ListType() == 2 && t.Paragraphs().At(4).Fmt().ListLevel() == 1)
+        values.Assert(t.Paragraphs().At(4).Fmt().LeftIndent() == 72.0 && t.Paragraphs().At(4).Fmt().FirstIndent() == -18.0 && t.Paragraphs().At(4).Fmt().SpaceBefore() == 6.0 && t.Paragraphs().At(4).Fmt().Leading() == 15.0)
+        values.Assert(t.Paragraphs().At(5).Text() == "A1\tB1")
+        const pubValue = PublicationCreate(NoDocSettings(), 1)
+        const n = TextImportMergeStyles(pubValue, t.Styles(), false)
+        values.Assert(n == 2)
+        values.Assert(pubValue.Styles().FindParagraph("Heading 1").Chars().Size() == 26.0)
+        discard TextImportMergeStyles(pubValue, t.Styles(), true)
+        values.Assert(pubValue.Styles().FindParagraph("Heading 1").Chars().Size() == 16.0)
+        const st = NewStory(1)
+        const end = TextImportInsertIntoStory(pubValue, st, NewTextPos(0, 0), t, true)
+        values.Assert(st.Paras().Size() == 6 && end.Para == 5)
+        values.Assert(st.Paras().At(0).Style() == "Heading 1")
+        const st2 = NewStory(2)
+        st2.Paras().At(0).SetStyle("Body Text")
+        discard TextImportInsertIntoStory(pubValue, st2, NewTextPos(0, 0), t, false)
+        for p in st2.Paras().Items() {
+            values.Assert(p.Style() == "Body Text")
+        }
+        values.Assert(cells.IsText(st2.Paras().At(2).Runs().At(0).Fmt().Link(), "https://example.org/"))
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn importTestOdt() void {
+    const ns = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\""
+    const styles = "<?xml version=\"1.0\"?><office:document-styles " + ns + "><office:font-face-decls><style:font-face style:name=\"Liberation Serif\" svg:font-family=\"'Liberation Serif'\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\"/></office:font-face-decls><office:styles>" + "<style:style style:name=\"Standard\" style:family=\"paragraph\"><style:text-properties style:font-name=\"Liberation Serif\" fo:font-size=\"12pt\"/></style:style>" + "<style:style style:name=\"Heading_20_1\" style:display-name=\"Heading 1\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"><style:paragraph-properties fo:text-align=\"center\" fo:margin-top=\"0.5cm\"/><style:text-properties fo:font-size=\"20pt\" fo:font-weight=\"bold\" fo:color=\"#003366\"/></style:style>" + "<style:style style:name=\"Emphasis\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style>" + "</office:styles></office:document-styles>"
+    const content = "<?xml version=\"1.0\"?><office:document-content " + ns + "><office:automatic-styles>" + "<style:style style:name=\"P1\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"><style:paragraph-properties fo:margin-left=\"1in\" fo:text-indent=\"-0.25in\"/></style:style>" + "<style:style style:name=\"T1\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\" style:text-underline-style=\"solid\"/></style:style>" + "</office:automatic-styles><office:body><office:text>" + "<text:h text:style-name=\"Heading_20_1\" text:outline-level=\"1\">Title Here</text:h>" + "<text:p text:style-name=\"P1\">Hello<text:s text:c=\"3\"/>world <text:span text:style-name=\"T1\">bold</text:span> and <text:span text:style-name=\"Emphasis\">em</text:span><text:tab/>x<text:line-break/>y <text:a xlink:href=\"https://odf.example/\">site</text:a></text:p>" + "<text:list><text:list-item><text:p>item one</text:p></text:list-item><text:list-item><text:p>item two</text:p></text:list-item></text:list>" + "</office:text></office:body></office:document-content>"
+    const parts = values.GridOf<String>(cells.TextsOf(["mimetype", "application/vnd.oasis.opendocument.text", "content.xml", strings.Copy(content), "styles.xml", strings.Copy(styles)]), 2)
+    const path = importWriteZip("t.odt", parts)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = TextImportRead(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const t = got.Clone()
+        values.Assert(t.Format() == "odt")
+        values.Assert(t.Paragraphs().Size() == 4)
+        values.Assert(t.Paragraphs().At(0).Style() == "Heading 1" && t.Paragraphs().At(0).Text() == "Title Here")
+        const h = t.Styles().FindParagraph("Heading 1")
+        values.Assert(!h.IsNull() && h.BasedOn() == "Standard" && h.Chars().Size() == 20.0 && h.Chars().Bold() == 1 && h.Para().Align() == 1)
+        values.Assert(numeric.Abs(h.Para().SpaceBefore() - 14.17) < 0.1)
+        values.Assert(cells.IsText(t.Styles().FindParagraph("Standard").Chars().Font(), "Liberation Serif"))
+        const p = t.Paragraphs().At(1)
+        values.Assert(p.Style() == "Standard")
+        values.Assert(p.Fmt().LeftIndent() == 72.0 && p.Fmt().FirstIndent() == -18.0)
+        values.Assert(p.Text() == "Hello   world bold and em\tx y site")
+        var bold = NoRun()
+        var em = NoRun()
+        var link = NoRun()
+        for r in p.Runs().Items() {
+            if r.Text() == "bold" {
+                bold = r.Clone()
+            }
+            if r.Text() == "em" {
+                em = r.Clone()
+            }
+            if r.Text() == "site" {
+                link = r.Clone()
+            }
+        }
+        values.Assert(!bold.IsNull() && bold.Fmt().Bold() == 1 && bold.Fmt().Underline() == 1)
+        values.Assert(!em.IsNull() && em.Cstyle() == "Emphasis")
+        values.Assert(!link.IsNull() && cells.IsText(link.Fmt().Link(), "https://odf.example/"))
+        values.Assert(t.Paragraphs().At(2).Fmt().ListType() == 1 && t.Paragraphs().At(3).Text() == "item two")
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn importTestRtfTxt() void {
+    const rtf = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red255\\green0\\blue0;}\n\\pard\\qc\\f1\\fs32\\b Title\\b0\\par\n\\pard\\li720\\fi-360\\sa120 Normal \\i italic\\i0  \\cf1 red\\cf0  caf\\'e9 \\u8364? end\\line next\\par}"
+    const t = TextImportReadRtf(rtf)
+    values.Assert(t.Paragraphs().Size() == 2)
+    values.Assert(t.Paragraphs().At(0).Text() == "Title")
+    values.Assert(t.Paragraphs().At(0).Fmt().Align() == 1)
+    values.Assert(t.Paragraphs().At(0).Runs().At(0).Fmt().Bold() == 1 && t.Paragraphs().At(0).Runs().At(0).Fmt().Size() == 16.0 && cells.IsText(t.Paragraphs().At(0).Runs().At(0).Fmt().Font(), "Arial"))
+    const p = t.Paragraphs().At(1)
+    values.Assert(p.Text() == "Normal italic red café € end next")
+    values.Assert(p.Fmt().LeftIndent() == 36.0 && p.Fmt().FirstIndent() == -18.0 && p.Fmt().SpaceAfter() == 6.0)
+    var italic = false
+    var red = false
+    for r in p.Runs().Items() {
+        if r.Text() == "italic" && r.Fmt().Italic() == 1 {
+            italic = true
+        }
+        if r.Text() == "red" && cells.IsText(r.Fmt().Color(), "#ff0000") {
+            red = true
+        }
+    }
+    values.Assert(italic && red)
+    const utf16 = values.OctetsOfInts([0xFF, 0xFE, 72, 0, 105, 0, 0x0A, 0, 0xE9, 0, 0x3D, 0xD8, 0x00, 0xDE])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = TextImportReadData(utf16, "note.txt") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const tt = got.Clone()
+        values.Assert(tt.Paragraphs().Size() == 2 && tt.Paragraphs().At(0).Text() == "Hi" && tt.Paragraphs().At(1).Text() == "é😀")
+        const latin = values.OctetsOfInts([99, 97, 102, 0xE9, 0x80])
+        const got2 = TextImportReadData(latin, "x.txt") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got2.Paragraphs().At(0).Text() == "café€")
+        const doc = values.OctetsOfInts([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+        var failed = false
+        var failure2 Option<values.Fault> = .None
+        while true {
+            const got3 = TextImportReadData(doc, "old.doc") else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure2 {
+            Some(e): {
+                failed = strings.Contains(e.Message, ".docx")
+            }
+            None: {}
+        }
+        values.Assert(failed)
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn importTestXlsx() void {
+    const wb = "<?xml version=\"1.0\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"People\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Other\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>"
+    const rels = "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\" Type=\"x\"/><Relationship Id=\"rId2\" Target=\"worksheets/sheet2.xml\" Type=\"x\"/></Relationships>"
+    const ss = "<?xml version=\"1.0\"?><sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><t>Name</t></si><si><t>Joined</t></si><si><t>City</t></si><si><r><t>Ann</t></r><r><t xml:space=\"preserve\"> Lee</t></r></si><si><t>Rome</t></si></sst>"
+    const styles = "<?xml version=\"1.0\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts><numFmt numFmtId=\"164\" formatCode=\"dd/mm/yyyy\"/></numFmts><cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"164\"/><xf numFmtId=\"2\"/></cellXfs></styleSheet>"
+    const sheet1 = "<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" + "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c><c r=\"C1\" t=\"s\"><v>2</v></c><c r=\"D1\" t=\"inlineStr\"><is><t>Score</t></is></c></row>" + "<row r=\"2\"><c r=\"A2\" t=\"s\"><v>3</v></c><c r=\"B2\" s=\"1\"><v>45658</v></c><c r=\"C2\" t=\"s\"><v>4</v></c><c r=\"D2\" s=\"2\"><v>12.5</v></c></row>" + "<row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>Bo</t></is></c><c r=\"D4\"><v>7</v></c><c r=\"E4\" t=\"b\"><v>1</v></c></row>" + "</sheetData></worksheet>"
+    const sheet2 = "<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"B1\" t=\"inlineStr\"><is><t>Only</t></is></c></row></sheetData></worksheet>"
+    const parts = values.GridOf<String>(cells.TextsOf(["[Content_Types].xml", "<Types/>", "xl/workbook.xml", strings.Copy(wb), "xl/_rels/workbook.xml.rels", strings.Copy(rels), "xl/sharedStrings.xml", strings.Copy(ss), "xl/styles.xml", strings.Copy(styles), "xl/worksheets/sheet1.xml", strings.Copy(sheet1), "xl/worksheets/sheet2.xml", strings.Copy(sheet2)]), 2)
+    const path = importWriteZip("people.xlsx", parts)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = SheetReaderSheetNames(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const names = got.Clone()
+        values.Assert(names.Size() == 2 && names.At(0) == "People" && names.At(1) == "Other")
+        const got2 = SheetReaderRead(path, 0, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const t = got2.Clone()
+        values.Assert(t.Fields().Size() == 5)
+        values.Assert(t.Fields().At(0) == "Name" && t.Fields().At(1) == "Joined" && t.Fields().At(3) == "Score")
+        values.Assert(t.Records().Size() == 2)
+        values.Assert(t.Records().At(0).At(0) == "Ann Lee" && t.Records().At(0).At(1) == "2025-01-01" && t.Records().At(0).At(2) == "Rome" && t.Records().At(0).At(3) == "12.5")
+        values.Assert(t.Records().At(1).At(0) == "Bo" && t.Records().At(1).At(3) == "7" && t.Records().At(1).At(4) == "TRUE")
+        const got3 = SheetReaderRead(path, 1, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const t2 = got3.Clone()
+        values.Assert(t2.Records().Size() == 1 && t2.Records().At(0).At(1) == "Only")
+        values.Assert(SheetReaderColumnIndex("AB12") == 27)
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn importTestOds() void {
+    const ns = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""
+    const content = "<?xml version=\"1.0\"?><office:document-content " + ns + "><office:body><office:spreadsheet><table:table table:name=\"List\">" + "<table:table-row><table:table-cell office:value-type=\"string\"><text:p>Name</text:p></table:table-cell><table:table-cell table:number-columns-repeated=\"2\" office:value-type=\"string\"><text:p>Dup</text:p></table:table-cell><table:table-cell office:value-type=\"string\"><text:p>When</text:p></table:table-cell></table:table-row>" + "<table:table-row><table:table-cell office:value-type=\"string\"><text:p>Eve</text:p></table:table-cell><table:table-cell office:value-type=\"float\" office:value=\"3\"><text:p>3</text:p></table:table-cell><table:covered-table-cell/><table:table-cell office:value-type=\"date\" office:date-value=\"2024-05-06\"><text:p>06/05/24</text:p></table:table-cell></table:table-row>" + "<table:table-row table:number-rows-repeated=\"1000\"><table:table-cell table:number-columns-repeated=\"1024\"/></table:table-row>" + "</table:table></office:spreadsheet></office:body></office:document-content>"
+    const parts = values.GridOf<String>(cells.TextsOf(["mimetype", "application/vnd.oasis.opendocument.spreadsheet", "content.xml", strings.Copy(content)]), 2)
+    const path = importWriteZip("list.ods", parts)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = SheetReaderSheetNames(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got.At(0) == "List")
+        const got2 = SheetReaderRead(path, 0, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const t = got2.Clone()
+        values.Assert(t.Fields().Size() == 4 && t.Fields().At(1) == "Dup" && t.Fields().At(2) == "Dup 2")
+        values.Assert(t.Records().Size() == 1)
+        values.Assert(t.Records().At(0).At(0) == "Eve" && t.Records().At(0).At(1) == "3" && t.Records().At(0).At(2) == "" && t.Records().At(0).At(3) == "2024-05-06")
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn importTestSqlite() void {
+    if !DbReaderAvailable() {
+        values.Print("SQLite support not built, database test skipped\n")
+        return
+    }
+    const path = values.JoinPath([importOutdir(), "people.sdb"])
+    var db = sqlite.NilDatabase()
+    var made = sqlite.NilDatabase()
+    const code = sqlite.Open(path, &made)
+    db = made.Clone()
+    values.Assert(code == sqlite.Ok())
+    values.Assert(db.Exec("CREATE TABLE people (name TEXT, age INTEGER, score REAL, photo BLOB); INSERT INTO people VALUES ('Ann', 31, 4.5, NULL), ('Bob', 9, 7.0, x'00ff'); CREATE VIEW adults AS SELECT name FROM people WHERE age >= 18;") == sqlite.Ok())
+    db = sqlite.NilDatabase()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DbReaderTables(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const tables = got.Clone()
+        values.Assert(tables.Contains("people") && tables.Contains("adults"))
+        const got2 = DbReaderReadTable(path, "people") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const t = got2.Clone()
+        values.Assert(t.Fields().Size() == 4 && t.Fields().At(1) == "age")
+        values.Assert(t.Records().Size() == 2 && t.Records().At(0).At(0) == "Ann" && t.Records().At(0).At(1) == "31" && t.Records().At(0).At(2) == "4.5" && t.Records().At(1).At(2) == "7" && t.Records().At(0).At(3) == "")
+        const got3 = DbReaderReadTable(path, "adults") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const v = got3.Clone()
+        values.Assert(v.Records().Size() == 1 && v.Records().At(0).At(0) == "Ann")
+        const got4 = DbReaderQuery(path, "SELECT name, age * 2 AS twice FROM people ORDER BY age") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const q = got4.Clone()
+        values.Assert(q.Fields().At(1) == "twice" && q.Records().At(0).At(0) == "Bob" && q.Records().At(0).At(1) == "18")
+        var refused = false
+        var failure2 Option<values.Fault> = .None
+        while true {
+            const got5 = DbReaderQuery(path, "DELETE FROM people") else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure2 {
+            Some(e): {
+                refused = true
+            }
+            None: {}
+        }
+        values.Assert(refused)
+        refused = false
+        var failure3 Option<values.Fault> = .None
+        while true {
+            const got5 = DbReaderQuery(path, "SELECT 1; DROP TABLE people") else fault {
+                failure3 = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure3 {
+            Some(e): {
+                refused = true
+            }
+            None: {}
+        }
+        values.Assert(refused)
+        const got5 = DbReaderReadTable(path, "people") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got5.Records().Size() == 2)
+        refused = false
+        var failure4 Option<values.Fault> = .None
+        while true {
+            const got6 = DbReaderReadTable(path, "nope\"; DROP TABLE people; --") else fault {
+                failure4 = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure4 {
+            Some(e): {
+                refused = true
+            }
+            None: {}
+        }
+        values.Assert(refused)
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn(e.Message)
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+
+test "import docx" {
+    beginTest()
+    importTestDocx()
+    expect(testPassed())
+}
+
+test "import odt" {
+    beginTest()
+    importTestOdt()
+    expect(testPassed())
+}
+
+test "import rtf-txt" {
+    beginTest()
+    importTestRtfTxt()
+    expect(testPassed())
+}
+
+test "import xlsx" {
+    beginTest()
+    importTestXlsx()
+    expect(testPassed())
+}
+
+test "import ods" {
+    beginTest()
+    importTestOds()
+    expect(testPassed())
+}
+
+test "import sqlite" {
+    beginTest()
+    importTestSqlite()
+    expect(testPassed())
+}

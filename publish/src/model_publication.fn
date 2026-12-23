@@ -1699,7 +1699,7 @@ struct Publication implements cells.Handle<Publication> {
     fn ForgetItem(self, it Item) void {
         const t = it.AsTextFrame()
         if !t.IsNull() && self.Stories().Has(t.Story()) {
-            discard values.ValueOr<Story>(self.Stories().Get(t.Story()), NoStory()).Frames().Remove(t.base.IdValue())
+            discard values.ValueOr<Story>(self.Stories().Get(t.Story()), NoStory()).Frames().Remove(t.Base.IdValue())
         }
         const g = it.AsGroupItem()
         if !g.IsNull() {
@@ -1930,17 +1930,17 @@ struct Publication implements cells.Handle<Publication> {
 
     fn AddTextFrame(self, list cells.List<Item>, x f64, y f64, w f64, h f64, story Story) TextFrame {
         const t = NewTextFrame()
-        t.base.SetIdValue(self.NextId())
-        t.base.SetX(x)
-        t.base.SetY(y)
-        t.base.SetW(w)
-        t.base.SetH(h)
-        t.base.SetLayer(self.DefaultLayer().IdValue())
+        t.Base.SetIdValue(self.NextId())
+        t.Base.SetX(x)
+        t.Base.SetY(y)
+        t.Base.SetW(w)
+        t.Base.SetH(h)
+        t.Base.SetLayer(self.DefaultLayer().IdValue())
         const found = story.Clone()
         const s = found.Clone() if !found.IsNull() else self.NewStory()
         t.SetStory(s.IdValue())
-        s.Frames().Add(t.base.IdValue())
-        list.Add(t.base.Clone())
+        s.Frames().Add(t.Base.IdValue())
+        list.Add(t.Base.Clone())
         return t
     }
 
@@ -1957,7 +1957,7 @@ struct Publication implements cells.Handle<Publication> {
     }
 
     fn LinkFrames(self, from TextFrame, to TextFrame) void {
-        if from.base.IdValue() == to.base.IdValue() || from.Story() == to.Story() return
+        if from.Base.IdValue() == to.Base.IdValue() || from.Story() == to.Story() return
         const src = self.Story(from.Story())
         const dst = self.Story(to.Story())
         if !dst.IsEmpty() {
@@ -1972,10 +1972,10 @@ struct Publication implements cells.Handle<Publication> {
         }
         const moving = cells.Ints()
         moving.AddAll(dst.Frames())
-        if !moving.Contains(to.base.IdValue()) {
-            moving.Insert(0, to.base.IdValue())
+        if !moving.Contains(to.Base.IdValue()) {
+            moving.Insert(0, to.Base.IdValue())
         }
-        var at = src.Frames().IndexOf(from.base.IdValue()) + 1
+        var at = src.Frames().IndexOf(from.Base.IdValue()) + 1
         for fid in moving.Items() {
             const r = self.FindItem(fid)
             if r.IsNull() || !r.Item().IsTextFrame() continue
@@ -1989,7 +1989,7 @@ struct Publication implements cells.Handle<Publication> {
 
     fn UnlinkAfter(self, frame TextFrame) void {
         const s = self.Story(frame.Story())
-        const idx = s.Frames().IndexOf(frame.base.IdValue())
+        const idx = s.Frames().IndexOf(frame.Base.IdValue())
         if idx < 0 || idx >= s.Frames().Size() - 1 return
         const ns = self.NewStory()
         ns.Paras().Clear()
@@ -2007,9 +2007,9 @@ struct Publication implements cells.Handle<Publication> {
     fn DetachFrame(self, frame TextFrame) void {
         const s = self.Story(frame.Story())
         if s.Frames().Size() <= 1 return
-        discard s.Frames().Remove(frame.base.IdValue())
+        discard s.Frames().Remove(frame.Base.IdValue())
         const ns = self.NewStory()
-        ns.Frames().Add(frame.base.IdValue())
+        ns.Frames().Add(frame.Base.IdValue())
         frame.SetStory(ns.IdValue())
     }
 
@@ -2267,7 +2267,7 @@ struct Publication implements cells.Handle<Publication> {
             const ns = src.Duplicate() if !src.IsNull() else NewStory(0)
             ns.SetIdValue(self.NextId())
             ns.Frames().Clear()
-            ns.Frames().Add(t.base.IdValue())
+            ns.Frames().Add(t.Base.IdValue())
             self.Stories().Set(ns.IdValue(), ns.Clone())
             t.SetStory(ns.IdValue())
         }

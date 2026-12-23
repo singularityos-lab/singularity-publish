@@ -154,9 +154,9 @@ fn ProActionsInstall(w PublishWindow) void {
                 for it in items22.Items() {
                     discard list2.Remove(it)
                 }
-                list2.Insert(numeric.MinInt(numeric.MaxInt(0, at - items22.Size() + 1), list2.Size()), made2.base.Clone())
+                list2.Insert(numeric.MinInt(numeric.MaxInt(0, at - items22.Size() + 1), list2.Size()), made2.Base.Clone())
             }), "")
-            w5.Canvas().SelectOnly(made.base)
+            w5.Canvas().SelectOnly(made.Base)
         }))
     }
     const w6 = w.Clone()
@@ -175,8 +175,8 @@ fn ProActionsInstall(w PublishWindow) void {
                 if p.IsNull() || it.IsTextFrame() || it.IsImageFrame() continue
                 const at = list2.IndexOf(it)
                 if at < 0 continue
-                list2.Set(at, p.base.Clone())
-                made2.Add(p.base.Clone())
+                list2.Set(at, p.Base.Clone())
+                made2.Add(p.Base.Clone())
             }
         }), "")
         if made.Size() > 0 {
@@ -351,7 +351,7 @@ fn ProActionsInstall(w PublishWindow) void {
                 im.SetContrast(0.0)
                 im.SetRecolor(0)
                 im.SetTransparentColor("")
-                im.base.SetRotation(0.0)
+                im.Base.SetRotation(0.0)
             }
         }), "")
         w44.Inspector().Rebuild()
@@ -369,10 +369,10 @@ fn ProActionsInstall(w PublishWindow) void {
         const im2 = im.Clone()
         const style2 = strings.Copy(style)
         w46.Edit(i18n.TrIn("singularity-publish", "Add Caption"), publish.NewEditFunc(fn() void capture($g2, $w45, $im2, $style2) {
-            g2.Set(publish.CaptionsAdd(w45.Doc().Pub(), w45.Canvas().ActiveList(), im2, style2, im2.base.AltText()))
+            g2.Set(publish.CaptionsAdd(w45.Doc().Pub(), w45.Canvas().ActiveList(), im2, style2, im2.Base.AltText()))
         }), "")
         if !g.Get().IsNull() {
-            w46.Canvas().SelectOnly(g.Get().base)
+            w46.Canvas().SelectOnly(g.Get().Base)
         }
     }))
     const w47 = w.Clone()
@@ -403,7 +403,7 @@ fn ProActionsInstall(w PublishWindow) void {
         w50.Edit(i18n.TrIn("singularity-publish", "Table Format"), publish.NewEditFunc(fn() void capture($w49, $t2, $id2) {
             publish.TableFormatsApply(w49.Doc().Pub(), t2, id2)
         }), "")
-        w50.Canvas().SelectOnly(t.base)
+        w50.Canvas().SelectOnly(t.Base)
     }))
     const w51 = w.Clone()
     w.DocParamAction("cell-diagonal", NewDocParamAct(fn(v String) void capture($w51) {
@@ -676,7 +676,7 @@ fn ProActionsInstall(w PublishWindow) void {
 fn ProActionsInsertPreset(w PublishWindow, id String) void {
     const r = w.DefaultFrameRect(140.0, 120.0)
     const s = publish.ShapeLibMake(w.Doc().Pub(), id, r.X, r.Y, r.W, r.H)
-    w.AddItem(s.base, i18n.TrIn("singularity-publish", "Insert Shape"))
+    w.AddItem(s.Base, i18n.TrIn("singularity-publish", "Insert Shape"))
 }
 
 fn ProActionsRemoveLink(w PublishWindow) void {
@@ -714,7 +714,7 @@ fn ProActionsAutoflow(w PublishWindow) void {
         added2.Set(publish.AutoflowRun(w2.Doc().Pub(), sid, 500))
     }), "")
     w.Canvas().Relayout()
-    w.Canvas().base.QueueAllocate()
+    w.Canvas().Base.QueueAllocate()
     w.Canvas().Invalidate()
     w.PagesPanel().Load()
     w.Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Added %d page to fit the story", "Added %d pages to fit the story", added.Get()), format.I32(added.Get())) if added.Get() > 0 else i18n.TrIn("singularity-publish", "The story already fits"))

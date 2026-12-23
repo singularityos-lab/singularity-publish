@@ -2,6 +2,7 @@ package main
 
 import publish
 import sinty
+import sinty.appcore
 import sinty.cells
 import sinty.fibers
 import sinty.i18n
@@ -150,13 +151,16 @@ fn BookDialogOpenBook(w PublishWindow) void {
     const filters = sinty.NewFileFilters()
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Book"), cells.TextsOf([publish.BookExtension()])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     const w2 = w.Clone()
     fibers.Start(fn() void capture(dialog, $w2) {
-        const outcome = dialog.Open(.Some(w2.Clone()), .None)
+        const outcome = appcore.ChooseOpen(.Some(w2.base().Window), dialog)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = outcome else fault {
+                failure = .Some(fault)
+                break
+            }
             if !f.IsNull() && !f.GetPath().IsNone() {
                 BookDialogOpenPath(w2, cells.OrEmpty(f.GetPath()))
             }
@@ -171,21 +175,19 @@ fn BookDialogAddDocuments(w PublishWindow, b publish.Book, parent sinty.AppDialo
     const filters = sinty.NewFileFilters()
     filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Document"), cells.TextsOf(["spub"])))
     dialog.SetFilters(filters)
-    dialog.SetInitialFolder(w.DefaultFolder())
+    dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     const w2 = w.Clone()
     const b2 = b.Clone()
     fibers.Start(fn() void capture(dialog, $w2, $b2, parent) {
-        const outcome = dialog.OpenMultiple(.Some(w2.Clone()), .None)
+        const outcome = appcore.ChooseSeveral(.Some(w2.base().Window), dialog)
         var failure Option<values.Fault> = .None
         while true {
-            const files Option<sit.ListModel> = .Some(outcome)
-            var i u32 = 0
-            while i < values.Must(files).GetNItems() {
-                const f = unported("ui_book_dialog:93", "cast from #sit.ModelItem? to GLib.File?")
-                if !f.IsNull() && !f.GetPath().IsNone() {
-                    b2.Docs().Add(publish.NewBookEntry(cells.OrEmpty(f.GetPath())))
-                }
-                i = values.AddU32(i, 1)
+            const files = outcome else fault {
+                failure = .Some(fault)
+                break
+            }
+            for f in files.Items() {
+                if !f.GetPath().IsNone() { b2.Docs().Add(publish.NewBookEntry(cells.OrEmpty(f.GetPath()))) }
             }
             const done = b2.Save() else fault {
                 failure = .Some(fault)
@@ -281,7 +283,7 @@ fn BookDialogManage(w PublishWindow, b publish.Book) void {
             }
             BookDialogRun(w2, dlg, b3, i18n.TrIn("singularity-publish", "Order changed; update the numbering"))
         })
-        unported("ui_book_dialog:150", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        row.Action.AddSuffix(up)
         const open = sit.NewButtonFromIconName("document-open-symbolic")
         open.AddCssClass("flat")
         open.SetValign(sit.Align.Center)
@@ -291,7 +293,7 @@ fn BookDialogManage(w PublishWindow, b publish.Book) void {
         discard open.OnClicked(fn() void capture($w3, $e3) {
             w3.App().OpenFile(platform.FileForPath(e3.Path()), NoPublishWindow())
         })
-        unported("ui_book_dialog:156", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        row.Action.AddSuffix(open)
         const src = sit.NewButtonFromIconName("object-select-symbolic")
         src.AddCssClass("flat")
         src.SetValign(sit.Align.Center)
@@ -302,7 +304,7 @@ fn BookDialogManage(w PublishWindow, b publish.Book) void {
             b4.SetStyleSource(idx)
             BookDialogRun(w4, dlg, b4, i18n.TrIn("singularity-publish", "Style source changed"))
         })
-        unported("ui_book_dialog:165", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        row.Action.AddSuffix(src)
         const del = sit.NewButtonFromIconName("list-remove-symbolic")
         del.AddCssClass("flat")
         del.SetValign(sit.Align.Center)
@@ -316,9 +318,9 @@ fn BookDialogManage(w PublishWindow, b publish.Book) void {
             }
             BookDialogRun(w5, dlg, b5, i18n.TrIn("singularity-publish", "Document removed from the book"))
         })
-        unported("ui_book_dialog:175", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        row.Action.AddSuffix(del)
         values.Must(values.Must(inc.GetParent()).AsBox()).Remove(inc)
-        unported("ui_book_dialog:177", "call Singularity.Widgets.ActionRow.add_suffix on Singularity.Widgets.SwitchRow")
+        row.Action.AddSuffix(inc)
         dg.AddRow(row.AsWidget())
         i += 1
     }

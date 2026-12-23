@@ -334,7 +334,7 @@ fn MacrosUiEdit(w PublishWindow, m publish.MacroDef, isNew bool, inLibrary bool)
     }
     const currentLabel = publish.MacroEngineEventLabel(m.Event())
     const evRow = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Runs"), values.PlainTexts(evLabels.Get()), currentLabel)
-    unported("ui_macros_ui:177", "assignment to Singularity.Widgets.ActionRow.subtitle")
+    evRow.Expander.Action.SetSubtitle(i18n.TrIn("singularity-publish", "Document events work for macros saved inside this publication"))
     g.AddRow(evRow.AsWidget())
     box.Append(g.AsWidget())
     const tv = sit.NewTextView()

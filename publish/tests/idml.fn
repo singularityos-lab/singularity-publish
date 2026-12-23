@@ -1,0 +1,837 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import sit
+import std.text as strings
+
+@threadlocal
+var idmlCachedKept Publication = NoPublication()
+
+fn idmlCached() Publication { idmlCachedKept.With(fn(value Publication) Publication { value.Clone() }) }
+
+fn idmlSetCached(fresh Publication) void {
+    idmlCachedKept.Edit(fn(&value Publication) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var idmlCachedNotesKept Option<String> = .None
+
+fn idmlCachedNotes() Option<String> { idmlCachedNotesKept.With(fn(value Option<String>) Option<String> { cells.CopyOption(value) }) }
+
+fn idmlSetCachedNotes(fresh Option<String>) void {
+    idmlCachedNotesKept.Edit(fn(&value Option<String>) void capture(fresh) { value = cells.CopyOption(fresh) })
+}
+
+fn idmlFixturesRoot() String {
+    return cells.Or(values.EnvironmentText("PUBLISH_FIXTURES"), "fixtures")
+}
+
+fn idmlNear(a f64, b f64, eps f64) bool {
+    return numeric.Abs(a - b) <= eps
+}
+
+fn idmlCollect(baseDir String, rel String, files cells.List<String>) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.OpenFolder(values.JoinPath([strings.Copy(baseDir), strings.Copy(rel)])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        var n Option<String> = .None
+        while true {
+            n = d.ReadName()
+            if !(!n.IsNone()) break
+            const r = cells.CopyOption(n) if rel == "" else .Some(rel + "/" + cells.OrEmpty(n))
+            if values.IsDirectory(values.JoinPath([strings.Copy(baseDir), cells.OrEmpty(r)])) {
+                idmlCollect(baseDir, cells.OrEmpty(r), files)
+            } else {
+                files.Add(cells.OrEmpty(r))
+            }
+        }
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.FileError") {
+                const e = raised.Clone()
+                panic("cannot read fixture: " + e.Message)
+            } else {
+            }
+        }
+        None: {}
+    }
+}
+
+fn idmlPackage(name String) values.Octets {
+    const dir = values.JoinPath([idmlFixturesRoot(), "idml", strings.Copy(name)])
+    const files = cells.Texts()
+    idmlCollect(dir, "", files)
+    files.Sort(strings.Compare)
+    const zip = NewZipWriter()
+    var failure Option<values.Fault> = .None
+    while true {
+        var data = values.NoOctets()
+        const got = values.ReadFile(values.JoinPath([strings.Copy(dir), "mimetype"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        const done = zip.Add("mimetype", data, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        for f in files.Items() {
+            if f == "mimetype" continue
+            const got2 = values.ReadFile(values.JoinPath([strings.Copy(dir), strings.Copy(f)])) else fault {
+                failure = .Some(fault)
+                break
+            }
+            data = got2.Clone()
+            const done2 = zip.Add(f, data, true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done2
+        }
+        if !failure.IsNone() break
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("cannot zip fixture: " + e.Message)
+        }
+        None: {}
+    }
+    return zip.Finish()
+}
+
+fn idmlHarbour() Publication {
+    if !idmlCached().IsNull() return idmlCached()
+    const r = NewIdmlReader()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = r.Read(idmlPackage("harbour")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        idmlSetCached(got.Clone())
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("import failed: " + e.Message)
+        }
+        None: {}
+    }
+    idmlSetCachedNotes(.Some(r.Notes()))
+    return idmlCached()
+}
+
+fn idmlItemAt(p Page, i i32) Item {
+    return p.Items().At(i)
+}
+
+fn idmlTestDocumentSetup() void {
+    const p = idmlHarbour()
+    const s = p.Settings()
+    values.Assert(idmlNear(s.Width(), 612.0, 0.01) && idmlNear(s.Height(), 792.0, 0.01))
+    values.Assert(s.Facing() && !s.StartLeft())
+    values.Assert(idmlNear(s.BleedTop(), 9.0, 0.01) && idmlNear(s.BleedBottom(), 9.0, 0.01) && idmlNear(s.BleedInside(), 0.0, 0.01) && idmlNear(s.BleedOutside(), 9.0, 0.01))
+    values.Assert(idmlNear(s.Slug(), 18.0, 0.01))
+    values.Assert(idmlNear(s.MarginTop(), 36.0, 0.01) && idmlNear(s.MarginBottom(), 54.0, 0.01) && idmlNear(s.MarginInside(), 45.0, 0.01) && idmlNear(s.MarginOutside(), 36.0, 0.01))
+    values.Assert(s.Columns() == 2 && idmlNear(s.Gutter(), 12.0, 0.01))
+    values.Assert(s.PageSize() == "letter")
+    values.Assert(p.Meta().Title() == "Harbour News")
+    values.Assert(p.Meta().Author() == "Port Office")
+    values.Assert(p.Pages().Size() == 3)
+}
+
+fn idmlTestMastersAndSections() void {
+    const p = idmlHarbour()
+    values.Assert(p.Pages().At(0).Master() == "A" && p.Pages().At(1).Master() == "A" && p.Pages().At(2).Master() == "B")
+    const a = p.Master("A")
+    const b = p.Master("B")
+    values.Assert(!a.IsNull() && !b.IsNull())
+    values.Assert(a.Name() == "Parent" && b.Name() == "Chapter")
+    values.Assert(b.BasedOn() == "A")
+    values.Assert(a.LeftItems().Size() == 1 && a.Items().Size() == 1)
+    const lf = a.LeftItems().At(0).AsTextFrame()
+    values.Assert(idmlNear(lf.Base.X(), 36.0, 0.01) && idmlNear(lf.Base.Y(), 750.0, 0.01) && idmlNear(lf.Base.W(), 100.0, 0.01) && idmlNear(lf.Base.H(), 18.0, 0.01))
+    const rf = a.Items().At(0).AsTextFrame()
+    values.Assert(idmlNear(rf.Base.X(), 476.0, 0.01) && idmlNear(rf.Base.Y(), 750.0, 0.01))
+    values.Assert(p.Story(rf.Story()).Fields().Contains(FieldsPage()))
+    values.Assert(strings.StartsWith(p.Story(rf.Story()).Paras().At(0).Text(), "Page "))
+    values.Assert(b.Items().Size() == 1 && b.LeftItems().Size() == 1)
+    values.Assert(b.LeftItems().At(0).IdValue() != b.Items().At(0).IdValue())
+    const band = b.Items().At(0)
+    values.Assert(idmlNear(band.X(), 0.0, 0.01) && idmlNear(band.Y(), 0.0, 0.01) && idmlNear(band.W(), 612.0, 0.01) && idmlNear(band.H(), 40.0, 0.01))
+    values.Assert(p.IsLeftPage(1) && !p.IsLeftPage(0) && !p.IsLeftPage(2))
+    const masters2 = p.MasterItemsFor(2)
+    values.Assert(masters2.Size() == 2)
+    values.Assert(p.PageLabel(0) == "1" && p.PageLabel(1) == "2")
+    values.Assert(p.PageLabel(2) == "x")
+    values.Assert(p.SectionFor(2).Name() == "Timetables")
+}
+
+fn idmlTestLayers() void {
+    const p = idmlHarbour()
+    values.Assert(p.Layers().Size() == 2)
+    values.Assert(p.Layers().At(0).Name() == "Background" && p.Layers().At(1).Name() == "Text")
+    values.Assert(p.Layers().At(0).Locked() && !p.Layers().At(0).Printable())
+    values.Assert(!p.Layers().At(1).Locked() && p.Layers().At(1).Printable())
+    values.Assert(idmlItemAt(p.Pages().At(0), 0).Layer() == p.Layers().At(1).IdValue())
+    values.Assert(idmlItemAt(p.Pages().At(0), 1).Layer() == p.Layers().At(0).IdValue())
+}
+
+fn idmlTestFramesAndTransforms() void {
+    const p = idmlHarbour()
+    const pg = p.Pages().At(0)
+    values.Assert(pg.Items().Size() == 5)
+    const tf = pg.Items().At(0).AsTextFrame()
+    values.Assert(!tf.IsNull())
+    values.Assert(idmlNear(tf.Base.X(), 36.0, 0.01) && idmlNear(tf.Base.Y(), 36.0, 0.01) && idmlNear(tf.Base.W(), 540.0, 0.01) && idmlNear(tf.Base.H(), 364.0, 0.01))
+    values.Assert(tf.Columns() == 2 && idmlNear(tf.Gutter(), 12.0, 0.01) && idmlNear(tf.InsetTop(), 4.0, 0.01) && idmlNear(tf.InsetRight(), 4.0, 0.01))
+    const rect = pg.Items().At(1).AsShapeItem()
+    values.Assert(!rect.IsNull() && rect.Shape() == ShapeKind.Rect)
+    values.Assert(idmlNear(rect.Base.X(), 256.0, 0.01) && idmlNear(rect.Base.Y(), 75.0, 0.01) && idmlNear(rect.Base.W(), 100.0, 0.01) && idmlNear(rect.Base.H(), 50.0, 0.01))
+    values.Assert(idmlNear(rect.Base.Rotation(), 30.0, 0.001) && !rect.Base.FlipH() && !rect.Base.FlipV())
+    const corner = rect.Base.ToPage(0.0, 0.0)
+    values.Assert(idmlNear(corner.X, 306.0 - 50.0 * 0.8660254 + 25.0 * 0.5, 0.01) && idmlNear(corner.Y, 100.0 - 50.0 * 0.5 - 25.0 * 0.8660254, 0.01))
+    values.Assert(rect.Base.Fill().Kind() == FillKind.Solid && rect.Base.Fill().Color() == "swatch:Magenta Ink@50")
+    values.Assert(rect.Base.Stroke().Color() == ColorRefBlack() && idmlNear(rect.Base.Stroke().Width(), 2.0, 0.01))
+    values.Assert(rect.Base.Shadow().Enabled() && idmlNear(rect.Base.Shadow().Dx(), 4.0, 0.01) && idmlNear(rect.Base.Shadow().Dy(), 5.0, 0.01) && idmlNear(rect.Base.Shadow().Opacity(), 0.6, 0.01) && idmlNear(rect.Base.Shadow().Blur(), 6.0, 0.01))
+    const oval = pg.Items().At(2).AsShapeItem()
+    values.Assert(!oval.IsNull() && oval.Shape() == ShapeKind.Ellipse)
+    values.Assert(idmlNear(oval.Base.X(), 350.0, 0.01) && idmlNear(oval.Base.Y(), 200.0, 0.01) && idmlNear(oval.Base.W(), 100.0, 0.01) && idmlNear(oval.Base.H(), 100.0, 0.01))
+    values.Assert(oval.Base.Wrap() == WrapMode.Contour && idmlNear(oval.Base.WrapOffset(), 6.0, 0.01))
+    values.Assert(idmlNear(oval.Base.Opacity(), 0.8, 0.01))
+    values.Assert(oval.Base.Fill().Color() == "swatch:PANTONE 185 C")
+    const p2 = p.Pages().At(1)
+    const tf2 = p2.Items().At(0).AsTextFrame()
+    values.Assert(!tf2.IsNull() && idmlNear(tf2.Base.X(), 36.0, 0.01) && idmlNear(tf2.Base.Y(), 36.0, 0.01) && idmlNear(tf2.Base.W(), 540.0, 0.01) && idmlNear(tf2.Base.H(), 660.0, 0.01) && tf2.Columns() == 3)
+}
+
+fn idmlTestImages() void {
+    const p = idmlHarbour()
+    const pg = p.Pages().At(0)
+    const im = pg.Items().At(3).AsImageFrame()
+    values.Assert(!im.IsNull())
+    values.Assert(idmlNear(im.Base.X(), 36.0, 0.01) && idmlNear(im.Base.Y(), 300.0, 0.01) && idmlNear(im.Base.W(), 200.0, 0.01) && idmlNear(im.Base.H(), 150.0, 0.01))
+    values.Assert(im.Fit() == FitMode.Manual)
+    values.Assert(idmlNear(im.ImgX(), 10.0, 0.01) && idmlNear(im.ImgY(), 20.0, 0.01) && idmlNear(im.ImgScale(), 0.5, 0.01))
+    values.Assert(im.Link() == "/Users/designer/Photos/harbour view.jpg")
+    values.Assert(im.Media() == "")
+    values.Assert(im.Base.Wrap() == WrapMode.BoundingBox && idmlNear(im.Base.WrapOffset(), 8.0, 0.01))
+    values.Assert(im.Base.Stroke().Dash() == DashKind.Dash && idmlNear(im.Base.Stroke().Width(), 0.5, 0.01))
+    values.Assert(ImageStoreStatus(p, im) == LinkStatus.Missing)
+    const em = pg.Items().At(4).AsImageFrame()
+    values.Assert(!em.IsNull() && em.Link() == "" && em.Media() != "")
+    values.Assert(p.Media().Has(em.Media()))
+    values.Assert(idmlNear(em.ImgScale(), 10.0, 0.01) && idmlNear(em.ImgX(), 0.0, 0.01) && idmlNear(em.ImgY(), 0.0, 0.01))
+    values.Assert(em.Base.Corner() == CornerKind.Rounded && idmlNear(em.Base.CornerRadius(), 6.0, 0.01))
+    const info = ImageStoreGetDefault().Info(p, em)
+    values.Assert(!info.IsNull() && info.Width() == 8 && info.Height() == 6)
+}
+
+fn idmlTestThreading() void {
+    const p = idmlHarbour()
+    const a = p.Pages().At(0).Items().At(0).AsTextFrame()
+    const b = p.Pages().At(1).Items().At(0).AsTextFrame()
+    values.Assert(a.Story() == b.Story())
+    const st = p.Story(a.Story())
+    values.Assert(st.Frames().Size() == 2 && st.Frames().At(0) == a.Base.IdValue() && st.Frames().At(1) == b.Base.IdValue())
+    const frames = p.ThreadFrames(a.Story())
+    values.Assert(frames.Size() == 2 && frames.At(0).Same(a) && frames.At(1).Same(b))
+    const cache = NewLayoutCache(p, -1)
+    const res = cache.Story(a.Story())
+    values.Assert(res.Frames().At(0).Lines().Size() > 0)
+    values.Assert(res.Frames().At(1).Lines().Size() > 0)
+    values.Assert(!res.Overset())
+}
+
+fn idmlTestStoryText() void {
+    const p = idmlHarbour()
+    const st = p.Story(p.Pages().At(0).Items().At(0).AsTextFrame().Story())
+    values.Assert(st.Paras().Size() == 17)
+    values.Assert(st.Paras().At(0).Text() == "Harbour News" && st.Paras().At(0).Style() == "Heading")
+    values.Assert(st.Paras().At(1).Text() == "The ferry schedule changes next week." && st.Paras().At(1).Style() == "Lead")
+    values.Assert(st.Paras().At(2).Text() == "Visitors should check the new timetable before travelling.")
+    values.Assert(st.Paras().At(2).Style() == "Body" && st.Paras().At(2).Fmt().Align() == TextAlign.JustifyAll.Value())
+    var emph = NoRun()
+    for r in st.Paras().At(2).Runs().Items() {
+        if r.Cstyle() == "Emphasis" {
+            emph = r.Clone()
+        }
+    }
+    values.Assert(!emph.IsNull() && emph.Text() == "new timetable" && cells.IsText(emph.Fmt().Color(), "swatch:Magenta Ink"))
+    values.Assert(st.Paras().At(3).Text() == "Arrivals\t12" && st.Paras().At(3).Style() == "TOC")
+    values.Assert(strings.StartsWith(st.Paras().At(4).Text(), "Paragraph 1. Harbour works"))
+    values.Assert(st.Paras().At(16).Text() == "End of the news." && st.Paras().At(16).Style() == "Caption")
+}
+
+fn idmlTestStyles() void {
+    const p = idmlHarbour()
+    const ss = p.Styles()
+    const h = ss.FindParagraph("Heading")
+    values.Assert(!h.IsNull() && h.BasedOn() == "Body" && h.Next() == "Body")
+    values.Assert(ss.FindParagraph("Body").BasedOn() == StyleSheetBasic())
+    var pf = ParaFormatDefaults()
+    var cf = CharFormatDefaults()
+    ss.ResolveParagraph("Heading", pf, cf)
+    values.Assert(idmlNear(cf.Size(), 24.0, 0.01) && cf.Bold() == 1 && cells.IsText(cf.Font(), "Inter"))
+    values.Assert(idmlNear(pf.Leading(), 28.0, 0.01) && idmlNear(pf.FirstIndent(), 0.0, 0.01) && pf.Hyphenate() == 0 && idmlNear(pf.SpaceAfter(), 8.0, 0.01))
+    values.Assert(pf.TextAlign() == TextAlign.Left)
+    values.Assert(cells.IsText(cf.Color(), "swatch:PANTONE 185 C"))
+    pf = ParaFormatDefaults()
+    cf = CharFormatDefaults()
+    ss.ResolveParagraph("Lead", pf, cf)
+    values.Assert(pf.DropLines() == 3 && pf.DropChars() == 1 && idmlNear(pf.Leading(), 14.0, 0.01) && idmlNear(cf.Size(), 10.0, 0.01) && cells.IsText(cf.Font(), "Inter"))
+    values.Assert(pf.TextAlign() == TextAlign.Justify)
+    pf = ParaFormatDefaults()
+    cf = CharFormatDefaults()
+    ss.ResolveParagraph(StyleSheetBasic(), pf, cf)
+    values.Assert(idmlNear(cf.Size(), 12.0, 0.01) && cells.IsText(cf.Font(), "Inter") && idmlNear(pf.Leading(), 0.0, 0.01))
+    pf = ParaFormatDefaults()
+    cf = CharFormatDefaults()
+    ss.ResolveParagraph("TOC", pf, cf)
+    const tabs = TabStopParse(pf.Tabs())
+    values.Assert(tabs.Size() == 1 && idmlNear(tabs.At(0).Pos(), 200.0, 0.01) && tabs.At(0).Kind() == TabKind.Right && tabs.At(0).Leader() == ".")
+    pf = ParaFormatDefaults()
+    cf = CharFormatDefaults()
+    ss.ResolveParagraph("Footer", pf, cf)
+    values.Assert(cf.Caps() == 1 && idmlNear(cf.Tracking(), 50.0, 0.01) && idmlNear(cf.Size(), 8.0, 0.01))
+    const cap = ss.FindParagraph("Caption")
+    values.Assert(!cap.IsNull() && cap.BasedOn() == "Body" && cap.Chars().Italic() == 1)
+    const strong = ss.FindCharacter("Strong")
+    values.Assert(!strong.IsNull() && strong.BasedOn() == "Emphasis")
+    const sf = NewCharFormat()
+    ss.ResolveCharacter("Strong", sf)
+    values.Assert(sf.Bold() == 1 && sf.Italic() == 1)
+    const ef = NewCharFormat()
+    ss.ResolveCharacter("Emphasis", ef)
+    values.Assert(ef.Italic() == 1 && ef.Bold() == 0)
+}
+
+fn idmlTestSwatches() void {
+    const p = idmlHarbour()
+    const mag = p.Swatch("Magenta Ink")
+    values.Assert(!mag.IsNull() && mag.Model() == ColorModel.Cmyk && !mag.Spot() && idmlNear(mag.M(), 1.0, 0.01) && idmlNear(mag.C(), 0.0, 0.01) && idmlNear(mag.K(), 0.0, 0.01))
+    const pan = p.Swatch("PANTONE 185 C")
+    values.Assert(!pan.IsNull() && pan.Spot() && idmlNear(pan.M(), 0.91, 0.01) && idmlNear(pan.Y(), 0.76, 0.01))
+    const sky = p.Swatch("Sky")
+    values.Assert(!sky.IsNull() && sky.Model() == ColorModel.Rgb && idmlNear(sky.R(), 40.0 / 255.0, 0.01) && idmlNear(sky.B(), 220.0 / 255.0, 0.01))
+    values.Assert(!p.Swatch("Paper").IsNull() && !p.Swatch("Registration").IsNull())
+    var blacks = 0
+    for s in p.Swatches().Items() {
+        if s.Name() == "Black" {
+            blacks += 1
+        }
+    }
+    values.Assert(blacks == 1)
+    const c = p.Resolve("swatch:Magenta Ink@30")
+    values.Assert(c.G > 0.6)
+}
+
+fn idmlTestPageThree() void {
+    const p = idmlHarbour()
+    const pg = p.Pages().At(2)
+    values.Assert(pg.Items().Size() == 4)
+    values.Assert(pg.Items().At(0).IsTextFrame())
+    const tb = pg.Items().At(1).AsTableItem()
+    values.Assert(!tb.IsNull())
+    values.Assert(tb.Rows() == 3 && tb.Cols() == 3 && tb.HeaderRows() == 1)
+    values.Assert(idmlNear(tb.ColW().At(0), 120.0, 0.01) && idmlNear(tb.ColW().At(1), 100.0, 0.01) && idmlNear(tb.RowH().At(2), 22.0, 0.01))
+    values.Assert(idmlNear(tb.Base.W(), 320.0, 0.01) && idmlNear(tb.Base.H(), 62.0, 0.01))
+    values.Assert(idmlNear(tb.Base.X(), 40.0, 0.01) && idmlNear(tb.Base.Y(), 40.0, 0.01))
+    values.Assert(tb.Base.Wrap() == WrapMode.Jump)
+    values.Assert(tb.Cells().At(0).At(0).Story().PlainText() == "Route" && tb.Cells().At(0).At(0).Fill() == "swatch:Magenta Ink@30")
+    values.Assert(tb.Cells().At(1).At(2).Story().PlainText() == "08:40")
+    values.Assert(tb.Cells().At(2).At(1).Story().PlainText() == "Cancelled" && tb.Cells().At(2).At(1).ColSpan() == 2)
+    values.Assert(tb.Cells().At(2).At(2).Covered())
+    const tst = p.Story(pg.Items().At(0).AsTextFrame().Story())
+    values.Assert(tst.Paras().Size() == 2)
+    values.Assert(tst.Paras().At(0).Text() == "Timetable")
+    values.Assert(tst.Paras().At(1).Text() == "Times may change in bad weather.")
+    const g = pg.Items().At(2).AsGroupItem()
+    values.Assert(!g.IsNull() && g.Children().Size() == 2)
+    values.Assert(g.Base.Layer() == p.Layers().At(0).IdValue())
+    const c1 = g.Children().At(0)
+    const c2 = g.Children().At(1)
+    values.Assert(idmlNear(c1.X(), 100.0, 0.01) && idmlNear(c1.Y(), 400.0, 0.01) && idmlNear(c1.W(), 50.0, 0.01) && idmlNear(c1.H(), 50.0, 0.01))
+    values.Assert(idmlNear(c2.X(), 200.0, 0.01) && idmlNear(c2.Y(), 400.0, 0.01))
+    values.Assert(idmlNear(g.Base.X(), 100.0, 0.01) && idmlNear(g.Base.W(), 150.0, 0.01))
+    values.Assert(c1.Fill().Color() == "swatch:Magenta Ink@30")
+    values.Assert(c2.Fill().Kind() == FillKind.Linear && c2.Fill().Stops().Size() == 2 && idmlNear(c2.Fill().Angle(), 90.0, 0.01))
+    values.Assert(c2.Fill().Stops().At(1).Color() == "swatch:Sky" && idmlNear(c2.Fill().Stops().At(1).Offset(), 1.0, 0.01))
+    const line = pg.Items().At(3).AsShapeItem()
+    values.Assert(!line.IsNull() && line.Shape() == ShapeKind.Line)
+    values.Assert(idmlNear(line.Base.X(), 36.0, 0.01) && idmlNear(line.Base.Y(), 300.0, 0.01) && idmlNear(line.Base.W(), 540.0, 0.01) && idmlNear(line.Base.H(), 20.0, 0.01) && !line.LineReverse())
+    values.Assert(line.Base.Stroke().Color() == "swatch:Sky" && idmlNear(line.Base.Stroke().Width(), 1.5, 0.01) && line.Base.Stroke().ArrowEnd() == 1 && line.Base.Stroke().ArrowStart() == 0)
+}
+
+fn idmlTestNotesAndErrors() void {
+    discard idmlHarbour()
+    values.Assert(strings.Contains(cells.OrEmpty(idmlCachedNotes()), "Tables anchored in text were placed as table objects"))
+    const zip = NewZipWriter()
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = zip.AddText("hello.txt", "x", true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    var failed = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = NewIdmlReader().Read(zip.Finish()) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    values.Assert(IdmlReaderUriToPath("file:C:/Docs/a%20b.png") == "C:/Docs/a b.png")
+    values.Assert(IdmlReaderUriToPath("file:///tmp/x.png") == "/tmp/x.png")
+}
+
+fn idmlTestCatalogueExtended() void {
+    const r = NewIdmlReader()
+    var p = NoPublication()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = r.Read(idmlPackage("catalogue")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        p = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("import failed: " + e.Message)
+        }
+        None: {}
+    }
+    const notes = r.Notes()
+    values.Assert(!strings.Contains(notes, "Footnotes are not supported"))
+    values.Assert(!strings.Contains(notes, "Nested styles are not supported"))
+    values.Assert(!strings.Contains(notes, "Object styles were applied"))
+    const entry = p.Styles().FindParagraph("Entry")
+    values.Assert(entry.Nested().Size() == 2)
+    values.Assert(entry.Nested().At(0).Cstyle() == "Lead In" && entry.Nested().At(0).Unit() == NestedUnit.Character && entry.Nested().At(0).Character() == ":" && entry.Nested().At(0).Through())
+    values.Assert(entry.Nested().At(1).Cstyle() == "Price" && entry.Nested().At(1).Unit() == NestedUnit.Words && entry.Nested().At(1).Count() == 2 && !entry.Nested().At(1).Through())
+    values.Assert(entry.Grep().Size() == 1 && entry.Grep().At(0).Pattern() == "\\d+ EUR" && entry.Grep().At(0).Cstyle() == "Price")
+    values.Assert(p.ObjectStyles().Size() == 2)
+    var badge = NoObjectStyle()
+    for o in p.ObjectStyles().Items() {
+        if o.Name() == "Badge" {
+            badge = o.Clone()
+        }
+    }
+    values.Assert(!badge.IsNull() && badge.BasedOn() == "Photo Frame")
+    var photo = NoItem()
+    for it in p.Pages().At(0).Items().Items() {
+        if it.ObjectStyle() == "Photo Frame" {
+            photo = it.Clone()
+        }
+    }
+    values.Assert(!photo.IsNull())
+    values.Assert(p.CellStyles().Size() == 3 && p.TableStyles().Size() == 1)
+    const dark = TableStylesResolveCell(p, "Dark Head")
+    values.Assert(dark.Valign() == 1 && dark.ParaStyle() == "Cell Head" && dark.Fill() != "")
+    const prices = p.TableStyles().At(0)
+    values.Assert(prices.Name() == "Prices" && prices.HeaderCell() == "Head" && prices.BodyCell() == "Body" && prices.AltFill() != "" && numeric.Abs(prices.BorderWidth() - 1.5) < 0.01)
+    var table = NoTableItem()
+    for it2 in p.Pages().At(0).Items().Items() {
+        if it2.IsTableItem() {
+            table = it2.AsTableItem()
+        }
+    }
+    values.Assert(!table.IsNull() && table.TableStyle() == "Prices")
+    values.Assert(table.Cell(0, 1).CellStyle() == "Dark Head" && table.Cell(0, 0).CellStyle() == "")
+    values.Assert(table.Cell(0, 0).Story().Paras().At(0).Style() == "Cell Head")
+    const eff = TableStylesEffectiveCell(p, table, 1, 0)
+    values.Assert(!eff.IsNull() && eff.Name() == "Body" && eff.Valign() == 2)
+    var mainValue = NoStory()
+    for st in p.Stories().Values().Items() {
+        if strings.StartsWith(st.PlainText(), "Teapot") {
+            mainValue = st.Clone()
+        }
+    }
+    values.Assert(!mainValue.IsNull())
+    var foot = 0
+    var anchored = 0
+    for para in mainValue.Paras().Items() {
+        for run in para.Runs().Items() {
+            if !run.Note().IsNull() {
+                foot += 1
+                values.Assert(run.Note().PlainText() == "Price includes delivery within the city.")
+                values.Assert(run.Note().Paras().At(0).Style() == FootnoteOptionsStyle())
+            }
+            if !run.Anchor().IsNull() {
+                anchored += 1
+                values.Assert(run.Anchor().ObjectStyle() == "Badge" && numeric.Abs(run.Anchor().W() - 30.0) < 0.5 && numeric.Abs(run.Anchor().H() - 20.0) < 0.5)
+                values.Assert(run.AnchorSpec().Inline())
+            }
+        }
+    }
+    values.Assert(foot == 1 && anchored == 1)
+    const cache = NewLayoutCache(p, -1)
+    var tf = NoTextFrame()
+    for it3 in p.Pages().At(0).Items().Items() {
+        if it3.IsTextFrame() {
+            tf = it3.AsTextFrame()
+        }
+    }
+    const fr = cache.Story(tf.Story()).Frames().At(0)
+    values.Assert(fr.Notes().Size() == 1)
+}
+
+fn idmlTestInddPreview() void {
+    const pages = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items.Add(0xff0000ff)
+    items.Add(0x00ff00ff)
+    items.Add(0x0000ffff)
+    for colValue in items.Items() {
+        const pb = filledPicture(40, 56, colValue)
+        var buf = values.NoOctets()
+        var failure Option<values.Fault> = .None
+        while true {
+            buf = pb.Jpeg(75)
+            break
+        }
+        match failure {
+            Some(e): {
+                panic(e.Message)
+            }
+            None: {}
+        }
+        pages.Add(buf.Copy())
+    }
+    const data = InddPreviewSynthesize("Spring Catalogue", 2, 595.276, 841.89, pages)
+    values.Assert(InddPreviewIsIndd(data) && FileKindSniff(data) == FileKind.Indd)
+    values.Assert(FileKindFromPath("x.INDD") == FileKind.Indd)
+    var note Option<String> = .None
+    var p = NoPublication()
+    var failure Option<values.Fault> = .None
+    while true {
+        var result String = ""
+        const got = DocumentLoadBytes(data, "spring.indd", &result) else fault {
+            failure = .Some(fault)
+            break
+        }
+        note = .Some(strings.Copy(result))
+        p = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    values.Assert(strings.Contains(cells.OrEmpty(note), "IDML"))
+    values.Assert(p.Meta().Title() == "Spring Catalogue" && p.Pages().Size() == 2)
+    values.Assert(numeric.Abs(p.Settings().Width() - 595.276) < 0.01)
+    const im = p.Pages().At(1).Items().At(0).AsImageFrame()
+    values.Assert(!im.IsNull() && im.Base.Locked() && p.Media().Has(im.Media()))
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 60, 80)
+    const cr = surf.Canvas()
+    cr.Scale(60.0 / p.Settings().Width(), 80.0 / p.Settings().Height())
+    const r = NewRenderer(p, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, 1, true)
+    const px = PixelBytes(surf)
+    const o = 40 * (surf.Width() * 4) + 30 * 4
+    values.Assert(i32.From(px.At(0 + o)) > 180 && i32.From(px.At(2 + o)) < 80)
+    var failed = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = InddPreviewRead(values.OctetsOfText("not indd")) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+}
+
+fn idmlTestWriterRoundTrip() void {
+    const p = PublicationCreate(NoDocSettings(), 1)
+    const lead = NewCharacterStyle("Lead", "")
+    lead.Chars().SetBold(1)
+    p.Styles().Character().Add(lead.Clone())
+    const ps = NewParagraphStyle("Entry", StyleSheetBasic())
+    const ns = NewNestedStyle("Lead")
+    ns.SetUnit(NestedUnit.Character)
+    ns.SetCharacter(":")
+    ps.Nested().Add(ns.Clone())
+    ps.Grep().Add(NewGrepStyle("Lead", "\\d+"))
+    p.Styles().Paragraph().Add(ps.Clone())
+    const os = NewObjectStyle("Frame Style")
+    os.Proto().Base.SetFill(NewFillSolid(ColorRefSwatch("Cyan", 100.0)))
+    p.ObjectStyles().Add(os.Clone())
+    const head = NewCellStyle("Head")
+    head.SetValign(1)
+    p.CellStyles().Add(head.Clone())
+    const tsty = NewTableStyle("Grid")
+    tsty.SetHeaderCell("Head")
+    p.TableStyles().Add(tsty.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 200.0, NoStory())
+    t.Base.SetObjectStyle("Frame Style")
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    const para = NewParagraphWithText("Teapot: clay", "Entry")
+    para.Runs().Add(FootnotesMakeRun(p, "Made by hand."))
+    const badge = NewShapeItem(ShapeKind.Rect)
+    badge.Base.SetIdValue(p.NextId())
+    badge.Base.SetW(20.0)
+    badge.Base.SetH(10.0)
+    para.Runs().Add(NewRunAnchored(badge.Base, NewAnchorSpec()))
+    para.Runs().Add(NewRun(" end"))
+    st.Paras().Add(para.Clone())
+    const tb = NewTableItem(2, 2)
+    tb.Base.SetIdValue(p.NextId())
+    tb.Base.SetX(40.0)
+    tb.Base.SetY(300.0)
+    tb.Base.SetW(200.0)
+    tb.Base.SetH(40.0)
+    tb.InitCells(p)
+    tb.SetHeaderRows(1)
+    tb.Cell(0, 0).Story().Paras().At(0).Runs().At(0).SetText("Item")
+    tb.Cell(1, 1).Story().Paras().At(0).Runs().At(0).SetText("45")
+    tb.Cell(0, 1).SetCellStyle("Head")
+    tb.SetTableStyle("Grid")
+    p.Pages().At(0).Items().Add(tb.Base.Clone())
+    var q = NoPublication()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewIdmlWriter(p).Write() else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got2 = NewIdmlReader().Read(got) else fault {
+            failure = .Some(fault)
+            break
+        }
+        q = got2.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    const qps = q.Styles().FindParagraph("Entry")
+    values.Assert(qps.Nested().Size() == 1 && qps.Nested().At(0).Character() == ":" && qps.Grep().Size() == 1 && qps.Grep().At(0).Pattern() == "\\d+")
+    values.Assert(q.ObjectStyles().Size() == 1 && q.ObjectStyles().At(0).Name() == "Frame Style")
+    values.Assert(q.CellStyles().Size() == 1 && q.TableStyles().Size() == 1 && q.TableStyles().At(0).HeaderCell() == "Head")
+    var qt = NoTableItem()
+    var qf = NoTextFrame()
+    for it in q.Pages().At(0).Items().Items() {
+        if it.IsTableItem() {
+            qt = it.AsTableItem()
+        }
+        if it.IsTextFrame() && strings.StartsWith(q.Story(it.AsTextFrame().Story()).PlainText(), "Teapot") {
+            qf = it.AsTextFrame()
+        }
+    }
+    values.Assert(!qt.IsNull() && qt.Rows() == 2 && qt.Cols() == 2 && qt.HeaderRows() == 1 && qt.TableStyle() == "Grid")
+    values.Assert(qt.Cell(1, 1).Story().PlainText() == "45" && qt.Cell(0, 1).CellStyle() == "Head")
+    values.Assert(!qf.IsNull() && qf.Base.ObjectStyle() == "Frame Style")
+    var notes = 0
+    var anchors = 0
+    for qp in q.Story(qf.Story()).Paras().Items() {
+        for r in qp.Runs().Items() {
+            if !r.Note().IsNull() {
+                notes += 1
+                values.Assert(r.Note().PlainText() == "Made by hand.")
+            }
+            if !r.Anchor().IsNull() {
+                anchors += 1
+            }
+        }
+    }
+    values.Assert(notes == 1 && anchors == 1)
+}
+
+fn idmlTestSniffAndOpen() void {
+    const data = idmlPackage("harbour")
+    values.Assert(FileKindSniff(data) == FileKind.Idml)
+    var note Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        var result String = ""
+        const got = DocumentLoadBytes(data, "harbour.idml", &result) else fault {
+            failure = .Some(fault)
+            break
+        }
+        note = .Some(strings.Copy(result))
+        const p = got.Clone()
+        values.Assert(p.Pages().Size() == 3)
+        values.Assert(!cells.IsText(note, ""))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn idmlTestRender() void {
+    const p = idmlHarbour()
+    const dir = values.JoinPath([values.TemporaryDirectory(), "idml-render"])
+    discard values.MakeDirectories(dir)
+    const ex = NewExporter(p, NoExportOptions())
+    ex.Opts().SetDpi(72.0)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ex.ExportImages(dir, "harbour", "png") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const files = got.Clone()
+        values.Assert(files.Size() == 3)
+        for f in files.Items() {
+            values.Assert(values.IsRegularFile(f))
+        }
+        const cache = NewLayoutCache(p, -1)
+        const mf = p.Master("A").Items().At(0).AsTextFrame()
+        const fr = cache.Frame(mf, true, 0)
+        values.Assert(!fr.IsNull() && fr.Lines().Size() == 1)
+        values.Assert(strings.Contains(fr.Lines().At(0).Layout().Text(), "1"))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+
+test "idml document-setup" {
+    beginTest()
+    idmlTestDocumentSetup()
+    expect(testPassed())
+}
+
+test "idml masters-sections" {
+    beginTest()
+    idmlTestMastersAndSections()
+    expect(testPassed())
+}
+
+test "idml layers" {
+    beginTest()
+    idmlTestLayers()
+    expect(testPassed())
+}
+
+test "idml frames-transforms" {
+    beginTest()
+    idmlTestFramesAndTransforms()
+    expect(testPassed())
+}
+
+test "idml images" {
+    beginTest()
+    idmlTestImages()
+    expect(testPassed())
+}
+
+test "idml threading" {
+    beginTest()
+    idmlTestThreading()
+    expect(testPassed())
+}
+
+test "idml story-text" {
+    beginTest()
+    idmlTestStoryText()
+    expect(testPassed())
+}
+
+test "idml catalogue-extended" {
+    beginTest()
+    idmlTestCatalogueExtended()
+    expect(testPassed())
+}
+
+test "idml indd-preview" {
+    beginTest()
+    idmlTestInddPreview()
+    expect(testPassed())
+}
+
+test "idml writer-round-trip" {
+    beginTest()
+    idmlTestWriterRoundTrip()
+    expect(testPassed())
+}
+
+test "idml styles" {
+    beginTest()
+    idmlTestStyles()
+    expect(testPassed())
+}
+
+test "idml swatches" {
+    beginTest()
+    idmlTestSwatches()
+    expect(testPassed())
+}
+
+test "idml page-three" {
+    beginTest()
+    idmlTestPageThree()
+    expect(testPassed())
+}
+
+test "idml notes-errors" {
+    beginTest()
+    idmlTestNotesAndErrors()
+    expect(testPassed())
+}
+
+test "idml sniff-open" {
+    beginTest()
+    idmlTestSniffAndOpen()
+    expect(testPassed())
+}
+
+test "idml render" {
+    beginTest()
+    idmlTestRender()
+    expect(testPassed())
+}

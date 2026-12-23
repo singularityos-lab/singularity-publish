@@ -1,0 +1,2868 @@
+package publish
+
+import sinty
+import sinty.cells
+import sinty.collections
+import sinty.drawing
+import sinty.numeric
+import sinty.pdf
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn indesignFiller() String { "Long-form books need notes that sit at the foot of the column where they are cited, and the text above has to make room for them. " }
+
+fn indesignDoc() Publication {
+    const p = PublicationCreate(NoDocSettings(), 2)
+    p.Styles().FindParagraph(StyleSheetBasic()).Chars().SetFont(.Some("DejaVu Sans"))
+    return p
+}
+
+fn indesignRoundTrip(p Publication) Publication {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got.Clone()
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn indesignTestStyleGroups() void {
+    const p = indesignDoc()
+    const h = p.Styles().FindParagraph("Heading 1")
+    h.SetGroup("Headings")
+    p.Styles().FindCharacter("Strong").SetGroup("Emphasis")
+    const q = indesignRoundTrip(p)
+    values.Assert(q.Styles().FindParagraph("Heading 1").Group() == "Headings")
+    values.Assert(q.Styles().FindCharacter("Strong").Group() == "Emphasis")
+    values.Assert(q.Styles().FindParagraph(StyleSheetBasic()).Group() == "")
+}
+
+fn indesignTestObjectStyles() void {
+    const p = indesignDoc()
+    const src = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 200.0, 100.0, NoStory())
+    src.Base.SetFill(NewFillSolid("#ffcc00"))
+    src.Base.SetStroke(NewStrokeWith("#003366", 2.0))
+    src.Base.SetCorner(CornerKind.Rounded)
+    src.Base.SetCornerRadius(8.0)
+    src.Base.SetWrap(WrapMode.BoundingBox)
+    src.Base.SetWrapOffset(9.0)
+    src.SetInsetLeft(12.0)
+    src.SetColumns(2)
+    src.Base.Effects().SetGlow(true)
+    p.Story(src.Story()).Paras().At(0).SetStyle("Heading 2")
+    const os = ObjectStyleFromItem("Callout", src.Base, p)
+    os.SetUsePara(true)
+    p.ObjectStyles().Add(os.Clone())
+    const box = NewObjectStyle("Plain Box")
+    box.SetUseFill(false)
+    box.SetUseStroke(true)
+    box.SetUseEffects(false)
+    box.SetUseCorner(false)
+    box.SetUseWrap(false)
+    box.SetUseFrame(false)
+    box.Proto().Base.SetStroke(NewStrokeWith("#ff0000", 4.0))
+    box.SetBasedOn("Callout")
+    p.ObjectStyles().Add(box.Clone())
+    const t = p.AddTextFrame(p.Pages().At(1).Items(), 10.0, 10.0, 150.0, 80.0, NoStory())
+    os.ApplyTo(p, t.Base)
+    values.Assert(t.Base.ObjectStyle() == "Callout")
+    values.Assert(t.Base.Fill().Color() == "#ffcc00" && t.Base.Stroke().Width() == 2.0 && t.Base.Corner() == CornerKind.Rounded && t.Base.CornerRadius() == 8.0)
+    values.Assert(t.Base.Wrap() == WrapMode.BoundingBox && t.Base.WrapOffset() == 9.0 && t.InsetLeft() == 12.0 && t.Columns() == 2 && t.Base.Effects().Glow())
+    values.Assert(p.Story(t.Story()).Paras().At(0).Style() == "Heading 2")
+    values.Assert(t.Base.X() == 10.0 && t.Base.W() == 150.0)
+    const shape = NewShapeItem(ShapeKind.Ellipse)
+    shape.Base.SetIdValue(p.NextId())
+    shape.Base.SetFill(NewFillSolid("#00ff00"))
+    p.Pages().At(1).Items().Add(shape.Base.Clone())
+    box.ApplyTo(p, shape.Base)
+    values.Assert(shape.Base.Fill().Color() == "#ffcc00")
+    values.Assert(shape.Base.Stroke().Color() == "#ff0000" && shape.Base.Stroke().Width() == 4.0)
+    values.Assert(shape.Base.ObjectStyle() == "Plain Box")
+    const q = indesignRoundTrip(p)
+    values.Assert(q.ObjectStyles().Size() == 2)
+    const qos = q.ObjectStyle("Callout")
+    values.Assert(qos.UsePara() && qos.ParaStyle() == "Heading 2" && qos.Proto().Columns() == 2 && qos.Proto().Base.Fill().Color() == "#ffcc00")
+    values.Assert(q.ObjectStyle("Plain Box").BasedOn() == "Callout" && !q.ObjectStyle("Plain Box").UseFill())
+    values.Assert(q.FindItem(t.Base.IdValue()).Item().ObjectStyle() == "Callout")
+}
+
+fn indesignTestGrepFindReplace() void {
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 300.0, 200.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    st.Paras().Add(NewParagraphWithText("Call 555-0142 or 555-0199 today.", "Body Text"))
+    const p2 = NewParagraphWithText("Prices: 12 EUR, 7 EUR.", "Heading 2")
+    st.Paras().Add(p2.Clone())
+    const q = NewFindQuery()
+    q.SetGrep(true)
+    q.SetPattern("(\\d{3})-(\\d{4})")
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = FinderSearch(p, st, q) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const found = got.Clone()
+        values.Assert(found.Size() == 2)
+        values.Assert(found.At(0).A().Offset == 5 && found.At(0).B().Offset == 13 && found.At(0).Groups().At(2) == "0142")
+        q.SetReplacement("($1) $2")
+        const items = cells.Handles<Story>()
+        items.Add(st.Clone())
+        const got2 = FinderReplaceAll(p, items, q) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got2 == 2)
+        values.Assert(st.Paras().At(0).Text() == "Call (555) 0142 or (555) 0199 today.")
+        const fmt = NewFindQuery()
+        fmt.SetGrep(true)
+        fmt.SetPattern("\\d+ EUR")
+        fmt.SetChangeText(false)
+        fmt.ChangeFmt().SetBold(1)
+        fmt.ChangeFmt().SetCharStyle("Strong")
+        const items2 = cells.Handles<Story>()
+        items2.Add(st.Clone())
+        const got3 = FinderReplaceAll(p, items2, fmt) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got3 == 2)
+        values.Assert(st.Paras().At(1).Text() == "Prices: 12 EUR, 7 EUR.")
+        var boldRun = false
+        for r in st.Paras().At(1).Runs().Items() {
+            if r.Text() == "12 EUR" && r.Fmt().Bold() == 1 && r.Cstyle() == "Strong" {
+                boldRun = true
+            }
+        }
+        values.Assert(boldRun)
+        const bystyle = NewFindQuery()
+        bystyle.SetPattern("EUR")
+        bystyle.FindFmt().SetParaStyle("Heading 2")
+        const got4 = FinderSearch(p, st, bystyle) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got4.Size() == 2)
+        bystyle.FindFmt().SetParaStyle("Body Text")
+        const got5 = FinderSearch(p, st, bystyle) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got5.Size() == 0)
+        const boldOnly = NewFindQuery()
+        boldOnly.FindFmt().SetBold(1)
+        const got6 = FinderSearch(p, st, boldOnly) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bf = got6.Clone()
+        values.Assert(bf.Size() == 1 && bf.At(0).A().Para == 1 && bf.At(0).A().Offset == 0 && bf.At(0).B().Offset == st.Paras().At(1).Length())
+        const word = NewFindQuery()
+        word.SetPattern("or")
+        word.SetWholeWord(true)
+        const got7 = FinderSearch(p, st, word) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got7.Size() == 1)
+        word.SetWholeWord(false)
+        const got8 = FinderSearch(p, st, word) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got8.Size() == 1)
+        const paraChange = NewFindQuery()
+        paraChange.SetPattern("Prices")
+        paraChange.SetChangeText(false)
+        paraChange.ChangeFmt().SetParaStyle("Caption")
+        const items3 = cells.Handles<Story>()
+        items3.Add(st.Clone())
+        const got9 = FinderReplaceAll(p, items3, paraChange) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(st.Paras().At(1).Style() == "Caption")
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.RegexError") {
+                const e = raised.Clone()
+                panic(e.Message)
+            } else {
+            }
+        }
+        None: {}
+    }
+    const bad = NewFindQuery()
+    bad.SetGrep(true)
+    bad.SetPattern("([a-")
+    var failed = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = FinderSearch(p, st, bad) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(raised): {
+            if raised.Matches("GLib.RegexError") {
+                const e = raised.Clone()
+                failed = true
+            } else {
+            }
+        }
+        None: {}
+    }
+    values.Assert(failed)
+}
+
+fn indesignTestFindObjects() void {
+    const p = indesignDoc()
+    const os = NewObjectStyle("Highlight")
+    os.Proto().Base.SetFill(NewFillSolid("#ffee00"))
+    os.SetUseStroke(false)
+    os.SetUseEffects(false)
+    os.SetUseCorner(false)
+    os.SetUseWrap(false)
+    os.SetUseFrame(false)
+    p.ObjectStyles().Add(os.Clone())
+    for i in range(0, 3, 1) {
+        const sh = NewShapeItem(ShapeKind.Rect)
+        sh.Base.SetIdValue(p.NextId())
+        sh.Base.SetFill(NewFillSolid("#ff0000" if i < 2 else "#0000ff"))
+        p.Pages().At(0).Items().Add(sh.Base.Clone())
+    }
+    const oq = NewObjectQuery()
+    oq.SetFill("#ff0000")
+    values.Assert(FinderFindObjects(p, oq).Size() == 2)
+    oq.SetChangeObjectStyle("Highlight")
+    values.Assert(FinderChangeObjects(p, oq) == 2)
+    var yellow = 0
+    for it in p.Pages().At(0).Items().Items() {
+        if it.Fill().Color() == "#ffee00" && it.ObjectStyle() == "Highlight" {
+            yellow += 1
+        }
+    }
+    values.Assert(yellow == 2)
+}
+
+fn indesignTestAnchoredObjects() void {
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 300.0, 300.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    const para = NewParagraphWithText("Logo ", "Body Text")
+    const box = NewShapeItem(ShapeKind.Rect)
+    box.Base.SetIdValue(p.NextId())
+    box.Base.SetW(40.0)
+    box.Base.SetH(30.0)
+    box.Base.SetFill(NewFillSolid("#ff0000"))
+    para.Runs().Add(NewRunAnchored(box.Base, NewAnchorSpec()))
+    para.Runs().Add(NewRun(" after"))
+    st.Paras().Add(para.Clone())
+    const cache = NewLayoutCache(p, -1)
+    const fr = cache.Story(t.Story()).Frames().At(0)
+    values.Assert(fr.Lines().Size() == 1)
+    values.Assert(fr.Lines().At(0).Ascent() >= 29.5)
+    var xa = 0
+    var xb = 0
+    const line = fr.Lines().At(0)
+    xa = line.Line().IndexToX(line.Build().Anchors().At(0).Disp() - line.Window(), false)
+    xb = line.Line().IndexToX(line.Build().Anchors().At(0).Disp() - line.Window() + 3, false)
+    values.Assert(numeric.Abs(f64.From(xb - xa) / f64.From(1024) - 40.0) < 0.5)
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 300, 300)
+    const cr = surf.Canvas()
+    cr.SetSourceRgb(1.0, 1.0, 1.0)
+    cr.Paint()
+    const r = NewRenderer(p, cache)
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, 0, true)
+    const ax = line.X() + line.XOff() + f64.From(xa) / f64.From(1024) + 20.0
+    const ay = line.Baseline() - 15.0
+    const data = PixelBytes(surf)
+    const off = values.IntOfF64(ay) * (surf.Width() * 4) + values.IntOfF64(ax) * 4
+    values.Assert(i32.From(data.At(off + 2)) > 200 && i32.From(data.At(off + 1)) < 60 && i32.From(data.At(off)) < 60)
+    const q = indesignRoundTrip(p)
+    const qr = q.Story(t.Story()).Paras().At(0).Runs().At(1)
+    values.Assert(!qr.Anchor().IsNull() && !qr.AnchorSpec().IsNull() && qr.Anchor().W() == 40.0)
+    const custom = NewAnchorSpec()
+    custom.SetMode(1)
+    custom.SetXRef(1)
+    custom.SetXOffset(200.0)
+    custom.SetYOffset(10.0)
+    para.Runs().At(1).SetAnchorSpec(custom.Clone())
+    cache.Invalidate()
+    const fr2 = cache.Story(t.Story()).Frames().At(0)
+    var ya = 0
+    var yb = 0
+    ya = fr2.Lines().At(0).Line().IndexToX(fr2.Lines().At(0).Build().Anchors().At(0).Disp() - fr2.Lines().At(0).Window(), false)
+    yb = fr2.Lines().At(0).Line().IndexToX(fr2.Lines().At(0).Build().Anchors().At(0).Disp() - fr2.Lines().At(0).Window() + 3, false)
+    values.Assert(yb == ya)
+    const inner = p.AddTextFrame(cells.Handles<Item>(), 0.0, 0.0, 80.0, 30.0, NoStory())
+    p.Story(inner.Story()).Paras().At(0).Runs().At(0).SetText("Inside")
+    para.Runs().Add(NewRunAnchored(inner.Base, NewAnchorSpec()))
+    values.Assert(!p.FindItem(inner.Base.IdValue()).IsNull())
+    cache.Invalidate()
+    const ir = cache.Story(inner.Story())
+    values.Assert(ir.Frames().Size() == 1 && !ir.Overset())
+}
+
+fn indesignTestAnchoredWrap() void {
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 300.0, 400.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    const para = NewParagraphWithText("Start ", "Body Text")
+    const box = NewShapeItem(ShapeKind.Rect)
+    box.Base.SetIdValue(p.NextId())
+    box.Base.SetW(100.0)
+    box.Base.SetH(60.0)
+    box.Base.SetWrap(WrapMode.BoundingBox)
+    box.Base.SetWrapOffset(5.0)
+    const spec = NewAnchorSpec()
+    spec.SetMode(1)
+    spec.SetXRef(1)
+    spec.SetXOffset(0.0)
+    spec.SetYOffset(4.0)
+    para.Runs().Add(NewRunAnchored(box.Base, spec))
+    para.Runs().Add(NewRun("words that keep going and going so the paragraph needs many lines to fill the frame and pass the anchored box completely"))
+    st.Paras().Add(para.Clone())
+    st.Paras().Add(NewParagraphWithText("Second paragraph with more words that also flow past the anchored object and below it, long enough to need several lines of text in this frame.", "Body Text"))
+    const cache = NewLayoutCache(p, -1)
+    const fr = cache.Story(t.Story()).Frames().At(0)
+    const first = fr.Lines().At(0)
+    var left = 0.0
+    var top = 0.0
+    TextEngineAnchorBox(first, first.Build().Anchors().At(0), &left, &top)
+    values.Assert(numeric.Abs(left) < 0.01)
+    var beside = 0
+    var below = 0
+    for l in fr.Lines().Items() {
+        const y0 = l.Baseline() - l.Ascent()
+        const y1 = l.Baseline() + l.Descent()
+        if y1 > top - 5.0 && y0 < top + 60.0 + 5.0 && !l.Same(first) {
+            values.Assert(l.X() + l.XOff() >= 104.5)
+            beside += 1
+        } else {
+            if y0 >= top + 65.0 {
+                values.Assert(l.X() + l.XOff() < 20.0)
+                below += 1
+            }
+        }
+    }
+    values.Assert(beside >= 2 && below >= 2)
+    box.Base.SetWrap(WrapMode.None)
+    cache.Invalidate()
+    const plain = cache.Story(t.Story()).Frames().At(0)
+    for l2 in plain.Lines().Items() {
+        values.Assert(l2.X() + l2.XOff() < 20.0)
+    }
+}
+
+fn indesignPicture(typeValue String, shape bool) values.Octets {
+    const pb = filledPicture(200, 200, 0xffffffff)
+    if shape {
+        for y in range(50, 150) {
+            for x in range(50, 150) { pb.Set(x, y, 0xff202020) }
+        }
+    }
+    var buf = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        buf = pictureFile(pb, typeValue)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    return buf.Copy()
+}
+
+fn indesignImageOn(p Publication, mediaValue String, data values.Octets) ImageFrame {
+    p.Media().Set(strings.Copy(mediaValue), data.Copy())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.SetMedia(strings.Copy(mediaValue))
+    im.Base.SetX(0.0)
+    im.Base.SetY(0.0)
+    im.Base.SetW(200.0)
+    im.Base.SetH(200.0)
+    im.SetFit(FitMode.Stretch)
+    im.Base.SetWrap(WrapMode.Contour)
+    im.Base.SetWrapOffset(0.0)
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    return im
+}
+
+fn indesignTestContourSources() void {
+    const p = indesignDoc()
+    const tri = cells.Reals()
+    for v in cells.RealsOf([0.5, 0.0, 1.0, 1.0, 0.0, 1.0]).Items() {
+        tri.Add(v)
+    }
+    const res = values.NewOctets(0)
+    res.AddAll(PhotoshopPathsResourceBlock(2000, "Cutout", PhotoshopPathsEncodePath(tri, true)))
+    const clip = values.NewOctets(0)
+    clip.AddAll(values.OctetsOfInts([6]))
+    clip.AddAll(values.OctetsOfText("Cutout"))
+    clip.AddAll(values.OctetsOfInts([0, 0]))
+    res.AddAll(PhotoshopPathsResourceBlock(2999, "", clip))
+    const jpeg = PhotoshopPathsWithJpegResources(indesignPicture("jpeg", false), res)
+    const paths = PhotoshopPathsRead(jpeg)
+    values.Assert(!paths.IsNull() && paths.Paths().Size() == 1 && paths.Clipping() == "Cutout")
+    const path = paths.Preferred()
+    values.Assert(path.Name() == "Cutout" && path.Subpaths().Size() == 1 && path.Subpaths().At(0).Closed() && path.Subpaths().At(0).Knots().Size() == 3)
+    values.Assert(numeric.Abs(path.Subpaths().At(0).Knots().At(0).X() - 0.5) < 1e-6 && numeric.Abs(path.Subpaths().At(0).Knots().At(1).Y() - 1.0) < 1e-6)
+    const im = indesignImageOn(p, "tri.jpg", jpeg)
+    const store = ImageStoreGetDefault()
+    var y0 = 0.0
+    var step = 0.0
+    const rows = store.AlphaRows(p, im, &y0, &step)
+    values.Assert(!rows.IsNull())
+    const n = rows.Size() / 2
+    const topL = rows.At(2 * 5)
+    const topR = rows.At(2 * 5 + 1)
+    const botL = rows.At(2 * (n - 3))
+    const botR = rows.At(2 * (n - 3) + 1)
+    values.Assert(!values.IsGap(topL) && !values.IsGap(botL))
+    values.Assert(topR - topL < 30.0)
+    values.Assert(botR - botL > 170.0)
+    values.Assert(numeric.Abs((topL + topR) / 2.0 - 100.0) < 6.0)
+    im.SetContourSource(ImageStoreContourFrame())
+    values.Assert(store.AlphaRows(p, im, &y0, &step).IsNull())
+    const sq = indesignImageOn(p, "square.png", indesignPicture("png", true))
+    sq.Base.SetX(0.0)
+    sq.SetContourSource(ImageStoreContourEdges())
+    const er = store.AlphaRows(p, sq, &y0, &step)
+    values.Assert(!er.IsNull())
+    const mid = er.Size() / 4
+    values.Assert(!values.IsGap(er.At(2 * mid)) && numeric.Abs(er.At(2 * mid) - 50.0) < 3.0 && numeric.Abs(er.At(2 * mid + 1) - 150.0) < 3.0)
+    values.Assert(values.IsGap(er.At(0)) && values.IsGap(er.At(1)))
+    sq.SetContourSource(ImageStoreContourAuto())
+    values.Assert(store.AlphaRows(p, sq, &y0, &step).IsNull())
+    discard p.Pages().At(0).Items().Remove(im.Base)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 300.0, 200.0, NoStory())
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Text that flows next to the square picture, long enough to need many lines in this frame so the contour is visible in every line of it, and then some more words to fill it. " + values.Replaced(values.RepeatText(120, 1), "x", "Even more words keep the paragraph going past the picture so that lines beside it and below it both exist in the frame. And still more text follows here."))
+    sq.SetContourSource(ImageStoreContourEdges())
+    sq.Base.SetWrapSide(WrapSide.Right)
+    const cache = NewLayoutCache(p, -1)
+    const fr = cache.Story(t.Story()).Frames().At(0)
+    var pushed = false
+    var freeTop = false
+    for l in fr.Lines().Items() {
+        const ly = l.Baseline()
+        if ly > 60.0 && ly < 140.0 {
+            values.Assert(l.X() + l.XOff() >= 149.0)
+            pushed = true
+        }
+        if ly < 40.0 && l.X() + l.XOff() < 5.0 {
+            freeTop = true
+        }
+    }
+    values.Assert(pushed && freeTop)
+    sq.SetClipPath(true)
+    const q = indesignRoundTrip(p)
+    const back = q.FindItem(sq.Base.IdValue()).Item().AsImageFrame()
+    values.Assert(back.ContourSource() == ImageStoreContourEdges() && back.ClipPath())
+}
+
+fn indesignHasKind(pf Preflight, k IssueKind) bool {
+    for i in pf.Issues().Items() {
+        if i.Kind() == k return true
+    }
+    return false
+}
+
+fn indesignTestPreflightProfiles() void {
+    const p = indesignDoc()
+    p.Settings().SetCmyk(true)
+    p.Settings().SetBleedOutside(0.0)
+    p.Settings().SetBleedInside(p.Settings().BleedOutside())
+    p.Settings().SetBleedBottom(p.Settings().BleedInside())
+    p.Settings().SetBleedTop(p.Settings().BleedBottom())
+    p.Swatches().Add(NewSwatchCmyk("Rich Black", 1.0, 1.0, 1.0, 1.0, false))
+    p.Swatches().Add(NewSwatchCmyk("Gold", 0.0, 0.2, 0.8, 0.1, true))
+    const a = NewShapeItem(ShapeKind.Rect)
+    a.Base.SetIdValue(p.NextId())
+    a.Base.SetX(50.0)
+    a.Base.SetY(50.0)
+    a.Base.SetW(50.0)
+    a.Base.SetH(50.0)
+    a.Base.SetFill(NewFillSolid(ColorRefSwatch("Rich Black", 100.0)))
+    p.Pages().At(0).Items().Add(a.Base.Clone())
+    const b = a.Duplicate().AsShapeItem()
+    b.Base.SetIdValue(p.NextId())
+    b.Base.SetX(120.0)
+    b.Base.SetFill(NewFillSolid(ColorRefSwatch("Gold", 100.0)))
+    p.Pages().At(0).Items().Add(b.Base.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 50.0, 200.0, 200.0, 40.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().At(0).Runs().At(0).SetText("Tiny legal line")
+    st.Paras().At(0).Runs().At(0).Fmt().SetSize(4.0)
+    const printValue = PreflightProfileFind(p, PreflightProfilePrint())
+    const pf = NewPreflight(p)
+    pf.SetFontCheck(NewFontCheck(fn(f String) bool {
+        true
+    }))
+    pf.UseProfile(printValue)
+    discard pf.Run()
+    values.Assert(indesignHasKind(pf, IssueKind.InkLimit))
+    values.Assert(indesignHasKind(pf, IssueKind.BleedSetting))
+    values.Assert(indesignHasKind(pf, IssueKind.PrintTextSize))
+    values.Assert(!indesignHasKind(pf, IssueKind.SpotColor) || pf.Count(Severity.Error) > 0)
+    const basic = NewPreflight(p)
+    basic.SetFontCheck(NewFontCheck(fn(f String) bool {
+        true
+    }))
+    basic.UseProfile(PreflightProfileFind(p, PreflightProfileBasic()))
+    discard basic.Run()
+    values.Assert(!indesignHasKind(basic, IssueKind.InkLimit) && !indesignHasKind(basic, IssueKind.BleedSetting) && !indesignHasKind(basic, IssueKind.PrintTextSize))
+    const paper = NewPreflight(p)
+    paper.SetFontCheck(NewFontCheck(fn(f String) bool {
+        true
+    }))
+    paper.UseProfile(PreflightProfileFind(p, PreflightProfileNewspaper()))
+    discard paper.Run()
+    var spotError = false
+    for i in paper.Issues().Items() {
+        if i.Kind() == IssueKind.SpotColor && i.Severity() == Severity.Error {
+            spotError = true
+        }
+    }
+    values.Assert(spotError)
+    values.Assert(numeric.Abs(PreflightSwatchInk(p.Swatch("Rich Black"), ColorManagerForSettings(p.Settings())) - 400.0) < 0.5)
+    p.Settings().SetBleedOutside(9.0)
+    p.Settings().SetBleedInside(p.Settings().BleedOutside())
+    p.Settings().SetBleedBottom(p.Settings().BleedInside())
+    p.Settings().SetBleedTop(p.Settings().BleedBottom())
+    st.Paras().At(0).Runs().At(0).Fmt().SetSize(9.0)
+    p.Swatch("Rich Black").SetK(0.9)
+    p.Swatch("Rich Black").SetC(0.5)
+    p.Swatch("Rich Black").SetM(0.4)
+    p.Swatch("Rich Black").SetY(0.4)
+    const again = NewPreflight(p)
+    again.SetFontCheck(NewFontCheck(fn(f String) bool {
+        true
+    }))
+    again.UseProfile(printValue)
+    discard again.Run()
+    values.Assert(!indesignHasKind(again, IssueKind.InkLimit) && !indesignHasKind(again, IssueKind.BleedSetting) && !indesignHasKind(again, IssueKind.PrintTextSize))
+    const custom = printValue.Duplicate()
+    custom.SetBuiltin(false)
+    custom.SetName("Studio")
+    custom.SetInkLimit(180.0)
+    custom.SetAllowRgb(true)
+    p.PreflightProfiles().Add(custom.Clone())
+    p.SetPreflightProfile("Studio")
+    const q = indesignRoundTrip(p)
+    values.Assert(q.PreflightProfile() == "Studio" && q.PreflightProfiles().Size() == 1)
+    const qp = PreflightProfileFind(q, "Studio")
+    values.Assert(qp.InkLimit() == 180.0 && qp.AllowRgb() && !qp.Builtin() && numeric.Abs(qp.MinBleed() - printValue.MinBleed()) < 0.01)
+    const studio = NewPreflight(q)
+    studio.SetFontCheck(NewFontCheck(fn(f String) bool {
+        true
+    }))
+    studio.UseProfile(qp)
+    discard studio.Run()
+    values.Assert(indesignHasKind(studio, IssueKind.InkLimit))
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = PreflightProfileFromFileText(qp.ToFileText()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got.Clone()
+        values.Assert(back.Name() == "Studio" && back.InkLimit() == 180.0 && back.MinPpi() == qp.MinPpi())
+        const got2 = PreflightProfileFromFileText("<other/>") else fault {
+            failure = .Some(fault)
+            break
+        }
+        panic("not reached")
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Assert(strings.Contains(e.Message, "not a preflight profile"))
+        }
+        None: {}
+    }
+    const a11y = PreflightProfileFind(q, PreflightProfileAccessible())
+    values.Assert(!a11y.Allows(IssueKind.Overset) && a11y.Allows(IssueKind.AltText))
+}
+
+fn indesignParaWithNotes(p Publication, notes cells.List<String>) Paragraph {
+    const para = NewParagraphWithText(indesignFiller() + indesignFiller(), "Body Text")
+    for n in notes.Items() {
+        para.Runs().Add(FootnotesMakeRun(p, n))
+        para.Runs().Add(NewRun(indesignFiller()))
+    }
+    return para
+}
+
+fn indesignTestFootnotes() void {
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 50.0, 50.0, 300.0, 420.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    st.Paras().Add(indesignParaWithNotes(p, cells.TextsOf(["First note.", "Second note, a little longer so that it needs two lines in the narrow note area at the foot.", "Third."])))
+    values.Assert(!p.Styles().FindParagraph(FootnoteOptionsStyle()).IsNull())
+    const cache = NewLayoutCache(p, -1)
+    const res = cache.Story(t.Story())
+    const fr = res.Frames().At(0)
+    values.Assert(fr.Notes().Size() == 3)
+    var textBottom = 0.0
+    for l in fr.Lines().Items() {
+        textBottom = numeric.Max(textBottom, l.Baseline() + l.Descent())
+    }
+    var firstNote = numeric.MaxReal()
+    var lastNoteBottom = 0.0
+    for i in range(0, 3, 1) {
+        const n = fr.Notes().At(i)
+        values.Assert(n.Number() == i + 1)
+        firstNote = numeric.Min(firstNote, n.Y())
+        lastNoteBottom = numeric.Max(lastNoteBottom, n.Y() + n.Height())
+        const txt = n.Box().Lines().At(0).Build().Text() if n.Box().Lines().Size() > 0 else ""
+        values.Assert(strings.StartsWith(txt, format.I32(i + 1) + " "))
+    }
+    values.Assert(fr.Notes().At(1).Height() > fr.Notes().At(0).Height() + 3.0)
+    values.Assert(lastNoteBottom <= 420.0 + 0.5)
+    values.Assert(textBottom <= firstNote - p.Footnotes().SpaceBefore() + 0.5)
+    var refs = 0
+    for l2 in fr.Lines().Items() {
+        for nr in l2.Build().Notes().Items() {
+            refs += 1
+        }
+    }
+    values.Assert(refs >= 3)
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 400, 520)
+    const cr = surf.Canvas()
+    cr.SetSourceRgb(1.0, 1.0, 1.0)
+    cr.Paint()
+    const r = NewRenderer(p, cache)
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, 0, true)
+    const px = PixelBytes(surf)
+    const ry = values.IntOfF64(50.0 + firstNote - p.Footnotes().SpaceBefore() / 2.0)
+    var rule = false
+    for dy in range(-1, 1 + 1, 1) {
+        const off = (ry + dy) * (surf.Width() * 4) + 60 * 4
+        if i32.From(px.At(off)) < 230 {
+            rule = true
+        }
+    }
+    values.Assert(rule)
+    p.Footnotes().SetNumbering(2)
+    p.Footnotes().SetRule(false)
+    cache.Invalidate()
+    const r2 = cache.Story(t.Story()).Frames().At(0)
+    values.Assert(r2.Notes().Size() == 3 && strings.StartsWith(r2.Notes().At(2).Box().Lines().At(0).Build().Text(), "III "))
+    var romanRef = false
+    for l3 in r2.Lines().Items() {
+        if strings.Contains(l3.Build().Text(), "II") {
+            romanRef = true
+        }
+    }
+    values.Assert(romanRef)
+    p.Footnotes().SetNumbering(0)
+    const q = indesignRoundTrip(p)
+    values.Assert(q.Footnotes().Rule() == false)
+    const qs = q.Story(t.Story())
+    var found = 0
+    for pp in qs.Paras().Items() {
+        for rr in pp.Runs().Items() {
+            if !rr.Note().IsNull() {
+                found += 1
+                if found == 2 {
+                    values.Assert(strings.StartsWith(rr.Note().PlainText(), "Second note"))
+                }
+            }
+        }
+    }
+    values.Assert(found == 3)
+    const crowded = indesignDoc()
+    const ct = crowded.AddTextFrame(crowded.Pages().At(0).Items(), 0.0, 0.0, 300.0, 300.0, NoStory())
+    const cs = crowded.Story(ct.Story())
+    cs.Paras().Clear()
+    for i in range(0, 6, 1) {
+        cs.Paras().Add(NewParagraphWithText(indesignFiller() + indesignFiller(), "Body Text"))
+    }
+    const plain = NewLayoutCache(crowded, -1).Story(ct.Story())
+    const plainLines = plain.Frames().At(0).Lines().Size()
+    cs.Paras().At(0).Runs().Add(FootnotesMakeRun(crowded, indesignFiller() + indesignFiller() + indesignFiller()))
+    const withNotes = NewLayoutCache(crowded, -1).Story(ct.Story())
+    values.Assert(withNotes.Frames().At(0).Lines().Size() < plainLines)
+    values.Assert(withNotes.Overset())
+}
+
+fn indesignTestFootnoteRestart() void {
+    const p = indesignDoc()
+    const a = p.AddTextFrame(p.Pages().At(0).Items(), 50.0, 50.0, 300.0, 300.0, NoStory())
+    const b = p.AddTextFrame(p.Pages().At(1).Items(), 50.0, 50.0, 300.0, 300.0, NoStory())
+    p.LinkFrames(a, b)
+    const st = p.Story(a.Story())
+    st.Paras().Clear()
+    for i in range(0, 8, 1) {
+        st.Paras().Add(indesignParaWithNotes(p, cells.TextsOf(["Note " + format.I32(i + 1) + "."])))
+    }
+    const cache = NewLayoutCache(p, -1)
+    const res = cache.Story(a.Story())
+    values.Assert(res.Frames().Size() == 2 && res.Frames().At(0).Notes().Size() > 0 && res.Frames().At(1).Notes().Size() > 0)
+    const lastFirst = res.Frames().At(0).Notes().At(res.Frames().At(0).Notes().Size() - 1).Number()
+    values.Assert(res.Frames().At(1).Notes().At(0).Number() == lastFirst + 1)
+    p.Footnotes().SetRestart(1)
+    cache.Invalidate()
+    const paged = cache.Story(a.Story())
+    values.Assert(paged.Frames().At(0).Notes().At(0).Number() == 1)
+    values.Assert(paged.Frames().At(1).Notes().At(0).Number() == 1)
+    const other = p.AddTextFrame(p.Pages().At(1).Items(), 50.0, 380.0, 300.0, 200.0, NoStory())
+    const os = p.Story(other.Story())
+    os.Paras().Clear()
+    os.Paras().Add(indesignParaWithNotes(p, cells.TextsOf(["Own story note."])))
+    p.Footnotes().SetRestart(3)
+    cache.Invalidate()
+    values.Assert(cache.Story(other.Story()).Frames().At(0).Notes().At(0).Number() == 1)
+    p.Footnotes().SetRestart(0)
+    cache.Invalidate()
+    values.Assert(cache.Story(other.Story()).Frames().At(0).Notes().At(0).Number() == 9)
+}
+
+fn indesignTestFootnoteSplit() void {
+    const p = indesignDoc()
+    const a = p.AddTextFrame(p.Pages().At(0).Items(), 50.0, 50.0, 300.0, 260.0, NoStory())
+    const b = p.AddTextFrame(p.Pages().At(1).Items(), 50.0, 50.0, 300.0, 260.0, NoStory())
+    p.LinkFrames(a, b)
+    const st = p.Story(a.Story())
+    st.Paras().Clear()
+    st.Paras().Add(NewParagraphWithText(indesignFiller() + indesignFiller() + indesignFiller() + indesignFiller() + indesignFiller(), "Body Text"))
+    const longNote = cells.NewWriter()
+    for i in range(0, 40, 1) {
+        longNote.Append("A very long note that continues for many lines. ")
+    }
+    st.Paras().At(0).Runs().Add(FootnotesMakeRun(p, longNote.Text()))
+    st.Paras().At(0).Runs().Add(NewRun(indesignFiller() + indesignFiller()))
+    const cache = NewLayoutCache(p, -1)
+    const res = cache.Story(a.Story())
+    values.Assert(res.Frames().At(0).Notes().Size() == 1 && res.Frames().At(1).Notes().Size() >= 1)
+    const head = res.Frames().At(0).Notes().At(0)
+    const tail = res.Frames().At(1).Notes().At(0)
+    values.Assert(!head.Continued() && tail.Continued() && head.Note().Same(tail.Note()))
+    values.Assert(head.Y() + head.Height() <= 260.0 + 0.5)
+    values.Assert(tail.Box().Lines().At(0).Baseline() - tail.Box().Lines().At(0).Ascent() < 0.5)
+    p.Footnotes().SetSplit(false)
+    cache.Invalidate()
+    const whole = cache.Story(a.Story())
+    var pieces = 0
+    for fr in whole.Frames().Items() {
+        for n in fr.Notes().Items() {
+            pieces += 1
+        }
+    }
+    values.Assert(pieces == 1)
+}
+
+fn indesignTestEndnotes() void {
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 50.0, 50.0, 300.0, 300.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    const para = NewParagraphWithText("Claim one", "Body Text")
+    para.Runs().Add(FootnotesMakeEndnote(p, "Source for claim one."))
+    para.Runs().Add(NewRun(" and a footnote"))
+    para.Runs().Add(FootnotesMakeRun(p, "Foot."))
+    para.Runs().Add(NewRun(" and claim two"))
+    para.Runs().Add(FootnotesMakeEndnote(p, "Source for claim two."))
+    st.Paras().Add(para.Clone())
+    const pages = p.Pages().Size()
+    values.Assert(FootnotesUpdateEndnotes(p, "Notes") == 2)
+    values.Assert(p.Pages().Size() == pages + 1 && p.EndnoteStory() != 0)
+    const es = p.Story(p.EndnoteStory())
+    values.Assert(es.Paras().Size() == 3 && es.Paras().At(0).Text() == "Notes")
+    values.Assert(strings.StartsWith(es.Paras().At(1).Text(), "1.") && strings.Contains(es.Paras().At(1).Text(), "claim one"))
+    values.Assert(strings.StartsWith(es.Paras().At(2).Text(), "2.") && es.Paras().At(2).Style() == FootnoteOptionsEndStyle())
+    const cache = NewLayoutCache(p, -1)
+    const fr = cache.Story(t.Story()).Frames().At(0)
+    values.Assert(fr.Notes().Size() == 1 && fr.Notes().At(0).Number() == 1)
+    const line = fr.Lines().At(0).Build().Text()
+    values.Assert(strings.Contains(line, "one1") && strings.Contains(line, "two2") && strings.Contains(line, "footnote1"))
+    para.Runs().Insert(0, FootnotesMakeEndnote(p, "Earlier."))
+    values.Assert(FootnotesUpdateEndnotes(p, "Notes") == 3)
+    values.Assert(p.Pages().Size() == pages + 1)
+    values.Assert(strings.Contains(es.Paras().At(1).Text(), "Earlier") && strings.StartsWith(es.Paras().At(2).Text(), "2."))
+    const q = indesignRoundTrip(p)
+    values.Assert(q.EndnoteStory() == p.EndnoteStory())
+    var ends = 0
+    for pp in q.Story(t.Story()).Paras().Items() {
+        for r in pp.Runs().Items() {
+            if FootnotesIsEndnote(r) {
+                ends += 1
+            }
+        }
+    }
+    values.Assert(ends == 3)
+}
+
+fn indesignFirstText(c LayoutCache, story i32) String {
+    const sb = cells.NewWriter()
+    for fr in c.Story(story).Frames().Items() {
+        for l in fr.Lines().Items() {
+            if l.ParaFirst() {
+                sb.Append(l.Build().Text() + "|")
+            }
+        }
+    }
+    return sb.Text()
+}
+
+fn indesignTestCrossReferences() void {
+    const p = indesignDoc()
+    const src = p.AddTextFrame(p.Pages().At(0).Items(), 50.0, 50.0, 300.0, 300.0, NoStory())
+    const dst = p.AddTextFrame(p.Pages().At(1).Items(), 50.0, 50.0, 300.0, 300.0, NoStory())
+    const ds = p.Story(dst.Story())
+    ds.Paras().Clear()
+    const head = NewParagraphWithText("Getting Started", "Body Text")
+    head.SetAnchor("intro")
+    ds.Paras().Add(head.Clone())
+    const item = NewParagraphWithText("Install the press", "Body Text")
+    item.Fmt().SetListType(2)
+    item.SetAnchor("step")
+    ds.Paras().Add(item.Clone())
+    const ss = p.Story(src.Story())
+    ss.Paras().Clear()
+    const para = NewParagraphWithText("See ", "Body Text")
+    ss.Paras().Add(para.Clone())
+    discard ss.InsertField(NewTextPos(0, 4), FieldsXref(0, "intro"))
+    discard ss.InsertText(NewTextPos(0, 5), ", page ", NoRun())
+    discard ss.InsertField(NewTextPos(0, 12), FieldsXref(2, "intro"))
+    discard ss.InsertText(NewTextPos(0, 13), ", step ", NoRun())
+    discard ss.InsertField(NewTextPos(0, 20), FieldsXref(3, "step"))
+    discard ss.InsertText(NewTextPos(0, 21), " ", NoRun())
+    discard ss.InsertField(NewTextPos(0, 22), FieldsXref(6, "step"))
+    discard ss.InsertText(NewTextPos(0, 23), " and ", NoRun())
+    discard ss.InsertField(NewTextPos(0, 28), FieldsXref(1, "gone"))
+    const cache = NewLayoutCache(p, -1)
+    const t = indesignFirstText(cache, src.Story())
+    values.Assert(strings.Contains(t, "“Getting Started” on page 2"))
+    values.Assert(strings.Contains(t, "page 2, step 1."))
+    values.Assert(strings.Contains(t, "on page 2 and"))
+    values.Assert(strings.Contains(t, "[missing: gone]"))
+    var linked = false
+    for l in cache.Story(src.Story()).Frames().At(0).Lines().Items() {
+        for sp in l.Build().Spans().Items() {
+            if cells.IsText(sp.Fmt().Link(), "page:1") {
+                linked = true
+            }
+        }
+    }
+    values.Assert(linked)
+    discard p.AddPage(0, p.Pages().At(0).Master())
+    cache.InvalidateStory(dst.Story())
+    values.Assert(strings.Contains(indesignFirstText(cache, src.Story()), "on page 3"))
+    const q = indesignRoundTrip(p)
+    values.Assert(q.Story(dst.Story()).Paras().At(0).Anchor() == "intro")
+    const qc = NewLayoutCache(q, -1)
+    values.Assert(strings.Contains(indesignFirstText(qc, src.Story()), "“Getting Started” on page 3"))
+}
+
+fn indesignTestIndex() void {
+    const p = indesignDoc()
+    const a = p.AddTextFrame(p.Pages().At(0).Items(), 50.0, 50.0, 300.0, 300.0, NoStory())
+    const b = p.AddTextFrame(p.Pages().At(1).Items(), 50.0, 50.0, 300.0, 300.0, NoStory())
+    const sa = p.Story(a.Story())
+    sa.Paras().Clear()
+    sa.Paras().Add(NewParagraphWithText("Zebra crossing and apples and the Ångström unit", "Body Text"))
+    discard sa.InsertField(NewTextPos(0, 5), IndexMarkerFieldFor(cells.TextsOf(["Zebra"]), IndexMarkerPage(), ""))
+    discard sa.InsertField(NewTextPos(0, 0), IndexMarkerFieldFor(cells.TextsOf(["Apple", "Golden"]), IndexMarkerPage(), ""))
+    discard sa.InsertField(NewTextPos(0, 0), IndexMarkerFieldFor(cells.TextsOf(["Ångström"]), IndexMarkerPage(), ""))
+    discard sa.InsertField(NewTextPos(0, 0), IndexMarkerFieldFor(cells.TextsOf(["Pome"]), IndexMarkerSee(), "Apple"))
+    const sb = p.Story(b.Story())
+    sb.Paras().Clear()
+    sb.Paras().Add(NewParagraphWithText("More zebras here", "Body Text"))
+    discard sb.InsertField(NewTextPos(0, 4), IndexMarkerFieldFor(cells.TextsOf(["Zebra"]), IndexMarkerPage(), ""))
+    discard sb.InsertField(NewTextPos(0, 0), IndexMarkerFieldFor(cells.TextsOf(["Apple"]), IndexMarkerSeeAlso(), "Pome"))
+    discard p.AddPage(-1, p.Pages().At(0).Master())
+    const c = p.AddTextFrame(p.Pages().At(2).Items(), 50.0, 50.0, 300.0, 300.0, NoStory())
+    const sc = p.Story(c.Story())
+    sc.Paras().Clear()
+    sc.Paras().Add(NewParagraphWithText("Third zebra", "Body Text"))
+    discard sc.InsertField(NewTextPos(0, 0), IndexMarkerFieldFor(cells.TextsOf(["Zebra"]), IndexMarkerPage(), ""))
+    const m = IndexMarkerParse(IndexMarkerFieldFor(cells.TextsOf(["A|b", "c d"]), IndexMarkerSee(), "x|y"))
+    values.Assert(m.Topics().Size() == 2 && m.Topics().At(0) == "A|b" && m.Target() == "x|y" && m.Kind() == IndexMarkerSee())
+    const cache = NewLayoutCache(p, -1)
+    values.Assert(!strings.Contains(indesignFirstText(cache, a.Story()), "idx"))
+    const s = NewIndexSettings()
+    s.SetTitle("Index")
+    s.SetLanguage("en_US")
+    const pages = p.Pages().Size()
+    const n = IndexBuilderGenerate(p, s)
+    values.Assert(n == 4 && p.Pages().Size() == pages + 1 && !p.Index().IsNull() && p.Index().Story() == s.Story())
+    const lines = cells.Texts()
+    for para in p.Story(s.Story()).Paras().Items() {
+        lines.Add(para.Text())
+    }
+    const all = cells.Join("\n", lines.Copy())
+    values.Assert(lines.At(0) == "Index")
+    values.Assert(strings.Contains(all, "Zebra, 1" + IndexBuilderRangeDash() + "3"))
+    values.Assert(strings.Contains(all, "Apple. See also Pome"))
+    values.Assert(strings.Contains(all, "Golden, 1"))
+    values.Assert(strings.Contains(all, "Pome. See Apple"))
+    const ia = lines.IndexOf("A")
+    const iz = lines.IndexOf("Z")
+    const ip = lines.IndexOf("P")
+    values.Assert(ia > 0 && ip > ia && iz > ip)
+    var iang = -1
+    for i in range(0, lines.Size(), 1) {
+        if strings.StartsWith(lines.At(i), "Ångström") {
+            iang = i
+        }
+    }
+    values.Assert(iang > ia && iang < ip)
+    var level2 = false
+    for para2 in p.Story(s.Story()).Paras().Items() {
+        if strings.StartsWith(para2.Text(), "Golden") && para2.Style() == IndexBuilderLevelStyle(p, 2) {
+            level2 = true
+        }
+    }
+    values.Assert(level2)
+    values.Assert(IndexBuilderGenerate(p, s) == 4 && p.Pages().Size() == pages + 1)
+    s.SetLanguage("sv_SE")
+    s.SetHeadings(false)
+    discard IndexBuilderGenerate(p, s)
+    const sv = cells.Texts()
+    for para3 in p.Story(s.Story()).Paras().Items() {
+        sv.Add(para3.Text())
+    }
+    var sz = -1
+    var sang = -1
+    for i in range(0, sv.Size(), 1) {
+        if strings.StartsWith(sv.At(i), "Zebra") {
+            sz = i
+        }
+        if strings.StartsWith(sv.At(i), "Ångström") {
+            sang = i
+        }
+    }
+    values.Assert(sz > 0 && sang > sz)
+    values.Assert(strings.Compare(IndexBuilderSortKey("Ñandú", "es_ES"), IndexBuilderSortKey("Nube", "es_ES")) > 0)
+    s.SetLanguage("en_US")
+    const q = indesignRoundTrip(p)
+    values.Assert(!q.Index().IsNull() && q.Index().Language() == "en_US" && q.Index().Story() == s.Story())
+}
+
+fn indesignPixel(p Publication, x i32, y i32) values.Octets {
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 300, 300)
+    const cr = surf.Canvas()
+    cr.SetSourceRgb(1.0, 1.0, 1.0)
+    cr.Paint()
+    const r = NewRenderer(p, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, 0, true)
+    const d = PixelBytes(surf)
+    const o = y * (surf.Width() * 4) + x * 4
+    return values.OctetsOfInts([i32.From(d.At(o + 2)), i32.From(d.At(o + 1)), i32.From(d.At(o))])
+}
+
+fn indesignTestTableStyles() void {
+    const p = indesignDoc()
+    const th = NewParagraphStyle("Table Head", StyleSheetBasic())
+    th.Chars().SetBold(1)
+    p.Styles().Paragraph().Add(th.Clone())
+    const head = NewCellStyle("Head Cell")
+    head.SetFill("#cc0000")
+    head.SetValign(1)
+    head.SetParaStyle("Table Head")
+    p.CellStyles().Add(head.Clone())
+    const dark = NewCellStyle("Dark Head")
+    dark.SetBasedOn("Head Cell")
+    dark.SetFill("#0000cc")
+    p.CellStyles().Add(dark.Clone())
+    const body = NewCellStyle("Body Cell")
+    body.SetDiagonal(1)
+    p.CellStyles().Add(body.Clone())
+    const ts = NewTableStyle("Price List")
+    ts.SetHeaderCell("Head Cell")
+    ts.SetBodyCell("Body Cell")
+    ts.SetAltFill("#00cc00")
+    ts.SetBorderWidth(0.0)
+    p.TableStyles().Add(ts.Clone())
+    const t = NewTableItem(4, 2)
+    t.Base.SetIdValue(p.NextId())
+    t.Base.SetX(0.0)
+    t.Base.SetY(0.0)
+    t.Base.SetW(200.0)
+    t.Base.SetH(160.0)
+    t.InitCells(p)
+    t.SetHeaderRows(1)
+    t.SetBorderWidth(1.0)
+    p.Pages().At(0).Items().Add(t.Base.Clone())
+    TableStylesApplyTable(p, t, "Price List")
+    values.Assert(t.TableStyle() == "Price List" && t.AltFill() == "#00cc00" && t.BorderWidth() == 0.0)
+    values.Assert(t.Cell(0, 0).Story().Paras().At(0).Style() == "Table Head" && t.Cell(1, 0).Story().Paras().At(0).Style() == StyleSheetBasic())
+    const px = indesignPixel(p, 50, 20)
+    values.Assert(i32.From(px.At(0)) > 180 && i32.From(px.At(1)) < 40 && i32.From(px.At(2)) < 40)
+    const alt = indesignPixel(p, 50, 100)
+    values.Assert(i32.From(alt.At(1)) > 180 && i32.From(alt.At(0)) < 40)
+    const eff = TableStylesEffectiveCell(p, t, 1, 0)
+    values.Assert(!eff.IsNull() && eff.Diagonal() == 1 && eff.Name() == "Body Cell")
+    TableStylesApplyCell(p, t.Cell(0, 1), "Dark Head")
+    const dh = TableStylesResolveCell(p, "Dark Head")
+    values.Assert(dh.Fill() == "#0000cc" && dh.Valign() == 1 && dh.ParaStyle() == "Table Head")
+    const blue = indesignPixel(p, 150, 20)
+    values.Assert(i32.From(blue.At(2)) > 180 && i32.From(blue.At(0)) < 40)
+    head.SetFill("#ffcc00")
+    ts.SetAltFill("#cccccc")
+    values.Assert(TableStylesUpdateAll(p) == 1)
+    const yellow = indesignPixel(p, 50, 20)
+    values.Assert(i32.From(yellow.At(0)) > 230 && i32.From(yellow.At(1)) > 180 && i32.From(yellow.At(2)) < 40)
+    values.Assert(t.AltFill() == "#cccccc")
+    const q = indesignRoundTrip(p)
+    values.Assert(q.TableStyles().Size() == 1 && q.CellStyles().Size() == 3)
+    const qt = q.FindItem(t.Base.IdValue()).Item().AsTableItem()
+    values.Assert(qt.TableStyle() == "Price List" && qt.Cell(0, 1).CellStyle() == "Dark Head")
+    values.Assert(TableStylesFindCell(q, "Dark Head").BasedOn() == "Head Cell")
+}
+
+fn indesignFmtAt(b ParaBuild, needle String) CharFormat {
+    const at = cells.IndexOf(b.Text(), needle, 0)
+    values.Assert(at >= 0)
+    for sp in b.Spans().Items() {
+        if sp.Start() <= at && sp.End() > at return sp.Fmt()
+    }
+    panic("not reached")
+    panic("not reached")
+}
+
+fn indesignTestNestedGrepStyles() void {
+    const p = indesignDoc()
+    const bold = NewCharacterStyle("Lead", "")
+    bold.Chars().SetBold(1)
+    p.Styles().Character().Add(bold.Clone())
+    const ital = NewCharacterStyle("Soft", "")
+    ital.Chars().SetItalic(1)
+    p.Styles().Character().Add(ital.Clone())
+    const num = NewCharacterStyle("Number", "")
+    num.Chars().SetColor(.Some("#ff0000"))
+    p.Styles().Character().Add(num.Clone())
+    const recipe = NewParagraphStyle("Recipe", StyleSheetBasic())
+    const n1 = NewNestedStyle("Lead")
+    n1.SetUnit(NestedUnit.Character)
+    n1.SetCharacter(":")
+    n1.SetCount(1)
+    n1.SetThrough(true)
+    recipe.Nested().Add(n1.Clone())
+    const n2 = NewNestedStyle("Soft")
+    n2.SetUnit(NestedUnit.Words)
+    n2.SetCount(2)
+    n2.SetThrough(false)
+    recipe.Nested().Add(n2.Clone())
+    recipe.Grep().Add(NewGrepStyle("Number", "\\d+"))
+    p.Styles().Paragraph().Add(recipe.Clone())
+    const child = NewParagraphStyle("Recipe Note", "Recipe")
+    p.Styles().Paragraph().Add(child.Clone())
+    const fc = NewFieldContext(p)
+    const counter = NewListCounter()
+    const para = NewParagraphWithText("Flour: two cups of sugar and 250 grams", "Recipe Note")
+    const b = ParaBuildBuild(p, para, 0, fc, counter, false, 1.0)
+    values.Assert(indesignFmtAt(b, "Flour").Bold() == 1 && indesignFmtAt(b, ":").Bold() == 1)
+    values.Assert(indesignFmtAt(b, "two").Italic() == 1 && indesignFmtAt(b, "cups").Italic() == 1)
+    values.Assert(indesignFmtAt(b, "cups").Bold() != 1)
+    values.Assert(indesignFmtAt(b, "sugar").Italic() != 1)
+    values.Assert(cells.IsText(indesignFmtAt(b, "250").Color(), "#ff0000") && !cells.IsText(indesignFmtAt(b, "grams").Color(), "#ff0000"))
+    var covered = 0
+    for sp in b.Spans().Items() {
+        covered += sp.End() - sp.Start()
+    }
+    values.Assert(covered == cells.Length(b.Text()))
+    recipe.Grep().At(0).SetPattern("[")
+    const bad = ParaBuildBuild(p, para, 0, fc, counter, false, 1.0)
+    values.Assert(!cells.IsText(indesignFmtAt(bad, "250").Color(), "#ff0000"))
+    recipe.Grep().At(0).SetPattern("\\d+")
+    const q = indesignRoundTrip(p)
+    const qr = q.Styles().FindParagraph("Recipe")
+    values.Assert(qr.Nested().Size() == 2 && qr.Nested().At(0).Unit() == NestedUnit.Character && qr.Nested().At(0).Character() == ":" && !qr.Nested().At(1).Through() && qr.Nested().At(1).Count() == 2)
+    values.Assert(qr.Grep().Size() == 1 && qr.Grep().At(0).Pattern() == "\\d+")
+    const cache = NewLayoutCache(p, -1)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 300.0, 100.0, NoStory())
+    p.Story(t.Story()).Paras().Clear()
+    p.Story(t.Story()).Paras().Add(para.Clone())
+    const fr = cache.Story(t.Story()).Frames().At(0)
+    values.Assert(fr.Lines().Size() >= 1)
+}
+
+fn indesignTestOpticalMargins() void {
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 240.0, 400.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    const para = NewParagraphWithText("“Quoted openings and full stops hang into the margin so the edge of the column looks straight to the eye, which is what optical margin alignment does in every book.”", "Body Text")
+    para.Fmt().SetAlign(TextAlign.Justify.Value())
+    st.Paras().Add(para.Clone())
+    const cache = NewLayoutCache(p, -1)
+    const plain = cache.Story(t.Story()).Frames().At(0).Lines().At(0)
+    const xPlain = plain.X()
+    const wPlain = plain.Width()
+    para.Fmt().SetOptical(1)
+    cache.Invalidate()
+    const hung = cache.Story(t.Story()).Frames().At(0).Lines().At(0)
+    values.Assert(hung.X() < xPlain - 2.0)
+    values.Assert(hung.Width() >= wPlain + 2.0)
+    values.Assert(TextEngineOpticalFactor(0x201C) == 1.0 && TextEngineOpticalFactor(45) == 0.75 && TextEngineOpticalFactor(109) == 0.0)
+    para.Fmt().SetComposer(1)
+    para.Fmt().SetAlign(TextAlign.Left.Value())
+    cache.Invalidate()
+    const single = cache.Story(t.Story()).Frames().At(0).Lines().At(0)
+    values.Assert(single.X() < xPlain - 2.0)
+    const q = indesignRoundTrip(p)
+    values.Assert(q.Story(t.Story()).Paras().At(0).Fmt().Optical() == 1)
+}
+
+fn indesignInkWidth(font String, variations Option<String>) f64 {
+    const f = CharFormatDefaults()
+    f.SetFont(.Some(strings.Copy(font)))
+    f.SetSize(40.0)
+    f.SetVariations(cells.CopyOption(variations))
+    const layout = typeset.NewParagraph(TextEngineContext())
+    layout.SetFont(TextEngineFontDesc(f, 1.0))
+    layout.SetText("Harbour")
+    var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    var logical = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    const extents = layout.Extents()
+    ink = extents.Ink
+    logical = extents.Logical
+    return f64.From(logical.Width) / f64.From(1024)
+}
+
+fn indesignTestVariableFonts() void {
+    const items = cells.Handles<FontAxis>()
+    items.Add(NewFontAxis("wght", 100.0, 400.0, 900.0))
+    items.Add(NewFontAxis("wdth", 75.0, 100.0, 125.0))
+    const data = FontAxesBuildFvarFont(items)
+    const axes = FontAxesParse(data)
+    values.Assert(axes.Size() == 2 && axes.At(0).Tag() == "wght" && axes.At(0).Min() == 100.0 && axes.At(0).Def() == 400.0 && axes.At(0).Max() == 900.0)
+    values.Assert(axes.At(1).Tag() == "wdth" && axes.At(1).Label() == "Width")
+    const v = FontAxesValues(.Some("wght=650, wdth=80"))
+    values.Assert(v.Size() == 2 && values.ValueOr<f64>(v.Get("wght"), values.Gap()) == 650.0 && values.ValueOr<f64>(v.Get("wdth"), values.Gap()) == 80.0)
+    v.Set("wght", 700.0)
+    values.Assert(FontAxesJoin(v) == "wdth=80,wght=700")
+    const cf = NewCharFormat()
+    cf.SetVariations(.Some("wght=700"))
+    const back = CharFormatDefaults()
+    back.Apply(cf)
+    values.Assert(cells.IsText(back.Variations(), "wght=700") && cells.IsText(TextEngineFontDesc(back, 1.0).Variations(), "wght=700"))
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 300.0, 100.0, NoStory())
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Weight")
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).Fmt().SetVariations(.Some("wght=700"))
+    const q = indesignRoundTrip(p)
+    values.Assert(cells.IsText(q.Story(t.Story()).Paras().At(0).Runs().At(0).Fmt().Variations(), "wght=700"))
+    const real = FontAxesForFamily("Cantarell")
+    if real.Size() > 0 {
+        var w = NoFontAxis()
+        for a in real.Items() {
+            if a.Tag() == "wght" {
+                w = a.Clone()
+            }
+        }
+        values.Assert(!w.IsNull() && w.Min() < w.Max())
+        const thin = indesignInkWidth("Cantarell", .Some("wght=" + values.General(w.Min(), 6)))
+        const heavy = indesignInkWidth("Cantarell", .Some("wght=" + values.General(w.Max(), 6)))
+        values.Assert(heavy > thin + 1.0)
+    } else {
+        values.Print("no variable font installed, rendering check skipped\n")
+    }
+}
+
+fn indesignTestRtlComplexScripts() void {
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 300.0, 300.0, NoStory())
+    t.SetInsetBottom(0.0)
+    t.SetInsetTop(t.InsetBottom())
+    t.SetInsetRight(t.InsetTop())
+    t.SetInsetLeft(t.InsetRight())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    const ar = NewParagraphWithText("abc مرحبا بالعالم", "Body Text")
+    ar.Runs().At(0).Fmt().SetFont(.Some("Noto Sans Arabic"))
+    ar.Fmt().SetDirection(1)
+    st.Paras().Add(ar.Clone())
+    const hi = NewParagraphWithText("हिन्दी भाषा", "Body Text")
+    hi.Runs().At(0).Fmt().SetFont(.Some("Noto Sans Devanagari"))
+    st.Paras().Add(hi.Clone())
+    const cache = NewLayoutCache(p, -1)
+    const fr = cache.Story(t.Story()).Frames().At(0)
+    var la = NoLaidLine()
+    var lh = NoLaidLine()
+    for l in fr.Lines().Items() {
+        if l.Para() == 0 && la.IsNull() {
+            la = l.Clone()
+        }
+        if l.Para() == 1 && lh.IsNull() {
+            lh = l.Clone()
+        }
+    }
+    var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    var logical = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    const extents = la.Line().Extents()
+    ink = extents.Ink
+    logical = extents.Logical
+    const right = la.X() + la.XOff() + f64.From(logical.Width) / f64.From(1024) * la.Hscale()
+    values.Assert(numeric.Abs(right - 300.0) < 1.5)
+    values.Assert(la.Build().Pf().TextAlign() == TextAlign.Right || la.Build().Pf().TextAlign() == TextAlign.Justify)
+    var xa = 0
+    var xm = 0
+    xa = la.Line().IndexToX(0, false)
+    xm = la.Line().IndexToX(4, false)
+    values.Assert(xa > xm)
+    const extents2 = lh.Line().Extents()
+    ink = extents2.Ink
+    logical = extents2.Logical
+    const left = lh.X() + lh.XOff()
+    values.Assert(left < 1.5)
+    const runs = lh.Line().Runs()
+    var glyphs = 0
+    for run in runs.Items() { glyphs += run.Glyphs.Size() }
+    values.Assert(glyphs > 0 && glyphs < cells.CharCount("हिन्दी भाषा"))
+    const word = cells.Substring(ar.Runs().At(0).Text(), 4, -1)
+    const items = cells.NewList<Option<String>>(fn(value Option<String>) Option<String> { cells.CopyOption(value) }, cells.SameOption)
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    items.Add(.Some(strings.Copy(word)))
+    const longp = NewParagraphWithText(cells.Join(" ", items), "Body Text")
+    longp.Runs().At(0).Fmt().SetFont(.Some("Noto Sans Arabic"))
+    longp.Fmt().SetDirection(1)
+    st.Paras().Add(longp.Clone())
+    cache.Invalidate()
+    const fr2 = cache.Story(t.Story()).Frames().At(0)
+    var lastLine = NoLaidLine()
+    var count = 0
+    for l2 in fr2.Lines().Items() {
+        if l2.Para() == 2 {
+            lastLine = l2.Clone()
+            count += 1
+        }
+    }
+    values.Assert(count >= 2)
+    const extents3 = lastLine.Line().Extents()
+    ink = extents3.Ink
+    logical = extents3.Logical
+    const end = lastLine.X() + lastLine.XOff() + f64.From(logical.Width) / f64.From(1024) * lastLine.Hscale()
+    values.Assert(numeric.Abs(end - 300.0) < 1.5)
+    const q = indesignRoundTrip(p)
+    values.Assert(q.Story(t.Story()).Paras().At(0).Fmt().Direction() == 1)
+}
+
+fn indesignTestMixedPageSizes() void {
+    const settings = NewDocSettings()
+    settings.SetWidth(200.0)
+    settings.SetHeight(300.0)
+    settings.SetFacing(true)
+    settings.SetStartLeft(false)
+    settings.SetBleed(0.0)
+    const p = PublicationCreate(settings, 5)
+    p.Pages().At(3).SetJoinPrev(true)
+    p.Pages().At(3).SetWidth(150.0)
+    p.Pages().At(3).SetHeight(300.0)
+    p.Pages().At(0).SetWidth(220.0)
+    const sp = p.Spreads()
+    values.Assert(sp.Size() == 3)
+    values.Assert(sp.At(0).Pages().Size() == 1 && sp.At(1).Pages().Size() == 3 && sp.At(1).Pages().At(2) == 3 && sp.At(2).Pages().At(0) == 4)
+    values.Assert(!p.IsLeftPage(3) && p.IsLeftPage(4) && p.IsLeftPage(1))
+    values.Assert(p.PageRect(3).W == 150.0 && p.PageRect(2).W == 200.0 && p.PageRect(0).W == 220.0)
+    values.Assert(p.MarginRect(3).W < 150.0)
+    const o = NewExportOptions()
+    o.SetSpreads(true)
+    const ex = NewExporter(p, o)
+    const sheets = ex.Sheets()
+    values.Assert(sheets.Size() == 3)
+    var inner = 0.0
+    for sl in sheets.At(1).Slots().Items() {
+        inner += sl.W()
+    }
+    values.Assert(sheets.At(1).Slots().Size() == 3 && numeric.Abs(inner - 550.0) < 0.01)
+    values.Assert(numeric.Abs(sheets.At(1).Slots().At(2).X() - sheets.At(1).Slots().At(1).X() - 200.0) < 0.01)
+    const single = NewExporter(p, NewExportOptions()).Sheets()
+    values.Assert(single.Size() == 5 && numeric.Abs(single.At(0).W() - (220.0 + 2.0 * single.At(0).Slots().At(0).X())) < 0.5 && numeric.Abs(single.At(3).Slots().At(0).W() - 150.0) < 0.01)
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-sizes-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const pdf = values.JoinPath([strings.Copy(dir), "sizes.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewExporter(p, NewExportOptions()).ExportPdf(pdf) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    if hasTool("pdfinfo") {
+        const ran = runTool(cells.TextsOf(["pdfinfo", "-f", "1", "-l", "5", strings.Copy(pdf)]))
+        const outS Option<String> = .Some(ran.Output)
+        const status = ran.Status
+        values.Assert(strings.Contains(cells.OrEmpty(outS), "Page    1 size:  220 x 300") && strings.Contains(cells.OrEmpty(outS), "Page    4 size:  150 x 300") && strings.Contains(cells.OrEmpty(outS), "Page    2 size:  200 x 300"))
+    }
+    const q = indesignRoundTrip(p)
+    values.Assert(q.Pages().At(3).JoinPrev() && q.Pages().At(3).Width() == 150.0 && numeric.IsNaN(q.Pages().At(2).Width()))
+}
+
+fn indesignSaveSpub(dir String, name String, p Publication) String {
+    const path = values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatWrite(p, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const done = values.WriteFile(path, got) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    return path
+}
+
+fn indesignChapter(title String, body String, pages i32, bodySize f64) Publication {
+    const p = indesignDoc()
+    while p.Pages().Size() < pages {
+        discard p.AddPage(-1, p.Pages().At(0).Master())
+    }
+    while p.Pages().Size() > pages {
+        discard p.Pages().RemoveAt(p.Pages().Size() - 1)
+    }
+    p.Styles().FindParagraph("Body Text").Chars().SetSize(bodySize)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 400.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    st.Paras().Add(NewParagraphWithText(title, "Heading 1"))
+    st.Paras().Add(NewParagraphWithText(body, "Body Text"))
+    discard st.InsertField(NewTextPos(1, 0), IndexMarkerFieldFor(cells.TextsOf([strings.Copy(body)]), IndexMarkerPage(), ""))
+    return p
+}
+
+fn indesignTestBooks() void {
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-book-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const front = indesignDoc()
+    while front.Pages().Size() > 1 {
+        discard front.Pages().RemoveAt(front.Pages().Size() - 1)
+    }
+    const tf = front.AddTextFrame(front.Pages().At(0).Items(), 40.0, 40.0, 300.0, 400.0, NoStory())
+    const b = NewBook()
+    b.SetPath(values.JoinPath([strings.Copy(dir), "harbour." + BookExtension()]))
+    b.SetName("Harbour Book")
+    b.Docs().Add(NewBookEntry(indesignSaveSpub(dir, "front.spub", front)))
+    b.Docs().Add(NewBookEntry(indesignSaveSpub(dir, "one.spub", indesignChapter("Chapter One", "Piers", 3, 10.0))))
+    b.Docs().Add(NewBookEntry(indesignSaveSpub(dir, "two.spub", indesignChapter("Chapter Two", "Tides", 2, 14.0))))
+    b.SetStyleSource(1)
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = b.Save() else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got = BookLoad(b.Path()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const loaded = got.Clone()
+        values.Assert(loaded.Docs().Size() == 3 && loaded.Name() == "Harbour Book" && loaded.StyleSource() == 1)
+        values.Assert(loaded.Docs().At(1).Path() == b.Docs().At(1).Path())
+        const got2 = b.Paginate() else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got2 == 6)
+        const got3 = b.OpenDoc(2) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const two = got3.Clone()
+        values.Assert(two.PageLabel(0) == "5" && two.PageLabel(1) == "6")
+        const got4 = b.OpenDoc(1) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got4.PageLabel(0) == "2")
+        const got5 = b.SyncStyles() else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got5 == 2)
+        const got6 = b.OpenDoc(2) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got6.Styles().FindParagraph("Body Text").Chars().Size() == 10.0)
+        const got7 = b.Combine() else fault {
+            failure = .Some(fault)
+            break
+        }
+        const all = got7.Clone()
+        values.Assert(all.Pages().Size() == 6 && all.PageLabel(5) == "6" && all.Meta().Title() == "Harbour Book")
+        const textsValue = values.NewIntVar(0)
+        const textsValue2 = textsValue.Clone()
+        all.Walk(NewItemVisitor(fn(r ItemRef) bool capture($textsValue2) {
+            if r.Item().IsTextFrame() {
+                textsValue2.Set(textsValue2.Get() + 1)
+            }
+            return true
+        }))
+        values.Assert(textsValue.Get() == 3)
+        const ts = NewTocSettings()
+        ts.SetTitle("Contents")
+        ts.Levels().Add(NewTocLevel("Heading 1", 1, ""))
+        ts.SetStory(tf.Story())
+        const got8 = b.GenerateToc(0, ts) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got8 == 2)
+        const got9 = b.OpenDoc(0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const fp = got9.Clone()
+        const toc = fp.Story(tf.Story()).PlainText()
+        values.Assert(strings.Contains(toc, "Chapter One\t2") && strings.Contains(toc, "Chapter Two\t5"))
+        const ix = NewIndexSettings()
+        const got10 = b.GenerateIndex(2, ix) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got10 == 2)
+        const got11 = b.OpenDoc(2) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const last = got11.Clone()
+        const idx = last.Story(ix.Story()).PlainText()
+        values.Assert(strings.Contains(idx, "Piers, 2") && strings.Contains(idx, "Tides, 5"))
+        const pdf = values.JoinPath([strings.Copy(dir), "book.pdf"])
+        const got12 = b.ExportPdf(pdf, NewExportOptions()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got12 == 7)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn indesignTestConditionalText() void {
+    const p = indesignDoc()
+    p.Conditions().Add(NewTextCondition("Print"))
+    p.Conditions().Add(NewTextCondition("Web"))
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 0.0, 0.0, 400.0, 100.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    const para = NewParagraphWithText("Call ", "Body Text")
+    const pr = NewRun("0123 456")
+    pr.SetCondition("Print")
+    para.Runs().Add(pr.Clone())
+    const web = NewRun("example.org")
+    web.SetCondition("Web")
+    para.Runs().Add(web.Clone())
+    para.Runs().Add(NewRun(" today."))
+    st.Paras().Add(para.Clone())
+    const cache = NewLayoutCache(p, -1)
+    const all = cache.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text()
+    values.Assert(strings.Contains(all, "0123 456") && strings.Contains(all, "example.org"))
+    p.Conditions().At(1).SetVisible(false)
+    p.ConditionSets().Add(ConditionsCapture(p, "Print Edition"))
+    cache.Invalidate()
+    const line = cache.Story(t.Story()).Frames().At(0).Lines().At(0)
+    values.Assert(line.Build().Text() == "Call 0123 456 today.")
+    values.Assert(line.Build().DispOf(13) == line.Build().DispOf(24))
+    p.Conditions().At(0).SetVisible(false)
+    p.Conditions().At(1).SetVisible(true)
+    cache.Invalidate()
+    values.Assert(cache.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Call example.org today.")
+    ConditionsApplySet(p, p.ConditionSets().At(0))
+    values.Assert(p.Conditions().At(0).Visible() && !p.Conditions().At(1).Visible() && p.ActiveConditionSet() == "Print Edition")
+    const q = indesignRoundTrip(p)
+    values.Assert(q.Conditions().Size() == 2 && !q.Conditions().At(1).Visible() && q.ConditionSets().Size() == 1 && values.ValueOr<bool>(q.ConditionSets().At(0).States().Get("Web"), false) == false)
+    values.Assert(q.Story(t.Story()).Paras().At(0).Runs().At(2).Condition() == "Web")
+    const qc = NewLayoutCache(q, -1)
+    values.Assert(qc.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Call 0123 456 today.")
+}
+
+fn indesignTestSeparationPreview() void {
+    const p = indesignDoc()
+    p.Settings().SetCmyk(true)
+    p.Swatches().Add(NewSwatchCmyk("Gold Spot", 0.0, 0.2, 0.8, 0.1, true))
+    const a = NewShapeItem(ShapeKind.Rect)
+    a.Base.SetIdValue(p.NextId())
+    a.Base.SetX(10.0)
+    a.Base.SetY(10.0)
+    a.Base.SetW(100.0)
+    a.Base.SetH(100.0)
+    a.Base.SetFill(NewFillSolid(ColorRefSwatch("Cyan", 100.0)))
+    p.Pages().At(0).Items().Add(a.Base.Clone())
+    const b = a.Duplicate().AsShapeItem()
+    b.Base.SetIdValue(p.NextId())
+    b.Base.SetX(60.0)
+    b.Base.SetFill(NewFillSolid(ColorRefSwatch("Magenta", 100.0)))
+    p.Pages().At(0).Items().Add(b.Base.Clone())
+    const c = a.Duplicate().AsShapeItem()
+    c.Base.SetIdValue(p.NextId())
+    c.Base.SetX(200.0)
+    c.Base.SetFill(NewFillSolid(ColorRefSwatch("Gold Spot", 100.0)))
+    p.Pages().At(0).Items().Add(c.Base.Clone())
+    const sp = NewSeparationPreview(p)
+    values.Assert(sp.Enabled().Has("Gold Spot") && sp.Enabled().Has(InksCyan()))
+    sp.Render(0, 1.0)
+    const onlyC = sp.InkAt(30.0, 50.0)
+    values.Assert(values.ValueOr<f64>(onlyC.Get(InksCyan()), values.Gap()) > 95.0 && values.ValueOr<f64>(onlyC.Get(InksMagenta()), values.Gap()) < 5.0)
+    const overlap = sp.InkAt(80.0, 50.0)
+    values.Assert(values.ValueOr<f64>(overlap.Get(InksMagenta()), values.Gap()) > 95.0 && values.ValueOr<f64>(overlap.Get(InksCyan()), values.Gap()) < 5.0)
+    values.Assert(values.ValueOr<f64>(sp.InkAt(250.0, 50.0).Get("Gold Spot"), values.Gap()) > 95.0 && values.ValueOr<f64>(sp.InkAt(250.0, 50.0).Get(InksYellow()), values.Gap()) < 5.0)
+    b.Base.SetOverprintFill(true)
+    sp.Render(0, 1.0)
+    const op = sp.InkAt(80.0, 50.0)
+    values.Assert(values.ValueOr<f64>(op.Get(InksMagenta()), values.Gap()) > 95.0 && values.ValueOr<f64>(op.Get(InksCyan()), values.Gap()) > 95.0)
+    values.Assert(numeric.Abs(sp.TotalAt(80.0, 50.0) - 200.0) < 3.0)
+    var d = PixelBytes(sp.Composite())
+    const o = 50 * (sp.Composite().Width() * 4) + 80 * 4
+    values.Assert(i32.From(d.At(o + 2)) < 60 && i32.From(d.At(o)) > 90)
+    discard sp.Enabled().Remove(InksMagenta())
+    sp.BuildComposite()
+    d = PixelBytes(sp.Composite())
+    values.Assert(i32.From(d.At(o + 2)) < 30 && i32.From(d.At(o + 1)) > 140 && i32.From(d.At(o)) > 200)
+    const o2 = 50 * (sp.Composite().Width() * 4) + 250 * 4
+    discard sp.Enabled().Remove("Gold Spot")
+    sp.BuildComposite()
+    d = PixelBytes(sp.Composite())
+    values.Assert(i32.From(d.At(o2)) > 250 && i32.From(d.At(o2 + 1)) > 250 && i32.From(d.At(o2 + 2)) > 250)
+}
+
+fn indesignTestSignatures() void {
+    const settings = NewDocSettings()
+    settings.SetWidth(100.0)
+    settings.SetHeight(150.0)
+    const p = PublicationCreate(settings, 20)
+    const o = NewExportOptions()
+    o.SetImpose(ImposeMode.Signatures)
+    o.SetSignature(16)
+    o.SetSheetW(600.0)
+    o.SetSheetH(400.0)
+    o.SetCreep(0.5)
+    const ex = NewExporter(p, o)
+    const sheets = ex.Sheets()
+    values.Assert(sheets.Size() == 4)
+    const front = sheets.At(0)
+    values.Assert(front.Slots().Size() == 8)
+    const pos = cells.IntMap<SheetSlot>(fn(value SheetSlot) SheetSlot { value.Clone() })
+    for sl in front.Slots().Items() {
+        pos.Set(sl.Page(), sl.Clone())
+    }
+    values.Assert(values.ValueOr<SheetSlot>(pos.Get(0), NoSheetSlot()).Row() == 1 && values.ValueOr<SheetSlot>(pos.Get(0), NoSheetSlot()).Col() == 3 && !values.ValueOr<SheetSlot>(pos.Get(0), NoSheetSlot()).Rotate())
+    values.Assert(values.ValueOr<SheetSlot>(pos.Get(4), NoSheetSlot()).Row() == 0 && values.ValueOr<SheetSlot>(pos.Get(4), NoSheetSlot()).Col() == 0 && values.ValueOr<SheetSlot>(pos.Get(4), NoSheetSlot()).Rotate())
+    values.Assert(values.ValueOr<SheetSlot>(pos.Get(15), NoSheetSlot()).Row() == 1 && values.ValueOr<SheetSlot>(pos.Get(15), NoSheetSlot()).Col() == 2)
+    const back = sheets.At(1)
+    const bp = cells.IntMap<SheetSlot>(fn(value SheetSlot) SheetSlot { value.Clone() })
+    for sl2 in back.Slots().Items() {
+        bp.Set(sl2.Page(), sl2.Clone())
+    }
+    values.Assert(values.ValueOr<SheetSlot>(bp.Get(1), NoSheetSlot()).Row() == 1 && values.ValueOr<SheetSlot>(bp.Get(1), NoSheetSlot()).Col() == 0 && values.ValueOr<SheetSlot>(bp.Get(2), NoSheetSlot()).Col() == 3)
+    const all = cells.IntSet()
+    for sh in sheets.Items() {
+        for sl3 in sh.Slots().Items() {
+            discard all.Add(sl3.Page())
+        }
+    }
+    values.Assert(all.Size() == 20)
+    values.Assert(sheets.At(2).Slots().Size() == 2 && sheets.At(3).Slots().Size() == 2)
+    var withCreep = 0.0
+    for sl3 in sheets.At(2).Slots().Items() {
+        if sl3.Page() == 16 {
+            withCreep = sl3.X()
+        }
+    }
+    o.SetCreep(0.0)
+    var without = 0.0
+    const plain = NewExporter(p, o).Sheets()
+    for sl4 in plain.At(2).Slots().Items() {
+        if sl4.Page() == 16 {
+            without = sl4.X()
+        }
+    }
+    values.Assert(numeric.Abs(withCreep - without - 0.5 * sheets.At(2).Slots().At(0).Scale()) < 0.01)
+    o.SetSignature(8)
+    const eight = NewExporter(p, o).Sheets()
+    values.Assert(eight.Size() == 6 && eight.At(0).Slots().Size() == 4)
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-sig-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewExporter(p, o).ExportPdf(values.JoinPath([strings.Copy(dir), "sig.pdf"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got == 6)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn indesignTestInteractiveTaggedPdf() void {
+    const p = indesignDoc()
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 200.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    st.Paras().Add(NewParagraphWithText("Order Form", "Heading 1"))
+    st.Paras().Add(NewParagraphWithText("Fill in your name and choose a size.", "Body Text"))
+    const name = NewShapeItem(ShapeKind.Rect)
+    name.Base.SetIdValue(p.NextId())
+    name.Base.SetX(40.0)
+    name.Base.SetY(260.0)
+    name.Base.SetW(200.0)
+    name.Base.SetH(24.0)
+    name.Base.SetForm(NewFormSpec())
+    name.Base.Form().SetKind(FormKind.Text)
+    name.Base.Form().SetName("customer")
+    name.Base.Form().SetRequired(true)
+    p.Pages().At(0).Items().Add(name.Base.Clone())
+    const size = name.Duplicate().AsShapeItem()
+    size.Base.SetIdValue(p.NextId())
+    size.Base.SetY(300.0)
+    size.Base.Form().SetKind(FormKind.Choice)
+    size.Base.Form().SetName("size")
+    size.Base.Form().SetOptions("Small, Medium, Large")
+    p.Pages().At(0).Items().Add(size.Base.Clone())
+    const next = name.Duplicate().AsShapeItem()
+    next.Base.SetIdValue(p.NextId())
+    next.Base.SetY(340.0)
+    next.Base.Form().SetKind(FormKind.Button)
+    next.Base.Form().SetName("next")
+    next.Base.Form().SetAction("page:2")
+    p.Pages().At(0).Items().Add(next.Base.Clone())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetX(260.0)
+    im.Base.SetY(260.0)
+    im.Base.SetW(60.0)
+    im.Base.SetH(60.0)
+    im.Base.SetAltText("Company logo")
+    const pbuf = filledPicture(8, 8, 0x3366ccff)
+    var png = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        png = pbuf.Png()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    im.SetMedia(p.AddMedia(png, "logo.png"))
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    p.Pages().At(1).SetTransition("Dissolve")
+    p.Pages().At(1).SetTransitionDuration(2.0)
+    values.Assert(PdfFinishRoleFor(p, st.Paras().At(0)) == "H1" && PdfFinishRoleFor(p, st.Paras().At(1)) == "P")
+    p.Styles().FindParagraph("Body Text").SetTag("BlockQuote")
+    values.Assert(PdfFinishRoleFor(p, st.Paras().At(1)) == "BlockQuote")
+    p.Styles().FindParagraph("Body Text").SetTag("")
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-ipdf-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const path = values.JoinPath([strings.Copy(dir), "form.pdf"])
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = NewExporter(p, NewExportOptions()).ExportPdf(path) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        values.Assert(got == 2)
+        var d = openPdf(path)
+        const fields = pdf.ListFields(&d)
+        values.Assert(fields.Len() == 3)
+        const cust = pdf.FindField(&d, "customer") else { panic("customer") }
+        values.Assert(isField(cust, .Text) && cust.Required())
+        const sz = pdf.FindField(&d, "size") else { panic("size") }
+        values.Assert(isField(sz, .Combo) && sz.Options.Len() == 3)
+        const bt = pdf.FindField(&d, "next") else { panic("next") }
+        values.Assert(isField(bt, .Pushbutton) && d.Objects.Has(collections.At<pdf.FieldWidget>(bt.Widgets, 0).Dictionary, "A"))
+        const w = collections.At<pdf.FieldWidget>(cust.Widgets, 0)
+        values.Assert(w.Page == 0 && numeric.Abs(w.Box.Left - 40.0) < 0.5 && numeric.Abs(w.Box.Top - (p.Settings().Height() - 260.0)) < 0.5)
+        const second = d.Page(1)
+        values.Assert(d.Objects.Has(second, "Trans"))
+        const tags = pdf.ReadTags(&d)
+        const roles = cells.TextSet()
+        var alt = ""
+        for index in range(0, tags.Len()) {
+            const node = collections.At<pdf.TagNode>(tags, index)
+            discard roles.Add(strings.Copy(node.Role))
+            if node.Role == "Figure" { alt = strings.Copy(node.Alt) }
+        }
+        values.Assert(roles.Has("H1") && roles.Has("P") && roles.Has("Figure"))
+        const catalog = d.Catalog()
+        const root = d.Lookup(catalog, "StructTreeRoot")
+        const kids = d.Lookup(root, "K")
+        const kind = d.Lookup(kids, "S")
+        values.Assert(d.Objects.IsName(kind, "Document"))
+        values.Assert(alt == "Company logo")
+        values.Assert(d.Objects.Has(catalog, "MarkInfo") && d.Objects.Has(catalog, "Lang"))
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    if hasTool("pdfinfo") {
+        const ran = runTool(cells.TextsOf(["pdfinfo", strings.Copy(path)]))
+        const outS Option<String> = .Some(ran.Output)
+        const status = ran.Status
+        const flat = values.Replaced(cells.OrEmpty(outS), " ", "")
+        values.Assert(strings.Contains(flat, "Tagged:yes") && strings.Contains(flat, "Form:AcroForm"))
+    }
+}
+
+fn indesignCheckXml(text String) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = XmlInParse(text) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not well formed: " + e.Message + "\n" + text)
+        }
+        None: {}
+    }
+}
+
+fn indesignTestEpub() void {
+    const p = indesignDoc()
+    p.Meta().SetTitle("Harbour Guide")
+    p.Meta().SetAuthor("Port Office")
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 300.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    st.Paras().Add(NewParagraphWithText("Arrivals", "Heading 1"))
+    const body = NewParagraphWithText("Boats & ferries arrive < 9 am", "Body Text")
+    body.Runs().Add(FootnotesMakeRun(p, "Except on holidays."))
+    st.Paras().Add(body.Clone())
+    st.Paras().Add(NewParagraphWithText("Departures", "Heading 1"))
+    const li = NewParagraphWithText("Bring a ticket", "Body Text")
+    li.Fmt().SetListType(1)
+    st.Paras().Add(li.Clone())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetX(40.0)
+    im.Base.SetY(400.0)
+    im.Base.SetW(50.0)
+    im.Base.SetH(50.0)
+    im.Base.SetAltText("Ferry")
+    const pbuf = filledPicture(8, 8, 0x3366ccff)
+    var png = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        png = pbuf.Png()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    im.SetMedia(p.AddMedia(png, "ferry.png"))
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    for fixed in values.FlagsOf([false, true]).Items() {
+        const e = NewEpubExport(p)
+        e.SetFixedLayout(fixed)
+        var data = values.NoOctets()
+        var failure2 Option<values.Fault> = .None
+        while true {
+            const got = e.Build() else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            data = got.Clone()
+            const got2 = NewZipReader(data) else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const z = got2.Clone()
+            values.Assert(strings.Contains(BinHead(data, 60), "mimetypeapplication/epub+zip"))
+            const got3 = z.ReadText("OEBPS/content.opf") else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            const opf = cells.CopyOption(got3)
+            indesignCheckXml(cells.OrEmpty(opf))
+            values.Assert(strings.Contains(cells.OrEmpty(opf), "<dc:title>Harbour Guide</dc:title>") && strings.Contains(cells.OrEmpty(opf), "properties=\"nav\"") && strings.Contains(cells.OrEmpty(opf), "dcterms:modified"))
+            const got4 = z.ReadText("OEBPS/nav.xhtml") else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            indesignCheckXml(cells.OrEmpty(got4))
+            const got5 = z.ReadText("META-INF/container.xml") else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            indesignCheckXml(cells.OrEmpty(got5))
+            values.Assert(strings.Contains(cells.OrEmpty(opf), "image/png"))
+            if !fixed {
+                const got6 = z.ReadText("OEBPS/chapter1.xhtml") else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                const c1 = cells.CopyOption(got6)
+                const got7 = z.ReadText("OEBPS/chapter2.xhtml") else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                const c2 = cells.CopyOption(got7)
+                indesignCheckXml(cells.OrEmpty(c1))
+                indesignCheckXml(cells.OrEmpty(c2))
+                values.Assert(strings.Contains(cells.OrEmpty(c1), "<h1") && strings.Contains(cells.OrEmpty(c1), "Boats &amp; ferries arrive &lt; 9 am") && strings.Contains(cells.OrEmpty(c1), "epub:type=\"footnote\"") && strings.Contains(cells.OrEmpty(c1), "Except on holidays."))
+                values.Assert(strings.Contains(cells.OrEmpty(c2), "<ul>") && strings.Contains(cells.OrEmpty(c2), "<li") && strings.Contains(cells.OrEmpty(c2), "alt=\"Ferry\""))
+                const got8 = z.ReadText("OEBPS/nav.xhtml") else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                const nav = cells.CopyOption(got8)
+                values.Assert(strings.Contains(cells.OrEmpty(nav), "Arrivals") && strings.Contains(cells.OrEmpty(nav), "chapter2.xhtml#"))
+                const got9 = z.ReadText("OEBPS/style.css") else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                values.Assert(strings.Contains(cells.OrEmpty(got9), ".s-heading-1{"))
+            } else {
+                values.Assert(strings.Contains(cells.OrEmpty(opf), "pre-paginated") && strings.Contains(cells.OrEmpty(opf), "page" + format.I32(p.Pages().Size()) + ".xhtml"))
+                const got6 = z.ReadText("OEBPS/page1.xhtml") else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                const pg = cells.CopyOption(got6)
+                indesignCheckXml(cells.OrEmpty(pg))
+                values.Assert(strings.Contains(cells.OrEmpty(pg), "name=\"viewport\"") && strings.Contains(cells.OrEmpty(pg), "Departures"))
+                const got7 = z.ReadText("OEBPS/nav.xhtml") else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                values.Assert(strings.Contains(cells.OrEmpty(got7), "page-list"))
+            }
+            break
+        }
+        match failure2 {
+            Some(err): {
+                panic(err.Message)
+            }
+            None: {}
+        }
+    }
+}
+
+fn indesignTestWebSite() void {
+    const p = indesignDoc()
+    p.Meta().SetTitle("Harbour News")
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 100.0, NoStory())
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Welcome aboard")
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-site-" + format.I64(values.MonotonicMicros())])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = WebSiteExport(p, dir) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got == p.Pages().Size())
+        var index Option<String> = .None
+        var second Option<String> = .None
+        var map Option<String> = .None
+        const got2 = values.ReadFile(values.JoinPath([strings.Copy(dir), "index.html"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        index = .Some(got2.Text())
+        const got3 = values.ReadFile(values.JoinPath([strings.Copy(dir), "page-2.html"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        second = .Some(got3.Text())
+        const got4 = values.ReadFile(values.JoinPath([strings.Copy(dir), "sitemap.xml"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        map = .Some(got4.Text())
+        values.Assert(strings.Contains(cells.OrEmpty(index), "Welcome aboard") && strings.Contains(cells.OrEmpty(index), "rel=\"next\" href=\"page-2.html\"") && !strings.Contains(cells.OrEmpty(index), "rel=\"prev\""))
+        values.Assert(strings.Contains(cells.OrEmpty(second), "rel=\"prev\" href=\"index.html\""))
+        values.Assert(strings.Contains(cells.OrEmpty(map), "<loc>index.html</loc>"))
+        values.Assert(values.FileExists(values.JoinPath([strings.Copy(dir), "assets", "site.css"])))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn indesignPdfImages(path String) i32 {
+    var failure Option<values.Fault> = .None
+    while true {
+        var d = openPdf(path)
+        d.LoadAll()
+        var n = 0
+        for number in range(1, d.NextNumber()) {
+            if !d.Known(number) || d.Deleted(number) continue
+            const entry = d.Fetch(number)
+            if !d.Objects.Is(entry, .Stream) continue
+            const subtype = d.Lookup(entry, "Subtype")
+            if d.Objects.IsName(subtype, "Image") { n += 1 }
+        }
+        return n
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn indesignTestVectorEffects() void {
+    const p = indesignDoc()
+    while p.Pages().Size() > 1 {
+        discard p.Pages().RemoveAt(1)
+    }
+    const box = NewShapeItem(ShapeKind.Rect)
+    box.Base.SetIdValue(p.NextId())
+    box.Base.SetX(40.0)
+    box.Base.SetY(40.0)
+    box.Base.SetW(100.0)
+    box.Base.SetH(60.0)
+    box.Base.SetFill(NewFillSolid("#3366cc"))
+    box.Base.SetOpacity(0.6)
+    box.Base.Shadow().SetEnabled(true)
+    box.Base.Shadow().SetBlur(0.0)
+    p.Pages().At(0).Items().Add(box.Base.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 200.0, 200.0, 40.0, NoStory())
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Shadowed headline")
+    t.Base.Shadow().SetEnabled(true)
+    t.Base.Shadow().SetBlur(0.0)
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-fx-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const sharp = values.JoinPath([strings.Copy(dir), "sharp.pdf"])
+    const soft = values.JoinPath([strings.Copy(dir), "soft.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewExporter(p, NewExportOptions()).ExportPdf(sharp) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(indesignPdfImages(sharp) == 0)
+        box.Base.Shadow().SetBlur(6.0)
+        t.Base.Shadow().SetBlur(0.0)
+        const got2 = NewExporter(p, NewExportOptions()).ExportPdf(soft) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(indesignPdfImages(soft) <= 2)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    if hasTool("pdftotext") {
+        const ran = runTool(cells.TextsOf(["pdftotext", strings.Copy(soft), "-"]))
+        const outS Option<String> = .Some(ran.Output)
+        const status = ran.Status
+        values.Assert(strings.Contains(cells.OrEmpty(outS), "Shadowed headline"))
+    }
+}
+
+fn indesignXlsxWith(dir String, cellsValue values.Grid<String>) String {
+    const sd = cells.NewWriter()
+    var r = 0
+    while r < cellsValue.Rows() {
+        sd.Append("<row r=\"" + format.I32(r + 1) + "\">")
+        var c = 0
+        while c < cellsValue.Columns() {
+            sd.Append("<c r=\"" + cells.CharText(values.UintOfI32(65 + c)) + format.I32(r + 1) + "\" t=\"inlineStr\"><is><t>" + cells.EscapeMarkup(cellsValue.At(r, c)) + "</t></is></c>")
+            c += 1
+        }
+        sd.Append("</row>")
+        r += 1
+    }
+    const z = NewZipWriter()
+    const path = values.JoinPath([strings.Copy(dir), "prices.xlsx"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = z.AddText("[Content_Types].xml", "<Types/>", true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = z.AddText("xl/workbook.xml", "<?xml version=\"1.0\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Prices\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>", true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const done3 = z.AddText("xl/_rels/workbook.xml.rels", "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\" Type=\"x\"/></Relationships>", true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done3
+        const done4 = z.AddText("xl/worksheets/sheet1.xml", "<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" + sd.Text() + "</sheetData></worksheet>", true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done4
+        const done5 = values.WriteFile(path, z.Finish()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done5
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    return path
+}
+
+fn indesignTestLinkedTables() void {
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-link-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const path = indesignXlsxWith(dir, values.GridOf<String>(cells.TextsOf(["Item", "Price", "Tea", "4", "Cake", "6"]), 2))
+    const p = indesignDoc()
+    p.SetBaseDir(strings.Copy(dir))
+    var t = NoTableItem()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = LinkedTablesCreate(p, path, 0, 40.0, 40.0, 200.0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        t = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    p.Pages().At(0).Items().Add(t.Base.Clone())
+    values.Assert(t.Rows() == 3 && t.Cols() == 2 && t.Cell(2, 0).Story().PlainText() == "Cake")
+    t.Cell(1, 1).SetFill("#ffee00")
+    t.Cell(1, 1).Story().Paras().At(0).Runs().At(0).Fmt().SetBold(1)
+    values.Assert(!LinkedTablesModified(p, t))
+    discard runTool(cells.TextsOf(["sleep", "1.1"]))
+    discard indesignXlsxWith(dir, values.GridOf<String>(cells.TextsOf(["Item", "Price", "Tea", "5", "Cake", "6", "Pie", "7"]), 2))
+    values.Assert(LinkedTablesModified(p, t))
+    values.Assert(LinkedTablesUpdateAll(p, true) == 1)
+    values.Assert(t.Rows() == 4 && t.Cell(1, 1).Story().PlainText() == "5" && t.Cell(3, 0).Story().PlainText() == "Pie")
+    values.Assert(t.Cell(1, 1).Fill() == "#ffee00" && t.Cell(1, 1).Story().Paras().At(0).Runs().At(0).Fmt().Bold() == 1)
+    values.Assert(!LinkedTablesModified(p, t))
+    const q = indesignRoundTrip(p)
+    const qt = q.FindItem(t.Base.IdValue()).Item().AsTableItem()
+    values.Assert(qt.LinkPath() == path && qt.LinkStamp() == t.LinkStamp())
+}
+
+fn indesignTestPlaceVector() void {
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-place-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\"><rect width=\"200\" height=\"100\" fill=\"#cc2200\"/><circle cx=\"100\" cy=\"50\" r=\"30\" fill=\"#ffffff\"/></svg>"
+    const srcPdf = values.JoinPath([strings.Copy(dir), "brochure.pdf"])
+    const ps = drawing.NewPdfPicture(srcPdf, 300.0, 400.0)
+    const pc = ps.Canvas()
+    pc.SelectFontFace("DejaVu Sans", .Normal, .Normal)
+    pc.SetFontSize(20.0)
+    pc.MoveTo(40.0, 60.0)
+    pc.ShowText("First placed page")
+    pc.ShowPage()
+    pc.MoveTo(40.0, 60.0)
+    pc.ShowText("Second placed page")
+    pc.ShowPage()
+    ps.Surface().Finish()
+    const zip = NewZipWriter()
+    var atl = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = zip.AddText("mimetype", "application/x-atelier", false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = zip.AddText("project.json", "{}", true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const done3 = zip.AddText("sketch/sketch.svg", svg, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done3
+        atl = zip.Finish()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    const p = indesignDoc()
+    while p.Pages().Size() > 1 {
+        discard p.Pages().RemoveAt(1)
+    }
+    const a = NewImageFrame()
+    a.Base.SetIdValue(p.NextId())
+    a.Base.SetX(20.0)
+    a.Base.SetY(20.0)
+    a.Base.SetW(200.0)
+    a.Base.SetH(100.0)
+    a.SetFit(FitMode.Fit)
+    a.SetMedia(p.AddMedia(values.OctetsOfText(svg), "logo.svg"))
+    p.Pages().At(0).Items().Add(a.Base.Clone())
+    const b = a.Duplicate().AsImageFrame()
+    b.Base.SetIdValue(p.NextId())
+    b.Base.SetY(140.0)
+    b.Base.SetW(150.0)
+    b.Base.SetH(200.0)
+    var failure2 Option<values.Fault> = .None
+    while true {
+        var pdfdata = values.NoOctets()
+        const got = values.ReadFile(srcPdf) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        pdfdata = got.Clone()
+        b.SetMedia(p.AddMedia(pdfdata, "brochure.pdf"))
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    b.SetPdfPage(1)
+    p.Pages().At(0).Items().Add(b.Base.Clone())
+    const c = a.Duplicate().AsImageFrame()
+    c.Base.SetIdValue(p.NextId())
+    c.Base.SetY(360.0)
+    c.SetMedia(p.AddMedia(atl, "jacket.atelier"))
+    p.Pages().At(0).Items().Add(c.Base.Clone())
+    const store = ImageStoreGetDefault()
+    const ia = store.Info(p, a)
+    values.Assert(!ia.IsNull() && ia.Vector() && numeric.Abs(f64.From(ia.Width()) * 72.0 / ia.Dpi() - 150.0) < 1.0)
+    const art = store.Vector(p, b)
+    values.Assert(!art.IsNull() && art.Kind() == "pdf" && art.Pages() == 2)
+    values.Assert(store.Vector(p, c).Kind() == "atelier")
+    const outPdf = values.JoinPath([strings.Copy(dir), "placed.pdf"])
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const got = NewExporter(p, NewExportOptions()).ExportPdf(outPdf) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure3 {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    values.Assert(indesignPdfImages(outPdf) == 0)
+    if hasTool("pdftotext") {
+        const ran = runTool(cells.TextsOf(["pdftotext", strings.Copy(outPdf), "-"]))
+        const outS Option<String> = .Some(ran.Output)
+        const status = ran.Status
+        values.Assert(strings.Contains(cells.OrEmpty(outS), "Second placed page") && !strings.Contains(cells.OrEmpty(outS), "First placed page"))
+    }
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 300, 450)
+    const cr = surf.Canvas()
+    cr.SetSourceRgb(1.0, 1.0, 1.0)
+    cr.Paint()
+    const r = NewRenderer(p, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, 0, true)
+    const d = PixelBytes(surf)
+    const o = 30 * (surf.Width() * 4) + 40 * 4
+    values.Assert(i32.From(d.At(o + 2)) > 180 && i32.From(d.At(o + 1)) < 80)
+    const o2 = 370 * (surf.Width() * 4) + 40 * 4
+    values.Assert(i32.From(d.At(o2 + 2)) > 180 && i32.From(d.At(o2 + 1)) < 80)
+}
+
+fn indesignTestReviewComments() void {
+    const p = indesignDoc()
+    while p.Pages().Size() > 1 {
+        discard p.Pages().RemoveAt(1)
+    }
+    p.Settings().SetBleed(0.0)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 50.0, 50.0, 300.0, 60.0, NoStory())
+    t.SetInsetBottom(0.0)
+    t.SetInsetTop(t.InsetBottom())
+    t.SetInsetRight(t.InsetTop())
+    t.SetInsetLeft(t.InsetRight())
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Harbour opens on Monday")
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-review-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const pdfPath = values.JoinPath([strings.Copy(dir), "proof.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const o = NewExportOptions()
+        const got = NewExporter(p, o).ExportPdf(pdfPath) else fault {
+            failure = .Some(fault)
+            break
+        }
+        var d = openPdf(pdfPath)
+        d.LoadAll()
+        const ph = p.Settings().Height()
+        const note = pdf.AddNote(&d, 0, 200.0, ph - 300.0, "Move the logo up", pdfNumbers([1.0, 0.8, 0.0]), "Editor")
+        const cache = NewLayoutCache(p, -1)
+        const line = cache.Story(t.Story()).Frames().At(0).Lines().At(0)
+        var xa = 0
+        var xb = 0
+        xa = line.Line().IndexToX(8, false)
+        xb = line.Line().IndexToX(13, false)
+        const x1 = 50.0 + line.X() + line.XOff() + f64.From(xa) / f64.From(1024)
+        const x2 = 50.0 + line.X() + line.XOff() + f64.From(xb) / f64.From(1024)
+        const baseY = 50.0 + line.Baseline()
+        discard pdf.AddMarkup(&d, 0, "Highlight", pdfNumbers([x1 + 0.5, ph - baseY - 2.0, x2 - 0.5, ph - baseY + 8.0]), pdfNumbers([1.0, 1.0, 0.0]), 0.4, "Proofreader", "Check the day")
+        const reply = pdf.AddNote(&d, 0, 210.0, ph - 300.0, "Done", pdfNumbers([1.0, 0.8, 0.0]), "Designer")
+        const answered = d.Resolve(reply)
+        d.Objects.Set(answered, "IRT", note)
+        var so = pdf.NewSaveOptions()
+        so.Mode = .Full
+        pdf.SaveToFile(&d, pdfPath, so) else error { panic(error.Message) }
+        const got2 = ReviewImportPdf(p, pdfPath, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got2 == 3)
+        values.Assert(p.Comments().Size() == 2)
+        var n = NoReviewComment()
+        var h = NoReviewComment()
+        for c in p.Comments().Items() {
+            if c.Kind() == "Text" {
+                n = c.Clone()
+            }
+            if c.Kind() == "Highlight" {
+                h = c.Clone()
+            }
+        }
+        values.Assert(!n.IsNull() && n.Author() == "Editor" && numeric.Abs(n.X() - 200.0) < 1.0 && numeric.Abs(n.Y() - 300.0) < 1.0)
+        values.Assert(n.Replies().Size() == 1 && n.Replies().At(0).Text() == "Done")
+        values.Assert(!h.IsNull() && h.Quoted() == "opens" && h.Text() == "Check the day")
+        const got3 = ReviewImportPdf(p, pdfPath, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got3 == 0)
+        const q = indesignRoundTrip(p)
+        values.Assert(q.Comments().Size() == 2 && q.Comments().At(0).Replies().Size() + q.Comments().At(1).Replies().Size() == 1)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn indesignTestLinkedStory() void {
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-story-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const p = indesignDoc()
+    const special = NewParagraphStyle("Standfirst", StyleSheetBasic())
+    special.Chars().SetSize(14.0)
+    p.Styles().Paragraph().Add(special.Clone())
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 200.0, NoStory())
+    const st = p.Story(t.Story())
+    st.Paras().Clear()
+    st.Paras().Add(NewParagraphWithText("Draft opening", "Standfirst"))
+    const path = values.JoinPath([strings.Copy(dir), "feature.sstory"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = LinkedStoryExport(p, st, path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        values.Assert(st.LinkPath() == path && !LinkedStoryModified(p, st))
+        var raw = values.NoOctets()
+        const got = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        raw = got.Clone()
+        values.Assert(FileKindSniff(raw) == FileKind.Story && FileKindFromPath(path) == FileKind.Story)
+        var note Option<String> = .None
+        var result String = ""
+        const got2 = DocumentLoadBytes(raw, path, &result) else fault {
+            failure = .Some(fault)
+            break
+        }
+        note = .Some(strings.Copy(result))
+        const writer = got2.Clone()
+        values.Assert(strings.Contains(cells.OrEmpty(note), "story"))
+        var wf = NoTextFrame()
+        for it in writer.Pages().At(0).Items().Items() {
+            if it.IsTextFrame() {
+                wf = it.AsTextFrame()
+            }
+        }
+        const ws = writer.Story(wf.Story())
+        values.Assert(ws.Paras().At(0).Style() == "Standfirst" && writer.Styles().FindParagraph("Standfirst").Chars().Size() == 14.0)
+        ws.Paras().At(0).Runs().At(0).SetText("Final opening")
+        ws.Paras().Add(NewParagraphWithText("Second paragraph", "Standfirst"))
+        discard runTool(cells.TextsOf(["sleep", "1.1"]))
+        const got3 = DocumentSerialize(writer, FileKind.Story) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const done2 = values.WriteFile(path, got3) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        values.Assert(LinkedStoryModified(p, st))
+        values.Assert(LinkedStoryUpdateAll(p) == 1)
+        values.Assert(st.PlainText() == "Final opening\nSecond paragraph" && !LinkedStoryModified(p, st))
+        const q = indesignRoundTrip(p)
+        values.Assert(q.Story(t.Story()).LinkPath() == path)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn indesignTestXmlImport() void {
+    const p = indesignDoc()
+    const em = NewCharacterStyle("Emphasis", "")
+    em.Chars().SetItalic(1)
+    p.Styles().Character().Add(em.Clone())
+    const xml = "<?xml version=\"1.0\"?>\n<catalog>\n  <title>Spring Catalogue</title>\n  <product id=\"tea\">\n    <name>Green Tea</name>\n    <desc>Picked in <em>early</em> spring.</desc>\n    <image href=\"tea.jpg\" alt=\"Tea leaves\"/>\n    <internal>do not print</internal>\n  </product>\n  <product>\n    <name>Cake</name>\n    <desc>Baked daily.</desc>\n  </product>\n</catalog>"
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = XmlImportTags(xml) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const tags = got.Clone()
+        values.Assert(tags.Contains("catalog") && tags.Contains("em") && tags.Contains("image"))
+        const imp = NewXmlImport(p)
+        imp.Map().Set("title", "Heading 1")
+        imp.Map().Set("name", "Heading 2")
+        imp.Map().Set("desc", "Body Text")
+        imp.Map().Set("internal", XmlImportIgnore())
+        imp.Map().Set("em", "char:Emphasis")
+        imp.SetBaseDir("/data")
+        imp.AutoMap(tags)
+        values.Assert(cells.IsText(imp.Map().Get("em"), "char:Emphasis") && cells.IsText(imp.Map().Get("image"), XmlImportImage()))
+        const t = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 400.0, NoStory())
+        const st = p.Story(t.Story())
+        const got2 = imp.Run(xml, st) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const n = got2
+        values.Assert(n == 6)
+        values.Assert(st.Paras().At(0).Style() == "Heading 1" && st.Paras().At(0).Text() == "Spring Catalogue")
+        values.Assert(st.Paras().At(1).Style() == "Heading 2" && st.Paras().At(1).Text() == "Green Tea")
+        values.Assert(st.Paras().At(2).Text() == "Picked in early spring.")
+        var italic = false
+        for r in st.Paras().At(2).Runs().Items() {
+            if r.Text() == "early" && r.Cstyle() == "Emphasis" {
+                italic = true
+            }
+        }
+        values.Assert(italic)
+        const img = st.Paras().At(3).Runs().At(0).Anchor().AsImageFrame()
+        values.Assert(!img.IsNull() && img.Link() == "/data/tea.jpg" && img.Base.AltText() == "Tea leaves")
+        values.Assert(!strings.Contains(st.PlainText(), "do not print"))
+        const again = NewXmlImport(p)
+        again.LoadMap(p.XmlMap())
+        values.Assert(cells.IsText(again.Map().Get("internal"), XmlImportIgnore()) && cells.IsText(again.Map().Get("desc"), "Body Text"))
+        const q = indesignRoundTrip(p)
+        values.Assert(q.XmlMap() == p.XmlMap())
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn indesignTestAlternateLayouts() void {
+    const settings = NewDocSettings()
+    settings.SetWidth(400.0)
+    settings.SetHeight(600.0)
+    const p = PublicationCreate(settings, 1)
+    const t = p.AddTextFrame(p.Pages().At(0).Items(), 20.0, 20.0, 360.0, 100.0, NoStory())
+    t.Base.SetLiquidMode(LiquidMode.Object.Value())
+    t.Base.SetLiquidPins(((LiquidPinLeft() | LiquidPinRight()) | LiquidPinTop()) | LiquidFlexW())
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("Headline")
+    const logo = NewShapeItem(ShapeKind.Rect)
+    logo.Base.SetIdValue(p.NextId())
+    logo.Base.SetX(340.0)
+    logo.Base.SetY(540.0)
+    logo.Base.SetW(40.0)
+    logo.Base.SetH(40.0)
+    logo.Base.SetLiquidMode(LiquidMode.Object.Value())
+    logo.Base.SetLiquidPins(LiquidPinRight() | LiquidPinBottom())
+    p.Pages().At(0).Items().Add(logo.Base.Clone())
+    const photo = NewShapeItem(ShapeKind.Rect)
+    photo.Base.SetIdValue(p.NextId())
+    photo.Base.SetX(100.0)
+    photo.Base.SetY(200.0)
+    photo.Base.SetW(200.0)
+    photo.Base.SetH(200.0)
+    p.Pages().At(0).Items().Add(photo.Base.Clone())
+    const first = AlternateLayoutsCreate(p, "", "Landscape", 800.0, 400.0)
+    values.Assert(first == 1 && p.Pages().Size() == 2 && p.Pages().At(1).LayoutName() == "Landscape" && p.PageW(1) == 800.0)
+    var nt = NoTextFrame()
+    var nl = NoShapeItem()
+    var nph = NoShapeItem()
+    for it in p.Pages().At(1).Items().Items() {
+        if it.IsTextFrame() {
+            nt = it.AsTextFrame()
+        } else {
+            if numeric.Abs(it.W() - 40.0) < 0.01 {
+                nl = it.AsShapeItem()
+            } else {
+                nph = it.AsShapeItem()
+            }
+        }
+    }
+    values.Assert(!nt.IsNull() && numeric.Abs(nt.Base.X() - 20.0) < 0.01 && numeric.Abs(nt.Base.W() - 760.0) < 0.01 && numeric.Abs(nt.Base.Y() - 20.0) < 0.01)
+    values.Assert(!nl.IsNull() && numeric.Abs(nl.Base.X() - 740.0) < 0.01 && numeric.Abs(nl.Base.Y() - 340.0) < 0.01)
+    values.Assert(!nph.IsNull() && numeric.Abs(nph.Base.X() - 200.0) < 0.01 && numeric.Abs(nph.Base.W() - 400.0) < 0.01 && numeric.Abs(nph.Base.H() - 133.33) < 0.1)
+    const ns = p.Story(nt.Story())
+    values.Assert(ns.IdValue() != t.Story() && ns.SourceStory() == t.Story() && ns.PlainText() == "Headline")
+    p.Story(t.Story()).Paras().At(0).Runs().At(0).SetText("New headline")
+    values.Assert(AlternateLayoutsUpdate(p) == 1 && ns.PlainText() == "New headline")
+    values.Assert(p.Sections().At(p.Sections().Size() - 1).Name() == "Landscape")
+    values.Assert(AlternateLayoutsNames(p).Contains("Landscape"))
+    const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault { panic(fault.Message) }
+    const q = got.Clone()
+    values.Assert(q.Pages().At(1).LayoutName() == "Landscape" && q.Story(nt.Story()).SourceStory() == t.Story())
+    const qt = q.FindItem(t.Base.IdValue()).Item()
+    values.Assert(qt.LiquidMode() == LiquidMode.Object.Value() && (qt.LiquidPins() & LiquidFlexW()) != 0)
+}
+
+fn indesignTestTableFlow() void {
+    const p = indesignDoc()
+    const t = NewTableItem(10, 2)
+    t.Base.SetIdValue(p.NextId())
+    t.Base.SetX(20.0)
+    t.Base.SetY(20.0)
+    t.Base.SetW(200.0)
+    t.Base.SetH(200.0)
+    t.InitCells(p)
+    for r in range(0, 10, 1) {
+        t.RowH().Set(r, 20.0)
+        t.Cell(r, 0).Story().Paras().At(0).Runs().At(0).SetText("Head" if r == 0 else "Row " + format.I32(r))
+    }
+    t.SetHeaderRows(1)
+    t.Base.SetH(100.0)
+    p.Pages().At(0).Items().Add(t.Base.Clone())
+    const c = NewTableItem(0, 0)
+    c.Base.SetIdValue(p.NextId())
+    c.Base.SetX(20.0)
+    c.Base.SetY(20.0)
+    c.Base.SetW(200.0)
+    c.Base.SetH(200.0)
+    c.SetContinueFrom(t.Base.IdValue())
+    t.SetContinueTo(c.Base.IdValue())
+    p.Pages().At(1).Items().Add(c.Base.Clone())
+    var overset = false
+    var parts = TableFlowAssign(p, c, &overset)
+    values.Assert(parts.Size() == 2 && !overset)
+    values.Assert(parts.At(0).Size() == 5 && parts.At(0).At(0) == 0 && parts.At(0).At(4) == 4)
+    values.Assert(parts.At(1).Size() == 6 && parts.At(1).At(0) == 0 && parts.At(1).At(1) == 5 && parts.At(1).At(5) == 9)
+    c.Base.SetH(80.0)
+    parts = TableFlowAssign(p, t, &overset)
+    values.Assert(overset && parts.At(1).Size() == 4)
+    t.SetRepeatHeader(false)
+    parts = TableFlowAssign(p, t, &overset)
+    values.Assert(parts.At(1).At(0) == 5)
+    t.SetRepeatHeader(true)
+    c.Base.SetH(200.0)
+    var m = NoTableItem()
+    const rows = TableFlowRowsFor(p, c, &m, &overset)
+    values.Assert(m.Same(t) && rows.Size() == 6 && !overset)
+    const surf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 300, 300)
+    const cr = surf.Canvas()
+    cr.SetSourceRgb(1.0, 1.0, 1.0)
+    cr.Paint()
+    t.SetHeaderFill("#0000ff")
+    const r = NewRenderer(p, NoLayoutCache())
+    r.Opts().SetPrint(true)
+    r.DrawPage(cr, 1, true)
+    const data = PixelBytes(surf)
+    const off = 30 * (surf.Width() * 4) + 150 * 4
+    values.Assert(i32.From(data.At(off)) > 200 && i32.From(data.At(off + 2)) < 60)
+    const q = indesignRoundTrip(p)
+    const qt = q.FindItem(t.Base.IdValue()).Item().AsTableItem()
+    values.Assert(qt.ContinueTo() == c.Base.IdValue() && q.FindItem(c.Base.IdValue()).Item().AsTableItem().ContinueFrom() == t.Base.IdValue())
+    t.SyncSize()
+    values.Assert(t.Base.H() == 100.0)
+}
+
+fn indesignTestToc() void {
+    const p = indesignDoc()
+    discard p.AddPage(-1, "A")
+    for pg in range(0, 3, 1) {
+        const f = p.AddTextFrame(p.Pages().At(pg).Items(), 40.0, 40.0, 400.0, 600.0, NoStory())
+        const st = p.Story(f.Story())
+        st.Paras().Clear()
+        st.Paras().Add(NewParagraphWithText("Chapter " + format.I32(pg + 1), "Heading 1"))
+        st.Paras().Add(NewParagraphWithText("Body text for the chapter.", "Body Text"))
+        if pg == 1 {
+            st.Paras().Add(NewParagraphWithText("A subsection", "Heading 2"))
+        }
+    }
+    const s = NewTocSettings()
+    s.SetTitle("Contents")
+    s.Levels().Add(NewTocLevel("Heading 1", 1, TocEntryStyleFor(p, 1)))
+    s.Levels().Add(NewTocLevel("Heading 2", 2, TocEntryStyleFor(p, 2)))
+    const tf = p.AddTextFrame(p.Pages().At(0).Items(), 450.0, 40.0, 140.0, 300.0, NoStory())
+    s.SetStory(tf.Story())
+    p.SetToc(s.Clone())
+    values.Assert(TocUpdate(p, s) == 4)
+    const st = p.Story(tf.Story())
+    values.Assert(st.Paras().Size() == 5)
+    values.Assert(st.Paras().At(0).Text() == "Contents")
+    values.Assert(st.Paras().At(1).Text() == "Chapter 1\t1")
+    values.Assert(st.Paras().At(3).Text() == "A subsection\t2" && st.Paras().At(3).Style() == TocEntryStyleFor(p, 2))
+    values.Assert(st.Paras().At(4).Text() == "Chapter 3\t3")
+    values.Assert(TabStopParse(st.Paras().At(1).Fmt().Tabs()).At(0).Leader() == ".")
+    const body = p.Story(p.Pages().At(2).Items().At(0).AsTextFrame().Story())
+    body.Paras().At(0).Runs().At(0).SetText("Chapter Three")
+    discard TocUpdate(p, s)
+    values.Assert(p.Story(tf.Story()).Paras().At(4).Text() == "Chapter Three\t3")
+    const q = indesignRoundTrip(p)
+    values.Assert(!q.Toc().IsNull() && q.Toc().Levels().Size() == 2 && q.Toc().Story() == tf.Story() && q.Toc().Title() == "Contents")
+}
+
+fn indesignTestTintSwatches() void {
+    const p = indesignDoc()
+    const spot = NewSwatchCmyk("Pantone 300", 1.0, 0.44, 0.0, 0.0, true)
+    spot.SetGroup("Brand")
+    p.Swatches().Add(spot.Clone())
+    const tint = spot.Duplicate()
+    tint.SetName("Pantone 300 40%")
+    tint.SetTintOf("Pantone 300")
+    tint.SetTint(40.0)
+    tint.SetSpot(false)
+    p.Swatches().Add(tint.Clone())
+    values.Assert(p.Canonical(ColorRefSwatch("Pantone 300 40%", 100.0)) == ColorRefSwatch("Pantone 300", 40.0))
+    values.Assert(p.Canonical(ColorRefSwatch("Pantone 300 40%", 50.0)) == ColorRefSwatch("Pantone 300", 20.0))
+    const a = p.Resolve(ColorRefSwatch("Pantone 300 40%", 100.0))
+    const b = p.Resolve(ColorRefSwatch("Pantone 300", 40.0))
+    values.Assert(numeric.Abs(a.R - b.R) < 1e-6 && numeric.Abs(a.G - b.G) < 1e-6 && numeric.Abs(a.B - b.B) < 1e-6)
+    const sh = NewShapeItem(ShapeKind.Rect)
+    sh.Base.SetIdValue(p.NextId())
+    sh.Base.SetFill(NewFillSolid(ColorRefSwatch("Pantone 300 40%", 100.0)))
+    p.Pages().At(0).Items().Add(sh.Base.Clone())
+    values.Assert(p.SwatchInUse("Pantone 300"))
+    const ink = InksResolve(p, ColorManagerForSettings(p.Settings()), ColorRefSwatch("Pantone 300 40%", 100.0))
+    values.Assert(!ink.IsNull() && ink.Kind() == InkKind.Spot && ink.Spot() == "Pantone 300" && numeric.Abs(ink.Tint() - 0.4) < 1e-6)
+    const q = indesignRoundTrip(p)
+    const qt = q.Swatch("Pantone 300 40%")
+    values.Assert(qt.TintOf() == "Pantone 300" && qt.Tint() == 40.0 && q.Swatch("Pantone 300").Group() == "Brand")
+}
+
+
+test "indesign style-groups" {
+    beginTest()
+    indesignTestStyleGroups()
+    expect(testPassed())
+}
+
+test "indesign object-styles" {
+    beginTest()
+    indesignTestObjectStyles()
+    expect(testPassed())
+}
+
+test "indesign grep" {
+    beginTest()
+    indesignTestGrepFindReplace()
+    expect(testPassed())
+}
+
+test "indesign find-objects" {
+    beginTest()
+    indesignTestFindObjects()
+    expect(testPassed())
+}
+
+test "indesign anchored" {
+    beginTest()
+    indesignTestAnchoredObjects()
+    expect(testPassed())
+}
+
+test "indesign anchored-wrap" {
+    beginTest()
+    indesignTestAnchoredWrap()
+    expect(testPassed())
+}
+
+test "indesign contour-sources" {
+    beginTest()
+    indesignTestContourSources()
+    expect(testPassed())
+}
+
+test "indesign preflight-profiles" {
+    beginTest()
+    indesignTestPreflightProfiles()
+    expect(testPassed())
+}
+
+test "indesign footnotes" {
+    beginTest()
+    indesignTestFootnotes()
+    expect(testPassed())
+}
+
+test "indesign footnote-restart" {
+    beginTest()
+    indesignTestFootnoteRestart()
+    expect(testPassed())
+}
+
+test "indesign footnote-split" {
+    beginTest()
+    indesignTestFootnoteSplit()
+    expect(testPassed())
+}
+
+test "indesign endnotes" {
+    beginTest()
+    indesignTestEndnotes()
+    expect(testPassed())
+}
+
+test "indesign cross-references" {
+    beginTest()
+    indesignTestCrossReferences()
+    expect(testPassed())
+}
+
+test "indesign index" {
+    beginTest()
+    indesignTestIndex()
+    expect(testPassed())
+}
+
+test "indesign table-styles" {
+    beginTest()
+    indesignTestTableStyles()
+    expect(testPassed())
+}
+
+test "indesign nested-grep-styles" {
+    beginTest()
+    indesignTestNestedGrepStyles()
+    expect(testPassed())
+}
+
+test "indesign optical-margins" {
+    beginTest()
+    indesignTestOpticalMargins()
+    expect(testPassed())
+}
+
+test "indesign variable-fonts" {
+    beginTest()
+    indesignTestVariableFonts()
+    expect(testPassed())
+}
+
+test "indesign rtl-complex-scripts" {
+    beginTest()
+    indesignTestRtlComplexScripts()
+    expect(testPassed())
+}
+
+test "indesign mixed-page-sizes" {
+    beginTest()
+    indesignTestMixedPageSizes()
+    expect(testPassed())
+}
+
+test "indesign books" {
+    beginTest()
+    indesignTestBooks()
+    expect(testPassed())
+}
+
+test "indesign conditional-text" {
+    beginTest()
+    indesignTestConditionalText()
+    expect(testPassed())
+}
+
+test "indesign separation-preview" {
+    beginTest()
+    indesignTestSeparationPreview()
+    expect(testPassed())
+}
+
+test "indesign signatures" {
+    beginTest()
+    indesignTestSignatures()
+    expect(testPassed())
+}
+
+test "indesign interactive-tagged-pdf" {
+    beginTest()
+    indesignTestInteractiveTaggedPdf()
+    expect(testPassed())
+}
+
+test "indesign epub" {
+    beginTest()
+    indesignTestEpub()
+    expect(testPassed())
+}
+
+test "indesign web-site" {
+    beginTest()
+    indesignTestWebSite()
+    expect(testPassed())
+}
+
+test "indesign vector-effects" {
+    beginTest()
+    indesignTestVectorEffects()
+    expect(testPassed())
+}
+
+test "indesign linked-tables" {
+    beginTest()
+    indesignTestLinkedTables()
+    expect(testPassed())
+}
+
+test "indesign place-vector" {
+    beginTest()
+    indesignTestPlaceVector()
+    expect(testPassed())
+}
+
+test "indesign review-comments" {
+    beginTest()
+    indesignTestReviewComments()
+    expect(testPassed())
+}
+
+test "indesign linked-story" {
+    beginTest()
+    indesignTestLinkedStory()
+    expect(testPassed())
+}
+
+test "indesign xml-import" {
+    beginTest()
+    indesignTestXmlImport()
+    expect(testPassed())
+}
+
+test "indesign alternate-layouts" {
+    beginTest()
+    indesignTestAlternateLayouts()
+    expect(testPassed())
+}
+
+test "indesign table-flow" {
+    beginTest()
+    indesignTestTableFlow()
+    expect(testPassed())
+}
+
+test "indesign toc" {
+    beginTest()
+    indesignTestToc()
+    expect(testPassed())
+}
+
+test "indesign tint-swatches" {
+    beginTest()
+    indesignTestTintSwatches()
+    expect(testPassed())
+}

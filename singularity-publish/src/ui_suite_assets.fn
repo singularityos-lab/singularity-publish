@@ -148,15 +148,15 @@ fn SuiteAssetsPlace(pubValue publish.Publication, a assets.Asset, target cells.L
     const path = a.GetField("path", "")
     if path != "" && values.IsRegularFile(path) {
         const im = publish.NewImageFrame()
-        im.base.SetIdValue(pubValue.NextId())
+        im.Base.SetIdValue(pubValue.NextId())
         im.SetLink(strings.Copy(path))
-        im.base.SetLayer(pubValue.DefaultLayer().IdValue())
-        im.base.SetW(150.0)
-        im.base.SetH(100.0)
+        im.Base.SetLayer(pubValue.DefaultLayer().IdValue())
+        im.Base.SetW(150.0)
+        im.Base.SetH(100.0)
         im.SetFit(publish.FitMode.Fit)
-        im.base.SetAltText(a.Name())
-        target.Add(im.base.Clone())
-        made.Add(im.base.Clone())
+        im.Base.SetAltText(a.Name())
+        target.Add(im.Base.Clone())
+        made.Add(im.Base.Clone())
     }
     return .Ok(made)
 }

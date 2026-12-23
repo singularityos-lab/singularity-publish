@@ -27,3 +27,7 @@ dependency sinty.shapes 0.1.0 path ../../libsinty-own/repo/shapes
 dependency reals ^0.1.5 registry foundation
 dependency texts ^0.1.15 registry foundation
 dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
+dependency sinty.printing 0.1.0 path ../../libsinty-own/repo/printing
+dependency sinty.collab 0.1.0 path ../../libsinty-own/repo/collab
+dependency sinty.live 0.1.0 path ../../libsinty-own/repo/live
+dependency sinty.services 0.1.23 path ../../libsinty-own/repo/services

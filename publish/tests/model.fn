@@ -1,0 +1,635 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+fn modelNear(a f64, b f64, eps f64) bool {
+    return numeric.Abs(a - b) <= eps
+}
+
+fn modelSample() Publication {
+    const p = PublicationCreate(NoDocSettings(), 3)
+    return p
+}
+
+fn modelTestUnits() void {
+    values.Assert(modelNear(UnitsFromUnit(25.4, "mm"), 72.0, 0.01))
+    values.Assert(modelNear(UnitsToUnit(72.0, "in"), 1.0, 0.01))
+    values.Assert(modelNear(UnitsParseLength("10 mm", "pt"), 28.3465, 0.001))
+    values.Assert(modelNear(UnitsParseLength("2in", "mm"), 144.0, 0.01))
+    values.Assert(modelNear(UnitsParseLength("3,5", "cm"), 99.2126, 0.001))
+    values.Assert(numeric.IsNaN(UnitsParseLength("abc", "mm")))
+    const a4 = PageSizeFind("a4")
+    values.Assert(!a4.IsNull() && modelNear(a4.Width(), 595.2756, 0.01))
+    const card = PageSizeFind("card-eu")
+    values.Assert(!card.IsNull() && modelNear(card.Width(), 85.0 * UnitsPtPerMm(), 0.01))
+    values.Assert(PageSizeMatch(a4.Height(), a4.Width()).IdValue() == "a4")
+    const r = NewRect(0.0, 0.0, 10.0, 10.0)
+    values.Assert(r.Intersects(NewRect(5.0, 5.0, 10.0, 10.0)))
+    values.Assert(!r.Intersects(NewRect(11.0, 0.0, 5.0, 5.0)))
+    values.Assert(NewRect(1.0, 1.0, 2.0, 2.0).Inside(r))
+}
+
+fn modelTestColors() void {
+    const p = modelSample()
+    const c = p.Resolve(ColorRefSwatch("Cyan", 100.0))
+    values.Assert(modelNear(c.R, 0.0, 0.01) && modelNear(c.G, 1.0, 0.05) && modelNear(c.B, 1.0, 0.05))
+    const tint = p.Resolve(ColorRefSwatch("Black", 50.0))
+    values.Assert(tint.R > 0.3 && tint.R < 0.7)
+    values.Assert(ColorRefTintOf("swatch:Black@25") == 25.0)
+    values.Assert(ColorRefSwatchName("swatch:Red@40") == "Red")
+    var h = ZeroRgba()
+    values.Assert(RgbaParseHex("#ff8000", &h) && modelNear(h.G, 0.5, 0.01))
+    values.Assert(p.Resolve("cmyk:0,0,0,1").R < 0.05)
+    var cc = 0.0
+    var m = 0.0
+    var y = 0.0
+    var k = 0.0
+    ColorMathRgbToCmyk(1.0, 0.0, 0.0, &cc, &m, &y, &k)
+    values.Assert(modelNear(cc, 0.0, 0.01) && modelNear(m, 1.0, 0.01) && modelNear(y, 1.0, 0.01) && modelNear(k, 0.0, 0.01))
+    const sw = NewSwatchCmyk("Spot Orange", 0.0, 0.6, 1.0, 0.0, true)
+    p.Swatches().Add(sw.Clone())
+    values.Assert(p.Swatch("Spot Orange").Spot())
+    values.Assert(p.UniqueSwatchName("Spot Orange") == "Spot Orange 2")
+    values.Assert(!p.IsRgbColor(ColorRefSwatch("Spot Orange", 100.0)))
+    values.Assert(p.IsRgbColor("#123456"))
+}
+
+fn modelTestRenameSwatch() void {
+    const p = modelSample()
+    p.Swatches().Add(NewSwatchCmyk("Brand", 1.0, 0.5, 0.0, 0.0, false))
+    const s = NewShapeItem(ShapeKind.Rect)
+    s.Base.SetIdValue(p.NextId())
+    s.Base.SetFill(NewFillSolid(ColorRefSwatch("Brand", 40.0)))
+    p.Pages().At(0).Items().Add(s.Base.Clone())
+    values.Assert(p.SwatchInUse("Brand"))
+    p.RenameSwatch("Brand", "Corporate")
+    values.Assert(s.Base.Fill().Color() == "swatch:Corporate@40")
+    values.Assert(!p.Swatch("Corporate").IsNull() && p.Swatch("Brand").IsNull())
+}
+
+fn modelTestPagesSections() void {
+    const p = PublicationCreate(NoDocSettings(), 6)
+    values.Assert(p.Pages().Size() == 6)
+    values.Assert(p.PageLabel(0) == "1" && p.PageLabel(5) == "6")
+    const s = NewSection(2)
+    s.SetStyle(NumberStyle.RomanLower)
+    s.SetStartNumber(1)
+    s.SetPrefix("A-")
+    p.Sections().Add(s.Clone())
+    values.Assert(p.PageLabel(1) == "2")
+    values.Assert(p.PageLabel(2) == "A-i")
+    values.Assert(p.PageLabel(4) == "A-iii")
+    s.SetContinueNumbering(true)
+    values.Assert(p.PageNumber(2) == 3)
+    const s2 = NewSection(4)
+    s2.SetStyle(NumberStyle.AlphaUpper)
+    s2.SetStartNumber(27)
+    p.Sections().Add(s2.Clone())
+    values.Assert(p.PageLabel(4) == "AA")
+    values.Assert(NumberFormatRoman(1994) == "MCMXCIV")
+    values.Assert(NumberFormatAlpha(28) == "AB")
+    discard p.AddPage(1, "A")
+    values.Assert(p.Pages().Size() == 7)
+    values.Assert(s.StartPage() == 3)
+    p.RemovePage(3)
+    values.Assert(p.Pages().Size() == 6)
+    p.MovePage(0, 5)
+    values.Assert(p.Pages().Size() == 6)
+}
+
+fn modelTestSpreads() void {
+    const p = PublicationCreate(NoDocSettings(), 5)
+    p.Settings().SetFacing(true)
+    var sp = p.Spreads()
+    values.Assert(sp.Size() == 3)
+    values.Assert(sp.At(0).Pages().Size() == 1 && !sp.At(0).FirstIsLeft())
+    values.Assert(sp.At(1).Pages().Size() == 2 && sp.At(1).FirstIsLeft())
+    values.Assert(p.IsLeftPage(1) && !p.IsLeftPage(2))
+    p.Settings().SetStartLeft(true)
+    sp = p.Spreads()
+    values.Assert(sp.At(0).Pages().Size() == 2)
+    p.Settings().SetFacing(false)
+    values.Assert(p.Spreads().Size() == 5)
+}
+
+fn modelTestMarginsBleed() void {
+    const p = PublicationCreate(NoDocSettings(), 3)
+    p.Settings().SetFacing(true)
+    p.Settings().SetMarginInside(50.0)
+    p.Settings().SetMarginOutside(20.0)
+    p.Settings().SetBleed(9.0)
+    const left = p.MarginRect(1)
+    const right = p.MarginRect(2)
+    values.Assert(modelNear(left.X, 20.0, 0.01) && modelNear(right.X, 50.0, 0.01))
+    const bl = p.BleedRect(1)
+    values.Assert(modelNear(bl.X, -9.0, 0.01) && modelNear(bl.X2(), p.Settings().Width(), 0.01))
+    const br = p.BleedRect(2)
+    values.Assert(modelNear(br.X, 0.0, 0.01) && modelNear(br.X2(), p.Settings().Width() + 9.0, 0.01))
+    p.Settings().SetColumns(3)
+    p.Settings().SetGutter(12.0)
+    const cols = p.ColumnRects(0)
+    values.Assert(cols.Size() == 3)
+    values.Assert(modelNear(cols.At(1).X - cols.At(0).X2(), 12.0, 0.01))
+}
+
+fn modelTestMasters() void {
+    const p = modelSample()
+    const a = p.Master("A")
+    const ta = p.AddTextFrame(a.Items(), 20.0, 20.0, 100.0, 20.0, NoStory())
+    discard p.Story(ta.Story()).InsertField(NewTextPos(0, 0), FieldsPage())
+    const b = NewMasterPage(p.NextMasterId(), "Chapter")
+    b.SetBasedOn("A")
+    p.Masters().Add(b.Clone())
+    values.Assert(b.IdValue() == "B")
+    const rect = NewShapeItem(ShapeKind.Rect)
+    rect.Base.SetIdValue(p.NextId())
+    b.Items().Add(rect.Base.Clone())
+    p.Pages().At(1).SetMaster("B")
+    const items = p.MasterItemsFor(1)
+    values.Assert(items.Size() == 2)
+    values.Assert(p.MasterChain("B").Size() == 2)
+    const ov = p.OverrideMasterItem(1, rect.Base)
+    values.Assert(!ov.IsNull() && ov.IdValue() != rect.Base.IdValue())
+    values.Assert(p.MasterItemsFor(1).Size() == 1)
+    values.Assert(p.Pages().At(1).Items().Contains(ov))
+    p.Pages().At(2).SetHideMaster(true)
+    values.Assert(p.MasterItemsFor(2).Size() == 0)
+    b.SetBasedOn("B")
+    values.Assert(p.MasterChain("B").Size() == 1)
+}
+
+fn modelTestThreading() void {
+    const p = modelSample()
+    const f1 = p.AddTextFrame(p.Pages().At(0).Items(), 10.0, 10.0, 100.0, 100.0, NoStory())
+    const f2 = p.AddTextFrame(p.Pages().At(1).Items(), 10.0, 10.0, 100.0, 100.0, NoStory())
+    const f3 = p.AddTextFrame(p.Pages().At(2).Items(), 10.0, 10.0, 100.0, 100.0, NoStory())
+    discard p.Story(f1.Story()).InsertText(NewTextPos(0, 0), "First story", NoRun())
+    discard p.Story(f2.Story()).InsertText(NewTextPos(0, 0), "Second story", NoRun())
+    const dead = f2.Story()
+    p.LinkFrames(f1, f2)
+    values.Assert(f2.Story() == f1.Story())
+    values.Assert(!p.Stories().Has(dead))
+    const s = p.Story(f1.Story())
+    values.Assert(s.PlainText() == "First story\nSecond story")
+    p.LinkFrames(f2, f3)
+    const frames = p.ThreadFrames(f1.Story())
+    values.Assert(frames.Size() == 3 && frames.At(0).Same(f1) && frames.At(1).Same(f2) && frames.At(2).Same(f3))
+    p.UnlinkAfter(f1)
+    values.Assert(p.ThreadFrames(f1.Story()).Size() == 1)
+    values.Assert(f2.Story() == f3.Story() && f2.Story() != f1.Story())
+    p.DetachFrame(f3)
+    values.Assert(f3.Story() != f2.Story())
+    discard p.Pages().At(1).Items().Remove(f2.Base)
+    p.PruneStories()
+    values.Assert(!p.Stories().Has(f2.Story()))
+}
+
+fn modelTestStoryEditing() void {
+    const s = NewStory(1)
+    const end = s.InsertText(NewTextPos(0, 0), "Hello world\nSecond line", NoRun())
+    values.Assert(s.Paras().Size() == 2)
+    values.Assert(end.Para == 1 && end.Offset == 11)
+    s.ApplyChars(NewTextPos(0, 0), NewTextPos(0, 5), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetBold(1)
+    }))
+    values.Assert(s.Paras().At(0).Runs().Size() == 2)
+    values.Assert(s.FormatAt(NewTextPos(0, 2)).Fmt().Bold() == 1)
+    s.DeleteRange(NewTextPos(0, 5), NewTextPos(1, 6))
+    values.Assert(s.PlainText() == "Hello line")
+    const frag = s.CopyRange(NewTextPos(0, 0), NewTextPos(0, 5))
+    values.Assert(frag.PlainText() == "Hello")
+    discard s.InsertStory(NewTextPos(0, 10), frag)
+    values.Assert(s.PlainText() == "Hello lineHello")
+    values.Assert(s.Linear(NewTextPos(0, 3)) == 3)
+    discard s.SplitParagraph(NewTextPos(0, 6))
+    values.Assert(s.FromLinear(7).Para == 1 && s.FromLinear(7).Offset == 0)
+    var a = ZeroTextPos()
+    var b = ZeroTextPos()
+    s.WordBounds(NewTextPos(0, 2), &a, &b)
+    values.Assert(a.Offset == 0 && b.Offset == 5)
+    const found = s.FindAll("hello", false, false)
+    values.Assert(found.Size() == 2)
+    values.Assert(s.FindAll("hello", true, false).Size() == 0)
+    const n = s.ReplaceAll("Hello", "Bye", true, true)
+    values.Assert(n == 1 && strings.StartsWith(s.PlainText(), "Bye"))
+    discard s.InsertField(NewTextPos(0, 0), FieldsMerge("Name"))
+    values.Assert(s.Fields().Contains("merge:Name"))
+}
+
+fn modelTestStyles() void {
+    const st = StyleSheetStandard()
+    const pf = ParaFormatDefaults()
+    const cf = CharFormatDefaults()
+    st.ResolveParagraph("Heading 2", pf, cf)
+    values.Assert(modelNear(cf.Size(), 16.0, 0.01))
+    values.Assert(cf.Bold() == 1)
+    values.Assert(pf.KeepNext() == 1)
+    values.Assert(pf.Hyphenate() == 0)
+    values.Assert(st.ParaChain("Heading 2").Size() == 3)
+    values.Assert(st.WouldCycle("Basic Paragraph", "Heading 2"))
+    values.Assert(!st.WouldCycle("Heading 2", "Body Text"))
+    const em = NewCharacterStyle("Strong Emphasis", "Emphasis")
+    em.Chars().SetBold(1)
+    st.Character().Add(em.Clone())
+    const c2 = NewCharFormat()
+    st.ResolveCharacter("Strong Emphasis", c2)
+    values.Assert(c2.Bold() == 1 && c2.Italic() == 1)
+    values.Assert(st.UniqueParagraphName("Body Text") == "Body Text 2")
+    const items = cells.Handles<TabStop>()
+    items.Add(NewTabStop(100.0, TabKind.Right, "."))
+    items.Add(NewTabStop(30.0, TabKind.Decimal, ""))
+    const tabs = TabStopParse(.Some(TabStopSerialize(items)))
+    values.Assert(tabs.Size() == 2 && modelNear(tabs.At(0).Pos(), 30.0, 0.01) && tabs.At(1).Kind() == TabKind.Right && tabs.At(1).Leader() == ".")
+}
+
+fn modelTestUndo() void {
+    const d = NewDocument(PublicationCreate(NoDocSettings(), 1))
+    d.Checkpoint("Add", "")
+    discard d.Pub().AddPage(-1, "A")
+    d.Touch()
+    values.Assert(d.Pub().Pages().Size() == 2)
+    values.Assert(d.CanUndo() && d.UndoLabel() == "Add")
+    d.Undo()
+    values.Assert(d.Pub().Pages().Size() == 1)
+    values.Assert(d.CanRedo())
+    d.Redo()
+    values.Assert(d.Pub().Pages().Size() == 2)
+    d.Checkpoint("Typing", "t")
+    d.Checkpoint("Typing", "t")
+    d.Undo()
+    values.Assert(!d.CanUndo() || d.UndoLabel() != "Typing")
+}
+
+fn modelTestItems() void {
+    const p = modelSample()
+    const s = NewShapeItem(ShapeKind.Star)
+    s.Base.SetW(100.0)
+    s.Base.SetH(100.0)
+    s.SetSides(5)
+    values.Assert(s.LocalPoints().Size() == 10)
+    s.Base.SetRotation(90.0)
+    const b = s.Base.Bounds()
+    values.Assert(modelNear(b.W, 100.0, 0.5))
+    const t = NewTableItem(3, 4)
+    t.Base.SetIdValue(p.NextId())
+    t.Base.SetW(200.0)
+    t.Base.SetH(90.0)
+    t.InitCells(p)
+    values.Assert(t.Cells().Size() == 3 && t.Cells().At(0).Size() == 4)
+    t.InsertRow(p, 1)
+    values.Assert(t.Rows() == 4)
+    t.InsertCol(p, 0)
+    values.Assert(t.Cols() == 5)
+    discard t.Cells().At(0).At(0).Story().InsertText(NewTextPos(0, 0), "A", NoRun())
+    discard t.Cells().At(0).At(1).Story().InsertText(NewTextPos(0, 0), "B", NoRun())
+    t.Merge(0, 0, 1, 1)
+    values.Assert(t.Cells().At(0).At(0).RowSpan() == 2 && t.Cells().At(0).At(0).ColSpan() == 2)
+    values.Assert(t.Cells().At(1).At(1).Covered())
+    values.Assert(strings.Contains(t.Cells().At(0).At(0).Story().PlainText(), "B"))
+    t.Split(0, 0)
+    values.Assert(!t.Cells().At(1).At(1).Covered())
+    t.DeleteRow(0)
+    t.DeleteCol(0)
+    values.Assert(t.Rows() == 3 && t.Cols() == 4)
+    const g = NewGroupItem()
+    const a = NewShapeItem(ShapeKind.Rect)
+    a.Base.SetX(10.0)
+    a.Base.SetY(10.0)
+    a.Base.SetW(20.0)
+    a.Base.SetH(20.0)
+    const c = NewShapeItem(ShapeKind.Ellipse)
+    c.Base.SetX(50.0)
+    c.Base.SetY(40.0)
+    c.Base.SetW(10.0)
+    c.Base.SetH(10.0)
+    g.Children().Add(a.Base.Clone())
+    g.Children().Add(c.Base.Clone())
+    g.FitChildren()
+    values.Assert(modelNear(g.Base.X(), 10.0, 0.01) && modelNear(g.Base.W(), 50.0, 0.01) && modelNear(g.Base.H(), 40.0, 0.01))
+    g.MoveBy(5.0, 5.0)
+    values.Assert(modelNear(a.Base.X(), 15.0, 0.01) && modelNear(c.Base.Y(), 45.0, 0.01))
+    g.ScaleChildren(g.Base.Box(), NewRect(g.Base.X(), g.Base.Y(), g.Base.W() * 2.0, g.Base.H() * 2.0))
+    values.Assert(modelNear(c.Base.X(), f64.From(15 + 80), 0.01))
+}
+
+fn modelTestMediaPrune() void {
+    const p = modelSample()
+    const data = values.OctetsOfInts([1, 2, 3, 4])
+    const k = p.AddMedia(data, "logo.png")
+    values.Assert(strings.EndsWith(k, ".png"))
+    values.Assert(p.AddMedia(data, "copy.png") == k)
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.SetMedia(strings.Copy(k))
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    p.Media().Set("orphan.png", data.Copy())
+    p.PruneMedia()
+    values.Assert(p.Media().Has(k) && !p.Media().Has("orphan.png"))
+}
+
+fn modelTestBundledPatterns() void {
+    const dir = cells.Or(values.EnvironmentText("PUBLISH_FIXTURES"), "tests/fixtures")
+    const path = values.JoinPath([strings.Copy(dir), "..", "..", "data", "hyphen", "hyphen.tex"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = HyphenatorLoadFile("en", path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const h = got.Clone()
+        values.Assert(h.PatternCount() > 4000)
+        values.Assert(h.Hyphenate("hyphenation", "-") == "hy-phen-ation")
+        values.Assert(h.Hyphenate("publication", "-") == "pub-li-ca-tion")
+        values.Assert(h.Hyphenate("associate", "-") == "as-so-ciate")
+        values.Assert(h.Hyphenate("present", "-") == "present")
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    SetHyphenatorSearchDirs(cells.TextsOf([values.JoinPath([strings.Copy(dir), "..", "..", "data", "hyphen"])]))
+    HyphenatorResetCache()
+    const en = HyphenatorForLanguage("en_GB")
+    values.Assert(!en.IsNull() && strings.EndsWith(en.Source(), "hyphen.tex"))
+    SetHyphenatorSearchDirs(cells.NullList<String>())
+    HyphenatorResetCache()
+}
+
+fn modelTestHyphenator() void {
+    const h = NewHyphenator("test")
+    for pat in cells.TextsOf(["hy3ph", "he2n", "hena4", "hen5at", "1na", "n2at", "1tio", "2io", "o2n"]).Items() {
+        h.AddPattern(pat)
+    }
+    h.SetLeftMin(2)
+    h.SetRightMin(2)
+    values.Assert(h.Hyphenate("hyphenation", "-") == "hy-phen-ation")
+    h.AddException("ta-ble")
+    values.Assert(h.Hyphenate("table", "=") == "ta=ble")
+    values.Assert(h.Points("ab").Size() == 0)
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-hyph-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const f = values.JoinPath([strings.Copy(dir), "hyph_xx_XX.dic"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(f, values.OctetsOfText("UTF-8\nLEFTHYPHENMIN 2\nRIGHTHYPHENMIN 2\nhy3ph\nhe2n\nhena4\nhen5at\n1na\nn2at\n1tio\n2io\no2n\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    SetHyphenatorSearchDirs(cells.TextsOf([strings.Copy(dir)]))
+    HyphenatorResetCache()
+    const loaded = HyphenatorForLanguage("xx_XX")
+    values.Assert(!loaded.IsNull() && loaded.PatternCount() == 9)
+    values.Assert(loaded.Hyphenate("hyphenation", "-") == "hy-phen-ation")
+    values.Assert(strings.Contains(HyphenatorDescribe("xx_XX"), "hyph_xx_XX.dic"))
+    values.Assert(HyphenatorForLanguage("zz").IsNull())
+    values.Assert(strings.Contains(HyphenatorDescribe("zz"), "No hyphenation dictionary"))
+    discard values.RemoveFile(f)
+    discard values.RemoveFile(dir)
+    SetHyphenatorSearchDirs(cells.NullList<String>())
+    HyphenatorResetCache()
+}
+
+fn modelTestPreflight() void {
+    const p = PublicationCreate(NoDocSettings(), 1)
+    p.Settings().SetBleed(9.0)
+    const f = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 60.0, 20.0, NoStory())
+    const sb = cells.NewWriter()
+    for i in range(0, 40, 1) {
+        sb.Append("overflowing words ")
+    }
+    discard p.Story(f.Story()).InsertText(NewTextPos(0, 0), sb.Text(), NoRun())
+    const r = NewShapeItem(ShapeKind.Rect)
+    r.Base.SetIdValue(p.NextId())
+    r.Base.SetX(-30.0)
+    r.Base.SetY(100.0)
+    r.Base.SetW(80.0)
+    r.Base.SetH(20.0)
+    p.Pages().At(0).Items().Add(r.Base.Clone())
+    const off = NewShapeItem(ShapeKind.Rect)
+    off.Base.SetIdValue(p.NextId())
+    off.Base.SetX(-500.0)
+    off.Base.SetY(10.0)
+    off.Base.SetW(20.0)
+    off.Base.SetH(20.0)
+    p.Pages().At(0).Items().Add(off.Base.Clone())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.SetLink("/nonexistent/picture.jpg")
+    im.Base.SetW(50.0)
+    im.Base.SetH(50.0)
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    const rgb = NewSwatchRgb("Screen Blue", 0.0, 0.0, 1.0)
+    p.Swatches().Add(rgb.Clone())
+    const s2 = NewShapeItem(ShapeKind.Rect)
+    s2.Base.SetIdValue(p.NextId())
+    s2.Base.SetX(100.0)
+    s2.Base.SetY(100.0)
+    s2.Base.SetW(10.0)
+    s2.Base.SetH(10.0)
+    s2.Base.SetFill(NewFillSolid(ColorRefSwatch("Screen Blue", 100.0)))
+    p.Pages().At(0).Items().Add(s2.Base.Clone())
+    const pf = NewPreflight(p)
+    pf.SetFontCheck(NewFontCheck(fn(fam String) bool {
+        fam != "Nonexistent Sans"
+    }))
+    const ps = NewParagraphStyle("Odd", StyleSheetBasic())
+    ps.Chars().SetFont(.Some("Nonexistent Sans"))
+    p.Styles().Paragraph().Add(ps.Clone())
+    discard pf.Run()
+    var overset = false
+    var bleed = false
+    var offp = false
+    var missing = false
+    var rgbc = false
+    var font = false
+    for i in pf.Issues().Items() {
+        if i.Kind() == IssueKind.Overset {
+            overset = true
+        }
+        if i.Kind() == IssueKind.OutsideBleed && i.Item() == r.Base.IdValue() {
+            bleed = true
+        }
+        if i.Kind() == IssueKind.OffPage && i.Item() == off.Base.IdValue() {
+            offp = true
+        }
+        if i.Kind() == IssueKind.MissingLink {
+            missing = true
+        }
+        if i.Kind() == IssueKind.RgbColor {
+            rgbc = true
+        }
+        if i.Kind() == IssueKind.MissingFont && strings.Contains(i.Message(), "Nonexistent Sans") {
+            font = true
+        }
+    }
+    values.Assert(overset && bleed && offp && missing && rgbc && font)
+    values.Assert(pf.Count(Severity.Error) >= 3)
+}
+
+fn modelTestLowResAndRgbImage() void {
+    const p = PublicationCreate(NoDocSettings(), 1)
+    const pb = filledPicture(40, 30, 0x3366ccff)
+    var png = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        png = pb.Png()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.SetMedia(p.AddMedia(png, "small.png"))
+    im.Base.SetW(200.0)
+    im.Base.SetH(150.0)
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    const pf = NewPreflight(p)
+    pf.SetFontCheck(NewFontCheck(fn(f String) bool {
+        true
+    }))
+    discard pf.Run()
+    var low = false
+    var rgb = false
+    for i in pf.Issues().Items() {
+        if i.Kind() == IssueKind.LowRes && i.Severity() == Severity.Error {
+            low = true
+        }
+        if i.Kind() == IssueKind.RgbImage {
+            rgb = true
+        }
+    }
+    values.Assert(low && rgb)
+    const inf = ImageStoreDecode(png, 0)
+    var pl = ImageStorePlace(im, inf)
+    values.Assert(modelNear(pl.PpiX(), 72.0 * 40.0 / 200.0, 0.5))
+    im.SetFit(FitMode.Fit)
+    pl = ImageStorePlace(im, inf)
+    values.Assert(modelNear(pl.Sx(), 5.0, 0.01) && modelNear(pl.Oy(), 0.0, 0.01))
+    ImageStoreToManual(im, inf)
+    values.Assert(im.Fit() == FitMode.Manual)
+    const pl2 = ImageStorePlace(im, inf)
+    values.Assert(modelNear(pl2.Sx(), pl.Sx(), 0.01) && modelNear(pl2.Ox(), pl.Ox(), 0.01))
+}
+
+
+test "model units" {
+    beginTest()
+    modelTestUnits()
+    expect(testPassed())
+}
+
+test "model colors" {
+    beginTest()
+    modelTestColors()
+    expect(testPassed())
+}
+
+test "model rename-swatch" {
+    beginTest()
+    modelTestRenameSwatch()
+    expect(testPassed())
+}
+
+test "model pages-sections" {
+    beginTest()
+    modelTestPagesSections()
+    expect(testPassed())
+}
+
+test "model spreads" {
+    beginTest()
+    modelTestSpreads()
+    expect(testPassed())
+}
+
+test "model margins-bleed" {
+    beginTest()
+    modelTestMarginsBleed()
+    expect(testPassed())
+}
+
+test "model masters" {
+    beginTest()
+    modelTestMasters()
+    expect(testPassed())
+}
+
+test "model threading" {
+    beginTest()
+    modelTestThreading()
+    expect(testPassed())
+}
+
+test "model story-editing" {
+    beginTest()
+    modelTestStoryEditing()
+    expect(testPassed())
+}
+
+test "model styles" {
+    beginTest()
+    modelTestStyles()
+    expect(testPassed())
+}
+
+test "model undo" {
+    beginTest()
+    modelTestUndo()
+    expect(testPassed())
+}
+
+test "model items" {
+    beginTest()
+    modelTestItems()
+    expect(testPassed())
+}
+
+test "model media-prune" {
+    beginTest()
+    modelTestMediaPrune()
+    expect(testPassed())
+}
+
+test "model hyphenator" {
+    beginTest()
+    modelTestHyphenator()
+    expect(testPassed())
+}
+
+test "model bundled-patterns" {
+    beginTest()
+    modelTestBundledPatterns()
+    expect(testPassed())
+}
+
+test "model preflight" {
+    beginTest()
+    modelTestPreflight()
+    expect(testPassed())
+}
+
+test "model low-res-rgb" {
+    beginTest()
+    modelTestLowResAndRgbImage()
+    expect(testPassed())
+}

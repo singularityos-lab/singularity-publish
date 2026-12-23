@@ -27,7 +27,7 @@ methods pathSinkSort {
 
     fn asCairoSink(self, node PathSink) CairoSink {
         match self {
-            CairoSink(held): CairoSink { base = node.Clone() cell = held.Clone() }
+            CairoSink(held): CairoSink { Base = node.Clone() cell = held.Clone() }
             _: NoCairoSink()
         }
     }
@@ -41,7 +41,7 @@ methods pathSinkSort {
 
     fn asFlatSink(self, node PathSink) FlatSink {
         match self {
-            FlatSink(held): FlatSink { base = node.Clone() cell = held.Clone() }
+            FlatSink(held): FlatSink { Base = node.Clone() cell = held.Clone() }
             _: NoFlatSink()
         }
     }
@@ -137,10 +137,10 @@ struct cairoSinkData {
 }
 
 struct CairoSink implements cells.Handle<CairoSink> {
-    base PathSink
+    Base PathSink
     cell cells.Cell<cairoSinkData>
 
-    fn Clone(self) CairoSink { CairoSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) CairoSink { CairoSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other CairoSink) bool { self.cell.Same(other.cell) }
 
@@ -180,7 +180,7 @@ struct CairoSink implements cells.Handle<CairoSink> {
     }
 }
 
-fn NoCairoSink() CairoSink { CairoSink { base = NoPathSink() cell = cells.NullCell<cairoSinkData>() } }
+fn NoCairoSink() CairoSink { CairoSink { Base = NoPathSink() cell = cells.NullCell<cairoSinkData>() } }
 
 fn cairoSinkFields() cairoSinkData {
 
@@ -191,7 +191,7 @@ fn cairoSinkFields() cairoSinkData {
 
 fn freshCairoSink() CairoSink {
     const cell0 = cells.NewCell(cairoSinkFields())
-    CairoSink { base = PathSink { cell = cells.NewCell(pathSinkFields()) sort = .CairoSink(cell0.Clone()) } cell = cell0 }
+    CairoSink { Base = PathSink { cell = cells.NewCell(pathSinkFields()) sort = .CairoSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewCairoSink(cr sit.Canvas) CairoSink {
@@ -207,10 +207,10 @@ struct flatSinkData {
 }
 
 struct FlatSink implements cells.Handle<FlatSink> {
-    base PathSink
+    Base PathSink
     cell cells.Cell<flatSinkData>
 
-    fn Clone(self) FlatSink { FlatSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) FlatSink { FlatSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other FlatSink) bool { self.cell.Same(other.cell) }
 
@@ -258,7 +258,7 @@ struct FlatSink implements cells.Handle<FlatSink> {
     }
 }
 
-fn NoFlatSink() FlatSink { FlatSink { base = NoPathSink() cell = cells.NullCell<flatSinkData>() } }
+fn NoFlatSink() FlatSink { FlatSink { Base = NoPathSink() cell = cells.NullCell<flatSinkData>() } }
 
 fn flatSinkFields() flatSinkData {
 
@@ -271,7 +271,7 @@ fn flatSinkFields() flatSinkData {
 
 fn freshFlatSink() FlatSink {
     const cell0 = cells.NewCell(flatSinkFields())
-    FlatSink { base = PathSink { cell = cells.NewCell(pathSinkFields()) sort = .FlatSink(cell0.Clone()) } cell = cell0 }
+    FlatSink { Base = PathSink { cell = cells.NewCell(pathSinkFields()) sort = .FlatSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewFlatSink() FlatSink {
@@ -378,7 +378,7 @@ fn SvgPathTokens(d String) cells.List<String> {
 }
 
 fn SvgPathTrace(cr sit.Canvas, d String, sx f64, sy f64) void {
-    SvgPathTraceTo(NewCairoSink(cr).base, d, sx, sy)
+    SvgPathTraceTo(NewCairoSink(cr).Base, d, sx, sy)
 }
 
 fn SvgPathTraceTo(cr PathSink, d String, sx f64, sy f64) void {
@@ -472,7 +472,7 @@ fn SvgPathTraceTo(cr PathSink, d String, sx f64, sy f64) void {
 
 fn SvgPathFlatten(d String, sx f64, sy f64) cells.List<Point> {
     const f = NewFlatSink()
-    SvgPathTraceTo(f.base, d, sx, sy)
+    SvgPathTraceTo(f.Base, d, sx, sy)
     return f.Points()
 }
 

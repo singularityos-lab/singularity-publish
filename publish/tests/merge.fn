@@ -1,0 +1,434 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn mergeTmpdir() String {
+    const d = values.JoinPath([values.TemporaryDirectory(), "publish-merge-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(d)
+    return d
+}
+
+fn mergeTestCsvBasic() void {
+    const t = CsvParse("Name,City,Note\r\nAda,London,\"likes, commas\"\nGrace,\"New\nYork\",\"say \"\"hi\"\"\"\n", true)
+    values.Assert(t.Fields().Size() == 3)
+    values.Assert(t.Fields().At(1) == "City")
+    values.Assert(t.Records().Size() == 2)
+    values.Assert(t.Records().At(0).At(2) == "likes, commas")
+    values.Assert(t.Records().At(1).At(1) == "New\nYork")
+    values.Assert(t.Records().At(1).At(2) == "say \"hi\"")
+}
+
+fn mergeTestCsvDelimiters() void {
+    const t = CsvParse("﻿" + "a;b;c\n1;2;3\n4;5\n", true)
+    values.Assert(t.Fields().Size() == 3 && t.Fields().At(0) == "a")
+    values.Assert(t.Records().Size() == 2)
+    values.Assert(t.Records().At(1).At(2) == "")
+    const tt = CsvParse("x\ty\n1\t2\n", true)
+    values.Assert(tt.Fields().Size() == 2 && tt.Records().At(0).At(1) == "2")
+    const dup = CsvParse("Name,Name,\n1,2,3\n", true)
+    values.Assert(dup.Fields().At(1) == "Name 2" && dup.Fields().At(2) == "Field 3")
+    const nh = CsvParse("1,2\n3,4\n", false)
+    values.Assert(nh.Fields().At(0) == "Field 1" && nh.Records().Size() == 2)
+    values.Assert(CsvEscape("a,b", 44) == "\"a,b\"" && CsvEscape("plain", 44) == "plain")
+}
+
+fn mergeTestVcard() void {
+    const vcf = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nN:Lovelace;Ada;;;\r\nORG:Analytical Engines;R&D\r\nTITLE:Mathematician\r\nEMAIL;TYPE=work:ada@example.org\r\nTEL:+44 20 1234\r\nADR;TYPE=home:;;12 St James\\, Square;London;;SW1Y;United Kingdom\r\nURL:https://example.org\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:4.0\r\nN:Hopper;Grace;;;\r\nEMAIL:grace@example.org\r\nNOTE:long line fol\r\n ded here\r\nEND:VCARD\r\n"
+    const t = VCardReaderParse(vcf, "")
+    values.Assert(t.Records().Size() == 2)
+    const fnValue = t.Fields().IndexOf(i18n.Tr("Full Name"))
+    const city = t.Fields().IndexOf(i18n.Tr("City"))
+    const street = t.Fields().IndexOf(i18n.Tr("Street"))
+    const addr = t.Fields().IndexOf(i18n.Tr("Address"))
+    values.Assert(t.Records().At(0).At(fnValue) == "Ada Lovelace")
+    values.Assert(t.Records().At(0).At(city) == "London")
+    values.Assert(t.Records().At(0).At(street) == "12 St James, Square")
+    values.Assert(strings.Contains(t.Records().At(0).At(addr), "SW1Y London"))
+    values.Assert(t.Records().At(0).At(t.Fields().IndexOf(i18n.Tr("Organization"))) == "Analytical Engines")
+    values.Assert(t.Records().At(1).At(fnValue) == "Grace Hopper")
+}
+
+fn mergeTestContactsDir() void {
+    const d = mergeTmpdir()
+    const sub = values.JoinPath([strings.Copy(d), "account"])
+    discard values.MakeDirectories(sub)
+    const pb = filledPicture(4, 4, 0xff0000ff)
+    var png = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        png = pb.Png()
+        const done = values.WriteFile(values.JoinPath([strings.Copy(d), "a.vcf"]), values.OctetsOfText("BEGIN:VCARD\nFN:Zed Last\nEMAIL:z@x.org\nPHOTO;ENCODING=b;TYPE=PNG:" + values.EncodeBase64(png) + "\nEND:VCARD\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = values.WriteFile(values.JoinPath([strings.Copy(sub), "b.vcf"]), values.OctetsOfText("BEGIN:VCARD\nFN:Amy First\nEMAIL:a@x.org\nEND:VCARD\nBEGIN:VCARD\nFN:Zed Last\nEMAIL:z@x.org\nEND:VCARD\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const dirs = cells.Texts()
+    dirs.Add(strings.Copy(d))
+    const photos = values.JoinPath([strings.Copy(d), "photos"])
+    const t = VCardReaderLoadContacts(dirs, photos)
+    values.Assert(t.Records().Size() == 2)
+    values.Assert(t.Records().At(0).At(0) == "Amy First")
+    const ph = t.Fields().IndexOf(i18n.Tr("Photo"))
+    const photo = t.Records().At(1).At(ph)
+    values.Assert(photo != "" && values.IsRegularFile(photo))
+}
+
+fn mergeLetter() Publication {
+    const p = PublicationCreate(NoDocSettings(), 1)
+    const t = CsvParse("Name,City,Photo\nAda,London,\nGrace,Arlington,\nLinus,Helsinki,\n", true)
+    MergeSetSource(p, t, "csv", "/x.csv")
+    const f = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 60.0, NoStory())
+    const s = p.Story(f.Story())
+    discard s.InsertText(NewTextPos(0, 0), "Dear ", NoRun())
+    discard s.InsertField(NewTextPos(0, 5), FieldsMerge("Name"))
+    discard s.InsertText(NewTextPos(0, 6), " from ", NoRun())
+    discard s.InsertField(NewTextPos(0, 12), FieldsMerge("City"))
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetX(40.0)
+    im.Base.SetY(120.0)
+    im.Base.SetW(60.0)
+    im.Base.SetH(60.0)
+    im.SetMergeField("Photo")
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    return p
+}
+
+fn mergeTestPreview() void {
+    const p = mergeLetter()
+    values.Assert(MergeUsedFields(p).Contains("Name") && MergeUsedFields(p).Contains("Photo"))
+    const cache = NewLayoutCache(p, -1)
+    const f = p.Pages().At(0).Items().At(0).AsTextFrame()
+    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Dear Ada from London")
+    p.Merge().SetPreview(2)
+    cache.Invalidate()
+    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Dear Linus from Helsinki")
+    p.Merge().SetPreview(-1)
+    cache.Invalidate()
+    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Dear «Name» from «City»")
+}
+
+fn mergeTestExpandLetters() void {
+    const p = mergeLetter()
+    const m = MergeExpand(p, -1, -1)
+    values.Assert(m.Pages().Size() == 3)
+    values.Assert(!m.Merge().Active())
+    const textsValue = cells.Texts()
+    for pg in m.Pages().Items() {
+        for it in pg.Items().Items() {
+            const t = it.AsTextFrame()
+            if !t.IsNull() {
+                textsValue.Add(m.Story(t.Story()).PlainText())
+            }
+        }
+    }
+    values.Assert(textsValue.Size() == 3)
+    values.Assert(textsValue.At(1) == "Dear Grace from Arlington")
+    const ids = cells.IntSet()
+    const ids2 = ids.Clone()
+    m.Walk(NewItemVisitor(fn(r ItemRef) bool capture($ids2) {
+        values.Assert(!ids2.Has(r.Item().IdValue()))
+        discard ids2.Add(r.Item().IdValue())
+        return true
+    }))
+    const sub = MergeExpand(p, 1, 1)
+    values.Assert(sub.Pages().Size() == 1)
+    const ex = NewExporter(m, NoExportOptions())
+    const d = mergeTmpdir()
+    const pdf = values.JoinPath([strings.Copy(d), "merged.pdf"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = ex.ExportPdf(pdf) else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got == 3)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    var data = values.NoOctets()
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(pdf) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(data.Size() > 1000 && i32.From(data.At(0)) == 37 && i32.From(data.At(1)) == 80)
+    discard values.RemoveFile(pdf)
+}
+
+fn mergeTestExpandThreaded() void {
+    const p = PublicationCreate(NoDocSettings(), 2)
+    MergeSetSource(p, CsvParse("Who\nOne\nTwo\n", true), "csv", "")
+    const f1 = p.AddTextFrame(p.Pages().At(0).Items(), 10.0, 10.0, 100.0, 20.0, NoStory())
+    const f2 = p.AddTextFrame(p.Pages().At(1).Items(), 10.0, 10.0, 400.0, 600.0, NoStory())
+    p.LinkFrames(f1, f2)
+    const s = p.Story(f1.Story())
+    discard s.InsertField(NewTextPos(0, 0), FieldsMerge("Who"))
+    const sb = cells.NewWriter()
+    for i in range(0, 30, 1) {
+        sb.Append(" words to overflow")
+    }
+    discard s.InsertText(NewTextPos(0, 1), sb.Text(), NoRun())
+    const m = MergeExpand(p, -1, -1)
+    values.Assert(m.Pages().Size() == 4)
+    const t1 = m.Pages().At(2).Items().At(0).AsTextFrame()
+    const t2 = m.Pages().At(3).Items().At(0).AsTextFrame()
+    values.Assert(t1.Story() == t2.Story())
+    values.Assert(m.Story(t1.Story()).Frames().Size() == 2)
+    values.Assert(strings.StartsWith(m.Story(t1.Story()).PlainText(), "Two words"))
+    const cache = NewLayoutCache(m, -1)
+    values.Assert(!cache.Story(t1.Story()).Overset())
+}
+
+fn mergeTestCatalogue() void {
+    const p = PublicationCreate(NoDocSettings(), 1)
+    const names = cells.NewWriterWith("Product,Price\n")
+    for i in range(0, 7, 1) {
+        names.Append("Item " + format.I32(i + 1) + "," + format.I32(10 + i) + ".00\n")
+    }
+    MergeSetSource(p, CsvParse(names.Text(), true), "csv", "")
+    const f = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 100.0, 30.0, NoStory())
+    const s = p.Story(f.Story())
+    discard s.InsertField(NewTextPos(0, 0), FieldsMerge("Product"))
+    discard s.InsertText(NewTextPos(0, 1), " costs ", NoRun())
+    discard s.InsertField(NewTextPos(0, 8), FieldsMerge("Price"))
+    const box = NewShapeItem(ShapeKind.Rect)
+    box.Base.SetIdValue(p.NextId())
+    box.Base.SetX(36.0)
+    box.Base.SetY(36.0)
+    box.Base.SetW(110.0)
+    box.Base.SetH(40.0)
+    p.Pages().At(0).Items().Insert(0, box.Base.Clone())
+    const title = p.AddTextFrame(p.Pages().At(0).Items(), 300.0, 700.0, 200.0, 30.0, NoStory())
+    discard p.Story(title.Story()).InsertText(NewTextPos(0, 0), "Catalogue", NoRun())
+    p.Merge().SetCatalogue(true)
+    p.Merge().SetCatX(36.0)
+    p.Merge().SetCatY(36.0)
+    p.Merge().SetCatW(110.0)
+    p.Merge().SetCatH(40.0)
+    p.Merge().SetCatRows(2)
+    p.Merge().SetCatCols(2)
+    p.Merge().SetCatGapX(10.0)
+    p.Merge().SetCatGapY(5.0)
+    const m = MergeExpand(p, -1, -1)
+    values.Assert(m.Pages().Size() == 2)
+    var framesP1 = 0
+    var foundItem4 = false
+    var foundTitle = false
+    for it in m.Pages().At(0).Items().Items() {
+        const t = it.AsTextFrame()
+        if t.IsNull() continue
+        framesP1 += 1
+        const txt = m.Story(t.Story()).PlainText()
+        if txt == "Item 4 costs 13.00" {
+            foundItem4 = true
+            values.Assert(numeric.Abs(t.Base.X() - 160.0) < 0.01 && numeric.Abs(t.Base.Y() - 85.0) < 0.01)
+        }
+        if txt == "Catalogue" {
+            foundTitle = true
+        }
+    }
+    values.Assert(framesP1 == 5 && foundItem4 && foundTitle)
+    var framesP2 = 0
+    for it2 in m.Pages().At(1).Items().Items() {
+        if it2.IsTextFrame() {
+            framesP2 += 1
+        }
+    }
+    values.Assert(framesP2 == 4)
+}
+
+fn mergeTestImagePaths() void {
+    const p = PublicationCreate(NoDocSettings(), 1)
+    p.Merge().SetSourcePath("/data/people/list.csv")
+    values.Assert(MergeImagePath(p, "photo.jpg") == "/data/people/photo.jpg")
+    values.Assert(MergeImagePath(p, "/abs/pic.png") == "/abs/pic.png")
+    values.Assert(MergeImagePath(p, "file:///abs/pic.png") == "/abs/pic.png")
+    values.Assert(MergeImagePath(p, "") == "")
+    p.Merge().SetSourcePath("")
+    p.SetBaseDir("/doc")
+    values.Assert(MergeImagePath(p, "a.png") == "/doc/a.png")
+}
+
+fn mergeTestRulesAndImages() void {
+    const d = mergeTmpdir()
+    const sf = drawing.NewPictureOf(sit.SurfaceFormat.Rgb24, 8, 8)
+    discard drawing.StatusOf(sf.WritePng(values.JoinPath([strings.Copy(d), "ada.png"])))
+    const csv = values.JoinPath([strings.Copy(d), "list.csv"])
+    const p = PublicationCreate(NoDocSettings(), 1)
+    const t = CsvParse("Name,Company,Member,@Portrait,Logo\nAda,,yes,ada.png,a.svg\nGrace,Navy,no,missing.png,b.svg\nLinus,,no,,c.jpg\n", true)
+    MergeSetSource(p, t, "csv", csv)
+    values.Assert(MergeImageField(p, "@Portrait") && MergeImageField(p, "Logo") && !MergeImageField(p, "Name"))
+    values.Assert(MergeImageFields(p).Size() == 2)
+    const f = p.AddTextFrame(p.Pages().At(0).Items(), 40.0, 40.0, 300.0, 120.0, NoStory())
+    const s = p.Story(f.Story())
+    discard s.InsertField(NewTextPos(0, 0), FieldsMerge("Name"))
+    discard s.SplitParagraph(NewTextPos(0, 1))
+    discard s.InsertField(NewTextPos(1, 0), FieldsMerge("Company"))
+    discard s.SplitParagraph(NewTextPos(1, 1))
+    discard s.InsertText(NewTextPos(2, 0), "Rome", NoRun())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    im.Base.SetX(40.0)
+    im.Base.SetY(200.0)
+    im.Base.SetW(60.0)
+    im.Base.SetH(60.0)
+    im.SetFit(FitMode.Fill)
+    im.SetMergeField("@Portrait")
+    p.Pages().At(0).Items().Add(im.Base.Clone())
+    const badge = NewShapeItem(ShapeKind.Rect)
+    badge.Base.SetIdValue(p.NextId())
+    badge.Base.SetX(200.0)
+    badge.Base.SetY(200.0)
+    badge.Base.SetW(40.0)
+    badge.Base.SetH(40.0)
+    badge.Base.SetShowWhen(NewMergeFilter("Member", FilterOp.Equals, "yes", false))
+    p.Pages().At(0).Items().Add(badge.Base.Clone())
+    p.Merge().SetImageFit(FitMode.Fit.Value())
+    p.Merge().SetHideMissingImages(true)
+    const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault { panic(fault.Message) }
+    const q = got.Clone()
+    values.Assert(q.Merge().ImageFit() == FitMode.Fit.Value() && q.Merge().HideMissingImages() && q.Merge().RemoveBlankLines())
+    const qb = q.FindItem(badge.Base.IdValue()).Item()
+    values.Assert(!qb.ShowWhen().IsNull() && qb.ShowWhen().Field() == "Member" && qb.ShowWhen().Op() == FilterOp.Equals && qb.ShowWhen().Value() == "yes")
+    q.SetBaseDir(strings.Copy(d))
+    const m = MergeExpand(q, -1, -1)
+    values.Assert(m.Pages().Size() == 3)
+    var textsValue = cells.Texts()
+    var images = cells.Ints()
+    var badges = cells.Ints()
+    for pg in m.Pages().Items() {
+        var ni = 0
+        var nb = 0
+        for it in pg.Items().Items() {
+            const tf = it.AsTextFrame()
+            if !tf.IsNull() {
+                textsValue.Add(m.Story(tf.Story()).PlainText())
+            }
+            const mi = it.AsImageFrame()
+            if !mi.IsNull() {
+                ni += 1
+                values.Assert(mi.Fit() == FitMode.Fit && strings.EndsWith(mi.Link(), "ada.png"))
+            }
+            if it.IsShapeItem() {
+                nb += 1
+            }
+            values.Assert(it.ShowWhen().IsNull())
+        }
+        images.Add(ni)
+        badges.Add(nb)
+    }
+    values.Assert(textsValue.At(0) == "Ada\nRome")
+    values.Assert(textsValue.At(1) == "Grace\nNavy\nRome")
+    values.Assert(images.At(0) == 1 && images.At(1) == 0 && images.At(2) == 0)
+    values.Assert(badges.At(0) == 1 && badges.At(1) == 0 && badges.At(2) == 0)
+    q.Merge().SetRemoveBlankLines(false)
+    const keep = MergeExpand(q, 0, 0)
+    for it in keep.Pages().At(0).Items().Items() {
+        const tf = it.AsTextFrame()
+        if !tf.IsNull() {
+            values.Assert(keep.Story(tf.Story()).Paras().Size() == 3)
+        }
+    }
+    q.Merge().SetPreview(1)
+    const r = NewRenderer(q, NoLayoutCache())
+    values.Assert(!r.ItemVisible(qb))
+    q.Merge().SetPreview(0)
+    values.Assert(r.ItemVisible(qb))
+}
+
+
+test "merge csv" {
+    beginTest()
+    mergeTestCsvBasic()
+    expect(testPassed())
+}
+
+test "merge csv-delimiters" {
+    beginTest()
+    mergeTestCsvDelimiters()
+    expect(testPassed())
+}
+
+test "merge vcard" {
+    beginTest()
+    mergeTestVcard()
+    expect(testPassed())
+}
+
+test "merge contacts-dir" {
+    beginTest()
+    mergeTestContactsDir()
+    expect(testPassed())
+}
+
+test "merge preview" {
+    beginTest()
+    mergeTestPreview()
+    expect(testPassed())
+}
+
+test "merge expand-letters" {
+    beginTest()
+    mergeTestExpandLetters()
+    expect(testPassed())
+}
+
+test "merge expand-threaded" {
+    beginTest()
+    mergeTestExpandThreaded()
+    expect(testPassed())
+}
+
+test "merge catalogue" {
+    beginTest()
+    mergeTestCatalogue()
+    expect(testPassed())
+}
+
+test "merge image-paths" {
+    beginTest()
+    mergeTestImagePaths()
+    expect(testPassed())
+}
+
+test "merge rules-images" {
+    beginTest()
+    mergeTestRulesAndImages()
+    expect(testPassed())
+}

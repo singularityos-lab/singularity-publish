@@ -206,10 +206,10 @@ struct xpsGlyphSinkData {
 }
 
 struct XpsGlyphSink implements cells.Handle<XpsGlyphSink> {
-    base GlyphSink
+    Base GlyphSink
     cell cells.Cell<xpsGlyphSinkData>
 
-    fn Clone(self) XpsGlyphSink { XpsGlyphSink { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) XpsGlyphSink { XpsGlyphSink { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other XpsGlyphSink) bool { self.cell.Same(other.cell) }
 
@@ -357,7 +357,7 @@ struct XpsGlyphSink implements cells.Handle<XpsGlyphSink> {
     }
 }
 
-fn NoXpsGlyphSink() XpsGlyphSink { XpsGlyphSink { base = NoGlyphSink() cell = cells.NullCell<xpsGlyphSinkData>() } }
+fn NoXpsGlyphSink() XpsGlyphSink { XpsGlyphSink { Base = NoGlyphSink() cell = cells.NullCell<xpsGlyphSinkData>() } }
 
 fn xpsGlyphSinkFields() xpsGlyphSinkData {
 
@@ -372,7 +372,7 @@ fn xpsGlyphSinkFields() xpsGlyphSinkData {
 
 fn freshXpsGlyphSink() XpsGlyphSink {
     const cell0 = cells.NewCell(xpsGlyphSinkFields())
-    XpsGlyphSink { base = GlyphSink { cell = cells.NewCell(glyphSinkFields()) sort = .XpsGlyphSink(cell0.Clone()) } cell = cell0 }
+    XpsGlyphSink { Base = GlyphSink { cell = cells.NewCell(glyphSinkFields()) sort = .XpsGlyphSink(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewXpsGlyphSink(res XpsResources) XpsGlyphSink {
@@ -1160,12 +1160,12 @@ struct XpsExport implements cells.Handle<XpsExport> {
                     r.Opts().SetLinkSink(cells.NullList<LinkArea>())
                     graphics = .Some(self.RasterOf(r, it2, master, page, dpi, res))
                     sink.SetInvisible(true)
-                    r.Opts().SetGlyphSink(sink.base.Clone())
+                    r.Opts().SetGlyphSink(sink.Base.Clone())
                     r.Opts().SetLinkSink(links.Clone())
                     const got = self.SvgOf(r, it2, master, page, w, h) else fault { return .Err(fault) }
                     self.SetRasterItems(self.RasterItems() + 1)
                 } else {
-                    r.Opts().SetGlyphSink(sink.base.Clone())
+                    r.Opts().SetGlyphSink(sink.Base.Clone())
                     r.Opts().SetLinkSink(links.Clone())
                     const got = self.SvgOf(r, it2, master, page, w, h) else fault { return .Err(fault) }
                     const svg = strings.Copy(got)

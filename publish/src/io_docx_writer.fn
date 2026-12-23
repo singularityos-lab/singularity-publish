@@ -459,14 +459,14 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
 
     fn TextBox(self, x XmlOut, t TextFrame, pageIndex i32, master bool) void {
         const res = self.Cache().MasterStory(t.Story(), pageIndex) if master else self.Cache().Story(t.Story())
-        const fr = res.FrameResult(t.base.IdValue())
-        const box = t.base.Box()
-        self.AnchorOpen(x, t.base, box, t.base.Name(), t.base.AltText())
+        const fr = res.FrameResult(t.Base.IdValue())
+        const box = t.Base.Box()
+        self.AnchorOpen(x, t.Base, box, t.Base.Name(), t.Base.AltText())
         discard x.Start("a:graphic").A("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main")
         discard x.Start("a:graphicData").A("uri", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape")
         discard x.Start("wps:wsp")
         discard x.Start("wps:cNvSpPr").Ai("txBox", 1).End()
-        self.SpPr(x, t.base, t.base.W(), t.base.H(), "rect")
+        self.SpPr(x, t.Base, t.Base.W(), t.Base.H(), "rect")
         discard x.Start("wps:txbx").Start("w:txbxContent")
         if !fr.IsNull() && !fr.Empty() {
             self.StoryBody(x, self.Pub().Story(t.Story()).CopyRange(fr.First(), fr.Last()), pageIndex)
@@ -495,18 +495,18 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
                 geom = .Some("line")
             }
             Rect: {
-                geom = .Some("roundRect") if s.base.Corner() == CornerKind.Rounded else .Some("rect")
+                geom = .Some("roundRect") if s.Base.Corner() == CornerKind.Rounded else .Some("rect")
             }
             _: {
                 geom = .Some("cust")
             }
         }
-        self.AnchorOpen(x, s.base, s.base.Box(), s.base.Name(), s.base.AltText())
+        self.AnchorOpen(x, s.Base, s.Base.Box(), s.Base.Name(), s.Base.AltText())
         discard x.Start("a:graphic").A("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main")
         discard x.Start("a:graphicData").A("uri", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape")
         discard x.Start("wps:wsp")
         discard x.Start("wps:cNvSpPr").End()
-        self.SpPr(x, s.base, s.base.W(), s.base.H(), cells.OrEmpty(geom))
+        self.SpPr(x, s.Base, s.Base.W(), s.Base.H(), cells.OrEmpty(geom))
         discard x.Start("wps:bodyPr").End()
         discard x.End().End().End()
         self.AnchorClose(x)
@@ -534,9 +534,9 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
         discard x.Start("a:ext").A("cx", format.I64(DocxWriterEmu(r.W))).A("cy", format.I64(DocxWriterEmu(r.H))).End()
         discard x.End()
         const im = it.AsImageFrame()
-        discard x.Start("a:prstGeom").A("prst", "ellipse" if !im.IsNull() && (im.base.ShapeEllipse() || im.ClipShape() == "ellipse") else "rect").Empty("a:avLst").End()
-        if !im.IsNull() && im.base.Stroke().Visible() {
-            discard x.Start("a:ln").A("w", format.I64(DocxWriterEmu(im.base.Stroke().Width()))).Start("a:solidFill").Start("a:srgbClr").A("val", self.Hex(im.base.Stroke().Color())).End().End().End()
+        discard x.Start("a:prstGeom").A("prst", "ellipse" if !im.IsNull() && (im.Base.ShapeEllipse() || im.ClipShape() == "ellipse") else "rect").Empty("a:avLst").End()
+        if !im.IsNull() && im.Base.Stroke().Visible() {
+            discard x.Start("a:ln").A("w", format.I64(DocxWriterEmu(im.Base.Stroke().Width()))).Start("a:solidFill").Start("a:srgbClr").A("val", self.Hex(im.Base.Stroke().Color())).End().End().End()
         }
         discard x.End()
         discard x.End().End().End()
@@ -567,7 +567,7 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
         const layer = self.Pub().Layer(it.Layer())
         if !layer.IsNull() && (!layer.Visible() || !layer.Printable()) return
         const g = it.AsGroupItem()
-        if !g.IsNull() && !g.base.Effects().Any() && !g.base.Shadow().Enabled() && g.base.Rotation() == 0.0 {
+        if !g.IsNull() && !g.Base.Effects().Any() && !g.Base.Shadow().Enabled() && g.Base.Rotation() == 0.0 {
             for c in self.Renderer().Ordered(g.Children()).Items() {
                 self.Item(x, c, master, pageIndex)
             }
@@ -575,7 +575,7 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
         }
         const plain = !it.Effects().Any() && !it.Shadow().Enabled() && !it.BorderArt().Visible() && it.Opacity() > 0.999
         const t = it.AsTextFrame()
-        if !t.IsNull() && plain && (t.base.Fill().Kind() == FillKind.None || t.base.Fill().Kind() == FillKind.Solid) {
+        if !t.IsNull() && plain && (t.Base.Fill().Kind() == FillKind.None || t.Base.Fill().Kind() == FillKind.Solid) {
             self.TextBox(x, t, pageIndex, master)
             return
         }
@@ -591,20 +591,20 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
                     const ih = f64.From(inf.Height()) * pl.Sy()
                     const cl = -pl.Ox() / iw
                     const ct = -pl.Oy() / ih
-                    const cr = (pl.Ox() + iw - im.base.W()) / iw
-                    const cb = (pl.Oy() + ih - im.base.H()) / ih
-                    self.Picture(x, im.base, im.base.Box(), data, ext, "" if im.base.AltDecorative() else im.base.AltText(), numeric.Max(0.0, cl), numeric.Max(0.0, ct), numeric.Max(0.0, cr), numeric.Max(0.0, cb))
+                    const cr = (pl.Ox() + iw - im.Base.W()) / iw
+                    const cb = (pl.Oy() + ih - im.Base.H()) / ih
+                    self.Picture(x, im.Base, im.Base.Box(), data, ext, "" if im.Base.AltDecorative() else im.Base.AltText(), numeric.Max(0.0, cl), numeric.Max(0.0, ct), numeric.Max(0.0, cr), numeric.Max(0.0, cb))
                     return
                 }
             }
         }
         const s = it.AsShapeItem()
-        if !s.IsNull() && plain && !s.base.IsWordArtItem() && (s.base.Fill().Kind() == FillKind.None || s.base.Fill().Kind() == FillKind.Solid || s.base.Fill().Kind() == FillKind.Linear || s.base.Fill().Kind() == FillKind.Radial) {
+        if !s.IsNull() && plain && !s.Base.IsWordArtItem() && (s.Base.Fill().Kind() == FillKind.None || s.Base.Fill().Kind() == FillKind.Solid || s.Base.Fill().Kind() == FillKind.Linear || s.Base.Fill().Kind() == FillKind.Radial) {
             self.ShapeBox(x, s)
             return
         }
         const tb = it.AsTableItem()
-        if !tb.IsNull() && plain && tb.base.Rotation() == 0.0 {
+        if !tb.IsNull() && plain && tb.Base.Rotation() == 0.0 {
             self.TableBox(x, tb, pageIndex)
             return
         }
@@ -619,15 +619,15 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
     }
 
     fn TableBox(self, x XmlOut, tb TableItem, pageIndex i32) void {
-        self.AnchorOpen(x, tb.base, tb.base.Box(), tb.base.Name(), tb.base.AltText())
+        self.AnchorOpen(x, tb.Base, tb.Base.Box(), tb.Base.Name(), tb.Base.AltText())
         discard x.Start("a:graphic").A("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main")
         discard x.Start("a:graphicData").A("uri", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape")
         discard x.Start("wps:wsp")
         discard x.Start("wps:cNvSpPr").Ai("txBox", 1).End()
-        self.SpPr(x, tb.base, tb.base.W(), tb.base.H(), "rect")
+        self.SpPr(x, tb.Base, tb.Base.W(), tb.Base.H(), "rect")
         discard x.Start("wps:txbx").Start("w:txbxContent")
         discard x.Start("w:tbl")
-        discard x.Start("w:tblPr").Start("w:tblW").Ai("w:w", i64.From(DocxWriterTwips(tb.base.W()))).A("w:type", "dxa").End()
+        discard x.Start("w:tblPr").Start("w:tblW").Ai("w:w", i64.From(DocxWriterTwips(tb.Base.W()))).A("w:type", "dxa").End()
         if tb.BorderWidth() > 0.0 && tb.BorderColor() != ColorRefNone() {
             discard x.Start("w:tblBorders")
             for side in cells.TextsOf(["top", "left", "bottom", "right", "insideH", "insideV"]).Items() {

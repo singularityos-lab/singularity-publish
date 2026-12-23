@@ -128,19 +128,19 @@ struct XmlImport implements cells.Handle<XmlImport> {
             }
             if cells.IsText(target, XmlImportImage()) {
                 const href = cells.Or(XmlInAttr(c, "href"), cells.OrEmpty(values.EitherText(XmlInAttr(c, "src"), XmlInAttr(c, "file"))))
-                if !false && href != "" {
+                if href != "" {
                     const path Option<String> = .Some(strings.Copy(href)) if strings.StartsWith(href, "/") || self.BaseDir() == "" else .Some(values.JoinPath([self.BaseDir(), strings.Copy(href)]))
                     const im = NewImageFrame()
-                    im.base.SetIdValue(self.Pub().NextId())
+                    im.Base.SetIdValue(self.Pub().NextId())
                     im.SetLink(cells.OrEmpty(path))
-                    im.base.SetW(200.0)
-                    im.base.SetH(120.0)
+                    im.Base.SetW(200.0)
+                    im.Base.SetH(120.0)
                     im.SetFit(FitMode.Fit)
-                    im.base.SetAltText(cells.Or(XmlInAttr(c, "alt"), ""))
+                    im.Base.SetAltText(cells.Or(XmlInAttr(c, "alt"), ""))
                     if self.Cur().IsNull() || self.Cur().Runs().Size() > 0 {
                         self.NewPara(StyleSheetBasic())
                     }
-                    self.Cur().Runs().Add(NewRunAnchored(im.base, NewAnchorSpec()))
+                    self.Cur().Runs().Add(NewRunAnchored(im.Base, NewAnchorSpec()))
                     self.SetCur(NoParagraph())
                 }
                 c = c.Next()

@@ -1068,7 +1068,7 @@ methods itemSort {
 
     fn asTextFrame(self, node Item) TextFrame {
         match self {
-            TextFrame(held): TextFrame { base = node.Clone() cell = held.Clone() }
+            TextFrame(held): TextFrame { Base = node.Clone() cell = held.Clone() }
             _: NoTextFrame()
         }
     }
@@ -1082,7 +1082,7 @@ methods itemSort {
 
     fn asImageFrame(self, node Item) ImageFrame {
         match self {
-            ImageFrame(held): ImageFrame { base = node.Clone() cell = held.Clone() }
+            ImageFrame(held): ImageFrame { Base = node.Clone() cell = held.Clone() }
             _: NoImageFrame()
         }
     }
@@ -1096,8 +1096,8 @@ methods itemSort {
 
     fn asShapeItem(self, node Item) ShapeItem {
         match self {
-            ShapeItem(held): ShapeItem { base = node.Clone() cell = held.Clone() }
-            WordArtItem(held): ShapeItem { base = node.Clone() cell = held.cell0.Clone() }
+            ShapeItem(held): ShapeItem { Base = node.Clone() cell = held.Clone() }
+            WordArtItem(held): ShapeItem { Base = node.Clone() cell = held.cell0.Clone() }
             _: NoShapeItem()
         }
     }
@@ -1112,7 +1112,7 @@ methods itemSort {
 
     fn asWordArtItem(self, node Item) WordArtItem {
         match self {
-            WordArtItem(held): WordArtItem { base = ShapeItem { base = node.Clone() cell = held.cell0.Clone() } cell = held.cell1.Clone() }
+            WordArtItem(held): WordArtItem { Base = ShapeItem { Base = node.Clone() cell = held.cell0.Clone() } cell = held.cell1.Clone() }
             _: NoWordArtItem()
         }
     }
@@ -1126,7 +1126,7 @@ methods itemSort {
 
     fn asTableItem(self, node Item) TableItem {
         match self {
-            TableItem(held): TableItem { base = node.Clone() cell = held.Clone() }
+            TableItem(held): TableItem { Base = node.Clone() cell = held.Clone() }
             _: NoTableItem()
         }
     }
@@ -1140,7 +1140,7 @@ methods itemSort {
 
     fn asGroupItem(self, node Item) GroupItem {
         match self {
-            GroupItem(held): GroupItem { base = node.Clone() cell = held.Clone() }
+            GroupItem(held): GroupItem { Base = node.Clone() cell = held.Clone() }
             _: NoGroupItem()
         }
     }
@@ -1602,10 +1602,10 @@ struct textFrameData {
 }
 
 struct TextFrame implements cells.Handle<TextFrame> {
-    base Item
+    Base Item
     cell cells.Cell<textFrameData>
 
-    fn Clone(self) TextFrame { TextFrame { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) TextFrame { TextFrame { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other TextFrame) bool { self.cell.Same(other.cell) }
 
@@ -1683,7 +1683,7 @@ struct TextFrame implements cells.Handle<TextFrame> {
 
     fn Duplicate(self) Item {
         const t = NewTextFrame()
-        self.base.CopyBase(t.base)
+        self.Base.CopyBase(t.Base)
         t.SetStory(self.Story())
         t.SetColumns(self.Columns())
         t.SetGutter(self.Gutter())
@@ -1700,11 +1700,11 @@ struct TextFrame implements cells.Handle<TextFrame> {
         t.SetGridStart(self.GridStart())
         t.SetGridStep(self.GridStep())
         t.SetGridColor(self.GridColor())
-        return t.base.Clone()
+        return t.Base.Clone()
     }
 }
 
-fn NoTextFrame() TextFrame { TextFrame { base = NoItem() cell = cells.NullCell<textFrameData>() } }
+fn NoTextFrame() TextFrame { TextFrame { Base = NoItem() cell = cells.NullCell<textFrameData>() } }
 
 fn textFrameFields() textFrameData {
 
@@ -1730,7 +1730,7 @@ fn textFrameFields() textFrameData {
 
 fn freshTextFrame() TextFrame {
     const cell0 = cells.NewCell(textFrameFields())
-    TextFrame { base = Item { cell = cells.NewCell(itemFields()) sort = .TextFrame(cell0.Clone()) } cell = cell0 }
+    TextFrame { Base = Item { cell = cells.NewCell(itemFields()) sort = .TextFrame(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewTextFrame() TextFrame {
@@ -1763,10 +1763,10 @@ struct imageFrameData {
 }
 
 struct ImageFrame implements cells.Handle<ImageFrame> {
-    base Item
+    Base Item
     cell cells.Cell<imageFrameData>
 
-    fn Clone(self) ImageFrame { ImageFrame { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) ImageFrame { ImageFrame { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other ImageFrame) bool { self.cell.Same(other.cell) }
 
@@ -1872,7 +1872,7 @@ struct ImageFrame implements cells.Handle<ImageFrame> {
 
     fn Duplicate(self) Item {
         const t = NewImageFrame()
-        self.base.CopyBase(t.base)
+        self.Base.CopyBase(t.Base)
         t.SetLink(self.Link())
         t.SetMedia(self.Media())
         t.SetFit(self.Fit())
@@ -1894,11 +1894,11 @@ struct ImageFrame implements cells.Handle<ImageFrame> {
         t.SetContourSource(self.ContourSource())
         t.SetClipPath(self.ClipPath())
         t.SetPdfPage(self.PdfPage())
-        return t.base.Clone()
+        return t.Base.Clone()
     }
 }
 
-fn NoImageFrame() ImageFrame { ImageFrame { base = NoItem() cell = cells.NullCell<imageFrameData>() } }
+fn NoImageFrame() ImageFrame { ImageFrame { Base = NoItem() cell = cells.NullCell<imageFrameData>() } }
 
 fn imageFrameFields() imageFrameData {
 
@@ -1929,7 +1929,7 @@ fn imageFrameFields() imageFrameData {
 
 fn freshImageFrame() ImageFrame {
     const cell0 = cells.NewCell(imageFrameFields())
-    ImageFrame { base = Item { cell = cells.NewCell(itemFields()) sort = .ImageFrame(cell0.Clone()) } cell = cell0 }
+    ImageFrame { Base = Item { cell = cells.NewCell(itemFields()) sort = .ImageFrame(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewImageFrame() ImageFrame {
@@ -1949,10 +1949,10 @@ struct shapeItemData {
 }
 
 struct ShapeItem implements cells.Handle<ShapeItem> {
-    base Item
+    Base Item
     cell cells.Cell<shapeItemData>
 
-    fn Clone(self) ShapeItem { ShapeItem { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) ShapeItem { ShapeItem { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other ShapeItem) bool { self.cell.Same(other.cell) }
 
@@ -1997,7 +1997,7 @@ struct ShapeItem implements cells.Handle<ShapeItem> {
     }
 
     fn CopyShape(self, t ShapeItem) void {
-        self.base.CopyBase(t.base)
+        self.Base.CopyBase(t.Base)
         t.SetSides(self.Sides())
         t.SetStarInset(self.StarInset())
         t.SetLineReverse(self.LineReverse())
@@ -2010,13 +2010,13 @@ struct ShapeItem implements cells.Handle<ShapeItem> {
     }
 
     fn Duplicate(self) Item {
-        if self.base.IsWordArtItem() return self.base.AsWordArtItem().Duplicate()
+        if self.Base.IsWordArtItem() return self.Base.AsWordArtItem().Duplicate()
         self.ownDuplicate()
     }
 
     fn ownDuplicate(self) Item {
         const t = NewShapeItem(self.Shape())
-        self.base.CopyBase(t.base)
+        self.Base.CopyBase(t.Base)
         t.SetSides(self.Sides())
         t.SetStarInset(self.StarInset())
         t.SetLineReverse(self.LineReverse())
@@ -2026,11 +2026,11 @@ struct ShapeItem implements cells.Handle<ShapeItem> {
         for p in self.Points().Items() {
             t.Points().Add(p)
         }
-        return t.base.Clone()
+        return t.Base.Clone()
     }
 
     fn LocalPoints(self) cells.List<Point> {
-        if self.Shape() == ShapeKind.Path && self.PathD() != "" return SvgPathFlatten(self.PathD(), self.base.W(), self.base.H())
+        if self.Shape() == ShapeKind.Path && self.PathD() != "" return SvgPathFlatten(self.PathD(), self.Base.W(), self.Base.H())
         const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
         const subject = self.Shape()
         match subject {
@@ -2038,7 +2038,7 @@ struct ShapeItem implements cells.Handle<ShapeItem> {
                 const n = numeric.MaxInt(3, self.Sides())
                 for i in range(0, n, 1) {
                     const t = -numeric.Pi() / 2.0 + 2.0 * numeric.Pi() * f64.From(i) / f64.From(n)
-                    pts.Add(NewPoint(self.base.W() / 2.0 + self.base.W() / 2.0 * numeric.Cos(t), self.base.H() / 2.0 + self.base.H() / 2.0 * numeric.Sin(t)))
+                    pts.Add(NewPoint(self.Base.W() / 2.0 + self.Base.W() / 2.0 * numeric.Cos(t), self.Base.H() / 2.0 + self.Base.H() / 2.0 * numeric.Sin(t)))
                 }
             }
             Star: {
@@ -2046,44 +2046,44 @@ struct ShapeItem implements cells.Handle<ShapeItem> {
                 for i in range(0, n * 2, 1) {
                     const t = -numeric.Pi() / 2.0 + numeric.Pi() * f64.From(i) / f64.From(n)
                     const f = 1.0 if i % 2 == 0 else numeric.Clamp(self.StarInset(), 0.05, 1.0)
-                    pts.Add(NewPoint(self.base.W() / 2.0 + self.base.W() / 2.0 * f * numeric.Cos(t), self.base.H() / 2.0 + self.base.H() / 2.0 * f * numeric.Sin(t)))
+                    pts.Add(NewPoint(self.Base.W() / 2.0 + self.Base.W() / 2.0 * f * numeric.Cos(t), self.Base.H() / 2.0 + self.Base.H() / 2.0 * f * numeric.Sin(t)))
                 }
             }
             Line: {
                 if self.LineReverse() {
-                    pts.Add(NewPoint(0.0, self.base.H()))
-                    pts.Add(NewPoint(self.base.W(), 0.0))
+                    pts.Add(NewPoint(0.0, self.Base.H()))
+                    pts.Add(NewPoint(self.Base.W(), 0.0))
                 } else {
                     pts.Add(NewPoint(0.0, 0.0))
-                    pts.Add(NewPoint(self.base.W(), self.base.H()))
+                    pts.Add(NewPoint(self.Base.W(), self.Base.H()))
                 }
             }
             Path: {
                 for p in self.Points().Items() {
-                    pts.Add(NewPoint(p.X * self.base.W(), p.Y * self.base.H()))
+                    pts.Add(NewPoint(p.X * self.Base.W(), p.Y * self.Base.H()))
                 }
             }
             _: {
                 pts.Add(NewPoint(0.0, 0.0))
-                pts.Add(NewPoint(self.base.W(), 0.0))
-                pts.Add(NewPoint(self.base.W(), self.base.H()))
-                pts.Add(NewPoint(0.0, self.base.H()))
+                pts.Add(NewPoint(self.Base.W(), 0.0))
+                pts.Add(NewPoint(self.Base.W(), self.Base.H()))
+                pts.Add(NewPoint(0.0, self.Base.H()))
             }
         }
         return pts
     }
 
     fn Outline(self) cells.List<Point> {
-        if self.Shape() == ShapeKind.Ellipse || self.Shape() == ShapeKind.Rect return self.base.ownOutline()
+        if self.Shape() == ShapeKind.Ellipse || self.Shape() == ShapeKind.Rect return self.Base.ownOutline()
         const pts = cells.NewList<Point>(fn(value Point) Point { value }, fn(left Point, right Point) bool { false })
         for p in self.LocalPoints().Items() {
-            pts.Add(self.base.ToPage(p.X, p.Y))
+            pts.Add(self.Base.ToPage(p.X, p.Y))
         }
         return pts
     }
 }
 
-fn NoShapeItem() ShapeItem { ShapeItem { base = NoItem() cell = cells.NullCell<shapeItemData>() } }
+fn NoShapeItem() ShapeItem { ShapeItem { Base = NoItem() cell = cells.NullCell<shapeItemData>() } }
 
 fn shapeItemFields() shapeItemData {
 
@@ -2101,13 +2101,13 @@ fn shapeItemFields() shapeItemData {
 
 fn freshShapeItem() ShapeItem {
     const cell0 = cells.NewCell(shapeItemFields())
-    ShapeItem { base = Item { cell = cells.NewCell(itemFields()) sort = .ShapeItem(cell0.Clone()) } cell = cell0 }
+    ShapeItem { Base = Item { cell = cells.NewCell(itemFields()) sort = .ShapeItem(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewShapeItem(shape ShapeKind) ShapeItem {
     const made = freshShapeItem()
     made.SetShape(shape)
-    made.base.SetShapeEllipse(shape == ShapeKind.Ellipse)
+    made.Base.SetShapeEllipse(shape == ShapeKind.Ellipse)
     made
 }
 
@@ -2122,10 +2122,10 @@ struct wordArtItemData {
 }
 
 struct WordArtItem implements cells.Handle<WordArtItem> {
-    base ShapeItem
+    Base ShapeItem
     cell cells.Cell<wordArtItemData>
 
-    fn Clone(self) WordArtItem { WordArtItem { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) WordArtItem { WordArtItem { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other WordArtItem) bool { self.cell.Same(other.cell) }
 
@@ -2163,7 +2163,7 @@ struct WordArtItem implements cells.Handle<WordArtItem> {
 
     fn Duplicate(self) Item {
         const t = NewWordArtItem()
-        self.base.CopyShape(t.base)
+        self.Base.CopyShape(t.Base)
         t.SetText(self.Text())
         t.SetFont(self.Font())
         t.SetBold(self.Bold())
@@ -2171,11 +2171,11 @@ struct WordArtItem implements cells.Handle<WordArtItem> {
         t.SetWarp(self.Warp())
         t.SetWarpAmount(self.WarpAmount())
         t.SetEvenHeight(self.EvenHeight())
-        return t.base.base.Clone()
+        return t.Base.Base.Clone()
     }
 }
 
-fn NoWordArtItem() WordArtItem { WordArtItem { base = NoShapeItem() cell = cells.NullCell<wordArtItemData>() } }
+fn NoWordArtItem() WordArtItem { WordArtItem { Base = NoShapeItem() cell = cells.NullCell<wordArtItemData>() } }
 
 fn wordArtItemFields() wordArtItemData {
 
@@ -2193,14 +2193,14 @@ fn wordArtItemFields() wordArtItemData {
 fn freshWordArtItem() WordArtItem {
     const cell0 = cells.NewCell(shapeItemFields())
     const cell1 = cells.NewCell(wordArtItemFields())
-    WordArtItem { base = ShapeItem { base = Item { cell = cells.NewCell(itemFields()) sort = .WordArtItem(wordArtItemCells { cell0 = cell0.Clone() cell1 = cell1.Clone() }) } cell = cell0 } cell = cell1 }
+    WordArtItem { Base = ShapeItem { Base = Item { cell = cells.NewCell(itemFields()) sort = .WordArtItem(wordArtItemCells { cell0 = cell0.Clone() cell1 = cell1.Clone() }) } cell = cell0 } cell = cell1 }
 }
 
 fn NewWordArtItem() WordArtItem {
     const made = freshWordArtItem()
     const shape = ShapeKind.Wordart
-    made.base.SetShape(shape)
-    made.base.base.SetShapeEllipse(shape == ShapeKind.Ellipse)
+    made.Base.SetShape(shape)
+    made.Base.Base.SetShapeEllipse(shape == ShapeKind.Ellipse)
     made
 }
 
@@ -2321,10 +2321,10 @@ struct tableItemData {
 }
 
 struct TableItem implements cells.Handle<TableItem> {
-    base Item
+    Base Item
     cell cells.Cell<tableItemData>
 
-    fn Clone(self) TableItem { TableItem { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) TableItem { TableItem { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other TableItem) bool { self.cell.Same(other.cell) }
 
@@ -2429,12 +2429,12 @@ struct TableItem implements cells.Handle<TableItem> {
         self.RowH().Clear()
         var c = 0
         while c < self.Cols() {
-            self.ColW().Add(self.base.W() / f64.From(self.Cols()))
+            self.ColW().Add(self.Base.W() / f64.From(self.Cols()))
             c += 1
         }
         var r2 = 0
         while r2 < self.Rows() {
-            self.RowH().Add(self.base.H() / f64.From(self.Rows()))
+            self.RowH().Add(self.Base.H() / f64.From(self.Rows()))
             r2 += 1
         }
     }
@@ -2445,7 +2445,7 @@ struct TableItem implements cells.Handle<TableItem> {
 
     fn Duplicate(self) Item {
         const t = NewTableItem(self.Rows(), self.Cols())
-        self.base.CopyBase(t.base)
+        self.Base.CopyBase(t.Base)
         for v in self.ColW().Items() {
             t.ColW().Add(v)
         }
@@ -2472,7 +2472,7 @@ struct TableItem implements cells.Handle<TableItem> {
         t.SetLinkPath(self.LinkPath())
         t.SetLinkSheet(self.LinkSheet())
         t.SetLinkStamp(self.LinkStamp())
-        return t.base.Clone()
+        return t.Base.Clone()
     }
 
     fn ColX(self, c i32) f64 {
@@ -2504,9 +2504,9 @@ struct TableItem implements cells.Handle<TableItem> {
         for v2 in self.RowH().Items() {
             th += v2
         }
-        self.base.SetW(tw)
+        self.Base.SetW(tw)
         if !self.Flows() {
-            self.base.SetH(th)
+            self.Base.SetH(th)
         }
     }
 
@@ -2521,8 +2521,8 @@ struct TableItem implements cells.Handle<TableItem> {
                     self.ColW().Set(i, self.ColW().At(i) * nw / sw)
                 }
             }
-            self.base.SetW(nw)
-            self.base.SetH(nh)
+            self.Base.SetW(nw)
+            self.Base.SetH(nh)
             return
         }
         var tw = 0.0
@@ -2543,8 +2543,8 @@ struct TableItem implements cells.Handle<TableItem> {
                 self.RowH().Set(i, self.RowH().At(i) * nh / th)
             }
         }
-        self.base.SetW(nw)
-        self.base.SetH(nh)
+        self.Base.SetW(nw)
+        self.Base.SetH(nh)
     }
 
     fn InsertRow(self, pubValue Publication, at i32) void {
@@ -2636,7 +2636,7 @@ struct TableItem implements cells.Handle<TableItem> {
     }
 
     fn Colors(self) cells.List<String> {
-        const l = self.base.ownColors()
+        const l = self.Base.ownColors()
         l.Add(self.BorderColor())
         if self.HeaderFill() != ColorRefNone() {
             l.Add(self.HeaderFill())
@@ -2655,7 +2655,7 @@ struct TableItem implements cells.Handle<TableItem> {
     }
 }
 
-fn NoTableItem() TableItem { TableItem { base = NoItem() cell = cells.NullCell<tableItemData>() } }
+fn NoTableItem() TableItem { TableItem { Base = NoItem() cell = cells.NullCell<tableItemData>() } }
 
 fn tableItemFields() tableItemData {
 
@@ -2683,7 +2683,7 @@ fn tableItemFields() tableItemData {
 
 fn freshTableItem() TableItem {
     const cell0 = cells.NewCell(tableItemFields())
-    TableItem { base = Item { cell = cells.NewCell(itemFields()) sort = .TableItem(cell0.Clone()) } cell = cell0 }
+    TableItem { Base = Item { cell = cells.NewCell(itemFields()) sort = .TableItem(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewTableItem(rows i32, cols i32) TableItem {
@@ -2698,10 +2698,10 @@ struct groupItemData {
 }
 
 struct GroupItem implements cells.Handle<GroupItem> {
-    base Item
+    Base Item
     cell cells.Cell<groupItemData>
 
-    fn Clone(self) GroupItem { GroupItem { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) GroupItem { GroupItem { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other GroupItem) bool { self.cell.Same(other.cell) }
 
@@ -2719,11 +2719,11 @@ struct GroupItem implements cells.Handle<GroupItem> {
 
     fn Duplicate(self) Item {
         const g = NewGroupItem()
-        self.base.CopyBase(g.base)
+        self.Base.CopyBase(g.Base)
         for c in self.Children().Items() {
             g.Children().Add(c.Duplicate())
         }
-        return g.base.Clone()
+        return g.Base.Clone()
     }
 
     fn FitChildren(self) void {
@@ -2732,15 +2732,15 @@ struct GroupItem implements cells.Handle<GroupItem> {
         for c in self.Children().Items() {
             r = r.Union(c.Bounds())
         }
-        self.base.SetX(r.X)
-        self.base.SetY(r.Y)
-        self.base.SetW(r.W)
-        self.base.SetH(r.H)
+        self.Base.SetX(r.X)
+        self.Base.SetY(r.Y)
+        self.Base.SetW(r.W)
+        self.Base.SetH(r.H)
     }
 
     fn MoveBy(self, dx f64, dy f64) void {
-        self.base.SetX(self.base.X() + dx)
-        self.base.SetY(self.base.Y() + dy)
+        self.Base.SetX(self.Base.X() + dx)
+        self.Base.SetY(self.Base.Y() + dy)
         for c in self.Children().Items() {
             const g = c.AsGroupItem()
             if !g.IsNull() {
@@ -2774,7 +2774,7 @@ struct GroupItem implements cells.Handle<GroupItem> {
     }
 
     fn Colors(self) cells.List<String> {
-        const l = self.base.ownColors()
+        const l = self.Base.ownColors()
         for c in self.Children().Items() {
             l.AddAll(c.Colors())
         }
@@ -2782,7 +2782,7 @@ struct GroupItem implements cells.Handle<GroupItem> {
     }
 }
 
-fn NoGroupItem() GroupItem { GroupItem { base = NoItem() cell = cells.NullCell<groupItemData>() } }
+fn NoGroupItem() GroupItem { GroupItem { Base = NoItem() cell = cells.NullCell<groupItemData>() } }
 
 fn groupItemFields() groupItemData {
 
@@ -2793,7 +2793,7 @@ fn groupItemFields() groupItemData {
 
 fn freshGroupItem() GroupItem {
     const cell0 = cells.NewCell(groupItemFields())
-    GroupItem { base = Item { cell = cells.NewCell(itemFields()) sort = .GroupItem(cell0.Clone()) } cell = cell0 }
+    GroupItem { Base = Item { cell = cells.NewCell(itemFields()) sort = .GroupItem(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewGroupItem() GroupItem {

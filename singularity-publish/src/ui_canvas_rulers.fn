@@ -32,7 +32,7 @@ struct CanvasRulers implements cells.Handle<CanvasRulers> {
     }
 
     fn Draw(self, cr sit.Canvas, w i32, h i32) void {
-        const fg = self.Canvas().base.GetColor()
+        const fg = self.Canvas().Base.GetColor()
         const top = f64.From(h - CanvasRulersSize())
         const dark = fg.Red * 0.3 + fg.Green * 0.59 + fg.Blue * 0.11 > 0.5
         const bg = 0.17 if dark else 0.95
@@ -65,7 +65,7 @@ struct CanvasRulers implements cells.Handle<CanvasRulers> {
         var ox = 0.0
         var oy = 0.0
         self.Canvas().ToWidget(sl.X(), sl.Y(), &ox, &oy)
-        const layout = typeset.NewParagraph(unported("ui_canvas_rulers:55", "call Sit.Widget.get_pango_context on Sit.Widget"))
+        const layout = typeset.NewParagraph(self.Canvas().Base.GetDirection().Value() == sit.TextDirection.Rtl.Value())
         const fd = drawing.NewFontSpec()
         fd.SetFamily("Inter")
         fd.SetAbsoluteSize(f64.From(9 * 1024))
@@ -157,7 +157,7 @@ fn freshCanvasRulers() CanvasRulers {
 fn NewCanvasRulers(canvas PageCanvas) CanvasRulers {
     const made = freshCanvasRulers()
     made.SetCanvas(canvas.Clone())
-    canvas.base.AddCssClass("sx-rulers")
+    canvas.Base.AddCssClass("sx-rulers")
     made
 }
 

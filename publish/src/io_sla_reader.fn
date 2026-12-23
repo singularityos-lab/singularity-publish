@@ -1190,9 +1190,9 @@ struct SlaReader implements cells.Handle<SlaReader> {
         const ptype = SlaReaderInum(n, "PTYPE", 6)
         if ptype == 4 {
             const t = NewTextFrame()
-            self.SetGeometry(t.base, n, ox, oy)
-            self.ReadCommon(t.base, n)
-            t.base.SetFill(NewFillSolid(self.ColorSpec(.Some(cells.Or(XmlInAttr(n, "PCOLOR"), "None")), SlaReaderNum(n, "SHADE", 100.0))))
+            self.SetGeometry(t.Base, n, ox, oy)
+            self.ReadCommon(t.Base, n)
+            t.Base.SetFill(NewFillSolid(self.ColorSpec(.Some(cells.Or(XmlInAttr(n, "PCOLOR"), "None")), SlaReaderNum(n, "SHADE", 100.0))))
             t.SetColumns(numeric.MaxInt(1, SlaReaderInum(n, "COLUMNS", 1)))
             t.SetGutter(SlaReaderNum(n, "COLGAP", 0.0))
             t.SetInsetLeft(SlaReaderNum(n, "EXTRA", 0.0))
@@ -1218,39 +1218,39 @@ struct SlaReader implements cells.Handle<SlaReader> {
                 }
             }
             self.Links().Add(link.Clone())
-            return t.base.Clone()
+            return t.Base.Clone()
         }
         if ptype == 2 {
             const im = NewImageFrame()
-            self.SetGeometry(im.base, n, ox, oy)
-            self.ReadCommon(im.base, n)
+            self.SetGeometry(im.Base, n, ox, oy)
+            self.ReadCommon(im.Base, n)
             self.ReadImage(im, n)
-            return im.base.Clone()
+            return im.Base.Clone()
         }
         if ptype == 5 {
             const line = NewShapeItem(ShapeKind.Line)
-            self.ReadCommon(line.base, n)
-            line.base.SetFill(NewFill())
+            self.ReadCommon(line.Base, n)
+            line.Base.SetFill(NewFill())
             const xp = SlaReaderNum(n, "XPOS", 0.0) - ox
             const yp = SlaReaderNum(n, "YPOS", 0.0) - oy
             const len = SlaReaderNum(n, "WIDTH", 1.0)
             const a = SlaReaderNum(n, "ROT", 0.0) * numeric.Pi() / 180.0
             const x2 = xp + numeric.Cos(a) * len
             const y2 = yp + numeric.Sin(a) * len
-            line.base.SetX(numeric.Min(xp, x2))
-            line.base.SetY(numeric.Min(yp, y2))
-            line.base.SetW(numeric.Abs(x2 - xp))
-            line.base.SetH(numeric.Abs(y2 - yp))
+            line.Base.SetX(numeric.Min(xp, x2))
+            line.Base.SetY(numeric.Min(yp, y2))
+            line.Base.SetW(numeric.Abs(x2 - xp))
+            line.Base.SetH(numeric.Abs(y2 - yp))
             line.SetLineReverse((x2 - xp) * (y2 - yp) < 0.0)
-            line.base.SetFlipH(false)
-            line.base.SetFlipV(false)
-            return line.base.Clone()
+            line.Base.SetFlipH(false)
+            line.Base.SetFlipV(false)
+            return line.Base.Clone()
         }
         if ptype == 12 {
             const g = NewGroupItem()
-            self.ReadCommon(g.base, n)
-            g.base.SetFill(NewFill())
-            g.base.SetStroke(NewStroke())
+            self.ReadCommon(g.Base, n)
+            g.Base.SetFill(NewFill())
+            g.Base.SetStroke(NewStroke())
             const gx = SlaReaderNum(n, "XPOS", 0.0) - ox
             const gy = SlaReaderNum(n, "YPOS", 0.0) - oy
             if numeric.Abs(SlaReaderNum(n, "ROT", 0.0)) > 0.001 {
@@ -1269,7 +1269,7 @@ struct SlaReader implements cells.Handle<SlaReader> {
                 return NoItem()
             }
             g.FitChildren()
-            return g.base.Clone()
+            return g.Base.Clone()
         }
         if ptype == 16 return self.ReadTable(n, ox, oy)
         if ptype == 6 || ptype == 7 || ptype == 13 || ptype == 14 || ptype == 15 {
@@ -1284,30 +1284,30 @@ struct SlaReader implements cells.Handle<SlaReader> {
                     s = NewShapeItem(ShapeKind.Path)
                 }
             }
-            self.SetGeometry(s.base, n, ox, oy)
-            self.ReadCommon(s.base, n)
+            self.SetGeometry(s.Base, n, ox, oy)
+            self.ReadCommon(s.Base, n)
             if s.Shape() == ShapeKind.Path {
-                s.base.SetShapeEllipse(false)
+                s.Base.SetShapeEllipse(false)
                 s.SetClosed(ptype != 7 && ptype != 15)
                 const pts = self.ParsePath(cells.Or(XmlInAttr(n, "path"), ""))
                 if pts.Size() < 2 {
                     s.SetShape(ShapeKind.Rect)
                 } else {
                     for p in pts.Items() {
-                        s.Points().Add(NewPoint(p.X / s.base.W() if s.base.W() > 0.0 else 0.0, p.Y / s.base.H() if s.base.H() > 0.0 else 0.0))
+                        s.Points().Add(NewPoint(p.X / s.Base.W() if s.Base.W() > 0.0 else 0.0, p.Y / s.Base.H() if s.Base.H() > 0.0 else 0.0))
                     }
                 }
                 if !s.Closed() {
-                    s.base.SetFill(NewFill())
+                    s.Base.SetFill(NewFill())
                 }
             }
-            return s.base.Clone()
+            return s.Base.Clone()
         }
         if ptype == 8 {
             self.Warn(i18n.TrIn("singularity-publish", "Text on a path is imported as a plain text frame."))
             const tp = NewTextFrame()
-            self.SetGeometry(tp.base, n, ox, oy)
-            self.ReadCommon(tp.base, n)
+            self.SetGeometry(tp.Base, n, ox, oy)
+            self.ReadCommon(tp.Base, n)
             const pl = NewSlaReaderFrameLink()
             pl.SetFrame(tp.Clone())
             pl.SetItemId(SlaReaderInum(n, "ItemID", -1))
@@ -1317,7 +1317,7 @@ struct SlaReader implements cells.Handle<SlaReader> {
             const pst = XmlInChild(n, "StoryText")
             pl.SetStory(self.ReadStory(pst) if !pst.IsNull() else NoStory())
             self.Links().Add(pl.Clone())
-            return tp.base.Clone()
+            return tp.Base.Clone()
         }
         if ptype == 9 {
             self.Warn(i18n.TrIn("singularity-publish", "Scribus render frames are not supported."))
@@ -1412,8 +1412,8 @@ struct SlaReader implements cells.Handle<SlaReader> {
         const rows = numeric.MaxInt(1, SlaReaderInum(n, "Rows", rh.Size()))
         const cols = numeric.MaxInt(1, SlaReaderInum(n, "Columns", cw.Size()))
         const tb = NewTableItem(rows, cols)
-        self.SetGeometry(tb.base, n, ox, oy)
-        self.ReadCommon(tb.base, n)
+        self.SetGeometry(tb.Base, n, ox, oy)
+        self.ReadCommon(tb.Base, n)
         tb.Cells().Clear()
         for r in range(0, rows, 1) {
             const row = cells.Handles<Cell>()
@@ -1423,10 +1423,10 @@ struct SlaReader implements cells.Handle<SlaReader> {
             tb.Cells().Add(row.Clone())
         }
         for r in range(0, rows, 1) {
-            tb.RowH().Add(rh.At(r) if r < rh.Size() else tb.base.H() / f64.From(rows))
+            tb.RowH().Add(rh.At(r) if r < rh.Size() else tb.Base.H() / f64.From(rows))
         }
         for c in range(0, cols, 1) {
-            tb.ColW().Add(cw.At(c) if c < cw.Size() else tb.base.W() / f64.From(cols))
+            tb.ColW().Add(cw.At(c) if c < cw.Size() else tb.Base.W() / f64.From(cols))
         }
         tb.SetHeaderRows(0)
         tb.SetBorderColor(ColorRefBlack())
@@ -1435,7 +1435,7 @@ struct SlaReader implements cells.Handle<SlaReader> {
         if !data.IsNull() {
             const fc = XmlInAttr(data, "FillColor")
             if !fc.IsNone() && !cells.IsText(fc, "None") {
-                tb.base.SetFill(NewFillSolid(self.ColorSpec(fc, 100.0)))
+                tb.Base.SetFill(NewFillSolid(self.ColorSpec(fc, 100.0)))
             }
             for cn in XmlInElements(data, .Some("Cell")).Items() {
                 const r = SlaReaderInum(cn, "Row", 0)
@@ -1478,7 +1478,7 @@ struct SlaReader implements cells.Handle<SlaReader> {
                 }
             }
         }
-        return tb.base.Clone()
+        return tb.Base.Clone()
     }
 
     fn ResolveThreads(self) void {
@@ -1521,7 +1521,7 @@ struct SlaReader implements cells.Handle<SlaReader> {
                 if !holds break
                 discard done.Add(cur.Clone())
                 cur.Frame().SetStory(story.IdValue())
-                story.Frames().Add(cur.Frame().base.IdValue())
+                story.Frames().Add(cur.Frame().Base.IdValue())
                 if !cur.Same(l3) && !cur.Story().IsNull() && !cur.Story().IsEmpty() {
                     self.Warn(i18n.TrIn("singularity-publish", "Text found in a linked frame after the first one was appended to its story."))
                     var end = story.EndPos()
@@ -1540,7 +1540,7 @@ struct SlaReader implements cells.Handle<SlaReader> {
             const story = found.Clone() if !found.IsNull() else NewStory(self.Pub().NextId())
             self.Pub().Stories().Set(story.IdValue(), story.Clone())
             l4.Frame().SetStory(story.IdValue())
-            story.Frames().Add(l4.Frame().base.IdValue())
+            story.Frames().Add(l4.Frame().Base.IdValue())
         }
     }
 }

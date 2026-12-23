@@ -1,0 +1,89 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.pdf
+import sinty.platform
+import sinty.streams
+import sinty.values
+import std.text as strings
+
+@threadlocal
+var failedKept bool = false
+
+/// Notes that the running test found something wrong and lets it go on.
+fn testFailed() void { failedKept.Edit(fn(&value bool) void { value = true }) }
+
+/// Starts a test in the C locale, as every test program does.
+fn beginTest() void {
+    discard platform.SetEnvironment("LC_ALL", "C.UTF-8", true)
+    failedKept.Edit(fn(&value bool) void { value = false })
+}
+
+fn testPassed() bool { !failedKept.With(fn(value bool) bool { value }) }
+
+struct toolRun {
+    Output String
+    Errors String
+    Status i32
+}
+
+/// Tells whether a program is on the search path.
+fn hasTool(name String) bool {
+    for folder in cells.Split(cells.Or(values.EnvironmentText("PATH"), "/usr/bin:/bin"), ":", 0).Items() {
+        if values.FileExists(values.JoinPath([strings.Copy(folder), strings.Copy(name)])) return true
+    }
+    false
+}
+
+/// Runs a program to its end; status -1 when it does not start.
+fn runTool(argv cells.List<String>) toolRun {
+    const failed = toolRun { Output = "" Errors = "" Status = -1 }
+    const program = streams.NewSubprocess(argv, streams.StdoutPipe() + streams.StderrPipe()) else { return failed }
+    const read = program.Communicate(values.NoOctets(), streams.NoCancellable()) else { return failed }
+    toolRun { Output = read.Output.Text() Errors = read.Errors.Text() Status = program.ExitStatus() }
+}
+
+/// A picture of one color, given as red, green, blue and alpha.
+fn filledPicture(width i32, height i32, color u32) drawing.Picture {
+    const made = drawing.NewPicture(width, height)
+    const packed = (color >> 8) | ((color & 255) << 24)
+    for y in range(0, height) {
+        for x in range(0, width) { made.Set(x, y, packed) }
+    }
+    made
+}
+
+/// The rows of a picture as red, green, blue and alpha.
+fn pictureRows(picture drawing.Picture) values.Octets {
+    const rows = values.NewOctets(picture.Width() * picture.Height() * 4)
+    var at = 0
+    for y in range(0, picture.Height()) {
+        for x in range(0, picture.Width()) {
+            const color = picture.At(x, y)
+            rows.Set(at, values.ByteOfU32(color >> 16))
+            rows.Set(at + 1, values.ByteOfU32(color >> 8))
+            rows.Set(at + 2, values.ByteOfU32(color))
+            rows.Set(at + 3, values.ByteOfU32(color >> 24))
+            at += 4
+        }
+    }
+    rows
+}
+
+/// A picture in the file format named the way gdk-pixbuf does.
+fn pictureFile(picture drawing.Picture, format String) values.Octets { picture.Png() if format == "png" else picture.Jpeg(75) }
+
+fn openPdf(path String) pdf.Document {
+    const opened = pdf.OpenFile(path, "") else error { panic(error.Message) }
+    opened
+}
+
+fn isField(field pdf.FieldInfo, kind pdf.FieldType) bool { field.Kind == kind }
+
+fn pdfNumbers(list [f64]) numeric.Numbers {
+    var made = numeric.NewNumbers()
+    for value in list { made.Add(value) }
+    made
+}

@@ -1,0 +1,1732 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+struct pubTNodeData {
+    name String
+    typeValue i32
+    data values.Octets
+    children cells.List<pubTNode>
+    start u32
+    id i32
+}
+
+struct pubTNode implements cells.Handle<pubTNode> {
+    cell cells.Cell<pubTNodeData>
+
+    fn Clone(self) pubTNode { pubTNode { cell = self.cell.Clone() } }
+
+    fn Same(self, other pubTNode) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data pubTNodeData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data pubTNodeData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Type(self) i32 { cells.Read(self.cell, fn(data pubTNodeData) i32 { data.typeValue }) }
+
+    fn SetType(self, value i32) void { self.cell.Edit(fn(&data pubTNodeData) void capture(value) { data.typeValue = value }) }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data pubTNodeData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data pubTNodeData) void capture(value) { data.data = value.Clone() }) }
+
+    fn Children(self) cells.List<pubTNode> { cells.Read(self.cell, fn(data pubTNodeData) cells.List<pubTNode> { data.children.Clone() }) }
+
+    fn SetChildren(self, value cells.List<pubTNode>) void { self.cell.Edit(fn(&data pubTNodeData) void capture(value) { data.children = value.Clone() }) }
+
+    fn Start(self) u32 { cells.Read(self.cell, fn(data pubTNodeData) u32 { data.start }) }
+
+    fn SetStart(self, value u32) void { self.cell.Edit(fn(&data pubTNodeData) void capture(value) { data.start = value }) }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data pubTNodeData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data pubTNodeData) void capture(value) { data.id = value }) }
+}
+
+fn pubNoTNode() pubTNode { pubTNode { cell = cells.NullCell<pubTNodeData>() } }
+
+fn pubTNodeFields() pubTNodeData {
+
+    pubTNodeData {
+        name = ""
+        typeValue = 0
+        data = values.NewOctets(0)
+        children = cells.Handles<pubTNode>()
+        start = 0xFFFFFFFE
+        id = 0
+    }
+}
+
+fn pubFreshTNode() pubTNode {
+
+    pubTNode { cell = cells.NewCell(pubTNodeFields()) }
+}
+
+fn pubNewTNode(name String, typeValue i32) pubTNode {
+    const made = pubFreshTNode()
+    made.SetName(strings.Copy(name))
+    made.SetType(typeValue)
+    made
+}
+
+struct pubCfbWriterData {
+    ss i32
+    root pubTNode
+    starts cells.Map<String, u32>
+    fatSectors i32
+    difatSectors i32
+}
+
+struct pubCfbWriter implements cells.Handle<pubCfbWriter> {
+    cell cells.Cell<pubCfbWriterData>
+
+    fn Clone(self) pubCfbWriter { pubCfbWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other pubCfbWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Ss(self) i32 { cells.Read(self.cell, fn(data pubCfbWriterData) i32 { data.ss }) }
+
+    fn SetSs(self, value i32) void { self.cell.Edit(fn(&data pubCfbWriterData) void capture(value) { data.ss = value }) }
+
+    fn Root(self) pubTNode { cells.Read(self.cell, fn(data pubCfbWriterData) pubTNode { data.root.Clone() }) }
+
+    fn SetRoot(self, value pubTNode) void { self.cell.Edit(fn(&data pubCfbWriterData) void capture(value) { data.root = value.Clone() }) }
+
+    fn Starts(self) cells.Map<String, u32> { cells.Read(self.cell, fn(data pubCfbWriterData) cells.Map<String, u32> { data.starts.Clone() }) }
+
+    fn SetStarts(self, value cells.Map<String, u32>) void { self.cell.Edit(fn(&data pubCfbWriterData) void capture(value) { data.starts = value.Clone() }) }
+
+    fn FatSectors(self) i32 { cells.Read(self.cell, fn(data pubCfbWriterData) i32 { data.fatSectors }) }
+
+    fn SetFatSectors(self, value i32) void { self.cell.Edit(fn(&data pubCfbWriterData) void capture(value) { data.fatSectors = value }) }
+
+    fn DifatSectors(self) i32 { cells.Read(self.cell, fn(data pubCfbWriterData) i32 { data.difatSectors }) }
+
+    fn SetDifatSectors(self, value i32) void { self.cell.Edit(fn(&data pubCfbWriterData) void capture(value) { data.difatSectors = value }) }
+
+    fn Add(self, path String, data values.Octets) void {
+        const parts = cells.Split(path, "/", 0)
+        var cur = self.Root()
+        for i in range(0, parts.Size(), 1) {
+            const last = i == parts.Size() - 1
+            var found = pubNoTNode()
+            for c in cur.Children().Items() {
+                if c.Name() == parts.At(i) {
+                    found = c.Clone()
+                }
+            }
+            if found.IsNull() {
+                found = pubNewTNode(parts.At(i), 2 if last else 1)
+                cur.Children().Add(found.Clone())
+            }
+            if last {
+                found.SetData(data.Copy())
+            }
+            cur = found.Clone()
+        }
+    }
+
+    fn Flatten(self, n pubTNode, list cells.List<pubTNode>, prefix String, paths cells.Map<pubTNode, String>) void {
+        n.SetIdValue(list.Size())
+        list.Add(n.Clone())
+        for c in n.Children().Items() {
+            const p = c.Name() if prefix == "" else prefix + "/" + c.Name()
+            paths.Set(c.Clone(), strings.Copy(p))
+            self.Flatten(c, list, p, paths)
+        }
+    }
+
+    fn Build(self) values.Octets {
+        const nodes = cells.Handles<pubTNode>()
+        const paths = cells.NewMap<pubTNode, String>(fn(value pubTNode) pubTNode { value.Clone() }, fn(left pubTNode, right pubTNode) bool { left.Same(right) }, fn(value pubTNode) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+        self.Flatten(self.Root(), nodes, "", paths)
+        const mini = values.NewOctets(0)
+        const minifat = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        const big = cells.Handles<pubTNode>()
+        for n in nodes.Items() {
+            if n.Type() != 2 continue
+            if n.Data().Size() == 0 {
+                n.SetStart(pubCfbWriterEnd())
+                continue
+            }
+            if n.Data().Size() < 4096 {
+                const cnt = pubCfbWriterCeilDiv(n.Data().Size(), 64)
+                const st = values.UintOfI32(minifat.Size())
+                for k in range(0, cnt, 1) {
+                    minifat.Add(values.AddU32(values.AddU32(st, values.UintOfI32(k)), 1) if k < cnt - 1 else pubCfbWriterEnd())
+                }
+                mini.AddAll(n.Data())
+                const pad = cnt * 64 - n.Data().Size()
+                if pad > 0 {
+                    mini.AddAll(values.NewOctets(pad))
+                }
+                n.SetStart(st)
+            } else {
+                big.Add(n.Clone())
+            }
+        }
+        const epp = self.Ss() / 4
+        const dirS = pubCfbWriterCeilDiv(nodes.Size() * 128, self.Ss())
+        const mfS = pubCfbWriterCeilDiv(minifat.Size() * 4, self.Ss())
+        const msS = pubCfbWriterCeilDiv(mini.Size(), self.Ss())
+        var content = dirS + mfS + msS
+        for n2 in big.Items() {
+            content += pubCfbWriterCeilDiv(n2.Data().Size(), self.Ss())
+        }
+        var f = 1
+        var d = 0
+        for it in range(0, 50, 1) {
+            const total = content + f + d
+            const nf = pubCfbWriterCeilDiv(total, epp)
+            const nd = pubCfbWriterCeilDiv(nf - 109, epp - 1) if nf > 109 else 0
+            if nf == f && nd == d break
+            f = nf
+            d = nd
+        }
+        self.SetFatSectors(f)
+        self.SetDifatSectors(d)
+        const total = content + f + d
+        const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        items.Resize(f * epp, 0)
+        const fat = items.Clone()
+        for i in range(0, fat.Size(), 1) {
+            fat.Set(i, pubCfbWriterFree())
+        }
+        for i in range(0, f, 1) {
+            fat.Set(i, 0xFFFFFFFD)
+        }
+        for i in range(0, d, 1) {
+            fat.Set(f + i, 0xFFFFFFFC)
+        }
+        var next = f + d
+        const sectors = values.NewOctets(total * self.Ss())
+        const dirStart = values.UintOfI32(next)
+        for k in range(0, dirS, 1) {
+            fat.Set(next + k, values.UintOfI32(next + k + 1) if k < dirS - 1 else pubCfbWriterEnd())
+        }
+        next += dirS
+        const mfStart u32 = values.UintOfI32(next) if mfS > 0 else pubCfbWriterEnd()
+        for k in range(0, mfS, 1) {
+            fat.Set(next + k, values.UintOfI32(next + k + 1) if k < mfS - 1 else pubCfbWriterEnd())
+        }
+        const mfb = values.NewOctets(mfS * self.Ss())
+        for i in range(0, mfb.Size() / 4, 1) {
+            pubCfbWriterW32(mfb, i * 4, minifat.At(i) if i < minifat.Size() else pubCfbWriterFree())
+        }
+        if mfb.Size() > 0 {
+            sectors.Write(next * self.Ss(), mfb, 0, mfb.Size())
+        }
+        next += mfS
+        self.Root().SetStart(values.UintOfI32(next) if msS > 0 else pubCfbWriterEnd())
+        for k in range(0, msS, 1) {
+            fat.Set(next + k, values.UintOfI32(next + k + 1) if k < msS - 1 else pubCfbWriterEnd())
+        }
+        if mini.Size() > 0 {
+            sectors.Write(next * self.Ss(), mini, 0, mini.Size())
+        }
+        next += msS
+        for n3 in big.Items() {
+            const cnt = pubCfbWriterCeilDiv(n3.Data().Size(), self.Ss())
+            n3.SetStart(values.UintOfI32(next))
+            for k in range(0, cnt, 1) {
+                fat.Set(next + k, values.UintOfI32(next + k + 1) if k < cnt - 1 else pubCfbWriterEnd())
+            }
+            sectors.Write(next * self.Ss(), n3.Data(), 0, n3.Data().Size())
+            next += cnt
+        }
+        for n4 in nodes.Items() {
+            if !n4.Same(self.Root()) && n4.Type() == 2 {
+                self.Starts().Set(cells.OrEmpty(paths.Get(n4)), n4.Start())
+            }
+        }
+        const dir = values.NewOctets(dirS * self.Ss())
+        var i = 0
+        while i < dirS * self.Ss() / 128 {
+            const o = i * 128
+            if i >= nodes.Size() {
+                pubCfbWriterW32(dir, o + 68, pubCfbWriterFree())
+                pubCfbWriterW32(dir, o + 72, pubCfbWriterFree())
+                pubCfbWriterW32(dir, o + 76, pubCfbWriterFree())
+                i += 1
+                continue
+            }
+            const n5 = nodes.At(i)
+            var ci = 0
+            var c u32 = 0
+            var bi = 0
+            while cells.NextChar(n5.Name(), &bi, &c) && ci < 31 {
+                pubCfbWriterW16(dir, o + ci * 2, c)
+                ci += 1
+            }
+            pubCfbWriterW16(dir, o + 64, values.UintOfI32((ci + 1) * 2))
+            dir.Set(o + 66, values.ByteOfI32(n5.Type()))
+            dir.Set(o + 67, 1)
+            pubCfbWriterW32(dir, o + 68, pubCfbWriterFree())
+            var right = pubCfbWriterFree()
+            var parent = pubNoTNode()
+            for p in nodes.Items() {
+                if p.Children().Contains(n5) {
+                    parent = p.Clone()
+                }
+            }
+            if !parent.IsNull() {
+                const idx = parent.Children().IndexOf(n5)
+                if idx + 1 < parent.Children().Size() {
+                    right = values.UintOfI32(parent.Children().At(idx + 1).IdValue())
+                }
+            }
+            pubCfbWriterW32(dir, o + 72, right)
+            pubCfbWriterW32(dir, o + 76, values.UintOfI32(n5.Children().At(0).IdValue()) if n5.Children().Size() > 0 else pubCfbWriterFree())
+            if n5.Same(self.Root()) {
+                pubCfbWriterW32(dir, o + 116, self.Root().Start())
+                pubCfbWriterW32(dir, o + 120, values.UintOfI32(mini.Size()))
+            } else {
+                if n5.Type() == 2 {
+                    pubCfbWriterW32(dir, o + 116, n5.Start())
+                    pubCfbWriterW32(dir, o + 120, values.UintOfI32(n5.Data().Size()))
+                } else {
+                    pubCfbWriterW32(dir, o + 116, 0)
+                }
+            }
+            i += 1
+        }
+        sectors.Write(values.IntOfU32(values.MulU32(dirStart, values.UintOfI32(self.Ss()))), dir, 0, dir.Size())
+        for i2 in range(0, f, 1) {
+            for k in range(0, epp, 1) {
+                pubCfbWriterW32(sectors, i2 * self.Ss() + k * 4, fat.At(i2 * epp + k))
+            }
+        }
+        for i2 in range(0, d, 1) {
+            const baseS = f + i2
+            for k in range(0, epp - 1, 1) {
+                const fi = 109 + i2 * (epp - 1) + k
+                pubCfbWriterW32(sectors, baseS * self.Ss() + k * 4, values.UintOfI32(fi) if fi < f else pubCfbWriterFree())
+            }
+            pubCfbWriterW32(sectors, baseS * self.Ss() + (epp - 1) * 4, values.UintOfI32(baseS + 1) if i2 < d - 1 else pubCfbWriterEnd())
+        }
+        const header = values.NewOctets(self.Ss())
+        const sig = values.OctetsOfInts([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+        for i2 in range(0, 8, 1) {
+            header.Set(i2, sig.At(i2))
+        }
+        pubCfbWriterW16(header, 0x18, 0x3E)
+        pubCfbWriterW16(header, 0x1A, 4 if self.Ss() == 4096 else 3)
+        pubCfbWriterW16(header, 0x1C, 0xFFFE)
+        pubCfbWriterW16(header, 0x1E, 12 if self.Ss() == 4096 else 9)
+        pubCfbWriterW16(header, 0x20, 6)
+        pubCfbWriterW32(header, 0x28, values.UintOfI32(dirS) if self.Ss() == 4096 else 0)
+        pubCfbWriterW32(header, 0x2C, values.UintOfI32(f))
+        pubCfbWriterW32(header, 0x30, dirStart)
+        pubCfbWriterW32(header, 0x38, 4096)
+        pubCfbWriterW32(header, 0x3C, mfStart)
+        pubCfbWriterW32(header, 0x40, values.UintOfI32(mfS))
+        pubCfbWriterW32(header, 0x44, values.UintOfI32(f) if d > 0 else pubCfbWriterEnd())
+        pubCfbWriterW32(header, 0x48, values.UintOfI32(d))
+        for i2 in range(0, 109, 1) {
+            pubCfbWriterW32(header, 0x4C + i2 * 4, values.UintOfI32(i2) if i2 < f else pubCfbWriterFree())
+        }
+        const outb = values.NewOctets(0)
+        outb.AddAll(header)
+        outb.AddAll(sectors)
+        return outb.Clone()
+    }
+}
+
+fn pubNoCfbWriter() pubCfbWriter { pubCfbWriter { cell = cells.NullCell<pubCfbWriterData>() } }
+
+fn pubCfbWriterFields() pubCfbWriterData {
+
+    pubCfbWriterData {
+        ss = 0
+        root = pubNewTNode("Root Entry", 5)
+        starts = cells.TextMap<u32>(fn(value u32) u32 { value })
+        fatSectors = 0
+        difatSectors = 0
+    }
+}
+
+fn pubFreshCfbWriter() pubCfbWriter {
+
+    pubCfbWriter { cell = cells.NewCell(pubCfbWriterFields()) }
+}
+
+fn pubNewCfbWriter(sectorSize i32) pubCfbWriter {
+    const made = pubFreshCfbWriter()
+    made.SetSs(sectorSize)
+    made
+}
+
+fn pubCfbWriterFree() u32 { 0xFFFFFFFF }
+
+fn pubCfbWriterEnd() u32 { 0xFFFFFFFE }
+
+fn pubCfbWriterW16(b values.Octets, o i32, v u32) void {
+    b.Set(o, values.ByteOfU32(v & 0xFF))
+    b.Set(o + 1, values.ByteOfU32((v >> 8) & 0xFF))
+}
+
+fn pubCfbWriterW32(b values.Octets, o i32, v u32) void {
+    for i in range(0, 4, 1) {
+        b.Set(o + i, values.ByteOfU32((v >> values.UintOfI32(8 * i)) & 0xFF))
+    }
+}
+
+fn pubCfbWriterCeilDiv(a i32, b i32) i32 {
+    return (a + b - 1) / b
+}
+
+struct pubContentsBuilderData {
+    chunks cells.List<values.Octets>
+    types cells.List<i32>
+}
+
+struct pubContentsBuilder implements cells.Handle<pubContentsBuilder> {
+    cell cells.Cell<pubContentsBuilderData>
+
+    fn Clone(self) pubContentsBuilder { pubContentsBuilder { cell = self.cell.Clone() } }
+
+    fn Same(self, other pubContentsBuilder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Chunks(self) cells.List<values.Octets> { cells.Read(self.cell, fn(data pubContentsBuilderData) cells.List<values.Octets> { data.chunks.Clone() }) }
+
+    fn SetChunks(self, value cells.List<values.Octets>) void { self.cell.Edit(fn(&data pubContentsBuilderData) void capture(value) { data.chunks = value.Clone() }) }
+
+    fn Types(self) cells.List<i32> { cells.Read(self.cell, fn(data pubContentsBuilderData) cells.List<i32> { data.types.Clone() }) }
+
+    fn SetTypes(self, value cells.List<i32>) void { self.cell.Edit(fn(&data pubContentsBuilderData) void capture(value) { data.types = value.Clone() }) }
+
+    fn Add(self, typeValue i32, body values.Octets) i32 {
+        self.Chunks().Add(pubPchunk(body))
+        self.Types().Add(typeValue)
+        return self.Chunks().Size() - 1
+    }
+
+    fn Build(self) values.Octets {
+        const b = values.NewOctets(0)
+        b.AddAll(values.NewOctets(0x20))
+        const offsets = cells.Ints()
+        for c in self.Chunks().Items() {
+            offsets.Add(b.Size())
+            b.AddAll(c)
+        }
+        const dir = values.NewOctets(0)
+        pubPut32(dir, 0)
+        for i in range(0, self.Chunks().Size(), 1) {
+            const e = values.NewOctets(0)
+            e.AddAll(pubPblk(0x02, 0x68, values.UintOfI32(self.Types().At(i))))
+            e.AddAll(pubPblk(0x04, 0x68, values.UintOfI32(offsets.At(i))))
+            e.AddAll(pubPblk(0x05, 0x68, 0))
+            dir.AddAll(pubPcont(0, e, 0x88))
+        }
+        const trailer = values.UintOfI32(b.Size())
+        const t = values.NewOctets(0)
+        t.AddAll(values.OctetsOfInts([0, 0x90]))
+        pubPut32(t, values.UintOfI32(dir.Size()))
+        t.AddAll(dir.Slice(4, dir.Size()))
+        t.AddAll(pubPblk(0, 0x78, 0))
+        t.AddAll(pubPblk(0, 0x78, 0))
+        pubPut32(b, values.UintOfI32(t.Size() + 4))
+        b.AddAll(t)
+        b.Set(0x1A, values.ByteOfU32(trailer & 0xFF))
+        b.Set(0x1B, values.ByteOfU32((trailer >> 8) & 0xFF))
+        b.Set(0x1C, values.ByteOfU32((trailer >> 16) & 0xFF))
+        b.Set(0x1D, values.ByteOfU32(trailer >> 24))
+        return b.Clone()
+    }
+}
+
+fn pubNoContentsBuilder() pubContentsBuilder { pubContentsBuilder { cell = cells.NullCell<pubContentsBuilderData>() } }
+
+fn pubContentsBuilderFields() pubContentsBuilderData {
+
+    pubContentsBuilderData {
+        chunks = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+        types = cells.Ints()
+    }
+}
+
+fn pubFreshContentsBuilder() pubContentsBuilder {
+
+    pubContentsBuilder { cell = cells.NewCell(pubContentsBuilderFields()) }
+}
+
+fn pubNewContentsBuilder() pubContentsBuilder {
+    const made = pubFreshContentsBuilder()
+    made
+}
+
+fn pubPattern(n i32, seed i32) values.Octets {
+    const d = values.NewOctets(n)
+    for i in range(0, n, 1) {
+        d.Set(i, values.ByteOfI32((i * 31 + seed * 7 + (i >> 8)) & 0xFF))
+    }
+    return d.Copy()
+}
+
+fn Same(a values.Octets, b values.Octets) bool {
+    if a.Size() != b.Size() return false
+    for i in range(0, a.Size(), 1) {
+        if i32.From(a.At(i)) != i32.From(b.At(i)) return false
+    }
+    return true
+}
+
+fn pubRoundtrip(ss i32) Result<bool, values.Fault> {
+    const w = pubNewCfbWriter(ss)
+    const sizes = cells.IntsOf([0, 1, 63, 64, 65, 4095, 4096, 5000, 70000])
+    for s in sizes.Items() {
+        w.Add("Data/s" + format.I32(s), pubPattern(s, s))
+    }
+    w.Add("Top", pubPattern(100, 3))
+    const got = NewCompoundFile(w.Build()) else fault { return .Err(fault) }
+    const cf = got.Clone()
+    values.Assert(cf.SectorSize() == ss)
+    for s2 in sizes.Items() {
+        const p = "Data/s" + format.I32(s2)
+        values.Assert(cf.Has(p))
+        const got2 = cf.Read(p) else fault { return .Err(fault) }
+        values.Assert(pubSame(got2, pubPattern(s2, s2)))
+    }
+    const got2 = cf.Read("top") else fault { return .Err(fault) }
+    values.Assert(pubSame(got2, pubPattern(100, 3)))
+    values.Assert(cf.Streams().Size() == sizes.Size() + 1)
+    .Ok(true)
+}
+
+fn pubTestRoundtrip512() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = pubRoundtrip(512) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestRoundtrip4096() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = pubRoundtrip(4096) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestEmptyAndExact() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const w = pubNewCfbWriter(512)
+        w.Add("Empty", values.NewOctets(0))
+        w.Add("Exact", pubPattern(4096, 9))
+        w.Add("Below", pubPattern(4095, 2))
+        const got = NewCompoundFile(w.Build()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const cf = got.Clone()
+        const got2 = cf.Read("Empty") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(got2.Size() == 0)
+        const got3 = cf.Read("Exact") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(pubSame(got3, pubPattern(4096, 9)))
+        const got4 = cf.Read("Below") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(pubSame(got4, pubPattern(4095, 2)))
+        values.Assert(cf.Entry("Exact").Start() != 0xFFFFFFFE)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestDeepTree() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const w = pubNewCfbWriter(512)
+        var p = ""
+        for i in range(0, 20, 1) {
+            p += "Level" + format.I32(i) + "/"
+        }
+        w.Add(p + "Leaf", pubPattern(300, 5))
+        for i in range(0, 12, 1) {
+            w.Add("Wide/Child" + values.PadZero(format.I32(i), 2), pubPattern(10 + i, i))
+        }
+        const got = NewCompoundFile(w.Build()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const cf = got.Clone()
+        const got2 = cf.Read(p + "Leaf") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(pubSame(got2, pubPattern(300, 5)))
+        for i in range(0, 12, 1) {
+            const got3 = cf.Read("Wide/Child" + values.PadZero(format.I32(i), 2)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            values.Assert(pubSame(got3, pubPattern(10 + i, i)))
+        }
+        if !failure.IsNone() break
+        values.Assert(cf.Entry("Level0/Level1").Type() == 1)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestManyFatSectors() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const w = pubNewCfbWriter(512)
+        w.Add("Big", pubPattern(300000, 1))
+        w.Add("Small", pubPattern(10, 1))
+        const data = w.Build()
+        values.Assert(w.FatSectors() > 1 && w.DifatSectors() == 0)
+        const got = NewCompoundFile(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const cf = got.Clone()
+        const got2 = cf.Read("Big") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(pubSame(got2, pubPattern(300000, 1)))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestDifat() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const w = pubNewCfbWriter(512)
+        w.Add("Huge", pubPattern(7400000, 4))
+        const data = w.Build()
+        values.Assert(w.DifatSectors() > 0)
+        const got = NewCompoundFile(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const cf = got.Clone()
+        const got2 = cf.Read("Huge") else fault {
+            failure = .Some(fault)
+            break
+        }
+        values.Assert(pubSame(got2, pubPattern(7400000, 4)))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestInvalidSignature() void {
+    const d = pubPattern(2048, 1)
+    var failed = false
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewCompoundFile(d) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard got
+        break
+    }
+    match failure {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    values.Assert(!CompoundFileIsCfb(d))
+}
+
+fn pubTestTruncated() void {
+    const w = pubNewCfbWriter(512)
+    w.Add("Big", pubPattern(20000, 1))
+    const d = w.Build()
+    var failed = false
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewCompoundFile(d.Slice(0, d.Size() / 2)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const cf = got.Clone()
+        const got2 = cf.Read("Big") else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    failed = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = NewCompoundFile(d.Slice(0, 300)) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        discard got
+        break
+    }
+    match failure2 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+}
+
+fn pubTestCycle() void {
+    const w = pubNewCfbWriter(512)
+    w.Add("Big", pubPattern(5000, 1))
+    const d = w.Build()
+    const s = values.ValueOr<u32>(w.Starts().Get("Big"), 0)
+    const epp = 128
+    const off = values.IntOfU32(values.AddU32(values.MulU32(values.AddU32(s / values.UintOfI32(epp), 1), 512), values.MulU32(s % values.UintOfI32(epp), 4)))
+    d.Set(off, values.ByteOfU32(s & 0xFF))
+    d.Set(off + 1, values.ByteOfU32((s >> 8) & 0xFF))
+    d.Set(off + 2, 0)
+    d.Set(off + 3, 0)
+    var failed = false
+    var msg = ""
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewCompoundFile(d) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const cf = got.Clone()
+        const got2 = cf.Read("Big") else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            failed = true
+            msg = strings.Copy(e.Message)
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    values.Assert(strings.Contains(msg, "loop"))
+}
+
+fn pubImageBytes(fmt String) values.Octets {
+    const pb = filledPicture(6, 4, 0x3366ccff)
+    var buf = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        buf = pictureFile(pb, fmt)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    return buf.Copy()
+}
+
+fn pubUtf16(s String) values.Octets {
+    const b = values.NewOctets(0)
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(s, &i, &c) {
+        const u = values.UshortOfU32(c)
+        b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(i32.From(u) & 0xFF)), i32.From(values.ByteOfU16(u >> 8))]))
+    }
+    return b.Clone()
+}
+
+fn pubPut32(b values.Octets, v u32) void {
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfU32(v & 0xFF)), i32.From(values.ByteOfU32((v >> 8) & 0xFF)), i32.From(values.ByteOfU32((v >> 16) & 0xFF)), i32.From(values.ByteOfU32(v >> 24))]))
+}
+
+fn pubPut16(b values.Octets, v u32) void {
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfU32(v & 0xFF)), i32.From(values.ByteOfU32((v >> 8) & 0xFF))]))
+}
+
+fn pubContents(text String, storyLengths cells.List<i32>) values.Octets {
+    const txt = pubUtf16(text)
+    const tcd = values.NewOctets(0)
+    pubPut32(tcd, values.UintOfI32(storyLengths.Size()))
+    pubPut32(tcd, 0)
+    for l in storyLengths.Items() {
+        pubPut32(tcd, 0)
+    }
+    for l2 in storyLengths.Items() {
+        pubPut32(tcd, values.UintOfI32(l2))
+    }
+    const stsh = pubPattern(40, 2)
+    const names = cells.TextsOf(["TEXT", "STSH", "TCD "])
+    const blobs = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    blobs.Add(txt.Copy())
+    blobs.Add(stsh.Copy())
+    blobs.Add(tcd.Copy())
+    const nchunks = names.Size()
+    const dataOff = 0x20 + nchunks * 24
+    const b = values.NewOctets(0)
+    b.AddAll(values.OctetsOfText("CHNKINK "))
+    b.AddAll(values.NewOctets(0x1A - 8))
+    pubPut16(b, values.UintOfI32(nchunks))
+    b.AddAll(values.NewOctets(0x20 - 0x1C))
+    var off = dataOff
+    for i in range(0, nchunks, 1) {
+        pubPut16(b, 0x18)
+        b.AddAll(values.OctetsOfText(names.At(i)))
+        pubPut16(b, 0)
+        pubPut16(b, values.UintOfI32(i + 1))
+        pubPut32(b, 0)
+        pubPut32(b, values.UintOfI32(off))
+        pubPut32(b, values.UintOfI32(blobs.At(i).Size()))
+        pubPut16(b, 0)
+        off += blobs.At(i).Size()
+    }
+    for i in range(0, nchunks, 1) {
+        b.AddAll(blobs.At(i))
+    }
+    return b.Clone()
+}
+
+fn pubBlip(typeValue u32, inst u32, payload values.Octets) values.Octets {
+    const b = values.NewOctets(0)
+    pubPut16(b, values.ShlU32(inst, 4))
+    pubPut16(b, typeValue)
+    const header = 33 if (inst & 1) == 1 else 17
+    pubPut32(b, values.UintOfI32(header + payload.Size()))
+    b.AddAll(values.NewOctets(header))
+    b.AddAll(payload)
+    return b.Clone()
+}
+
+fn pubDib() values.Octets {
+    const b = values.NewOctets(0)
+    pubPut32(b, 40)
+    pubPut32(b, 2)
+    pubPut32(b, 2)
+    pubPut16(b, 1)
+    pubPut16(b, 24)
+    pubPut32(b, 0)
+    pubPut32(b, 16)
+    pubPut32(b, 2835)
+    pubPut32(b, 2835)
+    pubPut32(b, 0)
+    pubPut32(b, 0)
+    for r in range(0, 2, 1) {
+        b.AddAll(values.OctetsOfInts([255, 0, 0, 0, 255, 0, 0, 0]))
+    }
+    return b.Clone()
+}
+
+fn pubEscherStore(embedded values.Octets) values.Octets {
+    const fbse1 = values.NewOctets(0)
+    pubPut16(fbse1, values.UintOfI32(0x2 | (6 << 4)))
+    pubPut16(fbse1, 0xF007)
+    pubPut32(fbse1, 36)
+    fbse1.AddAll(values.NewOctets(36))
+    const fbse2 = values.NewOctets(0)
+    pubPut16(fbse2, values.UintOfI32(0x2 | (6 << 4)))
+    pubPut16(fbse2, 0xF007)
+    pubPut32(fbse2, values.UintOfI32(36 + embedded.Size()))
+    fbse2.AddAll(values.NewOctets(36))
+    fbse2.AddAll(embedded)
+    const b = values.NewOctets(0)
+    pubPut16(b, values.UintOfI32(0xF | (2 << 4)))
+    pubPut16(b, 0xF001)
+    pubPut32(b, values.UintOfI32(fbse1.Size() + fbse2.Size()))
+    b.AddAll(fbse1)
+    b.AddAll(fbse2)
+    return b.Clone()
+}
+
+fn pubPublisherFile(text String, lengths cells.List<i32>, withImages bool, brokenText bool) values.Octets {
+    const w = pubNewCfbWriter(512)
+    w.Add("Contents", pubPattern(700, 8))
+    w.Add("Quill/QuillSub/CONTENTS", pubPattern(500, 1) if brokenText else pubContents(text, lengths))
+    w.Add("Envelope", pubPattern(30, 2))
+    if withImages {
+        const delay = values.NewOctets(0)
+        delay.AddAll(pubBlip(0xF01E, 0x6E0, pubImageBytes("png")))
+        delay.AddAll(pubBlip(0xF01D, 0x46A, pubImageBytes("jpeg")))
+        delay.AddAll(pubBlip(0xF01A, 0x3D4, pubPattern(60, 1)))
+        delay.AddAll(pubBlip(0xF01E, 0x6E0, pubImageBytes("png")))
+        w.Add("Escher/EscherDelayStm", delay)
+        w.Add("Escher/EscherStm", pubEscherStore(pubBlip(0xF01F, 0x7A8, pubDib())))
+    }
+    return w.Build()
+}
+
+fn pubTestPubImport() void {
+    const s1 = ("Spring Newsletter\rWelcome to our $5 sale.\tNow" + cells.CharText(11) + "next line\r")
+    const s2 = "Second story\rMore text here"
+    const lens = cells.IntsOf([cells.CharCount(s1), cells.CharCount(s2)])
+    var failure Option<values.Fault> = .None
+    while true {
+        const r = NewPubReader()
+        const got = r.Read(pubPublisherFile(s1 + s2, lens, true, false)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const pubValue = got.Clone()
+        values.Assert(r.Stories().Size() == 2)
+        values.Assert(strings.StartsWith(r.Stories().At(0), "Spring Newsletter\nWelcome"))
+        values.Assert(strings.Contains(r.Stories().At(0), "\tNow next line"))
+        values.Assert(r.Stories().At(1) == "Second story\nMore text here")
+        values.Assert(r.Images().Size() == 3)
+        values.Assert(r.Letter())
+        values.Assert(numeric.Abs(pubValue.Settings().Width() - 612.0) < 0.1)
+        values.Assert(strings.Contains(r.Notes(), "Publisher layout, fonts and positions are not read"))
+        values.Assert(strings.Contains(r.Notes(), "metafile"))
+        values.Assert(pubValue.Stories().Size() == 2)
+        var frames = 0
+        var imgs = 0
+        for refItem in pubValue.AllItems().Items() {
+            if refItem.Item().IsTextFrame() {
+                frames += 1
+            }
+            if refItem.Item().IsImageFrame() {
+                imgs += 1
+            }
+        }
+        values.Assert(frames == 2 && imgs == 3)
+        values.Assert(pubValue.Media().Size() == 3)
+        for m in pubValue.Media().Values().Items() {
+            values.Assert(!ImageStoreDecode(m, 0).IsNull())
+        }
+        const cache = NewLayoutCache(pubValue, -1)
+        for st in pubValue.Stories().Values().Items() {
+            values.Assert(!cache.Story(st.IdValue()).Overset())
+        }
+        var note Option<String> = .None
+        var result String = ""
+        const got2 = DocumentLoadBytes(pubPublisherFile(s1 + s2, lens, true, false), "x.pub", &result) else fault {
+            failure = .Some(fault)
+            break
+        }
+        note = .Some(strings.Copy(result))
+        const p2 = got2.Clone()
+        values.Assert(p2.Pages().Size() == pubValue.Pages().Size())
+        values.Assert(strings.Contains(cells.OrEmpty(note), "reflowed"))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestPubLongText() void {
+    const sb = cells.NewWriter()
+    for i in range(0, 80, 1) {
+        sb.Append("Paragraph " + format.I32(i) + " of a long Publisher story about gardens, trains and the price of € tickets in the old town square.\r")
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const r = NewPubReader()
+        const got = r.Read(pubPublisherFile(sb.Text(), cells.IntsOf([cells.CharCount(sb.Text())]), false, false)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const pubValue = got.Clone()
+        values.Assert(!r.Letter())
+        values.Assert(numeric.Abs(pubValue.Settings().Width() - 210.0 * UnitsPtPerMm()) < 0.1)
+        values.Assert(pubValue.Stories().Size() == 1)
+        const st = pubValue.Stories().Values().Copy().At(0)
+        values.Assert(st.Paras().Size() == 80)
+        values.Assert(st.Frames().Size() > 1)
+        values.Assert(pubValue.Pages().Size() == st.Frames().Size())
+        const cache = NewLayoutCache(pubValue, -1)
+        values.Assert(!cache.Story(st.IdValue()).Overset())
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestPubBrokenText() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const r = NewPubReader()
+        const got = r.Read(pubPublisherFile("", cells.IntsOf([0]), true, true)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const pubValue = got.Clone()
+        values.Assert(r.Stories().Size() == 0)
+        values.Assert(r.Images().Size() == 3)
+        values.Assert(strings.Contains(r.Notes(), "not recognised"))
+        values.Assert(pubValue.Pages().Size() == 1)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    var failed = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = NewPubReader().Read(pubPublisherFile("", cells.IntsOf([0]), false, true)) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+}
+
+fn pubTestNotPublisher() void {
+    const w = pubNewCfbWriter(512)
+    w.Add("WordDocument", pubPattern(900, 1))
+    var failed = false
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewPubReader().Read(w.Build()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            failed = true
+            values.Assert(strings.Contains(e.Message, "Publisher"))
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    values.Assert(FileKindSniff(w.Build()) == FileKind.Pub)
+}
+
+fn pubTestHelpers() void {
+    const bmp = PubReaderDibToBmp(pubDib())
+    values.Assert(i32.From(bmp.At(0)) == 66 && i32.From(bmp.At(1)) == 77)
+    values.Assert(i32.From(bmp.At(10)) == 54)
+    values.Assert(PubReaderDibToBmp(values.NewOctets(10)).Size() == 0)
+    values.Assert(PubReaderClean(("a\rb" + cells.CharText(1)) + "c\r\r") == "a\nbc")
+    values.Assert(PubReaderDecodeUtf16(pubUtf16("Hé"), 0, 4) == "Hé")
+    const sur = values.OctetsOfInts([0x3D, 0xD8, 0x00, 0xDE])
+    values.Assert(PubReaderDecodeUtf16(sur, 0, 4) == "😀")
+    var failed = false
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = PubReaderParseChunks(pubPattern(100, 1)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            failed = true
+        }
+        None: {}
+    }
+    values.Assert(failed)
+    const c = pubContents("abc", cells.IntsOf([3]))
+    c.Set(0x1A, 200)
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = PubReaderParseChunks(c) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const chunks = got.Clone()
+        values.Assert(chunks.Size() >= 3)
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubPblk(id i32, typeValue i32, v u32) values.Octets {
+    const b = values.NewOctets(0)
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(id)), i32.From(values.ByteOfI32(typeValue))]))
+    const l = PubLayoutBlockLength(typeValue)
+    if l == 2 {
+        pubPut16(b, v)
+    } else {
+        if l == 4 {
+            pubPut32(b, v)
+        }
+    }
+    return b.Clone()
+}
+
+fn pubPcont(id i32, body values.Octets, typeValue i32) values.Octets {
+    const b = values.NewOctets(0)
+    b.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(id)), i32.From(values.ByteOfI32(typeValue))]))
+    pubPut32(b, values.UintOfI32(body.Size() + 4))
+    b.AddAll(body)
+    return b.Clone()
+}
+
+fn pubPcat(a values.Octets, b values.Octets) values.Octets {
+    const r = values.NewOctets(0)
+    r.AddAll(a)
+    r.AddAll(b)
+    return r.Clone()
+}
+
+fn pubPchunk(body values.Octets) values.Octets {
+    const b = values.NewOctets(0)
+    pubPut32(b, values.UintOfI32(body.Size() + 4))
+    b.AddAll(body)
+    return b.Clone()
+}
+
+fn pubQstyle(blocks values.Octets) values.Octets {
+    const b = values.NewOctets(0)
+    pubPut32(b, values.UintOfI32(blocks.Size() + 4))
+    b.AddAll(blocks)
+    return b.Clone()
+}
+
+fn pubQuillFdp(textOff i32, ends cells.List<i32>, styles cells.List<values.Octets>) values.Octets {
+    const b = values.NewOctets(0)
+    pubPut16(b, values.UintOfI32(ends.Size()))
+    b.AddAll(values.NewOctets(6))
+    for e in ends.Items() {
+        pubPut32(b, values.UintOfI32(textOff + e))
+    }
+    const baseLen = 8 + ends.Size() * 6
+    var off = baseLen
+    for st in styles.Items() {
+        pubPut16(b, values.UintOfI32(off))
+        off += st.Size()
+    }
+    for st2 in styles.Items() {
+        b.AddAll(st2)
+    }
+    return b.Clone()
+}
+
+fn pubQuillStream(textsValue cells.List<String>, ids cells.List<u32>, fdpcStylesFirst values.Octets, paraAlign cells.List<i32>) values.Octets {
+    const names = cells.Texts()
+    const blobs = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    const all = cells.NewWriter()
+    for t in textsValue.Items() {
+        all.Append(t)
+    }
+    const text = pubUtf16(all.Text())
+    const dataOff = 0x18 + 8 + 9 * 24
+    const textOff = dataOff
+    names.Add("TEXT")
+    blobs.Add(text.Copy())
+    const strs = values.NewOctets(0)
+    pubPut32(strs, values.UintOfI32(textsValue.Size()))
+    pubPut32(strs, 4)
+    for t2 in textsValue.Items() {
+        pubPut32(strs, values.UintOfI32(cells.CharCount(t2)))
+    }
+    names.Add("STRS")
+    blobs.Add(strs.Copy())
+    const syid = values.NewOctets(0)
+    pubPut32(syid, 0)
+    pubPut32(syid, values.UintOfI32(ids.Size()))
+    for i in ids.Items() {
+        pubPut32(syid, i)
+    }
+    names.Add("SYID")
+    blobs.Add(syid.Copy())
+    const firstEnd = cells.CharCount(textsValue.At(0)) * 2
+    const total = cells.CharCount(all.Text()) * 2
+    const cstyles = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    cstyles.Add(pubQstyle(fdpcStylesFirst))
+    cstyles.Add(pubQstyle(values.NewOctets(0)))
+    names.Add("FDPC")
+    blobs.Add(pubQuillFdp(textOff, cells.IntsOf([firstEnd, total]), cstyles))
+    const pends = cells.Ints()
+    var pos = 0
+    for t3 in textsValue.Items() {
+        var k = 0
+        var c u32 = 0
+        var i2 = 0
+        while cells.NextChar(t3, &i2, &c) {
+            k += 1
+            if c == 13 {
+                pends.Add((pos + k) * 2)
+            }
+        }
+        pos += cells.CharCount(t3)
+    }
+    const pstyles = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    for i2 in range(0, pends.Size(), 1) {
+        pstyles.Add(pubQstyle(pubPblk(0x04, 0x68, values.UintOfI32(paraAlign.At(i2))) if i2 < paraAlign.Size() else values.NewOctets(0)))
+    }
+    names.Add("FDPP")
+    blobs.Add(pubQuillFdp(textOff, pends.Copy(), pstyles))
+    names.Add("STSH")
+    blobs.Add(values.NewOctets(8))
+    const stsh = values.NewOctets(0)
+    pubPut32(stsh, 0)
+    pubPut32(stsh, 2)
+    stsh.AddAll(values.NewOctets(12))
+    const cdef = pubQstyle(pubPcat(pubPblk(0x0C, 0x68, 127000), pubPblk(0x2E, 0x68, 1)))
+    const pdef = pubQstyle(values.NewOctets(0))
+    pubPut32(stsh, 8)
+    pubPut32(stsh, values.UintOfI32(8 + 2 + cdef.Size()))
+    pubPut16(stsh, 0)
+    stsh.AddAll(cdef)
+    pubPut16(stsh, 0)
+    stsh.AddAll(pdef)
+    names.Add("STSH")
+    blobs.Add(stsh.Copy())
+    const font = values.NewOctets(0)
+    pubPut32(font, 0)
+    pubPut32(font, 2)
+    font.AddAll(values.NewOctets(12 + 8))
+    for f in cells.TextsOf(["Times New Roman", "Georgia"]).Items() {
+        pubPut16(font, values.UintOfI32(cells.CharCount(f)))
+        font.AddAll(pubUtf16(f))
+        pubPut32(font, 0)
+    }
+    names.Add("FONT")
+    blobs.Add(font.Copy())
+    const pl = values.NewOctets(0)
+    pubPut32(pl, 2)
+    pl.AddAll(values.NewOctets(8))
+    const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items.Add(0x08000001)
+    items.Add(0x00336699)
+    for v in items.Items() {
+        const blk = pubPblk(0x01, 0x68, v)
+        pubPut32(pl, values.UintOfI32(blk.Size() + 4))
+        pl.AddAll(blk)
+    }
+    names.Add("PL  ")
+    blobs.Add(pl.Copy())
+    const b = values.NewOctets(0)
+    b.AddAll(values.NewOctets(0x18))
+    pubPut16(b, 0)
+    pubPut16(b, values.UintOfI32(names.Size()))
+    pubPut32(b, 0xFFFFFFFF)
+    var off = dataOff
+    for i2 in range(0, names.Size(), 1) {
+        pubPut16(b, 0x18)
+        b.AddAll(values.OctetsOfText(names.At(i2)))
+        pubPut16(b, 0)
+        pubPut32(b, 1)
+        b.AddAll(values.OctetsOfText(names.At(i2)))
+        pubPut32(b, values.UintOfI32(off))
+        pubPut32(b, values.UintOfI32(blobs.At(i2).Size()))
+        off += blobs.At(i2).Size()
+    }
+    while b.Size() < dataOff {
+        b.AddAll(values.OctetsOfInts([0]))
+    }
+    for bl in blobs.Items() {
+        b.AddAll(bl)
+    }
+    return b.Clone()
+}
+
+fn pubErec(typeValue i32, inst i32, ver i32, body values.Octets) values.Octets {
+    const b = values.NewOctets(0)
+    pubPut16(b, values.UintOfI32(values.ShlI32(inst, 4) | ver))
+    pubPut16(b, values.UintOfI32(typeValue))
+    pubPut32(b, values.UintOfI32(body.Size()))
+    b.AddAll(body)
+    if typeValue == 0xF000 || typeValue == 0xF002 {
+        pubPut32(b, 0)
+    }
+    return b.Clone()
+}
+
+fn pubEcont(typeValue i32, body values.Octets) values.Octets {
+    return pubErec(typeValue, 0, 0xF, body)
+}
+
+fn pubEvals(pairs cells.List<u32>, dupLen bool) values.Octets {
+    const b = values.NewOctets(0)
+    if dupLen {
+        pubPut32(b, values.UintOfI32(pairs.Size() / 2 * 6))
+    }
+    var i = 0
+    while i + 1 < pairs.Size() {
+        pubPut16(b, pairs.At(i))
+        pubPut32(b, pairs.At(i + 1))
+        i += 2
+    }
+    return b.Clone()
+}
+
+fn pubEshape(mso i32, flags u32, opt cells.List<u32>, anchor values.Octets, seq u32, child values.Octets, fspgr values.Octets) values.Octets {
+    const parts = cells.NewList<values.Octets>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { false })
+    if !fspgr.IsNull() {
+        parts.Add(pubErec(0xF009, 0, 1, fspgr))
+    }
+    const fsp = values.NewOctets(0)
+    pubPut32(fsp, 0x400)
+    pubPut32(fsp, flags)
+    parts.Add(pubErec(0xF00A, mso, 2, fsp))
+    if opt.Size() > 0 {
+        parts.Add(pubErec(0xF00B, opt.Size() / 2, 3, pubEvals(opt, false)))
+    }
+    if !anchor.IsNull() {
+        parts.Add(pubErec(0xF010, 0, 0, anchor))
+    }
+    if !child.IsNull() {
+        parts.Add(pubErec(0xF00F, 0, 0, child))
+    }
+    const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items.Add(0x6801)
+    items.Add(seq)
+    parts.Add(pubErec(0xF011, 0, 0, pubEvals(items, true)))
+    const b = values.NewOctets(0)
+    for p in parts.Items() {
+        b.AddAll(p)
+    }
+    return pubErec(0xF004, 0, 0xF, b)
+}
+
+fn pubEcoords(x f64, y f64, w f64, h f64, pw f64, ph f64) values.Octets {
+    const xs = values.IntOfF64(numeric.Round((x - pw / 2.0) * 12700.0))
+    const ys = values.IntOfF64(numeric.Round((y - ph / 2.0) * 12700.0))
+    const xe = xs + values.IntOfF64(numeric.Round(w * 12700.0))
+    const ye = ys + values.IntOfF64(numeric.Round(h * 12700.0))
+    const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items.Add(0x2001)
+    items.Add(values.UintOfI32(xs))
+    items.Add(0x2002)
+    items.Add(values.UintOfI32(ys))
+    items.Add(0x2003)
+    items.Add(values.UintOfI32(xe))
+    items.Add(0x2004)
+    items.Add(values.UintOfI32(ye))
+    return pubEvals(items, true)
+}
+
+fn pubRect16(a i32, b i32, c i32, d i32) values.Octets {
+    const r = values.NewOctets(0)
+    pubPut32(r, values.UintOfI32(a))
+    pubPut32(r, values.UintOfI32(b))
+    pubPut32(r, values.UintOfI32(c))
+    pubPut32(r, values.UintOfI32(d))
+    return r.Clone()
+}
+
+fn pubLaidOutPublication() values.Octets {
+    const pw = 595.2756
+    const ph = 841.8898
+    const cb = pubNewContentsBuilder()
+    const pageSeq = 2
+    const textSeq = 3
+    const picSeq = 4
+    const rectSeq = 5
+    const groupSeq = 6
+    const c1 = 7
+    const c2 = 8
+    const tableSeq = 9
+    const masterSeq = 10
+    const doc = pubPcat(pubPcont(0x12, pubPcat(pubPblk(0x01, 0x68, 7560000), pubPblk(0x02, 0x68, 10692000)), 0x88), pubPcont(0x02, pubPcat(pubPblk(0, 0x68, values.UintOfI32(masterSeq)), pubPblk(0, 0x68, values.UintOfI32(pageSeq))), 0x88))
+    discard cb.Add(0x44, doc)
+    const pal = values.NewOctets(0)
+    pal.AddAll(pubPcont(0, pubPblk(0x01, 0x68, 0x00000000), 0x88))
+    pal.AddAll(pubPcont(0, pubPblk(0x01, 0x68, 0x000000FF), 0x88))
+    discard cb.Add(0x5C, pubPcont(0, pal, 0xA0))
+    const shapesList = values.NewOctets(0)
+    for sq in cells.IntsOf([textSeq, picSeq, rectSeq, groupSeq, tableSeq]).Items() {
+        shapesList.AddAll(pubPblk(0, 0x70, values.UintOfI32(sq)))
+    }
+    discard cb.Add(0x43, pubPcont(0x02, shapesList, 0x88))
+    discard cb.Add(0x01, pubPblk(0x27, 0x68, 7))
+    discard cb.Add(0x01, values.NewOctets(0))
+    discard cb.Add(0x01, values.NewOctets(0))
+    discard cb.Add(0x30, values.NewOctets(0))
+    discard cb.Add(0x01, values.NewOctets(0))
+    discard cb.Add(0x01, values.NewOctets(0))
+    const rc = values.NewOctets(0)
+    for sz in cells.IntsOf([914400, 914400, 457200, 457200]).Items() {
+        rc.AddAll(pubPcont(0, pubPblk(0x02, 0x68, values.UintOfI32(sz)), 0x88))
+    }
+    discard cb.Add(0x10, pubPcat(pubPcat(pubPcat(pubPblk(0x66, 0x68, 2), pubPblk(0x67, 0x68, 2)), pubPblk(0x27, 0x68, 9)), pubPcont(0x6D, rc, 0x88)))
+    discard cb.Add(0x43, pubPcont(0x0E, values.OctetsOfText("M"), 0xC0))
+    const contents = cb.Build()
+    const boldStyle = pubPcat(pubPcat(pubPcat(pubPblk(0x02, 0x78, 0), pubPblk(0x0C, 0x68, 177800)), pubPblk(0x2E, 0x68, 0)), pubPcont(0x24, pubPcont(0, pubPblk(0, 0x68, 1), 0x88), 0x88))
+    const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items.Add(7)
+    items.Add(9)
+    const quill = pubQuillStream(cells.TextsOf(["Hello Publisher\r", "A\rB\rC\rD\r"]), items, boldStyle, cells.IntsOf([2]))
+    const png = pubImageBytes("png")
+    const delay = pubBlip(0xF01E, 0x6E0, png)
+    const fbse = values.NewOctets(0)
+    fbse.AddAll(values.OctetsOfInts([6, 6]))
+    for i in range(0, 16, 1) {
+        fbse.AddAll(values.OctetsOfInts([i32.From(values.ByteOfI32(i + 1))]))
+    }
+    pubPut16(fbse, 0)
+    pubPut32(fbse, values.UintOfI32(delay.Size()))
+    pubPut32(fbse, 1)
+    pubPut32(fbse, 0)
+    fbse.AddAll(values.OctetsOfInts([0, 0, 0, 0]))
+    const dgg = pubEcont(0xF000, pubPcat(pubErec(0xF006, 0, 0, values.NewOctets(16)), pubEcont(0xF001, pubErec(0xF007, 6, 2, fbse))))
+    const patriarch = pubEshape(0, 5, cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right }), values.NoOctets(), 0, values.NoOctets(), values.NewOctets(16))
+    const items2 = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items2.Add(0x0081)
+    items2.Add(12700)
+    items2.Add(0x01BF)
+    items2.Add(0x100000)
+    items2.Add(0x01FF)
+    items2.Add(0x80000)
+    const text = pubEshape(202, 0xA00, items2, pubEcoords(72.0, 72.0, 300.0, 60.0, pw, ph), values.UintOfI32(textSeq), values.NoOctets(), values.NoOctets())
+    const items3 = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items3.Add(0x4104)
+    items3.Add(1)
+    items3.Add(0x0109)
+    items3.Add(16384)
+    items3.Add(0x01FF)
+    items3.Add(0x80000)
+    const pic = pubEshape(75, 0xA00, items3, pubEcoords(72.0, 160.0, 200.0, 150.0, pw, ph), values.UintOfI32(picSeq), values.NoOctets(), values.NoOctets())
+    const items4 = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items4.Add(0x0004)
+    items4.Add(values.UintOfI32(30 << 16))
+    items4.Add(0x0181)
+    items4.Add(0x0000FF00)
+    items4.Add(0x01BF)
+    items4.Add(0x100010)
+    items4.Add(0x01C0)
+    items4.Add(0x08000001)
+    items4.Add(0x01CB)
+    items4.Add(25400)
+    items4.Add(0x01FF)
+    items4.Add(0x80008)
+    const rect = pubEshape(1, 0xA00, items4, pubEcoords(320.0, 160.0, 100.0, 80.0, pw, ph), values.UintOfI32(rectSeq), values.NoOctets(), values.NoOctets())
+    const leader = pubEshape(0, 0x201, cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right }), pubEcoords(72.0, 400.0, 200.0, 100.0, pw, ph), values.UintOfI32(groupSeq), values.NoOctets(), pubRect16(0, 0, 1000, 1000))
+    const items5 = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items5.Add(0x0181)
+    items5.Add(0x000000FF)
+    items5.Add(0x01BF)
+    items5.Add(0x100010)
+    const e1 = pubEshape(3, 0xA02, items5, values.NoOctets(), values.UintOfI32(c1), pubRect16(0, 0, 500, 1000), values.NoOctets())
+    const items6 = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items6.Add(0x0181)
+    items6.Add(0x00FF0000)
+    items6.Add(0x01BF)
+    items6.Add(0x100010)
+    const e2 = pubEshape(3, 0xA02, items6, values.NoOctets(), values.UintOfI32(c2), pubRect16(500, 0, 1000, 1000), values.NoOctets())
+    const group = pubEcont(0xF003, pubPcat(pubPcat(leader, e1), e2))
+    const items7 = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    items7.Add(0x01FF)
+    items7.Add(0x80000)
+    const table = pubEshape(1, 0xA00, items7, pubEcoords(320.0, 400.0, 144.0, 72.0, pw, ph), values.UintOfI32(tableSeq), values.NoOctets(), values.NoOctets())
+    const dg = pubEcont(0xF002, pubPcat(pubErec(0xF008, 0, 0, values.NewOctets(8)), pubEcont(0xF003, pubPcat(pubPcat(pubPcat(pubPcat(pubPcat(patriarch, text), pic), rect), group), table))))
+    const esc = pubPcat(dgg, dg)
+    const w = pubNewCfbWriter(512)
+    w.Add("Contents", contents)
+    w.Add("Quill/QuillSub/CONTENTS", quill)
+    w.Add("Escher/EscherStm", esc)
+    w.Add("Escher/EscherDelayStm", delay)
+    w.Add("Envelope", pubPattern(30, 2))
+    return w.Build()
+}
+
+fn pubTestPubLayoutSynthetic() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const r = NewPubReader()
+        const got = r.Read(pubLaidOutPublication()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const pubValue = got.Clone()
+        values.Assert(numeric.Abs(pubValue.Settings().Width() - 595.28) < 0.1)
+        values.Assert(numeric.Abs(pubValue.Settings().Height() - 841.89) < 0.1)
+        values.Assert(pubValue.Settings().PageSize() == "a4")
+        values.Assert(pubValue.Pages().Size() == 1)
+        values.Assert(!strings.Contains(r.Notes(), "reflowed"))
+        const items = pubValue.Pages().At(0).Items()
+        values.Assert(items.Size() == 5)
+        const t = items.At(0).AsTextFrame()
+        values.Assert(!t.IsNull())
+        values.Assert(numeric.Abs(t.Base.X() - 72.0) < 0.05 && numeric.Abs(t.Base.Y() - 72.0) < 0.05)
+        values.Assert(numeric.Abs(t.Base.W() - 300.0) < 0.05 && numeric.Abs(t.Base.H() - 60.0) < 0.05)
+        values.Assert(numeric.Abs(t.InsetLeft() - 1.0) < 0.01)
+        const st = values.ValueOr<Story>(pubValue.Stories().Get(t.Story()), NoStory())
+        values.Assert(st.Paras().Size() == 1)
+        values.Assert(st.Paras().At(0).Text() == "Hello Publisher")
+        const run = st.Paras().At(0).Runs().At(0)
+        values.Assert(run.Fmt().Bold() == 1)
+        values.Assert(numeric.Abs(run.Fmt().Size() - 14.0) < 0.01)
+        values.Assert(cells.IsText(run.Fmt().Font(), "Georgia"))
+        values.Assert(cells.IsText(run.Fmt().Color(), "#ff0000"))
+        values.Assert(st.Paras().At(0).Fmt().Align() == 1)
+        const im = items.At(1).AsImageFrame()
+        values.Assert(!im.IsNull() && im.Media() != "")
+        values.Assert(!ImageStoreDecode(values.ValueOr<values.Octets>(pubValue.Media().Get(im.Media()), values.NoOctets()), 0).IsNull())
+        values.Assert(numeric.Abs(im.Base.Y() - 160.0) < 0.05)
+        values.Assert(numeric.Abs(im.Brightness() - 0.5) < 0.01)
+        const rect = items.At(2).AsShapeItem()
+        values.Assert(!rect.IsNull() && rect.Shape() == ShapeKind.Rect)
+        values.Assert(numeric.Abs(rect.Base.Rotation() - 30.0) < 0.01)
+        values.Assert(rect.Base.Fill().Kind() == FillKind.Solid && rect.Base.Fill().Color() == "#00ff00")
+        values.Assert(rect.Base.Stroke().Color() == "#ff0000" && numeric.Abs(rect.Base.Stroke().Width() - 2.0) < 0.01)
+        const g = items.At(3).AsGroupItem()
+        values.Assert(!g.IsNull() && g.Children().Size() == 2)
+        const left = g.Children().At(0).AsShapeItem()
+        values.Assert(left.Shape() == ShapeKind.Ellipse)
+        values.Assert(numeric.Abs(left.Base.X() - 72.0) < 0.1 && numeric.Abs(left.Base.W() - 100.0) < 0.1 && numeric.Abs(left.Base.H() - 100.0) < 0.1)
+        values.Assert(numeric.Abs(g.Children().At(1).X() - 172.0) < 0.1)
+        values.Assert(g.Children().At(1).AsShapeItem().Base.Fill().Color() == "#0000ff")
+        const tb = items.At(4).AsTableItem()
+        values.Assert(!tb.IsNull() && tb.Rows() == 2 && tb.Cols() == 2)
+        values.Assert(numeric.Abs(tb.ColW().At(0) - 72.0) < 0.1 && numeric.Abs(tb.RowH().At(1) - 36.0) < 0.1)
+        values.Assert(tb.Cell(0, 0).Story().Paras().At(0).Text() == "A")
+        values.Assert(tb.Cell(1, 1).Story().Paras().At(0).Text() == "D")
+        values.Assert(numeric.Abs(tb.Cell(1, 1).Story().Paras().At(0).Runs().At(0).Fmt().Size() - 10.0) < 0.01)
+        const cache = NewLayoutCache(pubValue, -1)
+        values.Assert(!cache.Story(st.IdValue()).Overset())
+        var note Option<String> = .None
+        var result String = ""
+        const got2 = DocumentLoadBytes(pubLaidOutPublication(), "layout.pub", &result) else fault {
+            failure = .Some(fault)
+            break
+        }
+        note = .Some(strings.Copy(result))
+        const p2 = got2.Clone()
+        values.Assert(p2.Pages().Size() == 1)
+        values.Assert(!strings.Contains(cells.OrEmpty(note), "reflowed"))
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn pubTestPubLayoutReal() void {
+    const dir = cells.Or(values.EnvironmentText("PUBLISH_FIXTURES"), "tests/fixtures")
+    var data = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(values.JoinPath([strings.Copy(dir), "pub", "text-frames.pub"])) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        const r = NewPubReader()
+        const got2 = r.Read(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const pubValue = got2.Clone()
+        values.Assert(pubValue.Settings().PageSize() == "a4")
+        values.Assert(pubValue.Pages().Size() == 1)
+        const items = pubValue.Pages().At(0).Items()
+        values.Assert(items.Size() == 2)
+        const a = items.At(0).AsTextFrame()
+        const b = items.At(1).AsTextFrame()
+        values.Assert(!a.IsNull() && !b.IsNull())
+        values.Assert(numeric.Abs(a.Base.X() - 56.69) < 0.05 && numeric.Abs(a.Base.Y() - 62.36) < 0.05)
+        values.Assert(numeric.Abs(a.Base.W() - 470.55) < 0.05 && numeric.Abs(a.Base.H() - 56.69) < 0.05)
+        values.Assert(numeric.Abs(a.InsetLeft() - 2.88) < 0.01)
+        const sa = values.ValueOr<Story>(pubValue.Stories().Get(a.Story()), NoStory())
+        values.Assert(sa.Paras().Size() == 3)
+        values.Assert(sa.Paras().At(0).Text() == "0123456789")
+        values.Assert(sa.Paras().At(2).Text() == "0123456789abcdef0123456789abcdef")
+        values.Assert(cells.IsText(sa.Paras().At(0).Runs().At(0).Fmt().Font(), "Times New Roman"))
+        values.Assert(numeric.Abs(sa.Paras().At(0).Runs().At(0).Fmt().Size() - 10.0) < 0.01)
+        const sb = values.ValueOr<Story>(pubValue.Stories().Get(b.Story()), NoStory())
+        values.Assert(sb.Paras().Size() == 4)
+        values.Assert(strings.StartsWith(sb.Paras().At(3).Text(), "0123456789abcdef0123456789abcdef0123456789abcdef"))
+        values.Assert(a.Base.Fill().Kind() == FillKind.None)
+        values.Assert(a.Base.Stroke().Color() == ColorRefNone())
+        const cache = NewLayoutCache(pubValue, -1)
+        values.Assert(!cache.Story(sa.IdValue()).Overset())
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+
+test "cfb roundtrip-512" {
+    beginTest()
+    pubTestRoundtrip512()
+    expect(testPassed())
+}
+
+test "cfb roundtrip-4096" {
+    beginTest()
+    pubTestRoundtrip4096()
+    expect(testPassed())
+}
+
+test "cfb empty-and-exact" {
+    beginTest()
+    pubTestEmptyAndExact()
+    expect(testPassed())
+}
+
+test "cfb deep-tree" {
+    beginTest()
+    pubTestDeepTree()
+    expect(testPassed())
+}
+
+test "cfb many-fat-sectors" {
+    beginTest()
+    pubTestManyFatSectors()
+    expect(testPassed())
+}
+
+test "cfb difat" {
+    beginTest()
+    pubTestDifat()
+    expect(testPassed())
+}
+
+test "cfb invalid-signature" {
+    beginTest()
+    pubTestInvalidSignature()
+    expect(testPassed())
+}
+
+test "cfb truncated" {
+    beginTest()
+    pubTestTruncated()
+    expect(testPassed())
+}
+
+test "cfb cycle" {
+    beginTest()
+    pubTestCycle()
+    expect(testPassed())
+}
+
+test "pub import" {
+    beginTest()
+    pubTestPubImport()
+    expect(testPassed())
+}
+
+test "pub long-text" {
+    beginTest()
+    pubTestPubLongText()
+    expect(testPassed())
+}
+
+test "pub broken-text" {
+    beginTest()
+    pubTestPubBrokenText()
+    expect(testPassed())
+}
+
+test "pub not-publisher" {
+    beginTest()
+    pubTestNotPublisher()
+    expect(testPassed())
+}
+
+test "pub helpers" {
+    beginTest()
+    pubTestHelpers()
+    expect(testPassed())
+}
+
+test "pub layout-synthetic" {
+    beginTest()
+    pubTestPubLayoutSynthetic()
+    expect(testPassed())
+}
+
+test "pub layout-real" {
+    beginTest()
+    pubTestPubLayoutReal()
+    expect(testPassed())
+}

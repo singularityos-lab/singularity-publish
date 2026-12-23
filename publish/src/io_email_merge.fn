@@ -215,7 +215,7 @@ fn EmailMergePlainText(pubValue Publication) String {
             const t = r.Item().AsTextFrame()
             if !t.IsNull() {
                 const st = pubValue2.Story(t.Story())
-                if st.Frames().Size() > 0 && st.Frames().At(0) == t.base.IdValue() {
+                if st.Frames().Size() > 0 && st.Frames().At(0) == t.Base.IdValue() {
                     const fc = NewFieldContext(pubValue2)
                     fc.SetPageIndex(pi2.Get())
                     for p in st.Paras().Items() {

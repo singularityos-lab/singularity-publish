@@ -841,9 +841,9 @@ fn MergeCopyWithStories(src Publication, dst Publication, it Item, storyMap cell
         const st = values.ValueOr<Story>(dst.Stories().Get(t.Story()), NoStory())
         const idx = st.Frames().IndexOf(oldId)
         if idx >= 0 {
-            st.Frames().Set(idx, t.base.IdValue())
+            st.Frames().Set(idx, t.Base.IdValue())
         } else {
-            st.Frames().Add(t.base.IdValue())
+            st.Frames().Add(t.Base.IdValue())
         }
     }
     const tb = it.AsTableItem()

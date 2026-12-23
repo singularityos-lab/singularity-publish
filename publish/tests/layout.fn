@@ -1,0 +1,948 @@
+package publish
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn layoutNear(a f64, b f64, eps f64) bool {
+    return numeric.Abs(a - b) <= eps
+}
+
+fn layoutLorem(n i32) String {
+    const words = cells.TextsOf(["the", "quick", "brown", "fox", "jumps", "over", "lazy", "dogs", "while", "printing", "presses", "hum", "quietly", "along"])
+    const sb = cells.NewWriter()
+    for i in range(0, n, 1) {
+        if i > 0 {
+            sb.Append(" ")
+        }
+        sb.Append(words.At(i % words.Size()))
+    }
+    return sb.Text()
+}
+
+fn layoutBasePub() Publication {
+    const p = PublicationCreate(NoDocSettings(), 2)
+    const body = p.Styles().FindParagraph("Body Text")
+    body.Para().SetAlign(TextAlign.Left.Value())
+    body.Para().SetHyphenate(0)
+    p.Styles().FindParagraph(StyleSheetBasic()).Para().SetHyphenate(0)
+    p.Styles().FindParagraph(StyleSheetBasic()).Chars().SetFont(.Some("DejaVu Sans"))
+    return p
+}
+
+fn layoutFrame(p Publication, page i32, x f64, y f64, w f64, h f64, s Story) TextFrame {
+    return p.AddTextFrame(p.Pages().At(page).Items(), x, y, w, h, s)
+}
+
+fn layoutFill(p Publication, f TextFrame, paras i32, words i32, style String) void {
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    for i in range(0, paras, 1) {
+        s.Paras().Add(NewParagraphWithText(layoutLorem(words), style))
+    }
+}
+
+fn layoutTotalLines(fr FrameResult) i32 {
+    var n = 0
+    for l in fr.Lines().Items() {
+        if !l.IsDrop() {
+            n += 1
+        }
+    }
+    return n
+}
+
+fn layoutTestThreadingOverflow() void {
+    const p = layoutBasePub()
+    const f1 = layoutFrame(p, 0, 50.0, 50.0, 200.0, 100.0, NoStory())
+    layoutFill(p, f1, 12, 40, "Body Text")
+    const f2 = layoutFrame(p, 1, 50.0, 50.0, 200.0, 100.0, NoStory())
+    const cache = NewLayoutCache(p, -1)
+    var r = cache.Story(f1.Story())
+    values.Assert(r.Overset())
+    const before = r.OversetChars()
+    p.LinkFrames(f1, f2)
+    cache.Invalidate()
+    r = cache.Story(f1.Story())
+    values.Assert(r.Frames().Size() == 2)
+    values.Assert(layoutTotalLines(r.Frames().At(0)) > 3 && layoutTotalLines(r.Frames().At(1)) > 3)
+    values.Assert(r.Overset() && r.OversetChars() < before)
+    values.Assert(r.Frames().At(1).First().Compare(r.Frames().At(0).Last()) >= 0)
+    f2.Base.SetH(2000.0)
+    cache.Invalidate()
+    r = cache.Story(f1.Story())
+    values.Assert(!r.Overset())
+    for l in r.Frames().At(0).Lines().Items() {
+        values.Assert(l.Baseline() + l.Descent() <= 100.5)
+    }
+    var linearEnd = 0
+    for fr in r.Frames().Items() {
+        for l2 in fr.Lines().Items() {
+            const e = p.Story(f1.Story()).Linear(NewTextPos(l2.Para(), l2.End()))
+            values.Assert(e >= linearEnd - 1)
+            linearEnd = numeric.MaxInt(linearEnd, e)
+        }
+    }
+    values.Assert(linearEnd == p.Story(f1.Story()).CharCount())
+}
+
+fn layoutTestColumns() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 312.0, 200.0, NoStory())
+    f.SetColumns(3)
+    f.SetGutter(12.0)
+    layoutFill(p, f, 10, 30, "Body Text")
+    const r = NewLayoutCache(p, -1).Story(f.Story())
+    const fr = r.Frames().At(0)
+    const counts = values.IntsFilled(3, 0)
+    for l in fr.Lines().Items() {
+        counts.Set(l.Column(), counts.At(l.Column()) + 1)
+        const colX = f64.From(l.Column() * (96 + 12))
+        values.Assert(l.X() >= colX - 0.01)
+        values.Assert(l.X() + l.Width() <= colX + 96.0 + 0.01)
+    }
+    values.Assert(counts.At(0) > 0 && counts.At(1) > 0 && counts.At(2) > 0)
+}
+
+fn layoutTestWrapBoxAndSides() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 300.0, NoStory())
+    layoutFill(p, f, 6, 60, "Body Text")
+    const box = NewShapeItem(ShapeKind.Rect)
+    box.Base.SetIdValue(p.NextId())
+    box.Base.SetX(100.0)
+    box.Base.SetY(50.0)
+    box.Base.SetW(100.0)
+    box.Base.SetH(100.0)
+    box.Base.SetWrap(WrapMode.BoundingBox)
+    box.Base.SetWrapOffset(5.0)
+    p.Pages().At(0).Items().Add(box.Base.Clone())
+    const cache = NewLayoutCache(p, -1)
+    var fr = cache.Story(f.Story()).Frames().At(0)
+    var left = false
+    var right = false
+    for l in fr.Lines().Items() {
+        const top = l.Baseline() - l.Ascent()
+        const bot = l.Baseline() + l.Descent()
+        if bot > 45.0 && top < 155.0 {
+            values.Assert(l.X() + l.Width() <= 95.01 || l.X() >= 204.99)
+            if l.X() < 95.0 {
+                left = true
+            }
+            if l.X() >= 204.99 {
+                right = true
+            }
+        }
+    }
+    values.Assert(left && right)
+    box.Base.SetWrapSide(WrapSide.Left)
+    cache.Invalidate()
+    fr = cache.Story(f.Story()).Frames().At(0)
+    for l2 in fr.Lines().Items() {
+        const top = l2.Baseline() - l2.Ascent()
+        const bot = l2.Baseline() + l2.Descent()
+        if bot > 45.0 && top < 155.0 {
+            values.Assert(l2.X() + l2.Width() <= 95.01)
+        }
+    }
+    box.Base.SetWrap(WrapMode.Jump)
+    cache.Invalidate()
+    fr = cache.Story(f.Story()).Frames().At(0)
+    for l3 in fr.Lines().Items() {
+        const top = l3.Baseline() - l3.Ascent()
+        const bot = l3.Baseline() + l3.Descent()
+        values.Assert(bot <= 45.01 || top >= 154.99)
+    }
+    f.SetIgnoreWrap(true)
+    cache.Invalidate()
+    fr = cache.Story(f.Story()).Frames().At(0)
+    var through = false
+    for l4 in fr.Lines().Items() {
+        if l4.Baseline() > 60.0 && l4.Baseline() < 140.0 && l4.X() < 100.0 && l4.X() + l4.Width() > 200.0 {
+            through = true
+        }
+    }
+    values.Assert(through)
+}
+
+fn layoutTestWrapContour() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 300.0, NoStory())
+    layoutFill(p, f, 6, 60, "Body Text")
+    const e = NewShapeItem(ShapeKind.Ellipse)
+    e.Base.SetIdValue(p.NextId())
+    e.Base.SetX(100.0)
+    e.Base.SetY(100.0)
+    e.Base.SetW(100.0)
+    e.Base.SetH(100.0)
+    e.Base.SetWrap(WrapMode.Contour)
+    e.Base.SetWrapOffset(0.0)
+    e.Base.SetWrapSide(WrapSide.Left)
+    p.Pages().At(0).Items().Add(e.Base.Clone())
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    var nearTop = -1.0
+    var middle = -1.0
+    for l in fr.Lines().Items() {
+        const mid = l.Baseline() - l.Ascent() / 2.0
+        if mid > 102.0 && mid < 118.0 && nearTop < 0.0 {
+            nearTop = l.X() + l.Width()
+        }
+        if mid > 142.0 && mid < 158.0 {
+            middle = l.X() + l.Width()
+        }
+    }
+    values.Assert(nearTop > 0.0 && middle > 0.0)
+    values.Assert(middle < nearTop)
+    values.Assert(middle <= 100.5)
+}
+
+fn layoutTestDropCap() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 400.0, NoStory())
+    layoutFill(p, f, 1, 80, "Body Text")
+    const para = p.Story(f.Story()).Paras().At(0)
+    para.Fmt().SetDropLines(3)
+    para.Fmt().SetDropChars(1)
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    var drop = NoLaidLine()
+    const lines = cells.Handles<LaidLine>()
+    for l in fr.Lines().Items() {
+        if l.IsDrop() {
+            drop = l.Clone()
+        } else {
+            lines.Add(l.Clone())
+        }
+    }
+    values.Assert(!drop.IsNull())
+    values.Assert(drop.Start() == 0 && drop.End() == 1)
+    values.Assert(lines.At(0).Start() == 1)
+    values.Assert(lines.At(0).X() > drop.X() + 5.0)
+    values.Assert(lines.At(2).X() > drop.X() + 5.0)
+    values.Assert(layoutNear(lines.At(3).X(), 0.0, 0.5))
+    values.Assert(layoutNear(drop.Baseline(), lines.At(2).Baseline(), 0.5))
+}
+
+fn layoutTestTabsLeaders() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 100.0, NoStory())
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    const para = NewParagraphWithText("Soup\t4.50", StyleSheetBasic())
+    const items = cells.Handles<TabStop>()
+    items.Add(NewTabStop(250.0, TabKind.Right, "."))
+    para.Fmt().SetTabs(.Some(TabStopSerialize(items)))
+    s.Paras().Add(para.Clone())
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    const l = fr.Lines().At(0)
+    values.Assert(l.Leaders().Size() == 1)
+    values.Assert(l.Leaders().At(0).Text() == ".")
+    values.Assert(l.Leaders().At(0).X1() > 150.0)
+    var w = 0
+    var h = 0
+    const layout = l.Layout()
+    const size = layout.PixelSize()
+    w = size.Width
+    h = size.Height
+    const endX = l.CaretX(9)
+    values.Assert(layoutNear(endX, 250.0, 2.0))
+}
+
+fn layoutTestLists() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 300.0, NoStory())
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    for i in range(0, 3, 1) {
+        s.Paras().Add(NewParagraphWithText("Item " + format.I32(i + 1), "Numbered List"))
+    }
+    s.Paras().Add(NewParagraphWithText("Break", StyleSheetBasic()))
+    s.Paras().Add(NewParagraphWithText("Again", "Numbered List"))
+    const b = NewParagraphWithText("Bullet", "Bulleted List")
+    s.Paras().Add(b.Clone())
+    const c = NewParagraphWithText("Roman", "Numbered List")
+    c.Fmt().SetNumberFormat(4)
+    c.Fmt().SetNumberStart(4)
+    s.Paras().Add(c.Clone())
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    const textsValue = cells.Texts()
+    for l in fr.Lines().Items() {
+        textsValue.Add(l.Build().Text())
+    }
+    values.Assert(strings.StartsWith(textsValue.At(0), "1.\t"))
+    values.Assert(strings.StartsWith(textsValue.At(2), "3.\t"))
+    values.Assert(strings.StartsWith(textsValue.At(4), "1.\t"))
+    values.Assert(strings.StartsWith(textsValue.At(5), "•\t"))
+    values.Assert(strings.StartsWith(textsValue.At(6), "iv.\t"))
+    const l0 = fr.Lines().At(0)
+    values.Assert(l0.CaretX(0) > 5.0)
+    values.Assert(l0.Hit(l0.CaretX(0) + 0.1) == 0)
+}
+
+fn layoutTestBaselineGrid() void {
+    const p = layoutBasePub()
+    p.Settings().SetBaselineStart(36.0)
+    p.Settings().SetBaselineStep(15.0)
+    const f = layoutFrame(p, 0, 20.0, 40.0, 300.0, 300.0, NoStory())
+    layoutFill(p, f, 3, 30, "Body Text")
+    for para in p.Story(f.Story()).Paras().Items() {
+        para.Fmt().SetAlignGrid(1)
+    }
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    for l in fr.Lines().Items() {
+        const pageY = f.Base.Y() + l.Baseline()
+        const k = (pageY - 36.0) / 15.0
+        values.Assert(layoutNear(k, numeric.Round(k), 0.001))
+    }
+}
+
+fn layoutTestJustify() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 200.0, 400.0, NoStory())
+    layoutFill(p, f, 1, 60, "Body Text")
+    p.Story(f.Story()).Paras().At(0).Fmt().SetAlign(TextAlign.Justify.Value())
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    var full = 0
+    var i = 0
+    while i < fr.Lines().Size() - 1 {
+        const l = fr.Lines().At(i)
+        var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        var log = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        const extents = l.Line().Extents()
+        ink = extents.Ink
+        log = extents.Logical
+        if layoutNear(f64.From(log.Width) / f64.From(1024), 200.0, 1.5) {
+            full += 1
+        }
+        i += 1
+    }
+    values.Assert(full >= fr.Lines().Size() - 2)
+    const last = fr.Lines().At(fr.Lines().Size() - 1)
+    var ink2 = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    var log2 = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    const extents = last.Line().Extents()
+    ink2 = extents.Ink
+    log2 = extents.Logical
+    values.Assert(f64.From(log2.Width) / f64.From(1024) < 199.0)
+}
+
+fn layoutTestHyphenationInLayout() void {
+    const p = layoutBasePub()
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-lhyph-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(values.JoinPath([strings.Copy(dir), "hyph_en_US.dic"]), values.OctetsOfText("UTF-8\nLEFTHYPHENMIN 2\nRIGHTHYPHENMIN 2\nhy3ph\nhe2n\nhena4\nhen5at\n1na\nn2at\n1tio\n2io\no2n\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    SetHyphenatorSearchDirs(cells.TextsOf([strings.Copy(dir)]))
+    HyphenatorResetCache()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 300.0, NoStory())
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    const para = NewParagraphWithText("hyphenation hyphenation hyphenation", StyleSheetBasic())
+    para.Fmt().SetHyphenate(1)
+    s.Paras().Add(para.Clone())
+    var fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    values.Assert(strings.Contains(fr.Lines().At(0).Build().Text(), "­"))
+    values.Assert(fr.Lines().At(0).Build().StoryOf(fr.Lines().At(0).Build().DispOf(11)) == 11)
+    para.Fmt().SetHyphenate(0)
+    fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    values.Assert(!strings.Contains(fr.Lines().At(0).Build().Text(), "­"))
+    discard values.RemoveFile(values.JoinPath([strings.Copy(dir), "hyph_en_US.dic"]))
+    discard values.RemoveFile(dir)
+    SetHyphenatorSearchDirs(cells.NullList<String>())
+    HyphenatorResetCache()
+}
+
+fn layoutTestFieldsOnMaster() void {
+    const p = layoutBasePub()
+    discard p.AddPage(-1, "A")
+    const m = p.Master("A")
+    const f = p.AddTextFrame(m.Items(), 20.0, 800.0, 100.0, 20.0, NoStory())
+    const s = p.Story(f.Story())
+    discard s.InsertText(NewTextPos(0, 0), "Page ", NoRun())
+    discard s.InsertField(NewTextPos(0, 5), FieldsPage())
+    discard s.InsertText(NewTextPos(0, 6), " of ", NoRun())
+    discard s.InsertField(NewTextPos(0, 10), FieldsPages())
+    const cache = NewLayoutCache(p, -1)
+    const r0 = cache.MasterStory(f.Story(), 0)
+    const r2 = cache.MasterStory(f.Story(), 2)
+    values.Assert(r0.Frames().At(0).Lines().At(0).Build().Text() == "Page 1 of 3")
+    values.Assert(r2.Frames().At(0).Lines().At(0).Build().Text() == "Page 3 of 3")
+    const sec = NewSection(1)
+    sec.SetStyle(NumberStyle.RomanUpper)
+    sec.SetStartNumber(5)
+    p.Sections().Add(sec.Clone())
+    cache.Invalidate()
+    values.Assert(cache.MasterStory(f.Story(), 2).Frames().At(0).Lines().At(0).Build().Text() == "Page VI of 3")
+    const lb = cache.MasterStory(f.Story(), 0).Frames().At(0).Lines().At(0).Build()
+    values.Assert(lb.StoryOf(lb.DispOf(6)) == 6)
+}
+
+fn layoutTestJumpLines() void {
+    const p = layoutBasePub()
+    const f1 = layoutFrame(p, 0, 0.0, 0.0, 200.0, 60.0, NoStory())
+    layoutFill(p, f1, 4, 40, "Body Text")
+    const f2 = layoutFrame(p, 1, 0.0, 0.0, 200.0, 600.0, NoStory())
+    p.LinkFrames(f1, f2)
+    const note = layoutFrame(p, 0, 0.0, 70.0, 200.0, 20.0, NoStory())
+    const ns = p.Story(note.Story())
+    discard ns.InsertText(NewTextPos(0, 0), "Continued on page ", NoRun())
+    discard ns.InsertField(NewTextPos(0, 18), FieldsNextPage())
+    const r = NewLayoutCache(p, -1).Story(note.Story())
+    values.Assert(strings.StartsWith(r.Frames().At(0).Lines().At(0).Build().Text(), "Continued on page #"))
+    const fc = NewFieldContext(p)
+    fc.SetNextPage(1)
+    values.Assert(fc.Resolve(FieldsNextPage()) == "2")
+}
+
+fn layoutTestValign() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 200.0, 400.0, NoStory())
+    layoutFill(p, f, 1, 5, "Body Text")
+    f.SetValign(2)
+    var fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    var l = fr.Lines().At(fr.Lines().Size() - 1)
+    values.Assert(layoutNear(l.Baseline() + l.Descent(), 400.0, 0.6))
+    f.SetValign(1)
+    fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    l = fr.Lines().At(0)
+    values.Assert(l.Baseline() > 150.0 && l.Baseline() < 250.0)
+}
+
+fn layoutTestKeepWithNext() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 200.0, 60.0, NoStory())
+    f.SetColumns(2)
+    f.Base.SetW(412.0)
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    s.Paras().Add(NewParagraphWithText("one two three", StyleSheetBasic()))
+    s.Paras().Add(NewParagraphWithText("two", StyleSheetBasic()))
+    s.Paras().Add(NewParagraphWithText("A Heading", "Heading 2"))
+    s.Paras().Add(NewParagraphWithText(layoutLorem(60), StyleSheetBasic()))
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    var headCol = -1
+    var bodyCol = -1
+    for l in fr.Lines().Items() {
+        if l.Para() == 2 && headCol < 0 {
+            headCol = l.Column()
+        }
+        if l.Para() == 3 && bodyCol < 0 {
+            bodyCol = l.Column()
+        }
+    }
+    values.Assert(headCol == bodyCol)
+}
+
+fn layoutTestHitAndCaret() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 100.0, NoStory())
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    s.Paras().Add(NewParagraphWithText("Hello brave new world", StyleSheetBasic()))
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    const l = fr.Lines().At(0)
+    for i in range(0, 21 + 1, 1) {
+        const x = l.CaretX(i)
+        values.Assert(l.Hit(x + 0.01) == i || l.Hit(x - 0.01) == i)
+    }
+    values.Assert(l.CaretX(5) > l.CaretX(0))
+    values.Assert(l.Hit(-100.0) == 0)
+    values.Assert(l.Hit(1000.0) == 21)
+}
+
+fn layoutTestEmptyAndSmall() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 100.0, 100.0, NoStory())
+    const r = NewLayoutCache(p, -1).Story(f.Story())
+    values.Assert(!r.Overset())
+    values.Assert(r.Frames().At(0).Lines().Size() == 1)
+    const tiny = layoutFrame(p, 0, 0.0, 200.0, 100.0, 2.0, NoStory())
+    discard p.Story(tiny.Story()).InsertText(NewTextPos(0, 0), "Too small", NoRun())
+    const r2 = NewLayoutCache(p, -1).Story(tiny.Story())
+    values.Assert(r2.Overset())
+    values.Assert(r2.OversetChars() == 9)
+}
+
+fn layoutTestCharFormats() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 100.0, NoStory())
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    s.Paras().Add(NewParagraphWithText("Normal Bold Super", StyleSheetBasic()))
+    s.ApplyChars(NewTextPos(0, 7), NewTextPos(0, 11), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetBold(1)
+        r.Fmt().SetTracking(200.0)
+        r.Fmt().SetColor(.Some(ColorRefSwatch("Red", 100.0)))
+    }))
+    s.ApplyChars(NewTextPos(0, 12), NewTextPos(0, 17), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetPosition(1)
+    }))
+    s.ApplyChars(NewTextPos(0, 0), NewTextPos(0, 6), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetCaps(1)
+        r.Fmt().SetFeatures(.Some("smcp=1"))
+        r.Fmt().SetKerning(0)
+    }))
+    const e = NewTextEngine(p)
+    var fr = e.LayoutStory(f.Story(), -2, NoTextFrame()).Frames().At(0)
+    const b = fr.Lines().At(0).Build()
+    values.Assert(b.Spans().Size() == 5 || b.Spans().Size() == 4)
+    const attrs = e.AttrsFor(b, 0, cells.Length(b.Text()))
+    var foundRise = false
+    var foundSpacing = false
+    var foundFeatures = false
+    for a in typeset.AttributesIn(attrs).Items() {
+        const kind = a.Item().Kind()
+        if kind == "rise" { foundRise = true }
+        if kind == "letter-spacing" { foundSpacing = true }
+        if kind == "font-features" { foundFeatures = true }
+    }
+    values.Assert(foundRise && foundSpacing && foundFeatures)
+    const xBold = fr.Lines().At(0).CaretX(11) - fr.Lines().At(0).CaretX(7)
+    s.ApplyChars(NewTextPos(0, 7), NewTextPos(0, 11), NewRunFunc(fn(r Run) void {
+        r.Fmt().SetTracking(0.0)
+    }))
+    fr = NewTextEngine(p).LayoutStory(f.Story(), -2, NoTextFrame()).Frames().At(0)
+    values.Assert(fr.Lines().At(0).CaretX(11) - fr.Lines().At(0).CaretX(7) < xBold)
+}
+
+fn layoutTestCells() void {
+    const p = layoutBasePub()
+    const s = NewStory(99)
+    discard s.InsertText(NewTextPos(0, 0), layoutLorem(30), NoRun())
+    const e = NewTextEngine(p)
+    const fr = e.LayoutBox(s, 80.0, 100000.0, -1)
+    values.Assert(fr.Lines().Size() > 2)
+    values.Assert(fr.ContentHeight() > 30.0)
+    for l in fr.Lines().Items() {
+        values.Assert(l.X() + l.Width() <= 80.01)
+    }
+}
+
+fn layoutTestParagraphComposer() void {
+    const l = typeset.NewParagraph(false)
+    l.SetFont(drawing.ParseFontSpec("DejaVu Sans 10"))
+    const sb = cells.NewWriter()
+    for i in range(0, 4, 1) {
+        sb.Append("Typesetting a long paragraph well means balancing the spaces of every line against its neighbours, so no single line is left loose or tight. ")
+    }
+    l.SetText(cells.Strip(sb.Text()))
+    l.SetWidth(-1)
+    const pf = ParaFormatDefaults()
+    const comp = NewParagraphComposer(pf)
+    values.Assert(comp.Prepare(l, 0))
+    const kp = comp.Compose(NewWidthFunc(fn(n i32) f64 {
+        190.0
+    }), true, false)
+    const gr = comp.Greedy(NewWidthFunc(fn(n i32) f64 {
+        190.0
+    }), true)
+    values.Assert(!kp.IsNull() && kp.Size() > 3)
+    var kpWorst = 0.0
+    var grWorst = 0.0
+    var kpSum = 0.0
+    var grSum = 0.0
+    for i in range(0, kp.Size() - 1, 1) {
+        kpWorst = numeric.Max(kpWorst, numeric.Abs(kp.At(i).Ratio()))
+        kpSum += numeric.Pow(10.0 + 100.0 * numeric.Pow(numeric.Abs(kp.At(i).Ratio()), 3.0), 2.0)
+    }
+    for i in range(0, gr.Size() - 1, 1) {
+        grWorst = numeric.Max(grWorst, numeric.Abs(gr.At(i).Ratio()))
+        grSum += numeric.Pow(10.0 + 100.0 * numeric.Pow(numeric.Abs(gr.At(i).Ratio()), 3.0), 2.0)
+    }
+    values.Assert(kpWorst <= grWorst + 1e-6)
+    values.Assert(kpSum <= grSum + f64.From(100 * kp.Size()))
+    var prev = 0
+    for line in kp.Items() {
+        values.Assert(line.Start() == prev || line.Start() > prev)
+        values.Assert(line.End() >= line.Start())
+        prev = line.Next()
+    }
+    values.Assert(prev == cells.Length(cells.Strip(sb.Text())))
+    const single = ParaFormatDefaults()
+    single.SetComposer(1)
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 190.0, 600.0, NoStory())
+    layoutFill(p, f, 1, 80, "Body Text")
+    p.Story(f.Story()).Paras().At(0).Fmt().SetAlign(TextAlign.Justify.Value())
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    for ll in fr.Lines().Items() {
+        values.Assert(ll.Composed())
+    }
+    p.Story(f.Story()).Paras().At(0).Fmt().SetComposer(1)
+    const fr2 = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    for ll2 in fr2.Lines().Items() {
+        values.Assert(!ll2.Composed())
+    }
+}
+
+fn layoutTestJustificationLimits() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 180.0, 600.0, NoStory())
+    layoutFill(p, f, 1, 70, "Body Text")
+    const para = p.Story(f.Story()).Paras().At(0)
+    para.Fmt().SetAlign(TextAlign.Justify.Value())
+    para.Fmt().SetLetterMin(-5.0)
+    para.Fmt().SetLetterMax(10.0)
+    para.Fmt().SetGlyphMin(97.0)
+    para.Fmt().SetGlyphMax(103.0)
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    var scaled = false
+    var i = 0
+    while i < fr.Lines().Size() - 1 {
+        const l = fr.Lines().At(i)
+        var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        var log = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        const extents = l.Line().Extents()
+        ink = extents.Ink
+        log = extents.Logical
+        const drawn = f64.From(log.Width) / f64.From(1024) * l.Hscale()
+        values.Assert(layoutNear(drawn, 180.0, 1.0))
+        values.Assert(l.Hscale() >= 0.97 - 1e-6 && l.Hscale() <= 1.03 + 1e-6)
+        if numeric.Abs(l.Hscale() - 1.0) > 1e-4 {
+            scaled = true
+        }
+        i += 1
+    }
+    values.Assert(scaled)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const q = got.Clone()
+        const qp = q.Story(f.Story()).Paras().At(0)
+        values.Assert(qp.Fmt().GlyphMax() == 103.0 && qp.Fmt().LetterMin() == -5.0)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn layoutHyphMarks(text String) String {
+    return values.Replaced(text, "­", "-")
+}
+
+fn layoutTestHyphenationSettings() void {
+    const p = layoutBasePub()
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-lhyph2-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(values.JoinPath([strings.Copy(dir), "hyph_en_US.dic"]), values.OctetsOfText("UTF-8\nLEFTHYPHENMIN 2\nRIGHTHYPHENMIN 2\nhy3ph\nhe2n\nhena4\nhen5at\n1na\nn2at\n1tio\n2io\no2n\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    SetHyphenatorSearchDirs(cells.TextsOf([strings.Copy(dir)]))
+    HyphenatorResetCache()
+    const f = layoutFrame(p, 0, 0.0, 0.0, 300.0, 300.0, NoStory())
+    const s = p.Story(f.Story())
+    s.Paras().Clear()
+    const para = NewParagraphWithText("hyphenation Hyphenation typesetting", StyleSheetBasic())
+    para.Fmt().SetHyphenate(1)
+    s.Paras().Add(para.Clone())
+    const t0 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    values.Assert(strings.Contains(t0, "hy-phen-ation") && strings.Contains(t0, "Hy-phen-ation"))
+    para.Fmt().SetHyphCaps(0)
+    const t1 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    values.Assert(strings.Contains(t1, "hy-phen-ation") && strings.Contains(t1, "Hyphenation "))
+    para.Fmt().SetHyphBefore(3)
+    const t2 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    values.Assert(strings.Contains(t2, "hyphen-ation") && !strings.Contains(t2, "hy-"))
+    para.Fmt().SetHyphMinWord(20)
+    const t3 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    values.Assert(!strings.Contains(t3, "-"))
+    para.Fmt().SetHyphMinWord(5)
+    p.HyphExceptions().Set("typesetting", "type-set-ting")
+    p.HyphExceptions().Set("hyphenation", "hyphenation")
+    const t4 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    values.Assert(strings.Contains(t4, "type-set-ting") && strings.StartsWith(t4, "hyphenation "))
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const q = got.Clone()
+        values.Assert(cells.IsText(q.HyphExceptions().Get("typesetting"), "type-set-ting") && q.HyphExceptions().Size() == 2)
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    discard values.RemoveFile(values.JoinPath([strings.Copy(dir), "hyph_en_US.dic"]))
+    discard values.RemoveFile(dir)
+    SetHyphenatorSearchDirs(cells.NullList<String>())
+    HyphenatorResetCache()
+}
+
+fn layoutTestTextVariables() void {
+    const p = layoutBasePub()
+    const m = p.Master("A")
+    const head = NewTextVariable("Head", "running")
+    head.SetStyle("Heading 1")
+    p.TextVars().Add(head.Clone())
+    const last = NewTextVariable("LastHead", "running")
+    last.SetStyle("Heading 1")
+    last.SetUseLast(true)
+    p.TextVars().Add(last.Clone())
+    const custom = NewTextVariable("Edition", "custom")
+    custom.SetText("Autumn")
+    custom.SetBefore("[")
+    custom.SetAfter("]")
+    p.TextVars().Add(custom.Clone())
+    p.TextVars().Add(NewTextVariable("Chap", "chapter"))
+    p.SetChapterNumber(4)
+    p.SetFileName("guide.spub")
+    p.TextVars().Add(NewTextVariable("File", "file"))
+    const mf = p.AddTextFrame(m.Items(), 20.0, 10.0, 400.0, 20.0, NoStory())
+    const ms = p.Story(mf.Story())
+    discard ms.InsertField(NewTextPos(0, 0), FieldsVariable("Head"))
+    discard ms.InsertText(NewTextPos(0, 1), " / ", NoRun())
+    discard ms.InsertField(NewTextPos(0, 4), FieldsVariable("LastHead"))
+    discard ms.InsertText(NewTextPos(0, 5), " ", NoRun())
+    discard ms.InsertField(NewTextPos(0, 6), FieldsVariable("Edition"))
+    discard ms.InsertText(NewTextPos(0, 7), " ", NoRun())
+    discard ms.InsertField(NewTextPos(0, 8), FieldsVariable("Chap"))
+    discard ms.InsertText(NewTextPos(0, 9), " ", NoRun())
+    discard ms.InsertField(NewTextPos(0, 10), FieldsVariable("File"))
+    for pg in range(0, 2, 1) {
+        const f = layoutFrame(p, pg, 20.0, 60.0, 400.0, 600.0, NoStory())
+        const st = p.Story(f.Story())
+        st.Paras().Clear()
+        st.Paras().Add(NewParagraphWithText("Harbours" if pg == 0 else "Lighthouses", "Heading 1"))
+        st.Paras().Add(NewParagraphWithText("Some body text.", "Body Text"))
+        st.Paras().Add(NewParagraphWithText("Boats" if pg == 0 else "Keepers", "Heading 1"))
+    }
+    const cache = NewLayoutCache(p, -1)
+    values.Assert(cache.MasterStory(mf.Story(), 0).Frames().At(0).Lines().At(0).Build().Text() == "Harbours / Boats [Autumn] 4 guide.spub")
+    values.Assert(cache.MasterStory(mf.Story(), 1).Frames().At(0).Lines().At(0).Build().Text() == "Lighthouses / Keepers [Autumn] 4 guide.spub")
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const q = got.Clone()
+        values.Assert(q.TextVars().Size() == 5 && q.ChapterNumber() == 4 && q.TextVar("LastHead").UseLast() && q.TextVar("Edition").Before() == "[")
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+fn layoutTestFrameGrid() void {
+    const p = layoutBasePub()
+    const f = layoutFrame(p, 0, 30.0, 47.0, 300.0, 400.0, NoStory())
+    layoutFill(p, f, 2, 30, "Body Text")
+    for para in p.Story(f.Story()).Paras().Items() {
+        para.Fmt().SetAlignGrid(1)
+    }
+    f.SetOwnGrid(true)
+    f.SetGridStart(10.0)
+    f.SetGridStep(20.0)
+    const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    values.Assert(fr.Lines().Size() > 3)
+    for l in fr.Lines().Items() {
+        const k = (l.Baseline() - 10.0) / 20.0
+        values.Assert(numeric.Abs(k - numeric.Round(k)) < 1e-6)
+    }
+    f.Base.SetRotation(15.0)
+    const fr2 = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
+    for l2 in fr2.Lines().Items() {
+        values.Assert(numeric.Abs((l2.Baseline() - 10.0) / 20.0 - numeric.Round((l2.Baseline() - 10.0) / 20.0)) < 1e-6)
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const q = got.Clone()
+        const qf = q.FindItem(f.Base.IdValue()).Item().AsTextFrame()
+        values.Assert(qf.OwnGrid() && qf.GridStep() == 20.0 && qf.GridStart() == 10.0)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+}
+
+
+test "layout threading" {
+    beginTest()
+    layoutTestThreadingOverflow()
+    expect(testPassed())
+}
+
+test "layout columns" {
+    beginTest()
+    layoutTestColumns()
+    expect(testPassed())
+}
+
+test "layout wrap-box" {
+    beginTest()
+    layoutTestWrapBoxAndSides()
+    expect(testPassed())
+}
+
+test "layout wrap-contour" {
+    beginTest()
+    layoutTestWrapContour()
+    expect(testPassed())
+}
+
+test "layout drop-cap" {
+    beginTest()
+    layoutTestDropCap()
+    expect(testPassed())
+}
+
+test "layout tabs-leaders" {
+    beginTest()
+    layoutTestTabsLeaders()
+    expect(testPassed())
+}
+
+test "layout lists" {
+    beginTest()
+    layoutTestLists()
+    expect(testPassed())
+}
+
+test "layout baseline-grid" {
+    beginTest()
+    layoutTestBaselineGrid()
+    expect(testPassed())
+}
+
+test "layout justify" {
+    beginTest()
+    layoutTestJustify()
+    expect(testPassed())
+}
+
+test "layout paragraph-composer" {
+    beginTest()
+    layoutTestParagraphComposer()
+    expect(testPassed())
+}
+
+test "layout justification-limits" {
+    beginTest()
+    layoutTestJustificationLimits()
+    expect(testPassed())
+}
+
+test "layout hyphenation-settings" {
+    beginTest()
+    layoutTestHyphenationSettings()
+    expect(testPassed())
+}
+
+test "layout text-variables" {
+    beginTest()
+    layoutTestTextVariables()
+    expect(testPassed())
+}
+
+test "layout frame-grid" {
+    beginTest()
+    layoutTestFrameGrid()
+    expect(testPassed())
+}
+
+test "layout hyphenation" {
+    beginTest()
+    layoutTestHyphenationInLayout()
+    expect(testPassed())
+}
+
+test "layout master-fields" {
+    beginTest()
+    layoutTestFieldsOnMaster()
+    expect(testPassed())
+}
+
+test "layout jump-lines" {
+    beginTest()
+    layoutTestJumpLines()
+    expect(testPassed())
+}
+
+test "layout valign" {
+    beginTest()
+    layoutTestValign()
+    expect(testPassed())
+}
+
+test "layout keep-with-next" {
+    beginTest()
+    layoutTestKeepWithNext()
+    expect(testPassed())
+}
+
+test "layout hit-caret" {
+    beginTest()
+    layoutTestHitAndCaret()
+    expect(testPassed())
+}
+
+test "layout empty-small" {
+    beginTest()
+    layoutTestEmptyAndSmall()
+    expect(testPassed())
+}
+
+test "layout char-formats" {
+    beginTest()
+    layoutTestCharFormats()
+    expect(testPassed())
+}
+
+test "layout cells" {
+    beginTest()
+    layoutTestCells()
+    expect(testPassed())
+}

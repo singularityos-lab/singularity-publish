@@ -2,6 +2,7 @@ package main
 
 import publish
 import sinty
+import sinty.appcore
 import sinty.cells
 import sinty.fibers
 import sinty.i18n
@@ -46,7 +47,7 @@ methods panelSort {
 
     fn asLibraryPanel(self, node Panel) LibraryPanel {
         match self {
-            LibraryPanel(held): LibraryPanel { base = node.Clone() cell = held.Clone() }
+            LibraryPanel(held): LibraryPanel { Base = node.Clone() cell = held.Clone() }
             _: NoLibraryPanel()
         }
     }
@@ -60,7 +61,7 @@ methods panelSort {
 
     fn asStylesPanel(self, node Panel) StylesPanel {
         match self {
-            StylesPanel(held): StylesPanel { base = node.Clone() cell = held.Clone() }
+            StylesPanel(held): StylesPanel { Base = node.Clone() cell = held.Clone() }
             _: NoStylesPanel()
         }
     }
@@ -74,7 +75,7 @@ methods panelSort {
 
     fn asSwatchesPanel(self, node Panel) SwatchesPanel {
         match self {
-            SwatchesPanel(held): SwatchesPanel { base = node.Clone() cell = held.Clone() }
+            SwatchesPanel(held): SwatchesPanel { Base = node.Clone() cell = held.Clone() }
             _: NoSwatchesPanel()
         }
     }
@@ -88,7 +89,7 @@ methods panelSort {
 
     fn asLinksPanel(self, node Panel) LinksPanel {
         match self {
-            LinksPanel(held): LinksPanel { base = node.Clone() cell = held.Clone() }
+            LinksPanel(held): LinksPanel { Base = node.Clone() cell = held.Clone() }
             _: NoLinksPanel()
         }
     }
@@ -102,7 +103,7 @@ methods panelSort {
 
     fn asPreflightPanel(self, node Panel) PreflightPanel {
         match self {
-            PreflightPanel(held): PreflightPanel { base = node.Clone() cell = held.Clone() }
+            PreflightPanel(held): PreflightPanel { Base = node.Clone() cell = held.Clone() }
             _: NoPreflightPanel()
         }
     }
@@ -116,7 +117,7 @@ methods panelSort {
 
     fn asMergePanel(self, node Panel) MergePanel {
         match self {
-            MergePanel(held): MergePanel { base = node.Clone() cell = held.Clone() }
+            MergePanel(held): MergePanel { Base = node.Clone() cell = held.Clone() }
             _: NoMergePanel()
         }
     }
@@ -130,7 +131,7 @@ methods panelSort {
 
     fn asReviewPanel(self, node Panel) ReviewPanel {
         match self {
-            ReviewPanel(held): ReviewPanel { base = node.Clone() cell = held.Clone() }
+            ReviewPanel(held): ReviewPanel { Base = node.Clone() cell = held.Clone() }
             _: NoReviewPanel()
         }
     }
@@ -144,7 +145,7 @@ methods panelSort {
 
     fn asSeparationsPanel(self, node Panel) SeparationsPanel {
         match self {
-            SeparationsPanel(held): SeparationsPanel { base = node.Clone() cell = held.Clone() }
+            SeparationsPanel(held): SeparationsPanel { Base = node.Clone() cell = held.Clone() }
             _: NoSeparationsPanel()
         }
     }
@@ -302,10 +303,10 @@ struct stylesPanelData {
 }
 
 struct StylesPanel implements cells.Handle<StylesPanel> {
-    base Panel
+    Base Panel
     cell cells.Cell<stylesPanelData>
 
-    fn Clone(self) StylesPanel { StylesPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) StylesPanel { StylesPanel { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other StylesPanel) bool { self.cell.Same(other.cell) }
 
@@ -318,25 +319,25 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
     }
 
     fn Rebuild(self) void {
-        self.base.Clear()
-        if self.base.Win().Doc().IsNull() return
-        const para = self.base.Win().CurrentParagraph()
-        const pg = self.base.Group(i18n.TrIn("singularity-publish", "Paragraph Styles"), .Some(i18n.TrIn("singularity-publish", "Click a style to apply it to the selected paragraphs")))
+        self.Base.Clear()
+        if self.Base.Win().Doc().IsNull() return
+        const para = self.Base.Win().CurrentParagraph()
+        const pg = self.Base.Group(i18n.TrIn("singularity-publish", "Paragraph Styles"), .Some(i18n.TrIn("singularity-publish", "Click a style to apply it to the selected paragraphs")))
         const owner = self.Clone()
-        discard self.base.HeaderButton(pg, i18n.TrIn("singularity-publish", "Import…"), publish.NewEditFunc(fn() void capture($owner) {
-            owner.base.Win().Run("import-styles")
+        discard self.Base.HeaderButton(pg, i18n.TrIn("singularity-publish", "Import…"), publish.NewEditFunc(fn() void capture($owner) {
+            owner.Base.Win().Run("import-styles")
         }))
         const owner2 = self.Clone()
-        discard self.base.HeaderButton(pg, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner2) {
-            DialogsEditParagraphStyle(owner2.base.Win(), publish.NoParagraphStyle())
+        discard self.Base.HeaderButton(pg, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner2) {
+            DialogsEditParagraphStyle(owner2.Base.Win(), publish.NoParagraphStyle())
         }))
         const pgroups = cells.Texts()
-        for st in self.base.Pub().Styles().Paragraph().Items() {
+        for st in self.Base.Pub().Styles().Paragraph().Items() {
             if st.Group() != "" && !pgroups.Contains(st.Group()) {
                 pgroups.Add(st.Group())
             }
         }
-        for st2 in self.base.Pub().Styles().Paragraph().Items() {
+        for st2 in self.Base.Pub().Styles().Paragraph().Items() {
             if st2.Group() == "" {
                 self.AddParagraphRow(pg, st2, para)
             }
@@ -351,59 +352,59 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
         redefine.AddSuffix(rb)
         pg.AddRow(redefine.AsWidget())
         for gname in pgroups.Items() {
-            const gg = self.base.Group(gname, .Some(i18n.TrIn("singularity-publish", "Paragraph style group")))
-            for st3 in self.base.Pub().Styles().Paragraph().Items() {
+            const gg = self.Base.Group(gname, .Some(i18n.TrIn("singularity-publish", "Paragraph style group")))
+            for st3 in self.Base.Pub().Styles().Paragraph().Items() {
                 if st3.Group() == gname {
                     self.AddParagraphRow(gg, st3, para)
                 }
             }
         }
-        const cg = self.base.Group(i18n.TrIn("singularity-publish", "Character Styles"), .None)
+        const cg = self.Base.Group(i18n.TrIn("singularity-publish", "Character Styles"), .None)
         const owner4 = self.Clone()
-        discard self.base.HeaderButton(cg, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner4) {
-            DialogsEditCharacterStyle(owner4.base.Win(), publish.NoCharacterStyle())
+        discard self.Base.HeaderButton(cg, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner4) {
+            DialogsEditCharacterStyle(owner4.Base.Win(), publish.NoCharacterStyle())
         }))
         const cgroups = cells.Texts()
-        for st3 in self.base.Pub().Styles().Character().Items() {
+        for st3 in self.Base.Pub().Styles().Character().Items() {
             if st3.Group() != "" && !cgroups.Contains(st3.Group()) {
                 cgroups.Add(st3.Group())
             }
         }
-        for st4 in self.base.Pub().Styles().Character().Items() {
+        for st4 in self.Base.Pub().Styles().Character().Items() {
             const s = st4.Clone()
             if s.Group() != "" continue
             const row = sinty.NewActionRow(s.Name(), cells.OrEmpty(.Some(i18n.Fill1(i18n.TrIn("singularity-publish", "based on %s"), s.BasedOn())) if s.BasedOn() != "" else .None))
-            const apply = self.base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply"))
+            const apply = self.Base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply"))
             const owner5 = self.Clone()
             const s3 = s.Clone()
             discard apply.OnClicked(fn() void capture($owner5, $s3) {
                 const s2 = s3.Clone()
-                owner5.base.Win().FormatRuns(i18n.TrIn("singularity-publish", "Character Style"), NewRunEdit(fn(r publish.Run) void capture($s2) {
+                owner5.Base.Win().FormatRuns(i18n.TrIn("singularity-publish", "Character Style"), NewRunEdit(fn(r publish.Run) void capture($s2) {
                     r.SetCstyle(s2.Name())
                 }), "")
             })
             row.AddSuffix(apply)
-            const ed = self.base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
+            const ed = self.Base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
             const owner6 = self.Clone()
             const s4 = s.Clone()
             discard ed.OnClicked(fn() void capture($owner6, $s4) {
-                DialogsEditCharacterStyle(owner6.base.Win(), s4)
+                DialogsEditCharacterStyle(owner6.Base.Win(), s4)
             })
             row.AddSuffix(ed)
-            const del = self.base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
+            const del = self.Base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
             const owner8 = self.Clone()
             const s6 = s.Clone()
             discard del.OnClicked(fn() void capture($owner8, $s6) {
                 const owner7 = owner8.Clone()
                 const s5 = s6.Clone()
-                owner8.base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($owner7, $s5) {
-                    discard owner7.base.Pub().Styles().Character().Remove(s5)
-                    for o in owner7.base.Pub().Styles().Character().Items() {
+                owner8.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($owner7, $s5) {
+                    discard owner7.Base.Pub().Styles().Character().Remove(s5)
+                    for o in owner7.Base.Pub().Styles().Character().Items() {
                         if strings.Equal(o.BasedOn(), s5.Name()) {
                             o.SetBasedOn("")
                         }
                     }
-                    for story in owner7.base.Pub().Stories().Values().Items() {
+                    for story in owner7.Base.Pub().Stories().Values().Items() {
                         for p in story.Paras().Items() {
                             for r in p.Runs().Items() {
                                 if strings.Equal(r.Cstyle(), s5.Name()) {
@@ -419,36 +420,36 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
             cg.AddRow(row.AsWidget())
         }
         for gname2 in cgroups.Items() {
-            const gg = self.base.Group(gname2, .Some(i18n.TrIn("singularity-publish", "Character style group")))
-            for st5 in self.base.Pub().Styles().Character().Items() {
+            const gg = self.Base.Group(gname2, .Some(i18n.TrIn("singularity-publish", "Character style group")))
+            for st5 in self.Base.Pub().Styles().Character().Items() {
                 const s = st5.Clone()
                 if s.Group() != gname2 continue
                 const row = sinty.NewActionRow(s.Name(), cells.OrEmpty(.Some(i18n.Fill1(i18n.TrIn("singularity-publish", "based on %s"), s.BasedOn())) if s.BasedOn() != "" else .None))
-                const apply = self.base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply"))
+                const apply = self.Base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply"))
                 const owner5 = self.Clone()
                 const s3 = s.Clone()
                 discard apply.OnClicked(fn() void capture($owner5, $s3) {
                     const s2 = s3.Clone()
-                    owner5.base.Win().FormatRuns(i18n.TrIn("singularity-publish", "Character Style"), NewRunEdit(fn(r publish.Run) void capture($s2) {
+                    owner5.Base.Win().FormatRuns(i18n.TrIn("singularity-publish", "Character Style"), NewRunEdit(fn(r publish.Run) void capture($s2) {
                         r.SetCstyle(s2.Name())
                     }), "")
                 })
                 row.AddSuffix(apply)
-                const ed = self.base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
+                const ed = self.Base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
                 const owner6 = self.Clone()
                 const s4 = s.Clone()
                 discard ed.OnClicked(fn() void capture($owner6, $s4) {
-                    DialogsEditCharacterStyle(owner6.base.Win(), s4)
+                    DialogsEditCharacterStyle(owner6.Base.Win(), s4)
                 })
                 row.AddSuffix(ed)
                 gg.AddRow(row.AsWidget())
             }
         }
         const clearRow = sinty.NewActionRow(i18n.TrIn("singularity-publish", "No Character Style"), "")
-        const cb = self.base.Icon("edit-clear-symbolic", i18n.TrIn("singularity-publish", "Remove Character Style"))
+        const cb = self.Base.Icon("edit-clear-symbolic", i18n.TrIn("singularity-publish", "Remove Character Style"))
         const owner5 = self.Clone()
         discard cb.OnClicked(fn() void capture($owner5) {
-            owner5.base.Win().FormatRuns(i18n.TrIn("singularity-publish", "Character Style"), NewRunEdit(fn(r publish.Run) void {
+            owner5.Base.Win().FormatRuns(i18n.TrIn("singularity-publish", "Character Style"), NewRunEdit(fn(r publish.Run) void {
                 r.SetCstyle("")
             }), "")
         })
@@ -459,67 +460,67 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
     }
 
     fn TableStylesGroup(self) void {
-        const tg = self.base.Group(i18n.TrIn("singularity-publish", "Table Styles"), .Some(i18n.TrIn("singularity-publish", "Borders, fills and the cell styles of header and body rows")))
+        const tg = self.Base.Group(i18n.TrIn("singularity-publish", "Table Styles"), .Some(i18n.TrIn("singularity-publish", "Borders, fills and the cell styles of header and body rows")))
         const owner2 = self.Clone()
-        discard self.base.HeaderButton(tg, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner2) {
-            const t = owner2.base.Win().Sel().At(0).AsTableItem() if owner2.base.Win().Sel().Size() > 0 else publish.NoTableItem()
-            const nm = i18n.Fill1(i18n.TrIn("singularity-publish", "Table Style %d"), format.I32(owner2.base.Pub().TableStyles().Size() + 1))
+        discard self.Base.HeaderButton(tg, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner2) {
+            const t = owner2.Base.Win().Sel().At(0).AsTableItem() if owner2.Base.Win().Sel().Size() > 0 else publish.NoTableItem()
+            const nm = i18n.Fill1(i18n.TrIn("singularity-publish", "Table Style %d"), format.I32(owner2.Base.Pub().TableStyles().Size() + 1))
             const ts = publish.TableStylesFromTable(nm, t) if !t.IsNull() else publish.NewTableStyle(nm)
             const owner = owner2.Clone()
             const ts2 = ts.Clone()
             const t2 = t.Clone()
             const nm2 = strings.Copy(nm)
-            owner2.base.Win().Edit(i18n.TrIn("singularity-publish", "New Table Style"), publish.NewEditFunc(fn() void capture($owner, $ts2, $t2, $nm2) {
-                owner.base.Pub().TableStyles().Add(ts2.Clone())
+            owner2.Base.Win().Edit(i18n.TrIn("singularity-publish", "New Table Style"), publish.NewEditFunc(fn() void capture($owner, $ts2, $t2, $nm2) {
+                owner.Base.Pub().TableStyles().Add(ts2.Clone())
                 if !t2.IsNull() {
                     t2.SetTableStyle(strings.Copy(nm2))
                 }
             }), "")
-            TableStyleDialogTable(owner2.base.Win(), ts)
+            TableStyleDialogTable(owner2.Base.Win(), ts)
         }))
-        for st in self.base.Pub().TableStyles().Items() {
+        for st in self.Base.Pub().TableStyles().Items() {
             const ts = st.Clone()
             const row = sinty.NewActionRow(ts.Name(), cells.OrEmpty(.Some(i18n.Fill1(i18n.TrIn("singularity-publish", "based on %s"), ts.BasedOn())) if ts.BasedOn() != "" else .None))
-            const apply = self.base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply to Selected Table"))
+            const apply = self.Base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply to Selected Table"))
             const owner4 = self.Clone()
             const ts3 = ts.Clone()
             discard apply.OnClicked(fn() void capture($owner4, $ts3) {
-                const t = owner4.base.Win().Sel().At(0).AsTableItem() if owner4.base.Win().Sel().Size() > 0 else publish.NoTableItem()
+                const t = owner4.Base.Win().Sel().At(0).AsTableItem() if owner4.Base.Win().Sel().Size() > 0 else publish.NoTableItem()
                 if t.IsNull() {
-                    owner4.base.Win().Toast(i18n.TrIn("singularity-publish", "Select a table first"))
+                    owner4.Base.Win().Toast(i18n.TrIn("singularity-publish", "Select a table first"))
                     return
                 }
                 const owner3 = owner4.Clone()
                 const t2 = t.Clone()
                 const ts2 = ts3.Clone()
-                owner4.base.Win().Edit(i18n.TrIn("singularity-publish", "Table Style"), publish.NewEditFunc(fn() void capture($owner3, $t2, $ts2) {
-                    publish.TableStylesApplyTable(owner3.base.Pub(), t2, ts2.Name())
+                owner4.Base.Win().Edit(i18n.TrIn("singularity-publish", "Table Style"), publish.NewEditFunc(fn() void capture($owner3, $t2, $ts2) {
+                    publish.TableStylesApplyTable(owner3.Base.Pub(), t2, ts2.Name())
                 }), "")
                 owner4.Rebuild()
             })
             row.AddSuffix(apply)
-            const ed = self.base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
+            const ed = self.Base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
             const owner5 = self.Clone()
             const ts4 = ts.Clone()
             discard ed.OnClicked(fn() void capture($owner5, $ts4) {
-                TableStyleDialogTable(owner5.base.Win(), ts4)
+                TableStyleDialogTable(owner5.Base.Win(), ts4)
             })
             row.AddSuffix(ed)
-            const del = self.base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
+            const del = self.Base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
             const owner7 = self.Clone()
             const ts7 = ts.Clone()
             discard del.OnClicked(fn() void capture($owner7, $ts7) {
                 const owner6 = owner7.Clone()
                 const ts6 = ts7.Clone()
-                owner7.base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($owner6, $ts6) {
-                    discard owner6.base.Pub().TableStyles().Remove(ts6)
-                    for o in owner6.base.Pub().TableStyles().Items() {
+                owner7.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($owner6, $ts6) {
+                    discard owner6.Base.Pub().TableStyles().Remove(ts6)
+                    for o in owner6.Base.Pub().TableStyles().Items() {
                         if strings.Equal(o.BasedOn(), ts6.Name()) {
                             o.SetBasedOn("")
                         }
                     }
                     const ts5 = ts6.Clone()
-                    owner6.base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($ts5) {
+                    owner6.Base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($ts5) {
                         const t = r.Item().AsTableItem()
                         if !t.IsNull() && strings.Equal(t.TableStyle(), ts5.Name()) {
                             t.SetTableStyle("")
@@ -532,67 +533,67 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
             row.AddSuffix(del)
             tg.AddRow(row.AsWidget())
         }
-        const cg = self.base.Group(i18n.TrIn("singularity-publish", "Cell Styles"), .Some(i18n.TrIn("singularity-publish", "Fill, alignment, diagonal line and paragraph style of cells")))
+        const cg = self.Base.Group(i18n.TrIn("singularity-publish", "Cell Styles"), .Some(i18n.TrIn("singularity-publish", "Fill, alignment, diagonal line and paragraph style of cells")))
         const owner4 = self.Clone()
-        discard self.base.HeaderButton(cg, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner4) {
-            const nm = i18n.Fill1(i18n.TrIn("singularity-publish", "Cell Style %d"), format.I32(owner4.base.Pub().CellStyles().Size() + 1))
+        discard self.Base.HeaderButton(cg, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner4) {
+            const nm = i18n.Fill1(i18n.TrIn("singularity-publish", "Cell Style %d"), format.I32(owner4.Base.Pub().CellStyles().Size() + 1))
             const cs = publish.NewCellStyle(nm)
             const owner3 = owner4.Clone()
             const cs2 = cs.Clone()
-            owner4.base.Win().Edit(i18n.TrIn("singularity-publish", "New Cell Style"), publish.NewEditFunc(fn() void capture($owner3, $cs2) {
-                owner3.base.Pub().CellStyles().Add(cs2.Clone())
+            owner4.Base.Win().Edit(i18n.TrIn("singularity-publish", "New Cell Style"), publish.NewEditFunc(fn() void capture($owner3, $cs2) {
+                owner3.Base.Pub().CellStyles().Add(cs2.Clone())
             }), "")
-            TableStyleDialogCell(owner4.base.Win(), cs)
+            TableStyleDialogCell(owner4.Base.Win(), cs)
         }))
-        for st2 in self.base.Pub().CellStyles().Items() {
+        for st2 in self.Base.Pub().CellStyles().Items() {
             const cs = st2.Clone()
             const row = sinty.NewActionRow(cs.Name(), cells.OrEmpty(.Some(i18n.Fill1(i18n.TrIn("singularity-publish", "based on %s"), cs.BasedOn())) if cs.BasedOn() != "" else .None))
-            const apply = self.base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply to Selected Cells"))
+            const apply = self.Base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply to Selected Cells"))
             const owner6 = self.Clone()
             const cs3 = cs.Clone()
             discard apply.OnClicked(fn() void capture($owner6, $cs3) {
-                const t = owner6.base.Win().Sel().At(0).AsTableItem() if owner6.base.Win().Sel().Size() > 0 else publish.NoTableItem()
-                if t.IsNull() || owner6.base.Win().Canvas().CellR1() < 0 {
-                    owner6.base.Win().Toast(i18n.TrIn("singularity-publish", "Select table cells first"))
+                const t = owner6.Base.Win().Sel().At(0).AsTableItem() if owner6.Base.Win().Sel().Size() > 0 else publish.NoTableItem()
+                if t.IsNull() || owner6.Base.Win().Canvas().CellR1() < 0 {
+                    owner6.Base.Win().Toast(i18n.TrIn("singularity-publish", "Select table cells first"))
                     return
                 }
-                const r1 = numeric.MinInt(owner6.base.Win().Canvas().CellR1(), owner6.base.Win().Canvas().CellR2())
-                const r2 = numeric.MaxInt(owner6.base.Win().Canvas().CellR1(), owner6.base.Win().Canvas().CellR2())
-                const c1 = numeric.MinInt(owner6.base.Win().Canvas().CellC1(), owner6.base.Win().Canvas().CellC2())
-                const c2 = numeric.MaxInt(owner6.base.Win().Canvas().CellC1(), owner6.base.Win().Canvas().CellC2())
+                const r1 = numeric.MinInt(owner6.Base.Win().Canvas().CellR1(), owner6.Base.Win().Canvas().CellR2())
+                const r2 = numeric.MaxInt(owner6.Base.Win().Canvas().CellR1(), owner6.Base.Win().Canvas().CellR2())
+                const c1 = numeric.MinInt(owner6.Base.Win().Canvas().CellC1(), owner6.Base.Win().Canvas().CellC2())
+                const c2 = numeric.MaxInt(owner6.Base.Win().Canvas().CellC1(), owner6.Base.Win().Canvas().CellC2())
                 const owner5 = owner6.Clone()
                 const t2 = t.Clone()
                 const cs2 = cs3.Clone()
-                owner6.base.Win().Edit(i18n.TrIn("singularity-publish", "Cell Style"), publish.NewEditFunc(fn() void capture(r1, r2, c1, c2, $owner5, $t2, $cs2) {
+                owner6.Base.Win().Edit(i18n.TrIn("singularity-publish", "Cell Style"), publish.NewEditFunc(fn() void capture(r1, r2, c1, c2, $owner5, $t2, $cs2) {
                     for r in range(r1, r2 + 1, 1) {
                         for c in range(c1, c2 + 1, 1) {
-                            publish.TableStylesApplyCell(owner5.base.Pub(), t2.Cells().At(r).At(c), cs2.Name())
+                            publish.TableStylesApplyCell(owner5.Base.Pub(), t2.Cells().At(r).At(c), cs2.Name())
                         }
                     }
                 }), "")
             })
             row.AddSuffix(apply)
-            const ed = self.base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
+            const ed = self.Base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
             const owner7 = self.Clone()
             const cs4 = cs.Clone()
             discard ed.OnClicked(fn() void capture($owner7, $cs4) {
-                TableStyleDialogCell(owner7.base.Win(), cs4)
+                TableStyleDialogCell(owner7.Base.Win(), cs4)
             })
             row.AddSuffix(ed)
-            const del = self.base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
+            const del = self.Base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
             const owner9 = self.Clone()
             const cs7 = cs.Clone()
             discard del.OnClicked(fn() void capture($owner9, $cs7) {
                 const owner8 = owner9.Clone()
                 const cs6 = cs7.Clone()
-                owner9.base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($owner8, $cs6) {
-                    discard owner8.base.Pub().CellStyles().Remove(cs6)
-                    for o in owner8.base.Pub().CellStyles().Items() {
+                owner9.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($owner8, $cs6) {
+                    discard owner8.Base.Pub().CellStyles().Remove(cs6)
+                    for o in owner8.Base.Pub().CellStyles().Items() {
                         if strings.Equal(o.BasedOn(), cs6.Name()) {
                             o.SetBasedOn("")
                         }
                     }
-                    for t in owner8.base.Pub().TableStyles().Items() {
+                    for t in owner8.Base.Pub().TableStyles().Items() {
                         if strings.Equal(t.HeaderCell(), cs6.Name()) {
                             t.SetHeaderCell("")
                         }
@@ -604,7 +605,7 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
                         }
                     }
                     const cs5 = cs6.Clone()
-                    owner8.base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($cs5) {
+                    owner8.Base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($cs5) {
                         const t2 = r.Item().AsTableItem()
                         if !t2.IsNull() {
                             for rw in t2.Cells().Items() {
@@ -626,75 +627,75 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
     }
 
     fn ObjectStylesGroup(self) void {
-        const og = self.base.Group(i18n.TrIn("singularity-publish", "Object Styles"), .Some(i18n.TrIn("singularity-publish", "Fill, stroke, effects, corners, wrap and frame options applied together")))
+        const og = self.Base.Group(i18n.TrIn("singularity-publish", "Object Styles"), .Some(i18n.TrIn("singularity-publish", "Fill, stroke, effects, corners, wrap and frame options applied together")))
         const owner2 = self.Clone()
-        discard self.base.HeaderButton(og, i18n.TrIn("singularity-publish", "New from Selection"), publish.NewEditFunc(fn() void capture($owner2) {
-            const items = owner2.base.Win().Sel()
+        discard self.Base.HeaderButton(og, i18n.TrIn("singularity-publish", "New from Selection"), publish.NewEditFunc(fn() void capture($owner2) {
+            const items = owner2.Base.Win().Sel()
             if items.Size() == 0 {
-                owner2.base.Win().Toast(i18n.TrIn("singularity-publish", "Select an object first"))
+                owner2.Base.Win().Toast(i18n.TrIn("singularity-publish", "Select an object first"))
                 return
             }
-            const nm = i18n.Fill1(i18n.TrIn("singularity-publish", "Object Style %d"), format.I32(owner2.base.Pub().ObjectStyles().Size() + 1))
-            const os = publish.ObjectStyleFromItem(nm, items.At(0), owner2.base.Pub())
+            const nm = i18n.Fill1(i18n.TrIn("singularity-publish", "Object Style %d"), format.I32(owner2.Base.Pub().ObjectStyles().Size() + 1))
+            const os = publish.ObjectStyleFromItem(nm, items.At(0), owner2.Base.Pub())
             const owner = owner2.Clone()
             const os2 = os.Clone()
             const items2 = items.Clone()
             const nm2 = strings.Copy(nm)
-            owner2.base.Win().Edit(i18n.TrIn("singularity-publish", "New Object Style"), publish.NewEditFunc(fn() void capture($owner, $os2, $items2, $nm2) {
-                owner.base.Pub().ObjectStyles().Add(os2.Clone())
+            owner2.Base.Win().Edit(i18n.TrIn("singularity-publish", "New Object Style"), publish.NewEditFunc(fn() void capture($owner, $os2, $items2, $nm2) {
+                owner.Base.Pub().ObjectStyles().Add(os2.Clone())
                 items2.At(0).SetObjectStyle(strings.Copy(nm2))
             }), "")
-            ObjectStyleDialogOpen(owner2.base.Win(), os)
+            ObjectStyleDialogOpen(owner2.Base.Win(), os)
         }))
-        const current = self.base.Win().Sel().At(0).ObjectStyle() if self.base.Win().Sel().Size() > 0 else ""
-        for st in self.base.Pub().ObjectStyles().Items() {
+        const current = self.Base.Win().Sel().At(0).ObjectStyle() if self.Base.Win().Sel().Size() > 0 else ""
+        for st in self.Base.Pub().ObjectStyles().Items() {
             const os = st.Clone()
             const row = sinty.NewActionRow(os.Name(), cells.OrEmpty(.Some(i18n.Fill1(i18n.TrIn("singularity-publish", "based on %s"), os.BasedOn())) if os.BasedOn() != "" else .None))
             if os.Name() == current {
                 row.Row.AddCssClass("accent")
             }
-            const apply = self.base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply to Selection"))
+            const apply = self.Base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply to Selection"))
             const owner4 = self.Clone()
             const os3 = os.Clone()
             discard apply.OnClicked(fn() void capture($owner4, $os3) {
-                const items = owner4.base.Win().Sel()
+                const items = owner4.Base.Win().Sel()
                 if items.Size() == 0 {
-                    owner4.base.Win().Toast(i18n.TrIn("singularity-publish", "Select an object first"))
+                    owner4.Base.Win().Toast(i18n.TrIn("singularity-publish", "Select an object first"))
                     return
                 }
                 const items2 = items.Clone()
                 const os2 = os3.Clone()
                 const owner3 = owner4.Clone()
-                owner4.base.Win().Edit(i18n.TrIn("singularity-publish", "Object Style"), publish.NewEditFunc(fn() void capture($items2, $os2, $owner3) {
+                owner4.Base.Win().Edit(i18n.TrIn("singularity-publish", "Object Style"), publish.NewEditFunc(fn() void capture($items2, $os2, $owner3) {
                     for it in items2.Items() {
-                        os2.ApplyTo(owner3.base.Pub(), it)
+                        os2.ApplyTo(owner3.Base.Pub(), it)
                     }
                 }), "")
                 owner4.Rebuild()
             })
             row.AddSuffix(apply)
-            const ed = self.base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
+            const ed = self.Base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
             const owner5 = self.Clone()
             const os4 = os.Clone()
             discard ed.OnClicked(fn() void capture($owner5, $os4) {
-                ObjectStyleDialogOpen(owner5.base.Win(), os4)
+                ObjectStyleDialogOpen(owner5.Base.Win(), os4)
             })
             row.AddSuffix(ed)
-            const del = self.base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
+            const del = self.Base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
             const owner7 = self.Clone()
             const os7 = os.Clone()
             discard del.OnClicked(fn() void capture($owner7, $os7) {
                 const owner6 = owner7.Clone()
                 const os6 = os7.Clone()
-                owner7.base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($owner6, $os6) {
-                    discard owner6.base.Pub().ObjectStyles().Remove(os6)
-                    for o in owner6.base.Pub().ObjectStyles().Items() {
+                owner7.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($owner6, $os6) {
+                    discard owner6.Base.Pub().ObjectStyles().Remove(os6)
+                    for o in owner6.Base.Pub().ObjectStyles().Items() {
                         if strings.Equal(o.BasedOn(), os6.Name()) {
                             o.SetBasedOn("")
                         }
                     }
                     const os5 = os6.Clone()
-                    owner6.base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($os5) {
+                    owner6.Base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($os5) {
                         if strings.Equal(r.Item().ObjectStyle(), os5.Name()) {
                             r.Item().SetObjectStyle("")
                         }
@@ -712,7 +713,7 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
         const chain = cells.NewWriter()
         const pf = publish.ParaFormatDefaults()
         const cf = publish.CharFormatDefaults()
-        self.base.Pub().Styles().ResolveParagraph(s.Name(), pf, cf)
+        self.Base.Pub().Styles().ResolveParagraph(s.Name(), pf, cf)
         chain.Append(cells.Or(cf.Font(), "") + " " + (publish.XmlOutNum(cf.Size()) + " pt"))
         if s.BasedOn() != "" {
             chain.Append(", " + i18n.Fill1(i18n.TrIn("singularity-publish", "based on %s"), s.BasedOn()))
@@ -721,42 +722,42 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
         if !para.IsNull() && para.Style() == s.Name() {
             row.Row.AddCssClass("accent")
         }
-        const apply = self.base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply"))
+        const apply = self.Base.Icon("object-select-symbolic", i18n.TrIn("singularity-publish", "Apply"))
         const owner = self.Clone()
         const s3 = s.Clone()
         discard apply.OnClicked(fn() void capture($owner, $s3) {
             const s2 = s3.Clone()
-            owner.base.Win().FormatParas(i18n.TrIn("singularity-publish", "Paragraph Style"), NewParaEdit(fn(p publish.Paragraph) void capture($s2) {
+            owner.Base.Win().FormatParas(i18n.TrIn("singularity-publish", "Paragraph Style"), NewParaEdit(fn(p publish.Paragraph) void capture($s2) {
                 p.SetStyle(s2.Name())
             }), "")
         })
         row.AddSuffix(apply)
-        const ed = self.base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
+        const ed = self.Base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Style"))
         const owner2 = self.Clone()
         const s4 = s.Clone()
         discard ed.OnClicked(fn() void capture($owner2, $s4) {
-            DialogsEditParagraphStyle(owner2.base.Win(), s4)
+            DialogsEditParagraphStyle(owner2.Base.Win(), s4)
         })
         row.AddSuffix(ed)
         const owner3 = self.Clone()
         const s6 = s.Clone()
         discard row.OnActivated(fn() void capture($owner3, $s6) {
             const s5 = s6.Clone()
-            owner3.base.Win().FormatParas(i18n.TrIn("singularity-publish", "Paragraph Style"), NewParaEdit(fn(p publish.Paragraph) void capture($s5) {
+            owner3.Base.Win().FormatParas(i18n.TrIn("singularity-publish", "Paragraph Style"), NewParaEdit(fn(p publish.Paragraph) void capture($s5) {
                 p.SetStyle(s5.Name())
             }), "")
         })
         if s.Name() != publish.StyleSheetBasic() {
-            const del = self.base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
+            const del = self.Base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Style"))
             const owner5 = self.Clone()
             const s8 = s.Clone()
             discard del.OnClicked(fn() void capture($owner5, $s8) {
                 const s7 = s8.Clone()
                 const owner4 = owner5.Clone()
-                owner5.base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($s7, $owner4) {
+                owner5.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Style"), publish.NewEditFunc(fn() void capture($s7, $owner4) {
                     const fallback = s7.BasedOn() if s7.BasedOn() != "" else publish.StyleSheetBasic()
-                    discard owner4.base.Pub().Styles().Paragraph().Remove(s7)
-                    for o in owner4.base.Pub().Styles().Paragraph().Items() {
+                    discard owner4.Base.Pub().Styles().Paragraph().Remove(s7)
+                    for o in owner4.Base.Pub().Styles().Paragraph().Items() {
                         if strings.Equal(o.BasedOn(), s7.Name()) {
                             o.SetBasedOn(strings.Copy(fallback))
                         }
@@ -764,7 +765,7 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
                             o.SetNext("")
                         }
                     }
-                    for story in owner4.base.Pub().Stories().Values().Items() {
+                    for story in owner4.Base.Pub().Stories().Values().Items() {
                         for p in story.Paras().Items() {
                             if strings.Equal(p.Style(), s7.Name()) {
                                 p.SetStyle(strings.Copy(fallback))
@@ -776,7 +777,7 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
             })
             row.AddSuffix(del)
         } else {
-            const keep = self.base.Icon("user-trash-symbolic", "")
+            const keep = self.Base.Icon("user-trash-symbolic", "")
             keep.SetOpacity(0.0)
             keep.SetSensitive(false)
             keep.SetCanTarget(false)
@@ -787,20 +788,20 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
     }
 
     fn RedefineStyle(self) void {
-        const p = self.base.Win().CurrentParagraph()
+        const p = self.Base.Win().CurrentParagraph()
         if p.IsNull() return
-        const st = self.base.Pub().Styles().FindParagraph(p.Style())
+        const st = self.Base.Pub().Styles().FindParagraph(p.Style())
         if st.IsNull() return
-        const cf = self.base.Win().CurrentChars()
+        const cf = self.Base.Win().CurrentChars()
         const basePf = publish.ParaFormatDefaults()
         const baseCf = publish.CharFormatDefaults()
-        self.base.Pub().Styles().ResolveParagraph(p.Style(), basePf, baseCf)
+        self.Base.Pub().Styles().ResolveParagraph(p.Style(), basePf, baseCf)
         const st2 = st.Clone()
         const p2 = p.Clone()
         const cf2 = cf.Clone()
         const baseCf2 = baseCf.Clone()
         const owner = self.Clone()
-        self.base.Win().Edit(i18n.TrIn("singularity-publish", "Redefine Style"), publish.NewEditFunc(fn() void capture($st2, $p2, $cf2, $baseCf2, $owner) {
+        self.Base.Win().Edit(i18n.TrIn("singularity-publish", "Redefine Style"), publish.NewEditFunc(fn() void capture($st2, $p2, $cf2, $baseCf2, $owner) {
             st2.Para().Apply(p2.Fmt())
             if !cells.SameOption(cf2.Font(), baseCf2.Font()) {
                 st2.Chars().SetFont(cf2.Font())
@@ -817,7 +818,7 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
             if !cells.SameOption(cf2.Color(), baseCf2.Color()) {
                 st2.Chars().SetColor(cf2.Color())
             }
-            for story in owner.base.Pub().Stories().Values().Items() {
+            for story in owner.Base.Pub().Stories().Values().Items() {
                 for q in story.Paras().Items() {
                     if strings.Equal(q.Style(), st2.Name()) {
                         q.SetFmt(publish.NewParaFormat())
@@ -832,7 +833,7 @@ struct StylesPanel implements cells.Handle<StylesPanel> {
     }
 }
 
-fn NoStylesPanel() StylesPanel { StylesPanel { base = NoPanel() cell = cells.NullCell<stylesPanelData>() } }
+fn NoStylesPanel() StylesPanel { StylesPanel { Base = NoPanel() cell = cells.NullCell<stylesPanelData>() } }
 
 fn stylesPanelFields() stylesPanelData {
 
@@ -844,7 +845,7 @@ fn stylesPanelFields() stylesPanelData {
 fn freshStylesPanel() StylesPanel {
     const cell0 = cells.NewCell(stylesPanelFields())
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
-    StylesPanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .StylesPanel(cell0.Clone()) } cell = cell0 }
+    StylesPanel { Base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .StylesPanel(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewStylesPanel(win PublishWindow) StylesPanel {
@@ -852,16 +853,16 @@ fn NewStylesPanel(win PublishWindow) StylesPanel {
     const win2 = win.Clone()
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
-    made.base.SetWin(win2.Clone())
+    made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
     scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     scroll.SetVexpand(true)
     scroll.AddCssClass("publish-panel-scroll")
-    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
-    made.base.Content().AddCssClass("publish-panel")
-    scroll.SetChild(made.base.Content())
-    made.base.base().Append(scroll)
+    made.Base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.Base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.Base.Content())
+    made.Base.base().Append(scroll)
     made
 }
 
@@ -870,10 +871,10 @@ struct swatchesPanelData {
 }
 
 struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
-    base Panel
+    Base Panel
     cell cells.Cell<swatchesPanelData>
 
-    fn Clone(self) SwatchesPanel { SwatchesPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) SwatchesPanel { SwatchesPanel { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other SwatchesPanel) bool { self.cell.Same(other.cell) }
 
@@ -882,31 +883,31 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
     fn Id(self) u64 { self.cell.Id() }
 
     fn Rebuild(self) void {
-        self.base.Clear()
-        if self.base.Win().Doc().IsNull() return
-        const g = self.base.Group(i18n.TrIn("singularity-publish", "Swatches"), .Some(i18n.TrIn("singularity-publish", "This is a CMYK job; RGB swatches are flagged by preflight")) if self.base.Pub().Settings().Cmyk() else .Some(i18n.TrIn("singularity-publish", "This is an RGB job")))
+        self.Base.Clear()
+        if self.Base.Win().Doc().IsNull() return
+        const g = self.Base.Group(i18n.TrIn("singularity-publish", "Swatches"), .Some(i18n.TrIn("singularity-publish", "This is a CMYK job; RGB swatches are flagged by preflight")) if self.Base.Pub().Settings().Cmyk() else .Some(i18n.TrIn("singularity-publish", "This is an RGB job")))
         const owner = self.Clone()
-        discard self.base.HeaderButton(g, i18n.TrIn("singularity-publish", "New Tint"), publish.NewEditFunc(fn() void capture($owner) {
-            TypographyDialogsNewTint(owner.base.Win())
+        discard self.Base.HeaderButton(g, i18n.TrIn("singularity-publish", "New Tint"), publish.NewEditFunc(fn() void capture($owner) {
+            TypographyDialogsNewTint(owner.Base.Win())
         }))
         const owner2 = self.Clone()
-        discard self.base.HeaderButton(g, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner2) {
-            DialogsEditSwatch(owner2.base.Win(), publish.NoSwatch(), NoNameFunc())
+        discard self.Base.HeaderButton(g, i18n.TrIn("singularity-publish", "New"), publish.NewEditFunc(fn() void capture($owner2) {
+            DialogsEditSwatch(owner2.Base.Win(), publish.NoSwatch(), NoNameFunc())
         }))
         const sgroups = cells.Texts()
-        for sw in self.base.Pub().Swatches().Items() {
+        for sw in self.Base.Pub().Swatches().Items() {
             if sw.Group() != "" && !sgroups.Contains(sw.Group()) {
                 sgroups.Add(sw.Group())
             }
         }
         const order = cells.Handles<publish.Swatch>()
-        for sw2 in self.base.Pub().Swatches().Items() {
+        for sw2 in self.Base.Pub().Swatches().Items() {
             if sw2.Group() == "" {
                 order.Add(sw2.Clone())
             }
         }
         for gname in sgroups.Items() {
-            for sw3 in self.base.Pub().Swatches().Items() {
+            for sw3 in self.Base.Pub().Swatches().Items() {
                 if sw3.Group() == gname {
                     order.Add(sw3.Clone())
                 }
@@ -918,7 +919,7 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
             const s = sw3.Clone()
             if s.Group() != currentGroup {
                 currentGroup = s.Group()
-                target = .Some(self.base.Group(s.Group(), .Some(i18n.TrIn("singularity-publish", "Swatch group"))))
+                target = .Some(self.Base.Group(s.Group(), .Some(i18n.TrIn("singularity-publish", "Swatch group"))))
             }
             const row = sinty.NewActionRow(s.Name(), s.Describe() + (", " + i18n.TrIn("singularity-publish", "spot colour") if s.Spot() else (", " + i18n.TrIn("singularity-publish", "process") if s.Model() == publish.ColorModel.Cmyk else "")))
             const chip = sit.NewDrawingArea()
@@ -938,28 +939,28 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
             row.AddPrefix(chip)
             const fixedSw = s.Name() == "Paper" || s.Name() == "Black" || s.Name() == "Registration"
             if !fixedSw {
-                const ed = self.base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Swatch"))
+                const ed = self.Base.Icon("document-edit-symbolic", i18n.TrIn("singularity-publish", "Edit Swatch"))
                 const owner3 = self.Clone()
                 const s3 = s.Clone()
                 discard ed.OnClicked(fn() void capture($owner3, $s3) {
-                    DialogsEditSwatch(owner3.base.Win(), s3, NoNameFunc())
+                    DialogsEditSwatch(owner3.Base.Win(), s3, NoNameFunc())
                 })
                 row.AddSuffix(ed)
-                const del = self.base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Swatch"))
+                const del = self.Base.Icon("user-trash-symbolic", i18n.TrIn("singularity-publish", "Delete Swatch"))
                 const owner6 = self.Clone()
                 const s6 = s.Clone()
                 discard del.OnClicked(fn() void capture($owner6, $s6) {
-                    if owner6.base.Pub().SwatchInUse(s6.Name()) {
-                        const dlg = sinty.NewConfirmDialog(owner6.base.Win().App(), i18n.TrIn("singularity-publish", "Delete a Swatch in Use?"), "dialog-warning", i18n.Fill1(i18n.TrIn("singularity-publish", "Objects and text using \"%s\" turn black."), s6.Name()), i18n.TrIn("singularity-publish", "Delete"), sinty.ConfirmActionStyle.Destructive)
-                        dlg.Dialog.Window.SetTransientFor(owner6.base.Win())
+                    if owner6.Base.Pub().SwatchInUse(s6.Name()) {
+                        const dlg = sinty.NewConfirmDialog(owner6.Base.Win().App(), i18n.TrIn("singularity-publish", "Delete a Swatch in Use?"), "dialog-warning", i18n.Fill1(i18n.TrIn("singularity-publish", "Objects and text using \"%s\" turn black."), s6.Name()), i18n.TrIn("singularity-publish", "Delete"), sinty.ConfirmActionStyle.Destructive)
+                        dlg.Dialog.Window.SetTransientFor(owner6.Base.Win())
                         const owner5 = owner6.Clone()
                         const s5 = s6.Clone()
                         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner5, $s5) {
                             if !r.Same(sinty.ConfirmResponse.Primary) return
                             const owner4 = owner5.Clone()
                             const s4 = s5.Clone()
-                            owner5.base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Swatch"), publish.NewEditFunc(fn() void capture($owner4, $s4) {
-                                discard owner4.base.Pub().Swatches().Remove(s4)
+                            owner5.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Swatch"), publish.NewEditFunc(fn() void capture($owner4, $s4) {
+                                discard owner4.Base.Pub().Swatches().Remove(s4)
                             }), "")
                             owner5.Rebuild()
                         })
@@ -968,15 +969,15 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
                     }
                     const owner4 = owner6.Clone()
                     const s4 = s6.Clone()
-                    owner6.base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Swatch"), publish.NewEditFunc(fn() void capture($owner4, $s4) {
-                        discard owner4.base.Pub().Swatches().Remove(s4)
+                    owner6.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Swatch"), publish.NewEditFunc(fn() void capture($owner4, $s4) {
+                        discard owner4.Base.Pub().Swatches().Remove(s4)
                     }), "")
                     owner6.Rebuild()
                 })
                 row.AddSuffix(del)
             } else {
                 for k in range(0, 2, 1) {
-                    const keep = self.base.Icon("user-trash-symbolic", "")
+                    const keep = self.Base.Icon("user-trash-symbolic", "")
                     keep.SetOpacity(0.0)
                     keep.SetSensitive(false)
                     keep.SetCanTarget(false)
@@ -984,22 +985,22 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
                     row.AddSuffix(keep)
                 }
             }
-            const apply = self.base.Icon("color-select-symbolic", i18n.TrIn("singularity-publish", "Apply as Fill"))
+            const apply = self.Base.Icon("color-select-symbolic", i18n.TrIn("singularity-publish", "Apply as Fill"))
             const owner4 = self.Clone()
             const s4 = s.Clone()
             discard apply.OnClicked(fn() void capture($owner4, $s4) {
-                if !owner4.base.Win().Canvas().Edit().IsNull() {
+                if !owner4.Base.Win().Canvas().Edit().IsNull() {
                     const s3 = s4.Clone()
-                    owner4.base.Win().FormatRuns(i18n.TrIn("singularity-publish", "Text Colour"), NewRunEdit(fn(r publish.Run) void capture($s3) {
+                    owner4.Base.Win().FormatRuns(i18n.TrIn("singularity-publish", "Text Colour"), NewRunEdit(fn(r publish.Run) void capture($s3) {
                         r.Fmt().SetColor(.Some(publish.ColorRefSwatch(s3.Name(), 100.0)))
                     }), "")
                     return
                 }
-                if owner4.base.Win().Canvas().Selection().Size() == 0 return
+                if owner4.Base.Win().Canvas().Selection().Size() == 0 return
                 const owner3 = owner4.Clone()
                 const s3 = s4.Clone()
-                owner4.base.Win().Edit(i18n.TrIn("singularity-publish", "Fill"), publish.NewEditFunc(fn() void capture($owner3, $s3) {
-                    for it in owner3.base.Win().Canvas().Selection().Items() {
+                owner4.Base.Win().Edit(i18n.TrIn("singularity-publish", "Fill"), publish.NewEditFunc(fn() void capture($owner3, $s3) {
+                    for it in owner3.Base.Win().Canvas().Selection().Items() {
                         it.SetFill(publish.NewFillSolid(publish.ColorRefSwatch(s3.Name(), 100.0)))
                     }
                 }), "")
@@ -1007,7 +1008,7 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
             row.AddSuffix(apply)
             values.Must(target).AddRow(row.AsWidget())
         }
-        const ug = self.base.Group(i18n.TrIn("singularity-publish", "Unused Swatches"), .None)
+        const ug = self.Base.Group(i18n.TrIn("singularity-publish", "Unused Swatches"), .None)
         const ur = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Remove Unused"), i18n.TrIn("singularity-publish", "Delete swatches no object or text uses"))
         const ub = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Remove"))
         ub.SetValign(sit.Align.Center)
@@ -1016,18 +1017,18 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
             const n = values.NewIntVar(0)
             const owner3 = owner4.Clone()
             const n2 = n.Clone()
-            owner4.base.Win().Edit(i18n.TrIn("singularity-publish", "Remove Unused Swatches"), publish.NewEditFunc(fn() void capture($owner3, $n2) {
+            owner4.Base.Win().Edit(i18n.TrIn("singularity-publish", "Remove Unused Swatches"), publish.NewEditFunc(fn() void capture($owner3, $n2) {
                 const dead = cells.Handles<publish.Swatch>()
-                for s in owner3.base.Pub().Swatches().Items() {
+                for s in owner3.Base.Pub().Swatches().Items() {
                     if s.Name() == "Paper" || s.Name() == "Black" || s.Name() == "Registration" continue
-                    if !owner3.base.Pub().SwatchInUse(s.Name()) {
+                    if !owner3.Base.Pub().SwatchInUse(s.Name()) {
                         dead.Add(s.Clone())
                     }
                 }
                 n2.Set(dead.Size())
-                owner3.base.Pub().Swatches().RemoveAll(dead)
+                owner3.Base.Pub().Swatches().RemoveAll(dead)
             }), "")
-            owner4.base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Removed %d swatch", "Removed %d swatches", n.Get()), format.I32(n.Get())))
+            owner4.Base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Removed %d swatch", "Removed %d swatches", n.Get()), format.I32(n.Get())))
             owner4.Rebuild()
         })
         ur.AddSuffix(ub)
@@ -1035,7 +1036,7 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
     }
 }
 
-fn NoSwatchesPanel() SwatchesPanel { SwatchesPanel { base = NoPanel() cell = cells.NullCell<swatchesPanelData>() } }
+fn NoSwatchesPanel() SwatchesPanel { SwatchesPanel { Base = NoPanel() cell = cells.NullCell<swatchesPanelData>() } }
 
 fn swatchesPanelFields() swatchesPanelData {
 
@@ -1047,7 +1048,7 @@ fn swatchesPanelFields() swatchesPanelData {
 fn freshSwatchesPanel() SwatchesPanel {
     const cell0 = cells.NewCell(swatchesPanelFields())
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
-    SwatchesPanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .SwatchesPanel(cell0.Clone()) } cell = cell0 }
+    SwatchesPanel { Base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .SwatchesPanel(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewSwatchesPanel(win PublishWindow) SwatchesPanel {
@@ -1055,16 +1056,16 @@ fn NewSwatchesPanel(win PublishWindow) SwatchesPanel {
     const win2 = win.Clone()
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
-    made.base.SetWin(win2.Clone())
+    made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
     scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     scroll.SetVexpand(true)
     scroll.AddCssClass("publish-panel-scroll")
-    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
-    made.base.Content().AddCssClass("publish-panel")
-    scroll.SetChild(made.base.Content())
-    made.base.base().Append(scroll)
+    made.Base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.Base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.Base.Content())
+    made.Base.base().Append(scroll)
     made
 }
 
@@ -1126,10 +1127,10 @@ struct linksPanelData {
 }
 
 struct LinksPanel implements cells.Handle<LinksPanel> {
-    base Panel
+    Base Panel
     cell cells.Cell<linksPanelData>
 
-    fn Clone(self) LinksPanel { LinksPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) LinksPanel { LinksPanel { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other LinksPanel) bool { self.cell.Same(other.cell) }
 
@@ -1139,72 +1140,72 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
 
     fn LinkedStoriesGroup(self) void {
         const stories = cells.Handles<publish.Story>()
-        for st in self.base.Pub().Stories().Values().Items() {
+        for st in self.Base.Pub().Stories().Values().Items() {
             if st.LinkPath() != "" {
                 stories.Add(st.Clone())
             }
         }
         if stories.Size() == 0 return
-        const g = self.base.Group(i18n.TrIn("singularity-publish", "Linked Stories"), .Some(i18n.TrIn("singularity-publish", "Text edited separately by writers, as with InCopy")))
+        const g = self.Base.Group(i18n.TrIn("singularity-publish", "Linked Stories"), .Some(i18n.TrIn("singularity-publish", "Text edited separately by writers, as with InCopy")))
         for story in stories.Items() {
             const st2 = story.Clone()
-            const mod = publish.LinkedStoryModified(self.base.Pub(), st2)
+            const mod = publish.LinkedStoryModified(self.Base.Pub(), st2)
             const row = sinty.NewActionRow(values.BaseName(st2.LinkPath()), i18n.TrIn("singularity-publish", "Modified by the writer") if mod else i18n.TrIn("singularity-publish", "Up to date"))
-            const up = self.base.Icon("view-refresh-symbolic", i18n.TrIn("singularity-publish", "Update from the Story File"))
+            const up = self.Base.Icon("view-refresh-symbolic", i18n.TrIn("singularity-publish", "Update from the Story File"))
             up.SetSensitive(mod)
             const owner = self.Clone()
             const st22 = st2.Clone()
             discard up.OnClicked(fn() void capture($owner, $st22) {
                 var failure Option<values.Fault> = .None
                 while true {
-                    owner.base.Win().Doc().Checkpoint(i18n.TrIn("singularity-publish", "Update Story"), "")
-                    const done = publish.LinkedStoryUpdate(owner.base.Pub(), st22) else fault {
+                    owner.Base.Win().Doc().Checkpoint(i18n.TrIn("singularity-publish", "Update Story"), "")
+                    const done = publish.LinkedStoryUpdate(owner.Base.Pub(), st22) else fault {
                         failure = .Some(fault)
                         break
                     }
                     discard done
-                    owner.base.Win().Doc().Touch()
-                    owner.base.Win().Canvas().Invalidate()
+                    owner.Base.Win().Doc().Touch()
+                    owner.Base.Win().Canvas().Invalidate()
                     break
                 }
                 match failure {
                     Some(e): {
-                        owner.base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Update the Story"), e.Message)
+                        owner.Base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Update the Story"), e.Message)
                     }
                     None: {}
                 }
                 owner.Rebuild()
             })
             row.AddSuffix(up)
-            const push = self.base.Icon("document-send-symbolic", i18n.TrIn("singularity-publish", "Send Layout Changes to the Story File"))
+            const push = self.Base.Icon("document-send-symbolic", i18n.TrIn("singularity-publish", "Send Layout Changes to the Story File"))
             const owner2 = self.Clone()
             const st23 = st2.Clone()
             discard push.OnClicked(fn() void capture($owner2, $st23) {
                 var failure Option<values.Fault> = .None
                 while true {
-                    const done = publish.LinkedStoryWriteBack(owner2.base.Pub(), st23) else fault {
+                    const done = publish.LinkedStoryWriteBack(owner2.Base.Pub(), st23) else fault {
                         failure = .Some(fault)
                         break
                     }
                     discard done
-                    owner2.base.Win().Toast(i18n.TrIn("singularity-publish", "The story file was updated"))
+                    owner2.Base.Win().Toast(i18n.TrIn("singularity-publish", "The story file was updated"))
                     break
                 }
                 match failure {
                     Some(e): {
-                        owner2.base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Write the Story"), e.Message)
+                        owner2.Base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Write the Story"), e.Message)
                     }
                     None: {}
                 }
                 owner2.Rebuild()
             })
             row.AddSuffix(push)
-            const unlink = self.base.Icon("edit-clear-symbolic", i18n.TrIn("singularity-publish", "Unlink"))
+            const unlink = self.Base.Icon("edit-clear-symbolic", i18n.TrIn("singularity-publish", "Unlink"))
             const owner3 = self.Clone()
             const st25 = st2.Clone()
             discard unlink.OnClicked(fn() void capture($owner3, $st25) {
                 const st24 = st25.Clone()
-                owner3.base.Win().Edit(i18n.TrIn("singularity-publish", "Unlink Story"), publish.NewEditFunc(fn() void capture($st24) {
+                owner3.Base.Win().Edit(i18n.TrIn("singularity-publish", "Unlink Story"), publish.NewEditFunc(fn() void capture($st24) {
                     st24.SetLinkPath("")
                     st24.SetLinkStamp("")
                 }), "")
@@ -1218,7 +1219,7 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
     fn LinkedTablesGroup(self) void {
         const tables = cells.Handles<publish.TableItem>()
         const tables2 = tables.Clone()
-        self.base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($tables2) {
+        self.Base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($tables2) {
             const t = r.Item().AsTableItem()
             if !t.IsNull() && t.LinkPath() != "" {
                 tables2.Add(t.Clone())
@@ -1226,43 +1227,43 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
             return true
         }))
         if tables.Size() == 0 return
-        const g = self.base.Group(i18n.TrIn("singularity-publish", "Linked Spreadsheets"), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d table", "%d tables", tables.Size()), format.I32(tables.Size()))))
+        const g = self.Base.Group(i18n.TrIn("singularity-publish", "Linked Spreadsheets"), .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d table", "%d tables", tables.Size()), format.I32(tables.Size()))))
         const owner2 = self.Clone()
-        discard self.base.HeaderButton(g, i18n.TrIn("singularity-publish", "Update All"), publish.NewEditFunc(fn() void capture($owner2) {
+        discard self.Base.HeaderButton(g, i18n.TrIn("singularity-publish", "Update All"), publish.NewEditFunc(fn() void capture($owner2) {
             const n = values.NewIntVar(0)
             const n2 = n.Clone()
             const owner = owner2.Clone()
-            owner2.base.Win().Edit(i18n.TrIn("singularity-publish", "Update Linked Tables"), publish.NewEditFunc(fn() void capture($n2, $owner) {
-                n2.Set(publish.LinkedTablesUpdateAll(owner.base.Pub(), true))
+            owner2.Base.Win().Edit(i18n.TrIn("singularity-publish", "Update Linked Tables"), publish.NewEditFunc(fn() void capture($n2, $owner) {
+                n2.Set(publish.LinkedTablesUpdateAll(owner.Base.Pub(), true))
             }), "")
-            owner2.base.Win().Canvas().Invalidate()
-            owner2.base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Updated %d table", "Updated %d tables", n.Get()), format.I32(n.Get())))
+            owner2.Base.Win().Canvas().Invalidate()
+            owner2.Base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Updated %d table", "Updated %d tables", n.Get()), format.I32(n.Get())))
             owner2.Rebuild()
         }))
         for t in tables.Items() {
             const tb = t.Clone()
-            const stateValue = i18n.TrIn("singularity-publish", "Missing") if publish.LinkedTablesMissing(self.base.Pub(), tb) else (i18n.TrIn("singularity-publish", "Modified") if publish.LinkedTablesModified(self.base.Pub(), tb) else i18n.TrIn("singularity-publish", "Up to date"))
+            const stateValue = i18n.TrIn("singularity-publish", "Missing") if publish.LinkedTablesMissing(self.Base.Pub(), tb) else (i18n.TrIn("singularity-publish", "Modified") if publish.LinkedTablesModified(self.Base.Pub(), tb) else i18n.TrIn("singularity-publish", "Up to date"))
             const row = sinty.NewActionRow(values.BaseName(tb.LinkPath()), stateValue)
-            const up = self.base.Icon("view-refresh-symbolic", i18n.TrIn("singularity-publish", "Update from the Spreadsheet"))
-            up.SetSensitive(!publish.LinkedTablesMissing(self.base.Pub(), tb))
+            const up = self.Base.Icon("view-refresh-symbolic", i18n.TrIn("singularity-publish", "Update from the Spreadsheet"))
+            up.SetSensitive(!publish.LinkedTablesMissing(self.Base.Pub(), tb))
             const owner3 = self.Clone()
             const tb2 = tb.Clone()
             discard up.OnClicked(fn() void capture($owner3, $tb2) {
                 var failure Option<values.Fault> = .None
                 while true {
-                    owner3.base.Win().Doc().Checkpoint(i18n.TrIn("singularity-publish", "Update Linked Table"), "")
-                    const done = publish.LinkedTablesUpdate(owner3.base.Pub(), tb2) else fault {
+                    owner3.Base.Win().Doc().Checkpoint(i18n.TrIn("singularity-publish", "Update Linked Table"), "")
+                    const done = publish.LinkedTablesUpdate(owner3.Base.Pub(), tb2) else fault {
                         failure = .Some(fault)
                         break
                     }
                     discard done
-                    owner3.base.Win().Doc().Touch()
-                    owner3.base.Win().Canvas().Invalidate()
+                    owner3.Base.Win().Doc().Touch()
+                    owner3.Base.Win().Canvas().Invalidate()
                     break
                 }
                 match failure {
                     Some(e): {
-                        owner3.base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Update the Table"), e.Message)
+                        owner3.Base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Update the Table"), e.Message)
                     }
                     None: {}
                 }
@@ -1274,13 +1275,13 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
     }
 
     fn Rebuild(self) void {
-        self.base.Clear()
-        if self.base.Win().Doc().IsNull() return
+        self.Base.Clear()
+        if self.Base.Win().Doc().IsNull() return
         self.LinkedTablesGroup()
         self.LinkedStoriesGroup()
         const images = cells.Handles<publish.ItemRef>()
         const images2 = images.Clone()
-        self.base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($images2) {
+        self.Base.Pub().Walk(publish.NewItemVisitor(fn(r publish.ItemRef) bool capture($images2) {
             if r.Item().IsImageFrame() && r.Item().AsImageFrame().HasImage() {
                 images2.Add(r.Clone())
             }
@@ -1294,15 +1295,15 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
             wp.SetSubtitle(i18n.TrIn("singularity-publish", "No placed pictures"))
             const owner = self.Clone()
             wp.AddAction("image-x-generic", i18n.TrIn("singularity-publish", "Place Pictures"), i18n.TrIn("singularity-publish", "Link or embed images in frames"), fn() void capture($owner) {
-                owner.base.Win().Run("place")
+                owner.Base.Win().Run("place")
             })
-            self.base.Content().Append(wp.Root)
+            self.Base.Content().Append(wp.Root)
             return
         }
         var missing = 0
         var modified = 0
         for r in images.Items() {
-            const st = publish.ImageStoreStatus(self.base.Pub(), r.Item().AsImageFrame())
+            const st = publish.ImageStoreStatus(self.Base.Pub(), r.Item().AsImageFrame())
             if st == publish.LinkStatus.Missing {
                 missing += 1
             }
@@ -1317,18 +1318,18 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
         if modified > 0 {
             summary += ", " + i18n.Fill1(i18n.TrNIn("singularity-publish", "%d modified", "%d modified", modified), format.I32(modified))
         }
-        const g = self.base.Group(i18n.TrIn("singularity-publish", "Links"), .Some(strings.Copy(summary)))
+        const g = self.Base.Group(i18n.TrIn("singularity-publish", "Links"), .Some(strings.Copy(summary)))
         if modified > 0 {
             const owner2 = self.Clone()
             const images4 = images.Clone()
-            discard self.base.HeaderButton(g, i18n.TrIn("singularity-publish", "Update All"), publish.NewEditFunc(fn() void capture($owner2, $images4) {
+            discard self.Base.HeaderButton(g, i18n.TrIn("singularity-publish", "Update All"), publish.NewEditFunc(fn() void capture($owner2, $images4) {
                 const images3 = images4.Clone()
                 const owner = owner2.Clone()
-                owner2.base.Win().Edit(i18n.TrIn("singularity-publish", "Update Links"), publish.NewEditFunc(fn() void capture($images3, $owner) {
+                owner2.Base.Win().Edit(i18n.TrIn("singularity-publish", "Update Links"), publish.NewEditFunc(fn() void capture($images3, $owner) {
                     for r2 in images3.Items() {
                         const im = r2.Item().AsImageFrame()
-                        if publish.ImageStoreStatus(owner.base.Pub(), im) == publish.LinkStatus.Modified {
-                            im.SetLinkStamp(publish.ImageStoreStampFor(publish.ImageStoreResolveLink(owner.base.Pub(), im.Link())))
+                        if publish.ImageStoreStatus(owner.Base.Pub(), im) == publish.LinkStatus.Modified {
+                            im.SetLinkStamp(publish.ImageStoreStampFor(publish.ImageStoreResolveLink(owner.Base.Pub(), im.Link())))
                         }
                     }
                 }), "")
@@ -1338,10 +1339,10 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
         }
         for r2 in images.Items() {
             const im = r2.Item().AsImageFrame()
-            const st = publish.ImageStoreStatus(self.base.Pub(), im)
-            const where = i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.base.Pub().PageLabel(self.base.Pub().Pages().IndexOf(r2.Page()))) if !r2.Page().IsNull() else (r2.Master().DisplayName() if !r2.Master().IsNull() else "")
+            const st = publish.ImageStoreStatus(self.Base.Pub(), im)
+            const where = i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.Base.Pub().PageLabel(self.Base.Pub().Pages().IndexOf(r2.Page()))) if !r2.Page().IsNull() else (r2.Master().DisplayName() if !r2.Master().IsNull() else "")
             const name = values.BaseName(im.Link()) if im.Link() != "" else i18n.TrIn("singularity-publish", "Embedded picture")
-            const inf = publish.ImageStoreGetDefault().Info(self.base.Pub(), im)
+            const inf = publish.ImageStoreGetDefault().Info(self.Base.Pub(), im)
             var res = ""
             if !inf.IsNull() {
                 const pl = publish.ImageStorePlace(im, inf)
@@ -1352,58 +1353,58 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
             const ic = sit.NewImageFromIconName(iconName)
             ic.SetMarginEnd(6)
             row.AddPrefix(ic)
-            const go = self.base.Icon("find-location-symbolic", i18n.TrIn("singularity-publish", "Go to Picture"))
+            const go = self.Base.Icon("find-location-symbolic", i18n.TrIn("singularity-publish", "Go to Picture"))
             const r22 = r2.Clone()
             const owner = self.Clone()
             const im2 = im.Clone()
             discard go.OnClicked(fn() void capture($r22, $owner, $im2) {
                 if !r22.Page().IsNull() {
-                    owner.base.Win().GoToPage(owner.base.Pub().Pages().IndexOf(r22.Page()))
+                    owner.Base.Win().GoToPage(owner.Base.Pub().Pages().IndexOf(r22.Page()))
                 } else {
                     if !r22.Master().IsNull() {
-                        owner.base.Win().SetMasterMode(true, .Some(r22.Master().IdValue()))
+                        owner.Base.Win().SetMasterMode(true, .Some(r22.Master().IdValue()))
                     }
                 }
-                owner.base.Win().Canvas().SelectOnly(r22.Group().base.Clone() if !r22.Group().IsNull() else im2.base.Clone())
+                owner.Base.Win().Canvas().SelectOnly(r22.Group().Base.Clone() if !r22.Group().IsNull() else im2.Base.Clone())
             })
             row.AddSuffix(go)
             if im.Link() != "" {
-                const rl = self.base.Icon("insert-link-symbolic", i18n.TrIn("singularity-publish", "Relink"))
+                const rl = self.Base.Icon("insert-link-symbolic", i18n.TrIn("singularity-publish", "Relink"))
                 const im4 = im.Clone()
                 const owner3 = self.Clone()
                 discard rl.OnClicked(fn() void capture($im4, $owner3) {
                     const owner2 = owner3.Clone()
                     const im3 = im4.Clone()
                     fibers.Start(fn() void capture($owner2, $im3) {
-                        owner2.base.Win().Relink(im3)
+                        owner2.Base.Win().Relink(im3)
                     })
                 })
                 row.AddSuffix(rl)
                 if st == publish.LinkStatus.Modified {
-                    const up = self.base.Icon("view-refresh-symbolic", i18n.TrIn("singularity-publish", "Update Link"))
+                    const up = self.Base.Icon("view-refresh-symbolic", i18n.TrIn("singularity-publish", "Update Link"))
                     const owner4 = self.Clone()
                     const im5 = im.Clone()
                     discard up.OnClicked(fn() void capture($owner4, $im5) {
-                        owner4.base.Win().UpdateLink(im5)
+                        owner4.Base.Win().UpdateLink(im5)
                         owner4.Rebuild()
                     })
                     row.AddSuffix(up)
                 }
                 if st != publish.LinkStatus.Missing {
-                    const em = self.base.Icon("package-x-generic-symbolic", i18n.TrIn("singularity-publish", "Embed"))
+                    const em = self.Base.Icon("package-x-generic-symbolic", i18n.TrIn("singularity-publish", "Embed"))
                     const owner4 = self.Clone()
                     const im5 = im.Clone()
                     discard em.OnClicked(fn() void capture($owner4, $im5) {
-                        owner4.base.Win().EmbedImage(im5)
+                        owner4.Base.Win().EmbedImage(im5)
                     })
                     row.AddSuffix(em)
                 }
             } else {
-                const un = self.base.Icon("document-save-symbolic", i18n.TrIn("singularity-publish", "Unembed"))
+                const un = self.Base.Icon("document-save-symbolic", i18n.TrIn("singularity-publish", "Unembed"))
                 const owner2 = self.Clone()
                 const im3 = im.Clone()
                 discard un.OnClicked(fn() void capture($owner2, $im3) {
-                    owner2.base.Win().UnembedImage(im3)
+                    owner2.Base.Win().UnembedImage(im3)
                 })
                 row.AddSuffix(un)
             }
@@ -1412,7 +1413,7 @@ struct LinksPanel implements cells.Handle<LinksPanel> {
     }
 }
 
-fn NoLinksPanel() LinksPanel { LinksPanel { base = NoPanel() cell = cells.NullCell<linksPanelData>() } }
+fn NoLinksPanel() LinksPanel { LinksPanel { Base = NoPanel() cell = cells.NullCell<linksPanelData>() } }
 
 fn linksPanelFields() linksPanelData {
 
@@ -1424,7 +1425,7 @@ fn linksPanelFields() linksPanelData {
 fn freshLinksPanel() LinksPanel {
     const cell0 = cells.NewCell(linksPanelFields())
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
-    LinksPanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .LinksPanel(cell0.Clone()) } cell = cell0 }
+    LinksPanel { Base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .LinksPanel(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewLinksPanel(win PublishWindow) LinksPanel {
@@ -1432,16 +1433,16 @@ fn NewLinksPanel(win PublishWindow) LinksPanel {
     const win2 = win.Clone()
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
-    made.base.SetWin(win2.Clone())
+    made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
     scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     scroll.SetVexpand(true)
     scroll.AddCssClass("publish-panel-scroll")
-    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
-    made.base.Content().AddCssClass("publish-panel")
-    scroll.SetChild(made.base.Content())
-    made.base.base().Append(scroll)
+    made.Base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.Base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.Base.Content())
+    made.Base.base().Append(scroll)
     made
 }
 
@@ -1450,10 +1451,10 @@ struct preflightPanelData {
 }
 
 struct PreflightPanel implements cells.Handle<PreflightPanel> {
-    base Panel
+    Base Panel
     cell cells.Cell<preflightPanelData>
 
-    fn Clone(self) PreflightPanel { PreflightPanel { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) PreflightPanel { PreflightPanel { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other PreflightPanel) bool { self.cell.Same(other.cell) }
 
@@ -1467,12 +1468,12 @@ struct PreflightPanel implements cells.Handle<PreflightPanel> {
 
     fn Make(self) publish.Preflight {
         const over = publish.PreflightProfilePrint() if self.Mode() == 1 else (publish.PreflightProfileAccessible() if self.Mode() == 2 else "")
-        return PreflightPanelPrepare(self.base.Win(), over)
+        return PreflightPanelPrepare(self.Base.Win(), over)
     }
 
     fn Rebuild(self) void {
-        if self.base.Win().Doc().IsNull() {
-            self.base.Clear()
+        if self.Base.Win().Doc().IsNull() {
+            self.Base.Clear()
             return
         }
         const pf = self.Make()
@@ -1481,13 +1482,13 @@ struct PreflightPanel implements cells.Handle<PreflightPanel> {
     }
 
     fn ShowIssues(self, pf publish.Preflight) void {
-        self.base.Clear()
-        const profiles = publish.PreflightProfileAll(self.base.Pub())
+        self.Base.Clear()
+        const profiles = publish.PreflightProfileAll(self.Base.Pub())
         var names = cells.Texts()
         for p in profiles.Items() {
             names.Add(publish.PreflightProfileDisplayName(p.Name()))
         }
-        const pg = self.base.Group(i18n.TrIn("singularity-publish", "Profile"), .Some(pf.Profile().Description()) if pf.Profile().Description() != "" else .None)
+        const pg = self.Base.Group(i18n.TrIn("singularity-publish", "Profile"), .Some(pf.Profile().Description()) if pf.Profile().Description() != "" else .None)
         const pick = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Check With"), values.PlainTexts(names), publish.PreflightProfileDisplayName(pf.Profile().Name()))
         const profiles2 = profiles.Clone()
         const owner3 = self.Clone()
@@ -1498,13 +1499,13 @@ struct PreflightPanel implements cells.Handle<PreflightPanel> {
                 owner3.SetMode(0)
                 const owner = owner3.Clone()
                 const chosen2 = strings.Copy(chosen)
-                owner3.base.Win().Edit(i18n.TrIn("singularity-publish", "Preflight Profile"), publish.NewEditFunc(fn() void capture($owner, $chosen2) {
-                    owner.base.Pub().SetPreflightProfile(strings.Copy(chosen2))
+                owner3.Base.Win().Edit(i18n.TrIn("singularity-publish", "Preflight Profile"), publish.NewEditFunc(fn() void capture($owner, $chosen2) {
+                    owner.Base.Pub().SetPreflightProfile(strings.Copy(chosen2))
                 }), "")
                 const owner2 = owner3.Clone()
                 discard sit.AddIdle(200, fn() bool capture($owner2) {
                     owner2.Rebuild()
-                    owner2.base.Win().SchedulePreflight()
+                    owner2.Base.Win().SchedulePreflight()
                     return false
                 })
             }
@@ -1512,8 +1513,8 @@ struct PreflightPanel implements cells.Handle<PreflightPanel> {
         pg.AddRow(pick.AsWidget())
         const owner4 = self.Clone()
         const pf2 = pf.Clone()
-        discard self.base.HeaderButton(pg, i18n.TrIn("singularity-publish", "Profiles…"), publish.NewEditFunc(fn() void capture($owner4, $pf2) {
-            PreflightProfilesManage(owner4.base.Win(), pf2.Profile().Name())
+        discard self.Base.HeaderButton(pg, i18n.TrIn("singularity-publish", "Profiles…"), publish.NewEditFunc(fn() void capture($owner4, $pf2) {
+            PreflightProfilesManage(owner4.Base.Win(), pf2.Profile().Name())
         }))
         const errors = pf.Count(publish.Severity.Error)
         const warns = pf.Count(publish.Severity.Warning)
@@ -1531,13 +1532,13 @@ struct PreflightPanel implements cells.Handle<PreflightPanel> {
             }
             const owner5 = self.Clone()
             wp.AddAction("x-office-document", i18n.TrIn("singularity-publish", "Export PDF"), i18n.TrIn("singularity-publish", "Create a print-ready PDF with bleed and marks"), fn() void capture($owner5) {
-                owner5.base.Win().Run("export-pdf")
+                owner5.Base.Win().Run("export-pdf")
             })
             const owner6 = self.Clone()
             wp.AddAction("folder", i18n.TrIn("singularity-publish", "Package"), i18n.TrIn("singularity-publish", "Collect the publication and its pictures in a folder"), fn() void capture($owner6) {
-                owner6.base.Win().Run("package")
+                owner6.Base.Win().Run("package")
             })
-            self.base.Content().Append(wp.Root)
+            self.Base.Content().Append(wp.Root)
         }
         const cats = cells.Texts()
         for i in pf.Issues().Items() {
@@ -1552,18 +1553,18 @@ struct PreflightPanel implements cells.Handle<PreflightPanel> {
                     n += 1
                 }
             }
-            const g = self.base.Group(cat, .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d item", "%d items", n), format.I32(n))))
+            const g = self.Base.Group(cat, .Some(i18n.Fill1(i18n.TrNIn("singularity-publish", "%d item", "%d items", n), format.I32(n))))
             for i3 in pf.Issues().Items() {
                 if i3.Category() != cat continue
                 const issue = i3.Clone()
-                const where = i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.base.Pub().PageLabel(i3.Page())) if i3.Page() >= 0 else (i18n.TrIn("singularity-publish", "Master page") if i3.Item() >= 0 else i18n.TrIn("singularity-publish", "Document"))
+                const where = i18n.Fill1(i18n.TrIn("singularity-publish", "Page %s"), self.Base.Pub().PageLabel(i3.Page())) if i3.Page() >= 0 else (i18n.TrIn("singularity-publish", "Master page") if i3.Item() >= 0 else i18n.TrIn("singularity-publish", "Document"))
                 const row = sinty.NewActionRow(i3.Message(), where)
                 const ic = "dialog-error-symbolic" if i3.Severity() == publish.Severity.Error else ("dialog-warning-symbolic" if i3.Severity() == publish.Severity.Warning else "dialog-information-symbolic")
                 const pic = sit.NewImageFromIconName(ic)
                 pic.SetMarginEnd(6)
                 row.AddPrefix(pic)
                 if i3.Item() >= 0 {
-                    const go = self.base.Icon("find-location-symbolic", i18n.TrIn("singularity-publish", "Show"))
+                    const go = self.Base.Icon("find-location-symbolic", i18n.TrIn("singularity-publish", "Show"))
                     const owner5 = self.Clone()
                     const issue2 = issue.Clone()
                     discard go.OnClicked(fn() void capture($owner5, $issue2) {
@@ -1574,7 +1575,7 @@ struct PreflightPanel implements cells.Handle<PreflightPanel> {
                 g.AddRow(row.AsWidget())
             }
         }
-        const sg = self.base.Group(i18n.TrIn("singularity-publish", "Checks"), .Some(PreflightProfilesSummary(pf.Profile())))
+        const sg = self.Base.Group(i18n.TrIn("singularity-publish", "Checks"), .Some(PreflightProfilesSummary(pf.Profile())))
         const rr = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Run Again"), "")
         const b = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Check"))
         b.SetValign(sit.Align.Center)
@@ -1587,20 +1588,20 @@ struct PreflightPanel implements cells.Handle<PreflightPanel> {
     }
 
     fn Reveal(self, i publish.PreflightIssue) void {
-        const r = self.base.Pub().FindItem(i.Item())
+        const r = self.Base.Pub().FindItem(i.Item())
         if r.IsNull() return
         if !r.Page().IsNull() {
-            self.base.Win().GoToPage(self.base.Pub().Pages().IndexOf(r.Page()))
+            self.Base.Win().GoToPage(self.Base.Pub().Pages().IndexOf(r.Page()))
         } else {
             if !r.Master().IsNull() {
-                self.base.Win().SetMasterMode(true, .Some(r.Master().IdValue()))
+                self.Base.Win().SetMasterMode(true, .Some(r.Master().IdValue()))
             }
         }
-        self.base.Win().Canvas().SelectOnly(r.Group().base.Clone() if !r.Group().IsNull() else r.Item())
+        self.Base.Win().Canvas().SelectOnly(r.Group().Base.Clone() if !r.Group().IsNull() else r.Item())
     }
 }
 
-fn NoPreflightPanel() PreflightPanel { PreflightPanel { base = NoPanel() cell = cells.NullCell<preflightPanelData>() } }
+fn NoPreflightPanel() PreflightPanel { PreflightPanel { Base = NoPanel() cell = cells.NullCell<preflightPanelData>() } }
 
 fn preflightPanelFields() preflightPanelData {
 
@@ -1612,7 +1613,7 @@ fn preflightPanelFields() preflightPanelData {
 fn freshPreflightPanel() PreflightPanel {
     const cell0 = cells.NewCell(preflightPanelFields())
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
-    PreflightPanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .PreflightPanel(cell0.Clone()) } cell = cell0 }
+    PreflightPanel { Base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .PreflightPanel(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewPreflightPanel(win PublishWindow) PreflightPanel {
@@ -1620,16 +1621,16 @@ fn NewPreflightPanel(win PublishWindow) PreflightPanel {
     const win2 = win.Clone()
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
-    made.base.SetWin(win2.Clone())
+    made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
     scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     scroll.SetVexpand(true)
     scroll.AddCssClass("publish-panel-scroll")
-    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
-    made.base.Content().AddCssClass("publish-panel")
-    scroll.SetChild(made.base.Content())
-    made.base.base().Append(scroll)
+    made.Base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.Base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.Base.Content())
+    made.Base.base().Append(scroll)
     made
 }
 
@@ -1653,10 +1654,10 @@ struct mergePanelData {
 }
 
 struct MergePanel implements cells.Handle<MergePanel> {
-    base Panel
+    Base Panel
     cell cells.Cell<mergePanelData>
 
-    fn Clone(self) MergePanel { MergePanel { base = self.base.Clone() cell = self.cell.Clone() } }
+    fn Clone(self) MergePanel { MergePanel { Base = self.Base.Clone() cell = self.cell.Clone() } }
 
     fn Same(self, other MergePanel) bool { self.cell.Same(other.cell) }
 
@@ -1665,9 +1666,9 @@ struct MergePanel implements cells.Handle<MergePanel> {
     fn Id(self) u64 { self.cell.Id() }
 
     fn Rebuild(self) void {
-        self.base.Clear()
-        if self.base.Win().Doc().IsNull() return
-        const m = self.base.Pub().Merge()
+        self.Base.Clear()
+        if self.Base.Win().Doc().IsNull() return
+        const m = self.Base.Pub().Merge()
         if !m.Active() {
             const wp = sinty.NewWelcomePage("", "", "")
             wp.SetSection(true)
@@ -1680,11 +1681,11 @@ struct MergePanel implements cells.Handle<MergePanel> {
             })
             const owner2 = self.Clone()
             wp.AddAction("x-office-spreadsheet", i18n.TrIn("singularity-publish", "Use a Spreadsheet"), i18n.TrIn("singularity-publish", "A sheet from an XLSX or ODS workbook"), fn() void capture($owner2) {
-                owner2.base.Win().Run("merge-sheet")
+                owner2.Base.Win().Run("merge-sheet")
             })
             const owner3 = self.Clone()
             wp.AddAction("x-office-database", i18n.TrIn("singularity-publish", "Use a Database"), i18n.TrIn("singularity-publish", "A table or query from a database file"), fn() void capture($owner3) {
-                owner3.base.Win().Run("merge-database")
+                owner3.Base.Win().Run("merge-database")
             })
             const owner4 = self.Clone()
             wp.AddAction("x-office-addressbook", i18n.TrIn("singularity-publish", "Use Contacts"), i18n.TrIn("singularity-publish", "Names, addresses, e-mails and photos"), fn() void capture($owner4) {
@@ -1692,23 +1693,23 @@ struct MergePanel implements cells.Handle<MergePanel> {
             })
             const owner5 = self.Clone()
             wp.AddAction("document-new", i18n.TrIn("singularity-publish", "Type a New List"), i18n.TrIn("singularity-publish", "Enter the records by hand"), fn() void capture($owner5) {
-                owner5.base.Win().Run("merge-new-list")
+                owner5.Base.Win().Run("merge-new-list")
             })
-            self.base.Content().Append(wp.Root)
+            self.Base.Content().Append(wp.Root)
             return
         }
         const src = i18n.TrIn("singularity-publish", "Contacts") if m.SourceKind() == "contacts" else values.BaseName(m.SourcePath())
-        const sg = self.base.Group(i18n.TrIn("singularity-publish", "Data Source"), .Some(i18n.Fill2(i18n.TrIn("singularity-publish", "%s, %d records"), src, format.I32(m.Records().Size()))))
+        const sg = self.Base.Group(i18n.TrIn("singularity-publish", "Data Source"), .Some(i18n.Fill2(i18n.TrIn("singularity-publish", "%s, %d records"), src, format.I32(m.Records().Size()))))
         const owner = self.Clone()
-        discard self.base.HeaderButton(sg, i18n.TrIn("singularity-publish", "Remove"), publish.NewEditFunc(fn() void capture($owner) {
-            owner.base.Win().Run("merge-remove")
+        discard self.Base.HeaderButton(sg, i18n.TrIn("singularity-publish", "Remove"), publish.NewEditFunc(fn() void capture($owner) {
+            owner.Base.Win().Run("merge-remove")
         }))
         const rl = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Recipients"), i18n.Fill2(i18n.TrIn("singularity-publish", "%d of %d records selected"), format.I32(m.SelectedRecords().Size()), format.I32(m.Records().Size())))
         const rlb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Edit…"))
         rlb.SetValign(sit.Align.Center)
         const owner2 = self.Clone()
         discard rlb.OnClicked(fn() void capture($owner2) {
-            owner2.base.Win().Run("merge-recipients")
+            owner2.Base.Win().Run("merge-recipients")
         })
         rl.AddSuffix(rlb)
         sg.AddRow(rl.AsWidget())
@@ -1724,41 +1725,41 @@ struct MergePanel implements cells.Handle<MergePanel> {
             rr.AddSuffix(rb)
             sg.AddRow(rr.AsWidget())
         }
-        const fg = self.base.Group(i18n.TrIn("singularity-publish", "Fields"), .Some(i18n.TrIn("singularity-publish", "Insert at the text cursor, or pick a picture field for the selected image frame")))
+        const fg = self.Base.Group(i18n.TrIn("singularity-publish", "Fields"), .Some(i18n.TrIn("singularity-publish", "Insert at the text cursor, or pick a picture field for the selected image frame")))
         for f in m.Fields().Items() {
             const ff = strings.Copy(f)
             const sample = m.Value(numeric.MaxInt(0, m.Preview()), f) if m.Records().Size() > 0 else ""
             const row = sinty.NewActionRow(f, cells.Substring(sample, 0, cells.CharOffset(sample, 40)) + "…" if cells.Length(sample) > 40 else strings.Copy(sample))
-            if publish.MergeImageField(self.base.Pub(), f) {
+            if publish.MergeImageField(self.Base.Pub(), f) {
                 const found = row.Subtitle()
-                row.SetSubtitle(i18n.Fill1(i18n.TrIn("singularity-publish", "Picture field: %s"), (strings.Copy(found) if !false else "")))
+                row.SetSubtitle(i18n.Fill1(i18n.TrIn("singularity-publish", "Picture field: %s"), (strings.Copy(found))))
             }
-            const ins = self.base.Icon("insert-text-symbolic", i18n.TrIn("singularity-publish", "Insert Field"))
+            const ins = self.Base.Icon("insert-text-symbolic", i18n.TrIn("singularity-publish", "Insert Field"))
             const owner3 = self.Clone()
             const ff2 = strings.Copy(ff)
             discard ins.OnClicked(fn() void capture($owner3, $ff2) {
                 owner3.InsertField(ff2)
             })
             row.AddSuffix(ins)
-            const img = self.base.Icon("insert-image-symbolic", i18n.TrIn("singularity-publish", "Use as Picture Field"))
+            const img = self.Base.Icon("insert-image-symbolic", i18n.TrIn("singularity-publish", "Use as Picture Field"))
             const owner4 = self.Clone()
             const ff4 = strings.Copy(ff)
             discard img.OnClicked(fn() void capture($owner4, $ff4) {
-                const im = owner4.base.Win().SingleImage()
+                const im = owner4.Base.Win().SingleImage()
                 if im.IsNull() {
-                    owner4.base.Win().Toast(i18n.TrIn("singularity-publish", "Select an image frame first"))
+                    owner4.Base.Win().Toast(i18n.TrIn("singularity-publish", "Select an image frame first"))
                     return
                 }
                 const im2 = im.Clone()
                 const ff3 = strings.Copy(ff4)
-                owner4.base.Win().Edit(i18n.TrIn("singularity-publish", "Picture Field"), publish.NewEditFunc(fn() void capture($im2, $ff3) {
+                owner4.Base.Win().Edit(i18n.TrIn("singularity-publish", "Picture Field"), publish.NewEditFunc(fn() void capture($im2, $ff3) {
                     im2.SetMergeField(strings.Copy(ff3))
                 }), "")
             })
             row.AddSuffix(img)
             fg.AddRow(row.AsWidget())
         }
-        const rg = self.base.Group(i18n.TrIn("singularity-publish", "Placement Rules"), .Some(i18n.TrIn("singularity-publish", "Applied to every record when the publication is merged")))
+        const rg = self.Base.Group(i18n.TrIn("singularity-publish", "Placement Rules"), .Some(i18n.TrIn("singularity-publish", "Applied to every record when the publication is merged")))
         const fits = cells.TextsOf([i18n.TrIn("singularity-publish", "As Set on Each Frame"), i18n.TrIn("singularity-publish", "Fill the Frame"), i18n.TrIn("singularity-publish", "Fit Inside the Frame"), i18n.TrIn("singularity-publish", "Stretch to the Frame")])
         const fit = sinty.NewSelectionRow(i18n.TrIn("singularity-publish", "Picture Fitting"), values.PlainTexts(fits), fits.At(numeric.ClampInt(m.ImageFit() + 1, 0, 3)))
         const fits2 = fits.Clone()
@@ -1769,7 +1770,7 @@ struct MergePanel implements cells.Handle<MergePanel> {
                 if strings.Equal(fits2.At(i), label) {
                     const v = i - 1
                     const m2 = m3.Clone()
-                    owner3.base.Win().Edit(i18n.TrIn("singularity-publish", "Picture Fitting"), publish.NewEditFunc(fn() void capture($m2, v) {
+                    owner3.Base.Win().Edit(i18n.TrIn("singularity-publish", "Picture Fitting"), publish.NewEditFunc(fn() void capture($m2, v) {
                         m2.SetImageFit(v)
                     }), "")
                 }
@@ -1783,7 +1784,7 @@ struct MergePanel implements cells.Handle<MergePanel> {
             const v = hide.Switch.GetActive()
             if v != m5.HideMissingImages() {
                 const m4 = m5.Clone()
-                owner4.base.Win().Edit(i18n.TrIn("singularity-publish", "Placement Rules"), publish.NewEditFunc(fn() void capture($m4, v) {
+                owner4.Base.Win().Edit(i18n.TrIn("singularity-publish", "Placement Rules"), publish.NewEditFunc(fn() void capture($m4, v) {
                     m4.SetHideMissingImages(v)
                 }), "")
             }
@@ -1796,13 +1797,13 @@ struct MergePanel implements cells.Handle<MergePanel> {
             const v = blank.Switch.GetActive()
             if v != m7.RemoveBlankLines() {
                 const m6 = m7.Clone()
-                owner5.base.Win().Edit(i18n.TrIn("singularity-publish", "Placement Rules"), publish.NewEditFunc(fn() void capture($m6, v) {
+                owner5.Base.Win().Edit(i18n.TrIn("singularity-publish", "Placement Rules"), publish.NewEditFunc(fn() void capture($m6, v) {
                     m6.SetRemoveBlankLines(v)
                 }), "")
             }
         })
         rg.AddRow(blank.AsWidget())
-        const pg = self.base.Group(i18n.TrIn("singularity-publish", "Preview"), .None)
+        const pg = self.Base.Group(i18n.TrIn("singularity-publish", "Preview"), .None)
         const prevToggle = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Preview Results"), i18n.TrIn("singularity-publish", "Show a record in place of the fields"), m.Preview() >= 0)
         const m8 = m.Clone()
         const owner6 = self.Clone()
@@ -1810,28 +1811,28 @@ struct MergePanel implements cells.Handle<MergePanel> {
             const v = prevToggle.Switch.GetActive()
             if m8.Preview() >= 0 == v return
             m8.SetPreview(0 if v else -1)
-            owner6.base.Win().ContentEdited()
+            owner6.Base.Win().ContentEdited()
             owner6.Rebuild()
         })
         pg.AddRow(prevToggle.AsWidget())
         if m.Preview() >= 0 {
             const nav = sinty.NewActionRow(i18n.Fill2(i18n.TrIn("singularity-publish", "Record %d of %d"), format.I32(m.Preview() + 1), format.I32(m.Records().Size())), "")
-            const first = self.base.Icon("go-first-symbolic", i18n.TrIn("singularity-publish", "First Record"))
+            const first = self.Base.Icon("go-first-symbolic", i18n.TrIn("singularity-publish", "First Record"))
             const owner7 = self.Clone()
             discard first.OnClicked(fn() void capture($owner7) {
                 owner7.Go(0)
             })
-            const prev = self.base.Icon("go-previous-symbolic", i18n.TrIn("singularity-publish", "Previous Record"))
+            const prev = self.Base.Icon("go-previous-symbolic", i18n.TrIn("singularity-publish", "Previous Record"))
             const owner8 = self.Clone()
             discard prev.OnClicked(fn() void capture($owner8) {
                 owner8.Step(-1)
             })
-            const next = self.base.Icon("go-next-symbolic", i18n.TrIn("singularity-publish", "Next Record"))
+            const next = self.Base.Icon("go-next-symbolic", i18n.TrIn("singularity-publish", "Next Record"))
             const owner9 = self.Clone()
             discard next.OnClicked(fn() void capture($owner9) {
                 owner9.Step(1)
             })
-            const last = self.base.Icon("go-last-symbolic", i18n.TrIn("singularity-publish", "Last Record"))
+            const last = self.Base.Icon("go-last-symbolic", i18n.TrIn("singularity-publish", "Last Record"))
             const owner10 = self.Clone()
             const m9 = m.Clone()
             discard last.OnClicked(fn() void capture($owner10, $m9) {
@@ -1843,7 +1844,7 @@ struct MergePanel implements cells.Handle<MergePanel> {
             nav.AddSuffix(last)
             pg.AddRow(nav.AsWidget())
         }
-        const cg = self.base.Group(i18n.TrIn("singularity-publish", "Catalogue Merge"), .Some(i18n.TrIn("singularity-publish", "Repeat the objects inside an area once per record, in a grid")))
+        const cg = self.Base.Group(i18n.TrIn("singularity-publish", "Catalogue Merge"), .Some(i18n.TrIn("singularity-publish", "Repeat the objects inside an area once per record, in a grid")))
         const ct = sinty.NewSwitchRow(i18n.TrIn("singularity-publish", "Catalogue Merge"), "", m.Catalogue())
         const m10 = m.Clone()
         const owner7 = self.Clone()
@@ -1851,11 +1852,11 @@ struct MergePanel implements cells.Handle<MergePanel> {
             const v = ct.Switch.GetActive()
             if v == m10.Catalogue() return
             const m9 = m10.Clone()
-            owner7.base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue Merge"), publish.NewEditFunc(fn() void capture($m9, v) {
+            owner7.Base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue Merge"), publish.NewEditFunc(fn() void capture($m9, v) {
                 m9.SetCatalogue(v)
             }), "")
             owner7.Rebuild()
-            owner7.base.Win().Canvas().base.QueueDraw()
+            owner7.Base.Win().Canvas().Base.QueueDraw()
         })
         cg.AddRow(ct.AsWidget())
         if m.Catalogue() {
@@ -1864,7 +1865,7 @@ struct MergePanel implements cells.Handle<MergePanel> {
             const m12 = m.Clone()
             discard rows.Spin.OnValueChanged(fn() void capture($owner8, $m12, rows) {
                 const m11 = m12.Clone()
-                owner8.base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue"), publish.NewEditFunc(fn() void capture($m11, rows) {
+                owner8.Base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue"), publish.NewEditFunc(fn() void capture($m11, rows) {
                     m11.SetCatRows(values.IntOfF64(rows.Spin.GetValue()))
                 }), "cat-rows")
             })
@@ -1874,12 +1875,12 @@ struct MergePanel implements cells.Handle<MergePanel> {
             const m14 = m.Clone()
             discard cols.Spin.OnValueChanged(fn() void capture($owner9, $m14, cols) {
                 const m13 = m14.Clone()
-                owner9.base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue"), publish.NewEditFunc(fn() void capture($m13, cols) {
+                owner9.Base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue"), publish.NewEditFunc(fn() void capture($m13, cols) {
                     m13.SetCatCols(values.IntOfF64(cols.Spin.GetValue()))
                 }), "cat-cols")
             })
             cg.AddRow(cols.AsWidget())
-            const area = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Repeating Area"), publish.UnitsFormat(m.CatW(), self.base.Pub().Settings().Units()) + " × " + publish.UnitsFormat(m.CatH(), self.base.Pub().Settings().Units()))
+            const area = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Repeating Area"), publish.UnitsFormat(m.CatW(), self.Base.Pub().Settings().Units()) + " × " + publish.UnitsFormat(m.CatH(), self.Base.Pub().Settings().Units()))
             const ab = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "From Selection"))
             ab.SetValign(sit.Align.Center)
             const owner10 = self.Clone()
@@ -1893,7 +1894,7 @@ struct MergePanel implements cells.Handle<MergePanel> {
             const m16 = m.Clone()
             discard gx.Spin.OnValueChanged(fn() void capture($owner11, $m16, gx) {
                 const m15 = m16.Clone()
-                owner11.base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue"), publish.NewEditFunc(fn() void capture($m15, gx) {
+                owner11.Base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue"), publish.NewEditFunc(fn() void capture($m15, gx) {
                     m15.SetCatGapX(gx.Spin.GetValue())
                 }), "cat-gx")
             })
@@ -1903,13 +1904,13 @@ struct MergePanel implements cells.Handle<MergePanel> {
             const m18 = m.Clone()
             discard gy.Spin.OnValueChanged(fn() void capture($owner12, $m18, gy) {
                 const m17 = m18.Clone()
-                owner12.base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue"), publish.NewEditFunc(fn() void capture($m17, gy) {
+                owner12.Base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue"), publish.NewEditFunc(fn() void capture($m17, gy) {
                     m17.SetCatGapY(gy.Spin.GetValue())
                 }), "cat-gy")
             })
             cg.AddRow(gy.AsWidget())
         }
-        const og = self.base.Group(i18n.TrIn("singularity-publish", "Finish"), .None)
+        const og = self.Base.Group(i18n.TrIn("singularity-publish", "Finish"), .None)
         const r1 = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Merge to PDF"), i18n.TrIn("singularity-publish", "One copy per record, with bleed and marks as set on export"))
         const b1 = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Export…"))
         b1.AddCssClass("suggested-action")
@@ -1943,30 +1944,30 @@ struct MergePanel implements cells.Handle<MergePanel> {
         b4.SetValign(sit.Align.Center)
         const owner11 = self.Clone()
         discard b4.OnClicked(fn() void capture($owner11) {
-            owner11.base.Win().Run("merge-email")
+            owner11.Base.Win().Run("merge-email")
         })
         r4.AddSuffix(b4)
         og.AddRow(r4.AsWidget())
     }
 
     fn InsertField(self, f String) void {
-        if self.base.Win().Canvas().Edit().IsNull() {
-            self.base.Win().Toast(i18n.TrIn("singularity-publish", "Click in a text frame to place the field"))
+        if self.Base.Win().Canvas().Edit().IsNull() {
+            self.Base.Win().Toast(i18n.TrIn("singularity-publish", "Click in a text frame to place the field"))
             return
         }
-        self.base.Win().Canvas().InsertField(publish.FieldsMerge(f))
+        self.Base.Win().Canvas().InsertField(publish.FieldsMerge(f))
     }
 
     fn Go(self, i i32) void {
-        const m = self.base.Pub().Merge()
+        const m = self.Base.Pub().Merge()
         if !m.Active() || m.Records().Size() == 0 return
         m.SetPreview(numeric.ClampInt(i, 0, m.Records().Size() - 1))
-        self.base.Win().ContentEdited()
+        self.Base.Win().ContentEdited()
         self.Rebuild()
     }
 
     fn Step(self, d i32) void {
-        const m = self.base.Pub().Merge()
+        const m = self.Base.Pub().Merge()
         self.Go((0 if m.Preview() < 0 else m.Preview()) + d)
     }
 
@@ -1976,13 +1977,16 @@ struct MergePanel implements cells.Handle<MergePanel> {
         const filters = sinty.NewFileFilters()
         filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Comma-Separated Values"), cells.TextsOf(["csv", "tsv", "txt"])))
         dialog.SetFilters(filters)
-        dialog.SetInitialFolder(self.base.Win().DefaultFolder())
+        dialog.SetInitialFolder(self.Base.Win().DefaultFolder().GetUri())
         const owner = self.Clone()
         fibers.Start(fn() void capture(dialog, $owner) {
-            const outcome = dialog.Open(.Some(owner.base.Win()), .None)
+            const outcome = appcore.ChooseOpen(.Some(owner.Base.Win().base().Window), dialog)
             var failure Option<values.Fault> = .None
             while true {
-                const f = outcome
+                const f = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 if !f.IsNull() && !f.GetPath().IsNone() {
                     owner.LoadCsv(cells.OrEmpty(f.GetPath()))
                 }
@@ -2009,23 +2013,23 @@ struct MergePanel implements cells.Handle<MergePanel> {
             }
             const t = publish.CsvParse(cells.OrEmpty(text), true)
             if t.Fields().Size() == 0 {
-                self.base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Read the File"), i18n.TrIn("singularity-publish", "The file has no columns."))
+                self.Base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Read the File"), i18n.TrIn("singularity-publish", "The file has no columns."))
                 return
             }
             const owner = self.Clone()
             const t2 = t.Clone()
             const path2 = strings.Copy(path)
-            self.base.Win().Edit(i18n.TrIn("singularity-publish", "Data Source"), publish.NewEditFunc(fn() void capture($owner, $t2, $path2) {
-                publish.MergeSetSource(owner.base.Pub(), t2, "csv", path2)
+            self.Base.Win().Edit(i18n.TrIn("singularity-publish", "Data Source"), publish.NewEditFunc(fn() void capture($owner, $t2, $path2) {
+                publish.MergeSetSource(owner.Base.Pub(), t2, "csv", path2)
             }), "")
-            self.base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Loaded %d record", "Loaded %d records", t.Records().Size()), format.I32(t.Records().Size())))
+            self.Base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Loaded %d record", "Loaded %d records", t.Records().Size()), format.I32(t.Records().Size())))
             self.Rebuild()
-            self.base.Win().TogglePanel("merge", true)
+            self.Base.Win().TogglePanel("merge", true)
             break
         }
         match failure {
             Some(e): {
-                self.base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Read the File"), e.Message)
+                self.Base.Win().ShowError(i18n.TrIn("singularity-publish", "Can't Read the File"), e.Message)
             }
             None: {}
         }
@@ -2035,72 +2039,72 @@ struct MergePanel implements cells.Handle<MergePanel> {
         const photos = values.JoinPath([values.UserCacheDirectory(), "singularity-publish", "contact-photos"])
         const t = publish.VCardReaderLoadContacts(cells.NullList<String>(), photos)
         if t.Records().Size() == 0 {
-            self.base.Win().ShowError(i18n.TrIn("singularity-publish", "No Contacts"), i18n.TrIn("singularity-publish", "No contacts to merge."))
+            self.Base.Win().ShowError(i18n.TrIn("singularity-publish", "No Contacts"), i18n.TrIn("singularity-publish", "No contacts to merge."))
             return
         }
         const owner = self.Clone()
         const t2 = t.Clone()
-        self.base.Win().Edit(i18n.TrIn("singularity-publish", "Data Source"), publish.NewEditFunc(fn() void capture($owner, $t2) {
-            publish.MergeSetSource(owner.base.Pub(), t2, "contacts", "")
+        self.Base.Win().Edit(i18n.TrIn("singularity-publish", "Data Source"), publish.NewEditFunc(fn() void capture($owner, $t2) {
+            publish.MergeSetSource(owner.Base.Pub(), t2, "contacts", "")
         }), "")
-        self.base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Loaded %d contact", "Loaded %d contacts", t.Records().Size()), format.I32(t.Records().Size())))
+        self.Base.Win().Toast(i18n.Fill1(i18n.TrNIn("singularity-publish", "Loaded %d contact", "Loaded %d contacts", t.Records().Size()), format.I32(t.Records().Size())))
         self.Rebuild()
-        self.base.Win().TogglePanel("merge", true)
+        self.Base.Win().TogglePanel("merge", true)
     }
 
     fn AreaFromSelection(self) void {
-        if self.base.Win().Canvas().Selection().Size() == 0 {
-            self.base.Win().Toast(i18n.TrIn("singularity-publish", "Select the objects that make one catalogue entry"))
+        if self.Base.Win().Canvas().Selection().Size() == 0 {
+            self.Base.Win().Toast(i18n.TrIn("singularity-publish", "Select the objects that make one catalogue entry"))
             return
         }
-        const b = self.base.Win().Canvas().SelectionBounds()
+        const b = self.Base.Win().Canvas().SelectionBounds()
         const owner = self.Clone()
-        self.base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue Area"), publish.NewEditFunc(fn() void capture($owner, b) {
-            owner.base.Pub().Merge().SetCatalogue(true)
-            owner.base.Pub().Merge().SetCatX(b.X)
-            owner.base.Pub().Merge().SetCatY(b.Y)
-            owner.base.Pub().Merge().SetCatW(b.W)
-            owner.base.Pub().Merge().SetCatH(b.H)
+        self.Base.Win().Edit(i18n.TrIn("singularity-publish", "Catalogue Area"), publish.NewEditFunc(fn() void capture($owner, b) {
+            owner.Base.Pub().Merge().SetCatalogue(true)
+            owner.Base.Pub().Merge().SetCatX(b.X)
+            owner.Base.Pub().Merge().SetCatY(b.Y)
+            owner.Base.Pub().Merge().SetCatW(b.W)
+            owner.Base.Pub().Merge().SetCatH(b.H)
         }), "")
         self.Rebuild()
-        self.base.Win().Canvas().base.QueueDraw()
+        self.Base.Win().Canvas().Base.QueueDraw()
     }
 
     fn MergePdf(self) void {
-        if !self.base.Pub().Merge().Active() {
-            self.base.Win().Toast(i18n.TrIn("singularity-publish", "Choose a data source first"))
+        if !self.Base.Pub().Merge().Active() {
+            self.Base.Win().Toast(i18n.TrIn("singularity-publish", "Choose a data source first"))
             return
         }
-        const merged = publish.MergeExpand(self.base.Pub(), -1, -1)
-        merged.SetBaseDir(self.base.Pub().BaseDir())
-        DialogsExportPdf(self.base.Win(), merged, .Some(self.base.Win().BaseName(i18n.TrIn("singularity-publish", "Merged")) + " " + i18n.TrIn("singularity-publish", "merged")))
+        const merged = publish.MergeExpand(self.Base.Pub(), -1, -1)
+        merged.SetBaseDir(self.Base.Pub().BaseDir())
+        DialogsExportPdf(self.Base.Win(), merged, .Some(self.Base.Win().BaseName(i18n.TrIn("singularity-publish", "Merged")) + " " + i18n.TrIn("singularity-publish", "merged")))
     }
 
     fn MergeNew(self) void {
-        if !self.base.Pub().Merge().Active() {
-            self.base.Win().Toast(i18n.TrIn("singularity-publish", "Choose a data source first"))
+        if !self.Base.Pub().Merge().Active() {
+            self.Base.Win().Toast(i18n.TrIn("singularity-publish", "Choose a data source first"))
             return
         }
-        const merged = publish.MergeExpand(self.base.Pub(), -1, -1)
-        merged.SetBaseDir(self.base.Pub().BaseDir())
+        const merged = publish.MergeExpand(self.Base.Pub(), -1, -1)
+        merged.SetBaseDir(self.Base.Pub().BaseDir())
         const d = publish.NewDocument(merged)
-        const nw = NewPublishWindow(self.base.Win().App())
+        const nw = NewPublishWindow(self.Base.Win().App())
         nw.base().Present()
         nw.LoadDocument(d)
     }
 
     fn MergePrint(self) void {
-        if !self.base.Pub().Merge().Active() {
-            self.base.Win().Toast(i18n.TrIn("singularity-publish", "Choose a data source first"))
+        if !self.Base.Pub().Merge().Active() {
+            self.Base.Win().Toast(i18n.TrIn("singularity-publish", "Choose a data source first"))
             return
         }
-        const merged = publish.MergeExpand(self.base.Pub(), -1, -1)
-        merged.SetBaseDir(self.base.Pub().BaseDir())
-        self.base.Win().PrintPublication(merged, publish.NoExportOptions())
+        const merged = publish.MergeExpand(self.Base.Pub(), -1, -1)
+        merged.SetBaseDir(self.Base.Pub().BaseDir())
+        self.Base.Win().PrintPublication(merged, publish.NoExportOptions())
     }
 }
 
-fn NoMergePanel() MergePanel { MergePanel { base = NoPanel() cell = cells.NullCell<mergePanelData>() } }
+fn NoMergePanel() MergePanel { MergePanel { Base = NoPanel() cell = cells.NullCell<mergePanelData>() } }
 
 fn mergePanelFields() mergePanelData {
 
@@ -2112,7 +2116,7 @@ fn mergePanelFields() mergePanelData {
 fn freshMergePanel() MergePanel {
     const cell0 = cells.NewCell(mergePanelFields())
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
-    MergePanel { base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .MergePanel(cell0.Clone()) } cell = cell0 }
+    MergePanel { Base = Panel { native = .Some(base) cell = cells.NewCell(panelFields()) sort = .MergePanel(cell0.Clone()) } cell = cell0 }
 }
 
 fn NewMergePanel(win PublishWindow) MergePanel {
@@ -2120,15 +2124,15 @@ fn NewMergePanel(win PublishWindow) MergePanel {
     const win2 = win.Clone()
     made.base().SetOrientation(sit.Orientation.Vertical)
     made.base().SetSpacing(0)
-    made.base.SetWin(win2.Clone())
+    made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
     scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
     scroll.SetVexpand(true)
     scroll.AddCssClass("publish-panel-scroll")
-    made.base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
-    made.base.Content().AddCssClass("publish-panel")
-    scroll.SetChild(made.base.Content())
-    made.base.base().Append(scroll)
+    made.Base.SetContent(sit.NewBox(sit.Orientation.Vertical, 18))
+    made.Base.Content().AddCssClass("publish-panel")
+    scroll.SetChild(made.Base.Content())
+    made.Base.base().Append(scroll)
     made
 }

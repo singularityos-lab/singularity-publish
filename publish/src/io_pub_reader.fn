@@ -410,15 +410,15 @@ struct PubReader implements cells.Handle<PubReader> {
                     pg = pubValue.AddPage(-1, "A")
                 }
                 const im = NewImageFrame()
-                im.base.SetIdValue(pubValue.NextId())
-                im.base.SetLayer(pubValue.DefaultLayer().IdValue())
-                im.base.SetX(mr.X + f64.From(k % cols) * (cw + gap))
-                im.base.SetY(mr.Y + f64.From(k / cols) * (ch + gap))
-                im.base.SetW(cw)
-                im.base.SetH(ch)
+                im.Base.SetIdValue(pubValue.NextId())
+                im.Base.SetLayer(pubValue.DefaultLayer().IdValue())
+                im.Base.SetX(mr.X + f64.From(k % cols) * (cw + gap))
+                im.Base.SetY(mr.Y + f64.From(k / cols) * (ch + gap))
+                im.Base.SetW(cw)
+                im.Base.SetH(ch)
                 im.SetFit(FitMode.Fit)
                 im.SetMedia(pubValue.AddMedia(self.Images().At(i).Data(), "picture." + self.Images().At(i).Ext()))
-                pg.Items().Add(im.base.Clone())
+                pg.Items().Add(im.Base.Clone())
                 i += 1
             }
         }

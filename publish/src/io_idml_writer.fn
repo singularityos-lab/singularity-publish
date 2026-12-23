@@ -192,7 +192,7 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
         const selfValue = "u" + values.Hex(values.UlongOfI32(it.IdValue()), 0)
         const g = it.AsGroupItem()
         if !g.IsNull() {
-            sb.Append("<Group Self=\"" + selfValue + "\" ItemLayer=\"u" + values.Hex(values.UlongOfI32(g.base.Layer()), 0) + "\" ItemTransform=\"1 0 0 1 0 0\">")
+            sb.Append("<Group Self=\"" + selfValue + "\" ItemLayer=\"u" + values.Hex(values.UlongOfI32(g.Base.Layer()), 0) + "\" ItemTransform=\"1 0 0 1 0 0\">")
             for c in g.Children().Items() {
                 self.Item(sb, c)
             }
@@ -203,11 +203,11 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
         if !t.IsNull() {
             const st = self.Pub().Story(t.Story())
             discard self.StoriesUsed().Add(t.Story())
-            const idx = st.Frames().IndexOf(t.base.IdValue())
+            const idx = st.Frames().IndexOf(t.Base.IdValue())
             const prev = "u" + values.Hex(values.UlongOfI32(st.Frames().At(idx - 1)), 0) if idx > 0 else "n"
             const next = "u" + values.Hex(values.UlongOfI32(st.Frames().At(idx + 1)), 0) if idx >= 0 && idx < st.Frames().Size() - 1 else "n"
             sb.Append("<TextFrame" + self.Common(it, selfValue) + " ParentStory=\"u" + values.Hex(values.UlongOfI32(t.Story()), 0) + "\" PreviousTextFrame=\"" + prev + "\" NextTextFrame=\"" + next + "\" ContentType=\"TextType\">")
-            self.Path(sb, self.BoxPoints(t.base.W(), t.base.H()), t.base.W(), t.base.H(), false)
+            self.Path(sb, self.BoxPoints(t.Base.W(), t.Base.H()), t.Base.W(), t.Base.H(), false)
             const vj = "CenterAlign" if t.Valign() == 1 else ("BottomAlign" if t.Valign() == 2 else ("JustifyAlign" if t.Valign() == 3 else "TopAlign"))
             sb.Append("<TextFramePreference TextColumnCount=\"" + format.I32(t.Columns()) + "\" TextColumnGutter=\"" + IdmlWriterN(t.Gutter()) + "\" InsetSpacing=\"" + IdmlWriterN(t.InsetTop()) + " " + IdmlWriterN(t.InsetLeft()) + " " + IdmlWriterN(t.InsetBottom()) + " " + IdmlWriterN(t.InsetRight()) + "\" VerticalJustification=\"" + vj + "\" IgnoreWrap=\"" + ("true" if t.IgnoreWrap() else "false") + "\"/>")
             sb.Append(self.WrapPref(it))
@@ -217,7 +217,7 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
         const im = it.AsImageFrame()
         if !im.IsNull() {
             sb.Append("<Rectangle" + self.Common(it, selfValue) + " ContentType=\"GraphicType\">")
-            self.Path(sb, self.EllipsePoints(im.base.W(), im.base.H()) if im.base.ShapeEllipse() || im.ClipShape() == "ellipse" else self.BoxPoints(im.base.W(), im.base.H()), im.base.W(), im.base.H(), false)
+            self.Path(sb, self.EllipsePoints(im.Base.W(), im.Base.H()) if im.Base.ShapeEllipse() || im.ClipShape() == "ellipse" else self.BoxPoints(im.Base.W(), im.Base.H()), im.Base.W(), im.Base.H(), false)
             sb.Append(self.WrapPref(it))
             const inf = ImageStoreGetDefault().Info(self.Pub(), im)
             const data = ImageStoreGetDefault().BytesFor(self.Pub(), im)
@@ -229,7 +229,7 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
                 const gh = ih * 72.0 / inf.Dpi()
                 const sx = pl.Sx() * inf.Dpi() / 72.0
                 const sy = pl.Sy() * inf.Dpi() / 72.0
-                sb.Append("<Image Self=\"" + self.Uid() + "\" ItemTransform=\"" + IdmlWriterN(sx) + " 0 0 " + IdmlWriterN(sy) + " " + IdmlWriterN(pl.Ox() - im.base.W() / 2.0) + " " + IdmlWriterN(pl.Oy() - im.base.H() / 2.0) + "\">")
+                sb.Append("<Image Self=\"" + self.Uid() + "\" ItemTransform=\"" + IdmlWriterN(sx) + " 0 0 " + IdmlWriterN(sy) + " " + IdmlWriterN(pl.Ox() - im.Base.W() / 2.0) + " " + IdmlWriterN(pl.Oy() - im.Base.H() / 2.0) + "\">")
                 sb.Append("<Properties><GraphicBounds Left=\"0\" Top=\"0\" Right=\"" + IdmlWriterN(gw) + "\" Bottom=\"" + IdmlWriterN(gh) + "\"/>")
                 if im.Link() == "" && !data.IsNull() {
                     sb.Append("<Contents><![CDATA[" + values.EncodeBase64(data) + "]]></Contents>")
@@ -251,27 +251,27 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
             match subject {
                 Rect: {
                     sb.Append("<Rectangle" + self.Common(it, selfValue) + ">")
-                    self.Path(sb, self.BoxPoints(s.base.W(), s.base.H()), s.base.W(), s.base.H(), false)
+                    self.Path(sb, self.BoxPoints(s.Base.W(), s.Base.H()), s.Base.W(), s.Base.H(), false)
                     sb.Append(self.WrapPref(it))
                     sb.Append("</Rectangle>")
                     return
                 }
                 Ellipse: {
                     sb.Append("<Oval" + self.Common(it, selfValue) + ">")
-                    self.Path(sb, self.EllipsePoints(s.base.W(), s.base.H()), s.base.W(), s.base.H(), false)
+                    self.Path(sb, self.EllipsePoints(s.Base.W(), s.Base.H()), s.Base.W(), s.Base.H(), false)
                     sb.Append(self.WrapPref(it))
                     sb.Append("</Oval>")
                     return
                 }
                 Line: {
                     sb.Append("<GraphicLine" + self.Common(it, selfValue) + ">")
-                    self.Path(sb, s.LocalPoints(), s.base.W(), s.base.H(), true)
+                    self.Path(sb, s.LocalPoints(), s.Base.W(), s.Base.H(), true)
                     sb.Append("</GraphicLine>")
                     return
                 }
                 _: {
                     sb.Append("<Polygon" + self.Common(it, selfValue) + ">")
-                    self.Path(sb, s.LocalPoints(), s.base.W(), s.base.H(), s.Shape() == ShapeKind.Path && !s.Closed())
+                    self.Path(sb, s.LocalPoints(), s.Base.W(), s.Base.H(), s.Shape() == ShapeKind.Path && !s.Closed())
                     sb.Append(self.WrapPref(it))
                     sb.Append("</Polygon>")
                     return
@@ -280,9 +280,9 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
         }
         const tb = it.AsTableItem()
         if !tb.IsNull() {
-            const sid = "ut" + values.Hex(values.UlongOfI32(tb.base.IdValue()), 0)
+            const sid = "ut" + values.Hex(values.UlongOfI32(tb.Base.IdValue()), 0)
             sb.Append("<TextFrame" + self.Common(it, selfValue) + " ParentStory=\"" + sid + "\" PreviousTextFrame=\"n\" NextTextFrame=\"n\" ContentType=\"TextType\">")
-            self.Path(sb, self.BoxPoints(tb.base.W(), tb.base.H()), tb.base.W(), tb.base.H(), false)
+            self.Path(sb, self.BoxPoints(tb.Base.W(), tb.Base.H()), tb.Base.W(), tb.Base.H(), false)
             sb.Append("<TextFramePreference TextColumnCount=\"1\" InsetSpacing=\"0 0 0 0\"/>")
             sb.Append(self.WrapPref(it))
             sb.Append("</TextFrame>")
@@ -514,7 +514,7 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
         var page = -1
         const frames = self.Pub().ThreadFrames(st.IdValue())
         if frames.Size() > 0 {
-            const r = self.Pub().FindItem(frames.At(0).base.IdValue())
+            const r = self.Pub().FindItem(frames.At(0).Base.IdValue())
             if !r.IsNull() && !r.Page().IsNull() {
                 page = self.Pub().Pages().IndexOf(r.Page())
             }
@@ -637,11 +637,11 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
         for os in self.Pub().ObjectStyles().Items() {
             const proto = os.Proto()
             sb.Append("<ObjectStyle Self=\"" + XmlOutEsc(IdmlWriterStyleSelf("ObjectStyle", os.Name())) + "\" Name=\"" + XmlOutEsc(os.Name()) + "\"")
-            if proto.base.Fill().Kind() == FillKind.Solid {
-                sb.Append(" FillColor=\"" + XmlOutEsc(self.Color(proto.base.Fill().Color())) + "\"")
+            if proto.Base.Fill().Kind() == FillKind.Solid {
+                sb.Append(" FillColor=\"" + XmlOutEsc(self.Color(proto.Base.Fill().Color())) + "\"")
             }
-            if proto.base.Stroke().Visible() {
-                sb.Append(" StrokeColor=\"" + XmlOutEsc(self.Color(proto.base.Stroke().Color())) + "\" StrokeWeight=\"" + IdmlWriterN(proto.base.Stroke().Width()) + "\"")
+            if proto.Base.Stroke().Visible() {
+                sb.Append(" StrokeColor=\"" + XmlOutEsc(self.Color(proto.Base.Stroke().Color())) + "\" StrokeWeight=\"" + IdmlWriterN(proto.Base.Stroke().Width()) + "\"")
             }
             if os.UsePara() && os.ParaStyle() != "" {
                 sb.Append(" AppliedParagraphStyle=\"" + XmlOutEsc(IdmlWriterStyleSelf("ParagraphStyle", os.ParaStyle())) + "\"")

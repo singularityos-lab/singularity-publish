@@ -374,7 +374,7 @@ fn FootnotesUpdateEndnotes(pubValue Publication, heading String) i32 {
         const m = pubValue.MarginRect(pi)
         const frame = pubValue.AddTextFrame(pg.Items(), m.X, m.Y, m.W, m.H, NoStory())
         pubValue.SetEndnoteStory(frame.Story())
-        frame.base.SetName(i18n.TrIn("singularity-publish", "Endnotes"))
+        frame.Base.SetName(i18n.TrIn("singularity-publish", "Endnotes"))
     }
     target = pubValue.Story(pubValue.EndnoteStory())
     target.Paras().Clear()
@@ -425,10 +425,10 @@ fn FootnotesStoriesInOrder(pubValue Publication) cells.List<Story> {
             return true
         }))
         frames.Sort(fn(a TextFrame, b TextFrame) i32 {
-            if numeric.Abs(a.base.Y() - b.base.Y()) > 1.0 {
-                return -1 if a.base.Y() < b.base.Y() else 1
+            if numeric.Abs(a.Base.Y() - b.Base.Y()) > 1.0 {
+                return -1 if a.Base.Y() < b.Base.Y() else 1
             }
-            return -1 if a.base.X() < b.base.X() else (1 if a.base.X() > b.base.X() else 0)
+            return -1 if a.Base.X() < b.Base.X() else (1 if a.Base.X() > b.Base.X() else 0)
         })
         for t in frames.Items() {
             if !seen.Add(t.Story()) || !pubValue.Stories().Has(t.Story()) continue

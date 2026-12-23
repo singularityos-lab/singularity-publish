@@ -1,11 +1,13 @@
 package main
 
 import publish
+import sinty
 import sinty.cells
 import sinty.collab
 import sinty.fibers
 import sinty.i18n
 import sinty.jsondoc
+import sinty.live
 import sinty.numeric
 import sinty.values
 import sinty.xmldoc
@@ -66,7 +68,7 @@ fn NewPublishCollabBus(app PublishApp) PublishCollabBus {
 
 struct publishLiveData {
     win weakPublishWindow
-    session Option<Unported_Singularity_LiveSession>
+    session live.LiveSession
     units collab.Document
     binding collab.UnitsBinding
     knownMedia cells.Set<String>
@@ -92,9 +94,9 @@ struct PublishLive implements cells.Handle<PublishLive> {
 
     fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.win = value.Weak() }) }
 
-    fn Session(self) Unported_Singularity_LiveSession { cells.Read(self.cell, fn(data publishLiveData) Unported_Singularity_LiveSession { values.Must(data.session) }) }
+    fn Session(self) live.LiveSession { cells.Read(self.cell, fn(data publishLiveData) live.LiveSession { data.session.Clone() }) }
 
-    fn SetSession(self, value Unported_Singularity_LiveSession) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.session = .Some(value) }) }
+    fn SetSession(self, value live.LiveSession) void { self.cell.Edit(fn(&data publishLiveData) void capture(value) { data.session = value.Clone() }) }
 
     fn Units(self) collab.Document { cells.Read(self.cell, fn(data publishLiveData) collab.Document { data.units.Clone() }) }
 
@@ -229,16 +231,16 @@ struct PublishLive implements cells.Handle<PublishLive> {
             const m = jsondoc.NewObject()
             m.SetStringMember("t", "media")
             m.SetObjectMember("media", self.MediaJson(fresh))
-            unported("ui_live_publish:193", "call Singularity.LiveSession.send on Singularity.LiveSession")
+            self.Session().Send(m)
             values.AddKeys(self.KnownMedia(), fresh)
         }
         self.Binding().LocalChanged()
-        const ops = self.Units().base.TakeOutgoing()
+        const ops = self.Units().TakeOutgoing()
         if ops.IsNone() return
         const o = jsondoc.NewObject()
         o.SetStringMember("t", "units")
         o.SetStringMember("ops", cells.OrEmpty(ops))
-        unported("ui_live_publish:202", "call Singularity.LiveSession.send on Singularity.LiveSession")
+        self.Session().Send(o)
     }
 
     fn OnMessage(self, o jsondoc.Object) void {
@@ -251,7 +253,7 @@ struct PublishLive implements cells.Handle<PublishLive> {
             }
         } else {
             if t == "units" {
-                self.Units().base.Merge(o.GetStringMember("who") if o.HasMember("who") else "", o.GetStringMember("ops"))
+                self.Units().Merge(o.GetStringMember("who") if o.HasMember("who") else "", o.GetStringMember("ops"))
             }
         }
     }
@@ -263,7 +265,7 @@ fn publishLiveFields() publishLiveData {
 
     publishLiveData {
         win = NoPublishWindow().Weak()
-        session = .None
+        session = live.NoLiveSession()
         units = collab.NoDocument()
         binding = collab.NoUnitsBinding()
         knownMedia = cells.TextSet()
@@ -284,19 +286,43 @@ fn NewPublishLive(win PublishWindow) PublishLive {
     const made = freshPublishLive()
     made.SetWin(win.Clone())
     made.SetUnits(collab.NewDocument())
-    made.SetSession(unported("ui_live_publish:41", "new Singularity.LiveSession (Singularity.LiveSession)"))
-    const owner = made.Clone()
-    const owner2 = made.Clone()
-    made.SetBinding(collab.NewUnitsBinding(made.Units(), collab.NewUnitsGetter(fn() cells.Map<String, String> capture($owner) {
-        PublishLiveSplit(owner.CurrentXml())
-    }), collab.NewUnitsSetter(fn(changed cells.Map<String, Option<String>>, who String) void capture($owner2) {
-        owner2.Rebuild()
+    made.SetSession(live.NewLiveSession(values.RealName(), "publish-live", "/publish"))
+    const reader = win.Weak()
+    const writer = win.Weak()
+    made.SetBinding(collab.NewUnitsBinding(made.Units(), collab.NewUnitsGetter(fn() cells.Map<String, String> capture($reader) {
+        const window = reader.Get()
+        PublishLiveSplit(publish.NativeFormatToXml(window.Doc().Pub()) if !window.IsNull() && !window.Doc().IsNull() else "")
+    }), collab.NewUnitsSetter(fn(changed cells.Map<String, Option<String>>, who String) void capture($writer) {
+        const shared = PublishLiveOf(writer.Get())
+        if !shared.IsNull() { shared.Rebuild() }
     })))
-    unported("ui_live_publish:43", "signal Singularity.LiveSession.message")
-    unported("ui_live_publish:44", "signal Singularity.LiveSession.state_requested")
-    unported("ui_live_publish:45", "signal Singularity.LiveSession.peer_joined")
-    unported("ui_live_publish:46", "signal Singularity.LiveSession.peer_left")
-    unported("ui_live_publish:47", "signal Singularity.LiveSession.ended")
+    const messages = win.Weak()
+    discard made.Session().OnMessage(fn(o jsondoc.Object) void capture($messages) {
+        const shared = PublishLiveOf(messages.Get())
+        if !shared.IsNull() { shared.OnMessage(o) }
+    })
+    const states = win.Weak()
+    discard made.Session().OnStateRequested(fn() void capture($states) {
+        const shared = PublishLiveOf(states.Get())
+        if !shared.IsNull() { shared.Session().PublishState(shared.State()) }
+    })
+    const joined = win.Weak()
+    discard made.Session().OnPeerJoined(fn(peer live.LivePeer) void capture($joined) {
+        const window = joined.Get()
+        if !window.IsNull() { window.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "%s joined"), peer.Name())) }
+    })
+    const left = win.Weak()
+    discard made.Session().OnPeerLeft(fn(peer live.LivePeer) void capture($left) {
+        const window = left.Get()
+        if !window.IsNull() { window.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "%s left"), peer.Name())) }
+    })
+    const finished = win.Weak()
+    discard made.Session().OnEnded(fn(reason String) void capture($finished) {
+        const window = finished.Get()
+        if window.IsNull() return
+        window.Toast(reason)
+        PublishLiveStop(window)
+    })
     made
 }
 
@@ -311,7 +337,8 @@ var publishLiveKeyedKept cells.List<String> = cells.TextsOf(["masters", "stories
 fn PublishLiveKeyed() cells.List<String> { publishLiveKeyedKept.With(fn(value cells.List<String>) cells.List<String> { value.Clone() }) }
 
 fn PublishLiveOf(win PublishWindow) PublishLive {
-    return unported("ui_live_publish:54", "call GLib.Object.get_data on Singularity.Widgets.Window")
+    if win.IsNull() return NoPublishLive()
+    return win.Live()
 }
 
 fn PublishLiveChildKey(n xmldoc.Node, group String) String {
@@ -421,25 +448,28 @@ fn PublishLiveShare(win PublishWindow, anchor sit.WidgetRef) void {
 }
 
 fn PublishLiveHost(win PublishWindow, anchor sit.WidgetRef, person collab.Person) void {
-    const live = values.NewVar<PublishLive>(PublishLiveOf(win), fn(value PublishLive) PublishLive { value.Clone() })
-    const fresh = live.Get().IsNull()
+    const shared = values.NewVar<PublishLive>(PublishLiveOf(win), fn(value PublishLive) PublishLive { value.Clone() })
+    const fresh = shared.Get().IsNull()
     if fresh {
-        live.Set(NewPublishLive(win))
-        live.Get().Units().LoadValues(PublishLiveSplit(live.Get().CurrentXml()))
-        unported("ui_live_publish:230", "call GLib.Object.set_data on Singularity.Widgets.Window")
+        shared.Set(NewPublishLive(win))
+        shared.Get().Units().LoadValues(PublishLiveSplit(shared.Get().CurrentXml()))
+        win.SetLive(shared.Get())
     }
     const title = win.Doc().Pub().Meta().Title() if win.Doc().Pub().Meta().Title() != "" else i18n.TrIn("singularity-publish", "Publication")
     if person.IsNull() {
-        const live2 = live.Clone()
+        const held = shared.Clone()
         const win2 = win.Clone()
-        fibers.Start(fn() void capture($live2, anchor, fresh, $win2) {
-            unported("ui_live_publish:234", "call Singularity.LiveSession.collab_link on Singularity.LiveSession")
+        fibers.Start(fn() void capture($held, anchor, fresh, $win2, title) {
             var failure Option<values.Fault> = .None
             while true {
-                collab.ClientShowLink(anchor, )
+                const link = held.Get().Session().CollabLink(held.Get().State(), "Publication", title) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                collab.ClientShowLink(anchor, link)
                 if fresh {
-                    live2.Get().ClaimIds()
-                    live2.Get().Watch()
+                    held.Get().ClaimIds()
+                    held.Get().Watch()
                 }
                 break
             }
@@ -455,16 +485,20 @@ fn PublishLiveHost(win PublishWindow, anchor sit.WidgetRef, person collab.Person
         })
         return
     }
-    const live2 = live.Clone()
+    const held = shared.Clone()
     const win2 = win.Clone()
     const person2 = person.Clone()
-    fibers.Start(fn() void capture($live2, fresh, $win2, $person2) {
-        unported("ui_live_publish:248", "call Singularity.LiveSession.host_collab on Singularity.LiveSession")
+    fibers.Start(fn() void capture($held, fresh, $win2, $person2, title) {
         var failure Option<values.Fault> = .None
         while true {
+            const invited = held.Get().Session().HostCollab(held.Get().State(), person2, "Publication", title) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard invited
             if fresh {
-                live2.Get().ClaimIds()
-                live2.Get().Watch()
+                held.Get().ClaimIds()
+                held.Get().Watch()
             }
             win2.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "Invitation sent to %s"), person2.Name()))
             break
@@ -482,21 +516,83 @@ fn PublishLiveHost(win PublishWindow, anchor sit.WidgetRef, person collab.Person
 }
 
 fn PublishLiveJoin(win PublishWindow, sessionId String, snapshot String, from String) void {
-    const live = NewPublishLive(win)
-    unported("ui_live_publish:265", "call GLib.Object.set_data on Singularity.Widgets.Window")
-    unported("ui_live_publish:266", "signal Singularity.LiveSession.welcome")
-    unported("ui_live_publish:284", "call Singularity.LiveSession.join_collab on Singularity.LiveSession")
+    const shared = NewPublishLive(win)
+    win.SetLive(shared)
+    const watching = win.Weak()
+    discard shared.Session().OnWelcome(fn(state jsondoc.Object) void capture($watching, from) {
+        const window = watching.Get()
+        const joined = PublishLiveOf(window)
+        if joined.IsNull() return
+        joined.Units().Load(state.GetStringMember("units"))
+        const read = publish.NativeFormatFromXml(PublishLiveAssemble(joined.Units().Values(), 1)) else fault {
+            window.Toast(fault.Message)
+            PublishLiveStop(window)
+            return
+        }
+        if state.HasMember("media") {
+            const media = state.GetObjectMember("media")
+            for key in media.GetMembers().Items() { read.Media().Set(strings.Copy(key), values.DecodeBase64(media.GetStringMember(key))) }
+        }
+        window.LoadDocument(publish.NewDocument(read))
+        joined.ClaimIds()
+        joined.Binding().AdoptLocal()
+        joined.Watch()
+        window.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "You are working with %s"), from))
+    })
+    shared.Session().JoinCollab(sessionId, snapshot)
 }
 
 fn PublishLiveStop(win PublishWindow) void {
-    const live = PublishLiveOf(win)
-    if live.IsNull() return
-    unported("ui_live_publish:290", "call GLib.Object.set_data on Singularity.Widgets.Window")
-    if !live.Watched().IsNull() && live.ChangedId() != 0 {
-        live.Watched().DisconnectHandler(live.ChangedId())
+    const shared = PublishLiveOf(win)
+    if shared.IsNull() return
+    win.SetLive(NoPublishLive())
+    if !shared.Watched().IsNull() && shared.ChangedId() != 0 {
+        shared.Watched().DisconnectHandler(shared.ChangedId())
     }
-    if live.FlushId() != 0 {
-        discard sit.RemoveSource(live.FlushId())
+    if shared.FlushId() != 0 {
+        discard sit.RemoveSource(shared.FlushId())
     }
-    unported("ui_live_publish:293", "call Singularity.LiveSession.leave on Singularity.LiveSession")
+    shared.Session().Leave()
+}
+
+@threadlocal
+var publishCollabServed Option<own sinty.Export> = .None
+
+fn publishCollabName() String { "dev.sinty.Collab.Publication1" }
+
+fn publishCollabXml() String {
+    "<node><interface name='" + publishCollabName() + "'>" +
+        "<method name='Receive'><arg type='s' name='title' direction='in'/><arg type='s' name='payload' direction='in'/>" +
+        "<arg type='s' name='from' direction='in'/></method>" +
+        "<method name='Join'><arg type='s' name='session' direction='in'/><arg type='s' name='title' direction='in'/>" +
+        "<arg type='s' name='snapshot' direction='in'/><arg type='s' name='role' direction='in'/>" +
+        "<arg type='s' name='from' direction='in'/></method></interface></node>"
+}
+
+/// Serves the object that takes publications other people share.
+fn ServePublishCollab(host sinty.AppHost) void {
+    const bus = host.Application.Bus() else { return }
+    match sinty.ExportCalls(bus, "/dev/sinty/publish/Collab", publishCollabXml(), publishCollabName(), host.Emitter(), collabBusCode()) {
+        Ok(held): {
+            var pending Option<own sinty.Export> = .Some($held)
+            publishCollabServed.Edit(fn(&kept Option<own sinty.Export>) void capture(&pending) { kept = replace pending with .None })
+        }
+        Err(problem): { values.Warn("publish collab: " + problem) }
+    }
+}
+
+fn ClosePublishCollab() void { publishCollabServed.Edit(fn(&kept Option<own sinty.Export>) void { kept = .None }) }
+
+fn AnswerPublishCollab(app PublishApp, $call sinty.Call) void {
+    const bus = NewPublishCollabBus(app)
+    const parts = call.Parameters
+    const done = bus.Join(parts.At(0).Text(), parts.At(1).Text(), parts.At(2).Text(), parts.At(3).Text(), parts.At(4).Text())
+        if call.Invocation.Method == "Join" else bus.Receive(parts.At(0).Text(), parts.At(1).Text(), parts.At(2).Text())
+    match done {
+        Ok(joined): {
+            discard joined
+            call.Invocation.ReturnEmpty()
+        }
+        Err(fault): { call.Invocation.Fail("org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code15", fault.Message) }
+    }
 }

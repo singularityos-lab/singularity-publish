@@ -1,0 +1,483 @@
+package publish
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+fn nativeRich() Publication {
+    const p = PublicationCreate(NoDocSettings(), 3)
+    p.Settings().SetFacing(true)
+    p.Settings().SetBleed(8.5)
+    p.Settings().SetColumns(3)
+    p.Settings().SetGutter(14.0)
+    p.Settings().SetUnits("in")
+    p.Settings().SetImpose("nup:2x5:a4")
+    p.Meta().SetTitle("Round Trip & <Test>")
+    p.Meta().SetAuthor("Ada")
+    const l2 = NewLayer(p.NextId(), "Artwork")
+    l2.SetLocked(true)
+    l2.SetPrintable(false)
+    l2.SetColor("#ff0000")
+    p.Layers().Add(l2.Clone())
+    p.Swatches().Add(NewSwatchCmyk("Pantone 185", 0.0, 0.91, 0.76, 0.0, true))
+    p.Swatches().Add(NewSwatchRgb("Web", 0.1, 0.2, 0.3))
+    const ps = NewParagraphStyle("Intro", "Body Text")
+    ps.Para().SetDropLines(2)
+    const items = cells.Handles<TabStop>()
+    items.Add(NewTabStop(100.0, TabKind.Right, "."))
+    ps.Para().SetTabs(.Some(TabStopSerialize(items)))
+    ps.Chars().SetColor(.Some(ColorRefSwatch("Pantone 185", 60.0)))
+    ps.SetNext("Body Text")
+    p.Styles().Paragraph().Add(ps.Clone())
+    const cs = NewCharacterStyle("Accent", "Strong")
+    cs.Chars().SetFeatures(.Some("smcp=1"))
+    p.Styles().Character().Add(cs.Clone())
+    const sec = NewSection(2)
+    sec.SetPrefix("B-")
+    sec.SetStyle(NumberStyle.RomanUpper)
+    sec.SetName("Back")
+    p.Sections().Add(sec.Clone())
+    const m = p.Master("A")
+    m.Guides().Add(NewGuide(true, 20.5))
+    const mf = p.AddTextFrame(m.LeftItems(), 10.0, 10.0, 50.0, 20.0, NoStory())
+    discard p.Story(mf.Story()).InsertField(NewTextPos(0, 0), FieldsPage())
+    const mb = NewMasterPage("B", "Chapter")
+    mb.SetBasedOn("A")
+    p.Masters().Add(mb.Clone())
+    p.Pages().At(1).SetMaster("B")
+    p.Pages().At(2).SetHideMaster(true)
+    p.Pages().At(0).Guides().Add(NewGuide(false, 300.0))
+    const f1 = p.AddTextFrame(p.Pages().At(0).Items(), 36.0, 36.0, 200.0, 300.0, NoStory())
+    const f2 = p.AddTextFrame(p.Pages().At(1).Items(), 36.0, 36.0, 200.0, 300.0, NoStory())
+    p.LinkFrames(f1, f2)
+    f1.SetColumns(2)
+    f1.SetInsetLeft(4.0)
+    f1.SetValign(1)
+    f1.SetAutoHeight(false)
+    f1.Base.SetFill(NewFillSolid(ColorRefSwatch("Web", 100.0)))
+    f1.Base.SetStroke(NewStrokeWith(ColorRefBlack(), 0.5))
+    f1.Base.Stroke().SetDash(DashKind.Dot)
+    const st = p.Story(f1.Story())
+    st.Paras().Clear()
+    const para = NewParagraphWithText("Tab\tseparated  spaces ", "Intro")
+    para.Fmt().SetAlign(TextAlign.Justify.Value())
+    para.Fmt().SetRuleBelow(.Some("1;swatch:Black;3"))
+    st.Paras().Add(para.Clone())
+    const p2 = NewParagraph("Body Text")
+    const r1 = NewRun("bold ")
+    r1.Fmt().SetBold(1)
+    r1.Fmt().SetSize(13.5)
+    p2.Runs().Add(r1.Clone())
+    p2.Runs().Add(NewRunFieldRun(FieldsMerge("Name")))
+    const r2 = NewRun(" and «quotes» & ampersands line")
+    r2.SetCstyle("Accent")
+    r2.Fmt().SetTracking(25.0)
+    r2.Fmt().SetLang(.Some("it"))
+    p2.Runs().Add(r2.Clone())
+    st.Paras().Add(p2.Clone())
+    st.Paras().Add(NewParagraphWithText("", "Body Text"))
+    const e = NewShapeItem(ShapeKind.Ellipse)
+    e.Base.SetIdValue(p.NextId())
+    e.Base.SetX(300.0)
+    e.Base.SetY(100.0)
+    e.Base.SetW(80.0)
+    e.Base.SetH(60.0)
+    e.Base.SetRotation(33.5)
+    e.Base.SetFlipH(true)
+    e.Base.SetOpacity(0.75)
+    e.Base.SetWrap(WrapMode.Contour)
+    e.Base.SetWrapOffset(7.0)
+    e.Base.SetWrapSide(WrapSide.Largest)
+    const f = NewFillLinear(ColorRefSwatch("Cyan", 100.0), ColorRefPaper(), 45.0)
+    f.SetKind(FillKind.Radial)
+    f.Stops().At(1).SetOpacity(0.3)
+    e.Base.SetFill(f.Clone())
+    e.Base.Shadow().SetEnabled(true)
+    e.Base.Shadow().SetBlur(9.0)
+    e.Base.SetLayer(l2.IdValue())
+    p.Pages().At(0).Items().Add(e.Base.Clone())
+    const path = NewShapeItem(ShapeKind.Path)
+    path.Base.SetIdValue(p.NextId())
+    path.Base.SetW(50.0)
+    path.Base.SetH(50.0)
+    path.Points().Add(NewPoint(0.0, 0.0))
+    path.Points().Add(NewPoint(1.0, 0.5))
+    path.Points().Add(NewPoint(0.25, 1.0))
+    path.SetClosed(false)
+    path.Base.SetStroke(NewStrokeWith("#ff0000", 2.0))
+    path.Base.Stroke().SetArrowEnd(1)
+    p.Pages().At(0).Items().Add(path.Base.Clone())
+    const star = NewShapeItem(ShapeKind.Star)
+    star.Base.SetIdValue(p.NextId())
+    star.SetSides(7)
+    star.SetStarInset(0.4)
+    star.Base.SetCorner(CornerKind.Bevel)
+    star.Base.SetCornerRadius(5.0)
+    star.Base.SetLocked(true)
+    star.Base.SetHidden(true)
+    star.Base.SetNonprinting(true)
+    star.Base.SetName("Star")
+    const g = NewGroupItem()
+    g.Base.SetIdValue(p.NextId())
+    g.Children().Add(star.Base.Clone())
+    const im = NewImageFrame()
+    im.Base.SetIdValue(p.NextId())
+    const png = values.OctetsOfInts([0x89, 80, 78, 71, 1, 2, 3])
+    im.SetMedia(p.AddMedia(png, "x.png"))
+    im.SetFit(FitMode.Manual)
+    im.SetImgX(-12.5)
+    im.SetImgScale(0.33)
+    im.SetFocusX(0.2)
+    im.SetMergeField("Photo")
+    im.Base.SetShapeEllipse(true)
+    g.Children().Add(im.Base.Clone())
+    g.FitChildren()
+    p.Pages().At(2).Items().Add(g.Base.Clone())
+    const linked = NewImageFrame()
+    linked.Base.SetIdValue(p.NextId())
+    linked.SetLink("/some/where/pic.jpg")
+    linked.SetLinkStamp("123:456")
+    p.Pages().At(2).Items().Add(linked.Base.Clone())
+    const tb = NewTableItem(3, 2)
+    tb.Base.SetIdValue(p.NextId())
+    tb.Base.SetW(200.0)
+    tb.Base.SetH(60.0)
+    tb.InitCells(p)
+    discard tb.Cells().At(0).At(0).Story().InsertText(NewTextPos(0, 0), "Head", NoRun())
+    tb.Cells().At(2).At(1).SetFill(ColorRefSwatch("Yellow", 30.0))
+    tb.Cells().At(1).At(0).SetValign(2)
+    tb.Merge(1, 0, 2, 0)
+    tb.SetHeaderFill(ColorRefSwatch("Black", 10.0))
+    p.Pages().At(2).Items().Add(tb.Base.Clone())
+    MergeSetSource(p, CsvParse("Name,Photo\nAda,/a.png\n\"Line\nbreak\",\n", true), "csv", "/data/list.csv")
+    p.Merge().SetCatalogue(true)
+    p.Merge().SetCatRows(3)
+    return p
+}
+
+fn nativeTestXmlLossless() void {
+    const p = nativeRich()
+    const a = NativeFormatToXml(p)
+    var q = NoPublication()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(a) else fault {
+            failure = .Some(fault)
+            break
+        }
+        q = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const b = NativeFormatToXml(q)
+    if a != b {
+        const la = cells.Split(a, ">", 0)
+        const lb = cells.Split(b, ">", 0)
+        var i = 0
+        while i < numeric.MinInt(la.Size(), lb.Size()) {
+            if la.At(i) != lb.At(i) {
+                values.Print("first difference:\n" + la.At(i) + "\n" + lb.At(i) + "\n")
+                break
+            }
+            i += 1
+        }
+    }
+    values.Assert(a == b)
+    values.Assert(q.Story(q.Pages().At(0).Items().At(0).AsTextFrame().Story()).Paras().At(0).Text() == "Tab\tseparated  spaces ")
+    values.Assert(q.Story(q.Pages().At(0).Items().At(0).AsTextFrame().Story()).Paras().At(1).Runs().At(1).Field() == "merge:Name")
+    values.Assert(q.Merge().Records().At(1).At(0) == "Line\nbreak")
+    values.Assert(q.Meta().Title() == "Round Trip & <Test>")
+    values.Assert(q.PageLabel(2) == "B-I")
+    values.Assert(q.Settings().Impose() == "nup:2x5:a4")
+}
+
+fn nativeTestZipPackage() void {
+    const p = nativeRich()
+    var data = values.NoOctets()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatWrite(p, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(i32.From(data.At(0)) == 80 && i32.From(data.At(1)) == 75)
+    const head = BinHead(data, 120)
+    values.Assert(strings.Contains(head, "mimetype" + NativeFormatMime()))
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = NewZipReader(data) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const zip = got.Clone()
+        values.Assert(zip.Has("publication.xml"))
+        values.Assert(zip.Has("Thumbnails/thumbnail.png"))
+        const got2 = zip.Read("Thumbnails/thumbnail.png") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const th = got2.Clone()
+        values.Assert(!th.IsNull() && i32.From(th.At(1)) == 80)
+        const got3 = zip.ReadText("preview.html") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const html = cells.CopyOption(got3)
+        values.Assert(!html.IsNone() && strings.StartsWith(cells.OrEmpty(html), "<!DOCTYPE html>") && strings.Contains(cells.OrEmpty(html), "class=\"page\""))
+        const got4 = zip.ReadText("content.txt") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const txt = cells.CopyOption(got4)
+        values.Assert(!txt.IsNone())
+        for st in p.Stories().Values().Items() {
+            const t = cells.Strip(st.PlainText())
+            if t != "" && !strings.Contains(t, "￼") {
+                values.Assert(strings.Contains(cells.OrEmpty(txt), cells.Split(t, "\n", 0).At(0)))
+            }
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(FileKindSniff(data) == FileKind.Native)
+    var q = NoPublication()
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatRead(data) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        q = got.Clone()
+        break
+    }
+    match failure3 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(q.Media().Size() == 1)
+    const table = q.Media()
+    for key in table.Keys().Items() {
+        const entry = table.At(key)
+        values.Assert(entry.Size() == 7)
+    }
+    values.Assert(NativeFormatToXml(q) == NativeFormatToXml(p))
+}
+
+fn nativeTestDocumentSaveOpen() void {
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-native-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const path = values.JoinPath([strings.Copy(dir), "doc.spub"])
+    const d = NewDocument(nativeRich())
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = d.SaveTo(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(!d.Modified() && cells.IsText(d.Path(), path))
+    values.Assert(d.Pub().Meta().Created() != "")
+    var o = NoDocument()
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = DocumentOpen(path) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        o = got.Clone()
+        break
+    }
+    match failure2 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(o.Kind() == FileKind.Native && cells.IsText(o.Path(), path))
+    values.Assert(o.Pub().BaseDir() == dir)
+    values.Assert(o.Pub().Pages().Size() == 3)
+    const sla = values.JoinPath([strings.Copy(dir), "doc.sla"])
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const done = o.SaveTo(sla) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        discard done
+        const got = DocumentOpen(sla) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        const o2 = got.Clone()
+        values.Assert(o2.Kind() == FileKind.Sla)
+        values.Assert(o2.Pub().Pages().Size() == 3)
+        break
+    }
+    match failure3 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    discard values.RemoveFile(path)
+    discard values.RemoveFile(sla)
+    discard values.RemoveFile(dir)
+}
+
+fn nativeTestErrors() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml("<publication version=\"99\"/>") else fault {
+            failure = .Some(fault)
+            break
+        }
+        panic("not reached")
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Assert(e.Matches("Singularity.Apps.Publish.FormatError.UNSUPPORTED"))
+        }
+        None: {}
+    }
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml("<other/>") else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        panic("not reached")
+        break
+    }
+    match failure2 {
+        Some(e): {
+            values.Assert(e.Matches("Singularity.Apps.Publish.FormatError.INVALID"))
+        }
+        None: {}
+    }
+    var failure3 Option<values.Fault> = .None
+    while true {
+        var note Option<String> = .None
+        var result String = ""
+        const got = DocumentLoadBytes(values.OctetsOfText("hello"), "x.txt", &result) else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        note = .Some(strings.Copy(result))
+        panic("not reached")
+        break
+    }
+    match failure3 {
+        Some(e): {
+            values.Assert(e.Matches("Singularity.Apps.Publish.FormatError.INVALID"))
+        }
+        None: {}
+    }
+    var failure4 Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml("<publication/>") else fault {
+            failure4 = .Some(fault)
+            break
+        }
+        const empty = got.Clone()
+        values.Assert(empty.Pages().Size() == 1 && empty.Layers().Size() == 1)
+        values.Assert(!empty.Styles().FindParagraph(StyleSheetBasic()).IsNull())
+        break
+    }
+    match failure4 {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn nativeTestIdsAfterLoad() void {
+    const p = nativeRich()
+    const x = values.Replaced(NativeFormatToXml(p), "next-id=\"" + format.I32(p.IdCounter()) + "\"", "next-id=\"1\"")
+    var q = NoPublication()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NativeFormatFromXml(x) else fault {
+            failure = .Some(fault)
+            break
+        }
+        q = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const max = values.NewIntVar(0)
+    const max2 = max.Clone()
+    q.Walk(NewItemVisitor(fn(r ItemRef) bool capture($max2) {
+        max2.Set(numeric.MaxInt(max2.Get(), r.Item().IdValue()))
+        return true
+    }))
+    values.Assert(q.NextId() > max.Get())
+}
+
+
+test "native xml-lossless" {
+    beginTest()
+    nativeTestXmlLossless()
+    expect(testPassed())
+}
+
+test "native zip-package" {
+    beginTest()
+    nativeTestZipPackage()
+    expect(testPassed())
+}
+
+test "native save-open" {
+    beginTest()
+    nativeTestDocumentSaveOpen()
+    expect(testPassed())
+}
+
+test "native errors" {
+    beginTest()
+    nativeTestErrors()
+    expect(testPassed())
+}
+
+test "native ids" {
+    beginTest()
+    nativeTestIdsAfterLoad()
+    expect(testPassed())
+}

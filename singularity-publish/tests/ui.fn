@@ -1,0 +1,327 @@
+package main
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.drawing
+import sinty.fibers
+import sinty.platform
+import sinty.publish
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+fn uiPump() void { fibers.Sleep(20) }
+
+fn uiReset(win PublishWindow) void {
+    if !win.Doc().IsNull() {
+        win.Doc().SetModified(false)
+        win.Doc().SetPath(.None)
+    }
+}
+
+fn uiAct(win PublishWindow, name String, param appcore.Variant) void {
+    discard win.base().Window.ActivateActionVariant("win." + name, param.Clone())
+    uiPump()
+}
+
+fn uiFirstFrame(p publish.Publication, page i32) publish.TextFrame {
+    for it in p.Pages().At(page).Items().Items() {
+        if it.IsTextFrame() return it.AsTextFrame()
+    }
+    panic("not reached")
+    panic("not reached")
+}
+
+fn uiTestTemplatesLoad(win PublishWindow) void {
+    for t in publish.TemplatesAll().Items() {
+        win.NewFromTemplate(t.IdValue())
+        uiPump()
+        values.Assert(!win.Doc().IsNull() && win.Doc().Pub().Pages().Size() >= 1)
+        for panel in cells.TextsOf(["format", "styles", "swatches", "layers", "links", "preflight", "merge"]).Items() {
+            win.TogglePanel(panel, true)
+            uiPump()
+        }
+        win.GoToPage(win.Doc().Pub().Pages().Size() - 1)
+        uiPump()
+        win.SetMasterMode(true, .None)
+        uiPump()
+        win.SetMasterMode(false, .None)
+        uiPump()
+        win.Doc().SetModified(false)
+    }
+}
+
+fn uiTestTextEditing(win PublishWindow) void {
+    const s = publish.NewDocSettings()
+    uiReset(win)
+    win.NewBlank(s, 2)
+    uiPump()
+    win.Canvas().SetSelPage(0)
+    uiAct(win, "insert-text", appcore.NoVariant())
+    values.Assert(!win.Canvas().Edit().IsNull())
+    win.Canvas().InsertText("Hello publishing world")
+    uiPump()
+    const story = win.Canvas().Edit().Story()
+    values.Assert(story.PlainText() == "Hello publishing world")
+    win.Canvas().Edit().SetAnchor(publish.NewTextPos(0, 0))
+    win.Canvas().Edit().SetCaret(publish.NewTextPos(0, 5))
+    uiAct(win, "bold", appcore.NoVariant())
+    values.Assert(story.FormatAt(publish.NewTextPos(0, 2)).Fmt().Bold() == 1)
+    uiAct(win, "align-center", appcore.NoVariant())
+    values.Assert(story.Paras().At(0).Fmt().Align() == publish.TextAlign.Center.Value())
+    uiAct(win, "undo", appcore.NoVariant())
+    uiAct(win, "undo", appcore.NoVariant())
+    values.Assert(story.FormatAt(publish.NewTextPos(0, 2)).Fmt().Bold() != 1 || win.Doc().Pub().Story(story.IdValue()).FormatAt(publish.NewTextPos(0, 2)).Fmt().Bold() != 1)
+    uiAct(win, "redo", appcore.NoVariant())
+    win.Canvas().ClearSelection()
+    uiPump()
+    const f = uiFirstFrame(win.Doc().Pub(), 0)
+    win.Canvas().SelectOnly(f.Base)
+    win.Canvas().BeginEdit(f, true)
+    win.Canvas().InsertField(publish.FieldsPage())
+    values.Assert(win.Doc().Pub().Story(f.Story()).Fields().Contains(publish.FieldsPage()))
+    uiAct(win, "select-all", appcore.NoVariant())
+    uiAct(win, "copy", appcore.NoVariant())
+    win.Canvas().EndEdit()
+    uiAct(win, "drop-cap", appcore.NoVariant())
+    uiAct(win, "bullets", appcore.NoVariant())
+    uiAct(win, "hyphenate", appcore.NoVariant())
+    uiAct(win, "align-grid", appcore.NoVariant())
+    uiAct(win, "font-bigger", appcore.NoVariant())
+    uiAct(win, "superscript", appcore.NoVariant())
+    uiAct(win, "all-caps", appcore.NoVariant())
+    uiAct(win, "clear-overrides", appcore.NoVariant())
+}
+
+fn uiTestObjects(win PublishWindow) void {
+    uiReset(win)
+    win.NewBlank(publish.NewDocSettings(), 3)
+    uiPump()
+    var p = win.Doc().Pub()
+    const before = p.Pages().At(0).Items().Size()
+    for k in cells.TextsOf(["rect", "ellipse", "polygon", "star", "line"]).Items() {
+        uiAct(win, "insert-shape", appcore.VariantString(k))
+    }
+    if p.Pages().At(0).Items().Size() != 5 {
+        values.Print("items before " + format.I32(before) + " after " + format.I32(p.Pages().At(0).Items().Size()) + ", pages " + format.I32(p.Pages().Size()) + ", doc same " + format.Bool(p.Same(win.Doc().Pub())) + "\n")
+    }
+    values.Assert(p.Pages().At(0).Items().Size() == 5)
+    uiAct(win, "select-all", appcore.NoVariant())
+    values.Assert(win.Canvas().Selection().Size() == 5)
+    uiAct(win, "arrange-left", appcore.NoVariant())
+    uiAct(win, "distribute-v", appcore.NoVariant())
+    uiAct(win, "group", appcore.NoVariant())
+    values.Assert(p.Pages().At(0).Items().Size() == 1 && p.Pages().At(0).Items().At(0).IsGroupItem())
+    uiAct(win, "rotate-cw", appcore.NoVariant())
+    uiAct(win, "ungroup", appcore.NoVariant())
+    values.Assert(p.Pages().At(0).Items().Size() == 5)
+    uiAct(win, "select-all", appcore.NoVariant())
+    uiAct(win, "copy", appcore.NoVariant())
+    uiAct(win, "delete", appcore.NoVariant())
+    values.Assert(p.Pages().At(0).Items().Size() == 0)
+    uiAct(win, "undo", appcore.NoVariant())
+    p = win.Doc().Pub()
+    values.Assert(p.Pages().At(0).Items().Size() == 5)
+    uiAct(win, "select-all", appcore.NoVariant())
+    uiAct(win, "wrap", appcore.VariantString("contour"))
+    for it in win.Canvas().Selection().Items() {
+        values.Assert(it.Wrap() == publish.WrapMode.Contour)
+    }
+    uiAct(win, "lock", appcore.NoVariant())
+    uiAct(win, "unlock-all", appcore.NoVariant())
+    uiAct(win, "bring-front", appcore.NoVariant())
+    uiAct(win, "send-back", appcore.NoVariant())
+    uiAct(win, "duplicate", appcore.NoVariant())
+    values.Assert(p.Pages().At(0).Items().Size() == 10)
+    win.InsertTable(4, 3, 1)
+    uiPump()
+    const tb = win.Canvas().Selection().At(0).AsTableItem()
+    win.Canvas().SetCellR2(1)
+    win.Canvas().SetCellR1(win.Canvas().CellR2())
+    win.Canvas().SetCellC1(0)
+    win.Canvas().SetCellC2(1)
+    uiAct(win, "table-merge", appcore.NoVariant())
+    values.Assert(tb.Cells().At(1).At(0).ColSpan() == 2)
+    uiAct(win, "table-row-below", appcore.NoVariant())
+    values.Assert(tb.Rows() == 5)
+    uiAct(win, "add-page", appcore.NoVariant())
+    values.Assert(p.Pages().Size() == 4)
+    uiAct(win, "duplicate-page", appcore.NoVariant())
+    values.Assert(p.Pages().Size() == 5)
+    uiAct(win, "delete-page", appcore.NoVariant())
+    values.Assert(p.Pages().Size() == 4)
+    win.AddPages(0, 2, .Some("A"))
+    values.Assert(p.Pages().Size() == 6)
+    uiAct(win, "new-master", appcore.NoVariant())
+    values.Assert(p.Masters().Size() == 2)
+    win.SetMasterMode(false, .None)
+    uiPump()
+}
+
+fn uiTestThreadingUi(win PublishWindow) void {
+    uiReset(win)
+    win.NewBlank(publish.NewDocSettings(), 2)
+    uiPump()
+    const p = win.Doc().Pub()
+    win.Canvas().SetSelPage(0)
+    uiAct(win, "insert-text", appcore.NoVariant())
+    const sb = cells.NewWriter()
+    for i in range(0, 200, 1) {
+        sb.Append("flowing text ")
+    }
+    win.Canvas().InsertText(sb.Text())
+    const f1 = win.Canvas().Edit().Frame()
+    values.Assert(win.Canvas().Cache().Story(f1.Story()).Overset())
+    win.Canvas().EndEdit()
+    win.GoToPage(1)
+    uiAct(win, "insert-text", appcore.NoVariant())
+    const f2 = win.Canvas().Edit().Frame()
+    win.Canvas().EndEdit()
+    win.Canvas().SelectOnly(f1.Base)
+    uiAct(win, "thread-new", appcore.NoVariant())
+    values.Assert(win.Canvas().ThreadFrom().Same(f1))
+    win.Canvas().FinishThread(f2)
+    values.Assert(f1.Story() == f2.Story())
+    values.Assert(p.ThreadFrames(f1.Story()).Size() == 2)
+    win.Canvas().SelectOnly(f1.Base)
+    uiAct(win, "fit-frame", appcore.NoVariant())
+    uiAct(win, "unthread", appcore.NoVariant())
+    values.Assert(f1.Story() != f2.Story())
+}
+
+fn uiTestImagesMerge(win PublishWindow, dir String) void {
+    uiReset(win)
+    win.NewBlank(publish.NewDocSettings(), 1)
+    uiPump()
+    const pb = filledPicture(60, 40, 0x2255aaff)
+    const img = values.JoinPath([strings.Copy(dir), "photo.png"])
+    const csv = values.JoinPath([strings.Copy(dir), "people.csv"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const drawn = values.WriteFile(img, pb.Png()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard drawn
+        const done = values.WriteFile(csv, values.OctetsOfText("Name,City,Photo\nAda,London," + img + "\nGrace,Arlington," + img + "\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+    const items = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
+    items.Add(platform.FileForPath(img))
+    win.PlaceFiles(items)
+    const im = win.SingleImage()
+    values.Assert(!im.IsNull() && im.Link() == img)
+    values.Assert(publish.ImageStoreStatus(win.Doc().Pub(), im) == publish.LinkStatus.Ok)
+    win.EmbedImage(im)
+    values.Assert(im.Media() != "" && im.Link() == "")
+    uiAct(win, "fit-fill", appcore.NoVariant())
+    uiAct(win, "fit-frame-content", appcore.NoVariant())
+    uiAct(win, "fit-center", appcore.NoVariant())
+    win.MergePanel().LoadCsv(csv)
+    uiPump()
+    values.Assert(win.Doc().Pub().Merge().Records().Size() == 2)
+    im.SetMergeField("Photo")
+    uiAct(win, "insert-text", appcore.NoVariant())
+    win.Canvas().InsertField(publish.FieldsMerge("Name"))
+    uiAct(win, "merge-preview", appcore.NoVariant())
+    uiAct(win, "merge-next", appcore.NoVariant())
+    values.Assert(win.Doc().Pub().Merge().Preview() == 1)
+    const merged = publish.MergeExpand(win.Doc().Pub(), -1, -1)
+    values.Assert(merged.Pages().Size() == 2)
+    discard values.RemoveFile(img)
+    discard values.RemoveFile(csv)
+}
+
+fn uiTestSaveReopen(win PublishWindow, dir String) void {
+    uiReset(win)
+    win.NewFromTemplate("newsletter")
+    uiPump()
+    const path = values.JoinPath([strings.Copy(dir), "news.spub"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = win.Doc().SaveTo(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got = publish.DocumentOpen(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        uiReset(win)
+        win.LoadDocument(d)
+        uiPump()
+        values.Assert(win.Doc().Pub().Pages().Size() == 4)
+        const sla = values.JoinPath([strings.Copy(dir), "news.sla"])
+        const done2 = win.Doc().SaveTo(sla) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const got2 = publish.DocumentOpen(sla) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d2 = got2.Clone()
+        win.LoadDocument(d2)
+        uiPump()
+        values.Assert(win.Doc().Pub().Pages().Size() == 4)
+        discard values.RemoveFile(sla)
+        break
+    }
+    match failure {
+        Some(e): {
+            panic(e.Message)
+        }
+        None: {}
+    }
+    discard values.RemoveFile(path)
+}
+
+fn uiRunAll(app PublishApp) void {
+    const dir = values.JoinPath([values.TemporaryDirectory(), "publish-ui-" + format.I64(values.MonotonicMicros())])
+    discard values.MakeDirectories(dir)
+    const win = NewPublishWindow(app)
+    win.base().Window.Present()
+    uiPump()
+    uiTestTemplatesLoad(win)
+    uiTestTextEditing(win)
+    uiTestObjects(win)
+    uiTestThreadingUi(win)
+    uiTestImagesMerge(win, dir)
+    uiTestSaveReopen(win, dir)
+    win.Doc().SetModified(false)
+    win.base().Window.Destroy()
+    discard values.RemoveDirectory(dir)
+}
+
+test "ui on a private display named by PUBLISH_UI_TEST_DISPLAY" {
+    const display = cells.OrEmpty(values.EnvironmentText("PUBLISH_UI_TEST_DISPLAY"))
+    if display == "" return
+    beginTest()
+    discard platform.SetEnvironment("WAYLAND_DISPLAY", display, true)
+    const status = sinty.RunApp<publishState>("dev.sinty.publish.tests", "singularity-publish", "Publish", true, ["publish-ui-test", "--gapplication-service"], fn(host sinty.AppHost) publishState {
+        const app = NewPublishApp(host)
+        const running = app.Clone()
+        fibers.Start(fn() void capture($running) {
+            fibers.Sleep(500)
+            uiRunAll(running)
+            running.base().Quit()
+        })
+        publishState { app = app }
+    })
+    expect(status == 0 && testPassed())
+}

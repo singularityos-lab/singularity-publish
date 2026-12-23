@@ -516,7 +516,7 @@ fn FinderExpand(repl String, groups cells.List<String>, grep bool) String {
             const g = i32.From(values.SmallOfU8(cells.ByteAt(repl, i + 1))) - 48
             if g < groups.Size() {
                 const found = groups.At(g)
-                sb.Append(strings.Copy(found) if !false else "")
+                sb.Append(strings.Copy(found))
             }
             i += 2
             continue
