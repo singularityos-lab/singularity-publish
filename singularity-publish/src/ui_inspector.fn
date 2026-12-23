@@ -196,6 +196,7 @@ struct SwatchButton implements cells.Handle<SwatchButton> {
         discard pop.OnClosed(fn() void capture(pop) {
             discard sit.AddIdle(200, fn() bool capture(pop) {
                 pop.Unparent()
+                sit.ReleaseWidget(pop)
                 return false
             })
         })
@@ -550,6 +551,7 @@ struct Inspector implements cells.Handle<Inspector> {
             child = self.Content().GetFirstChild()
             if !(!child.IsNone()) break
             self.Content().Remove(values.Must(child))
+            sit.ReleaseWidget(values.Must(child))
         }
         self.SetRRow(.None)
         self.SetHRow(self.RRow())

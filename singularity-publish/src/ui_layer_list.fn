@@ -152,6 +152,7 @@ struct LayerList implements cells.Handle<LayerList> {
             c = self.List().GetFirstChild()
             if !(!c.IsNone()) break
             self.List().Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         self.ItemRows().Clear()
         self.SetDropRow(.None)

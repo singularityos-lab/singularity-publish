@@ -504,6 +504,7 @@ fn PagesPanelClear(b sit.Box) void {
         c = b.GetFirstChild()
         if !(!c.IsNone()) break
         b.Remove(values.Must(c))
+        sit.ReleaseWidget(values.Must(c))
     }
 }
 

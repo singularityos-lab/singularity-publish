@@ -1805,6 +1805,7 @@ fn ProDialogsThesaurus(w PublishWindow) void {
             c = results.GetFirstChild()
             if !(!c.IsNone()) break
             results.Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         const th = publish.ThesaurusForLanguage(lrow.CurrentValue())
         if th.IsNull() return

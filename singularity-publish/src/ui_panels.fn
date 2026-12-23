@@ -191,6 +191,7 @@ struct Panel implements cells.Handle<Panel> {
             c = self.Content().GetFirstChild()
             if !(!c.IsNone()) break
             self.Content().Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
     }
 

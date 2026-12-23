@@ -188,6 +188,7 @@ fn SymbolDialogOpen(w PublishWindow) void {
             c = flow.GetFirstChild()
             if !(!c.IsNone()) break
             flow.Remove(values.Must(c))
+            sit.ReleaseWidget(values.Must(c))
         }
         chars3.Clear()
         const fd = drawing.NewFontSpec()
@@ -236,6 +237,7 @@ fn SymbolDialogOpen(w PublishWindow) void {
             rc = recentBox.GetFirstChild()
             if !(!rc.IsNone()) break
             recentBox.Remove(values.Must(rc))
+            sit.ReleaseWidget(values.Must(rc))
         }
         if SymbolDialogRecent().Size() > 0 {
             const rl = sit.NewLabel(i18n.TrIn("singularity-publish", "Recent"))

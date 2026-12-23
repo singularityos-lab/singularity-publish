@@ -571,6 +571,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
             child = self.RecentList().GetFirstChild()
             if !(!child.IsNone()) break
             self.RecentList().Remove(values.Must(child))
+            sit.ReleaseWidget(values.Must(child))
         }
         const items = cells.NewList<sit.RecentInfo>(fn(value sit.RecentInfo) sit.RecentInfo { value.Copy() }, fn(left sit.RecentInfo, right sit.RecentInfo) bool { false })
         if sinty.FileHistoryEnabled() {
@@ -5080,6 +5081,7 @@ fn PublishWindowPopupMenu(menu sinty.ContextMenu) void {
     discard menu.Popover.OnClosed(fn() void capture(menu) {
         discard sit.AddIdle(200, fn() bool capture(menu) {
             menu.Popover.Unparent()
+            sit.ReleaseWidget(menu.Popover)
             return false
         })
     })
