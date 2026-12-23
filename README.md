@@ -9,9 +9,11 @@ Publish for the [Singularity Desktop Environment](https://github.com/singularity
 ## Requirements
 
 - [Meson](https://mesonbuild.com/) ≥ 1.0
-- [Vala](https://vala.dev/) compiler
-- libgee-0.8, libxml-2.0, zlib, pangocairo, gdk-pixbuf-2.0, cairo-gobject, fontconfig, pangoft2, librsvg-2.0, poppler-glib, GTK4
-- [libsingularity](https://github.com/singularityos-lab/libsingularity)
+- [Foundation SDK](https://github.com/mirkobrombin/foundation-lang)
+- [sit](https://github.com/singularityos-lab/sit) and [libsinty](https://github.com/singularityos-lab/libsinty), checked out as `../libsinty-own/sit` and `../libsinty-own/repo`
+- lcms2, poppler-glib, librsvg-2.0, libxml-2.0, SQLite
+
+The former Vala sources are kept in `legacy/` for comparison and build with `-Dlegacy_vala=true`.
 
 ## Build & Install
 

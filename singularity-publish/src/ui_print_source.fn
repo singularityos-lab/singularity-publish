@@ -120,6 +120,18 @@ fn freshPublishPrintSource() PublishPrintSource {
 
 fn NewPublishPrintSource(pubValue publish.Publication, title String, current i32, initial publish.ExportOptions) PublishPrintSource {
     const made = freshPublishPrintSource()
+    const at0 = made.cell.Clone()
+    made.Base.RoutePaginate(fn(node printing.PageSource, formatValue printing.PageFormat) Result<i32, values.Fault> capture($at0) {
+        PublishPrintSource { Base = node.Clone() cell = at0.Clone() }.Paginate(formatValue)
+    })
+    const at1 = made.cell.Clone()
+    made.Base.RouteRenderPage(fn(node printing.PageSource, cr sit.Canvas, index i32) void capture($at1) {
+        PublishPrintSource { Base = node.Clone() cell = at1.Clone() }.RenderPage(cr, index)
+    })
+    const at2 = made.cell.Clone()
+    made.Base.RouteImposesPages(fn(node printing.PageSource) bool capture($at2) {
+        PublishPrintSource { Base = node.Clone() cell = at2.Clone() }.ImposesPages()
+    })
     printing.BuildPageSource(made.Base)
     made.SetPub(pubValue.Clone())
     made.Base.SetTitle(strings.Copy(title))
