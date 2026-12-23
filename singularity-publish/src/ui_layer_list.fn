@@ -231,7 +231,7 @@ struct LayerList implements cells.Handle<LayerList> {
         const colValue = l.Color()
         const colValue2 = strings.Copy(colValue)
         tag.SetDrawFunc(fn(a sit.DrawingArea, cr sit.Canvas, w i32, h i32) void capture($colValue2) {
-            const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+            var rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
             const parsed = sit.ParseRgba(colValue2)
             match parsed {
                 Some(color): { rgba = color }
@@ -383,13 +383,13 @@ struct LayerList implements cells.Handle<LayerList> {
         const l12 = l.Clone()
         discard drag.OnPrepare(fn(x f64, y f64) Option<sit.ContentProvider> capture($owner9, $l12) {
             if owner9.Editing() >= 0 return .None
-            return .Some(sit.NewContentProviderForValue("sx-layer:" + format.I32(l12.IdValue())))
+            return .Some(sit.NewContentProviderForValue(sit.ContentValueOfString("sx-layer:" + format.I32(l12.IdValue()))))
         })
         discard drag.OnDragBegin(fn(d sit.Drag) void capture(drag, box) {
-            drag.SetIcon(.Some(sit.NewWidgetPaintable(box)), 12, 12)
+            drag.SetIcon(.Some(sit.NewWidgetPaintable(box).AsPaintable()), 12, 12)
         })
         row.AddController(drag)
-        const drop = sit.NewDropTarget(jsondoc.ValueKind.Text, sit.DragActionMove())
+        const drop = sit.NewDropTarget(sit.ContentTypeString(), sit.DragActionMove())
         const owner10 = self.Clone()
         discard drop.OnMotion(fn(x f64, y f64) u32 capture($owner10, row) {
             owner10.MarkDrop(.Some(row), y < f64.From(row.GetHeight()) / 2.0)
@@ -404,7 +404,7 @@ struct LayerList implements cells.Handle<LayerList> {
         discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture(row, $owner13, $l14) {
             const above = y < f64.From(row.GetHeight()) / 2.0
             owner13.MarkDrop(.None, true)
-            const s = val
+            const s = strings.Copy(val.Text)
             if !strings.StartsWith(s, "sx-layer:") return false
             const src = numeric.ParseInt(cells.Substring(s, 9, -1))
             const owner12 = owner13.Clone()
@@ -449,7 +449,7 @@ struct LayerList implements cells.Handle<LayerList> {
             self.Win().Canvas().SelectOnly(entry.Item)
             return
         }
-        const id = values.ParseInt(cells.Or(sinty.WidgetData(row, "sx-layer"), "0")) - 1
+        const id = numeric.ParseInt(cells.Or(sinty.WidgetData(row, "sx-layer"), "0")) - 1
         if id < 0 return
         self.SetCurrent(id)
         self.Rebuild()
@@ -541,11 +541,7 @@ struct LayerList implements cells.Handle<LayerList> {
                 owner3.DeleteLayer()
             })
         }
-        const rect = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
-        rect.X = values.IntOfF64(x)
-        rect.Y = values.IntOfF64(y)
-        rect.Height = 1
-        rect.Width = rect.Height
+        const rect = sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }
         menu.Popover.SetPointingTo(.Some(rect))
         PublishWindowPopupMenu(menu)
     }

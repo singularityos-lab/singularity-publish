@@ -494,7 +494,7 @@ fn SetDialogsThumbs(fresh cells.Map<String, sit.Texture>) void {
 fn DialogsMake(win PublishWindow, title String, width i32, height i32) sinty.AppDialog {
     const dlg = sinty.NewApplicationDialog(sinty.DefaultApplication(), "", -1, true)
     dlg.Window.SetTitle(title)
-    dlg.Window.SetTransientFor(win.Clone())
+    dlg.Window.SetTransientFor(win.base().Window)
     dlg.Window.SetDefaultSize(width, numeric.MinInt(height, DialogsScreenRoom(win.base().Window.AsWidget())))
     return dlg
 }
@@ -507,10 +507,8 @@ fn DialogsScreenRoom(w sit.WidgetRef) i32 {
         mon = display.GetMonitorAtSurface(values.Must(surface))
     }
     if mon.IsNone() {
-        for monitor in display.GetMonitors() {
-            mon = .Some(monitor)
-            break
-        }
+        var monitors = display.GetMonitors()
+        mon = monitors.At(0, fn(value sit.Monitor) sit.Monitor { value })
     }
     if mon.IsNone() return 10000
     return numeric.MaxInt(320, values.Must(mon).GetGeometry().Height - 120)
@@ -2147,7 +2145,7 @@ fn DialogsSpelling(win PublishWindow) void {
     const hits2 = hits.Clone()
     const ignored2 = ignored.Clone()
     const win2 = win.Clone()
-    show.Set(NewApply(fn() void capture($idx2, $hits2, $ignored2, $win2, dlg, wordRow, sugGroup, sp, change) {
+    show.Set(NewApply(fn() void capture($idx2, $hits2, $ignored2, $win2, dlg, wordRow, sugGroup, $sp, change) {
         while idx2.Get() < hits2.Size() && ignored2.Has(hits2.At(idx2.Get()).Word()) {
             idx2.Set(idx2.Get() + 1)
         }
@@ -2160,7 +2158,7 @@ fn DialogsSpelling(win PublishWindow) void {
         wordRow.SetTitle(h.Word())
         wordRow.SetSubtitle(i18n.Fill2(i18n.TrIn("singularity-publish", "%d of %d"), format.I32(idx2.Get() + 1), format.I32(hits2.Size())))
         sugGroup.Clear()
-        const sugs = sp.Suggest(h.Word(), 6)
+        const sugs = values.PlainList(sp.Suggest(h.Word(), 6))
         change.Entry.SetText(sugs.At(0) if sugs.Size() > 0 else h.Word())
         for s2 in sugs.Items() {
             const ss = strings.Copy(s2)
@@ -2199,12 +2197,13 @@ fn DialogsSpelling(win PublishWindow) void {
     })
     const add = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add"))
     add.SetTooltipText(i18n.TrIn("singularity-publish", "Add to Dictionary"))
+    const sp2 = sinty.DefaultSpellChecker()
     const hits4 = hits.Clone()
     const idx4 = idx.Clone()
     const ignored4 = ignored.Clone()
     const show3 = show.Clone()
-    discard add.OnClicked(fn() void capture(sp, $hits4, $idx4, $ignored4, $show3) {
-        sp.AddToDictionary(hits4.At(idx4.Get()).Word())
+    discard add.OnClicked(fn() void capture($sp2, $hits4, $idx4, $ignored4, $show3) {
+        sp2.AddToDictionary(hits4.At(idx4.Get()).Word())
         discard ignored4.Add(hits4.At(idx4.Get()).Word())
         idx4.Set(idx4.Get() + 1)
         show3.Get().Call()

@@ -851,8 +851,8 @@ fn freshStylesPanel() StylesPanel {
 fn NewStylesPanel(win PublishWindow) StylesPanel {
     const made = freshStylesPanel()
     const win2 = win.Clone()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(0)
+    made.Base.base().SetOrientation(sit.Orientation.Vertical)
+    made.Base.base().SetSpacing(0)
     made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
@@ -951,12 +951,12 @@ struct SwatchesPanel implements cells.Handle<SwatchesPanel> {
                 const s6 = s.Clone()
                 discard del.OnClicked(fn() void capture($owner6, $s6) {
                     if owner6.Base.Pub().SwatchInUse(s6.Name()) {
-                        const dlg = sinty.NewConfirmDialog(owner6.Base.Win().App(), i18n.TrIn("singularity-publish", "Delete a Swatch in Use?"), "dialog-warning", i18n.Fill1(i18n.TrIn("singularity-publish", "Objects and text using \"%s\" turn black."), s6.Name()), i18n.TrIn("singularity-publish", "Delete"), sinty.ConfirmActionStyle.Destructive)
-                        dlg.Dialog.Window.SetTransientFor(owner6.Base.Win())
+                        const dlg = sinty.NewApplicationConfirmDialog(owner6.Base.Win().App().Host().Application.Native, i18n.TrIn("singularity-publish", "Delete a Swatch in Use?"), "dialog-warning", i18n.Fill1(i18n.TrIn("singularity-publish", "Objects and text using \"%s\" turn black."), s6.Name()), i18n.TrIn("singularity-publish", "Delete"), sinty.ConfirmActionStyle.Destructive)
+                        dlg.Dialog.Window.SetTransientFor(owner6.Base.Win().base().Window)
                         const owner5 = owner6.Clone()
                         const s5 = s6.Clone()
                         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner5, $s5) {
-                            if !r.Same(sinty.ConfirmResponse.Primary) return
+                            if r != sinty.ConfirmResponse.Primary return
                             const owner4 = owner5.Clone()
                             const s4 = s5.Clone()
                             owner5.Base.Win().Edit(i18n.TrIn("singularity-publish", "Delete Swatch"), publish.NewEditFunc(fn() void capture($owner4, $s4) {
@@ -1054,8 +1054,8 @@ fn freshSwatchesPanel() SwatchesPanel {
 fn NewSwatchesPanel(win PublishWindow) SwatchesPanel {
     const made = freshSwatchesPanel()
     const win2 = win.Clone()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(0)
+    made.Base.base().SetOrientation(sit.Orientation.Vertical)
+    made.Base.base().SetSpacing(0)
     made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
@@ -1431,8 +1431,8 @@ fn freshLinksPanel() LinksPanel {
 fn NewLinksPanel(win PublishWindow) LinksPanel {
     const made = freshLinksPanel()
     const win2 = win.Clone()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(0)
+    made.Base.base().SetOrientation(sit.Orientation.Vertical)
+    made.Base.base().SetSpacing(0)
     made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
@@ -1619,8 +1619,8 @@ fn freshPreflightPanel() PreflightPanel {
 fn NewPreflightPanel(win PublishWindow) PreflightPanel {
     const made = freshPreflightPanel()
     const win2 = win.Clone()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(0)
+    made.Base.base().SetOrientation(sit.Orientation.Vertical)
+    made.Base.base().SetSpacing(0)
     made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
@@ -1975,15 +1975,14 @@ struct MergePanel implements cells.Handle<MergePanel> {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(i18n.TrIn("singularity-publish", "Choose a CSV File"))
         const filters = sinty.NewFileFilters()
-        filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Comma-Separated Values"), cells.TextsOf(["csv", "tsv", "txt"])))
-        dialog.SetFilters(filters)
+        filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Comma-Separated Values"), cells.TextsOf(["csv", "tsv", "txt"])))
+        filters.Apply(dialog)
         dialog.SetInitialFolder(self.Base.Win().DefaultFolder().GetUri())
         const owner = self.Clone()
         fibers.Start(fn() void capture(dialog, $owner) {
-            const outcome = appcore.ChooseOpen(.Some(owner.Base.Win().base().Window), dialog)
             var failure Option<values.Fault> = .None
             while true {
-                const f = outcome else fault {
+                const f = appcore.ChooseOpen(.Some(owner.Base.Win().base().Window), dialog) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -2122,8 +2121,8 @@ fn freshMergePanel() MergePanel {
 fn NewMergePanel(win PublishWindow) MergePanel {
     const made = freshMergePanel()
     const win2 = win.Clone()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(0)
+    made.Base.base().SetOrientation(sit.Orientation.Vertical)
+    made.Base.base().SetSpacing(0)
     made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()

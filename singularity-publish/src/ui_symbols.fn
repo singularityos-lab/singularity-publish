@@ -203,8 +203,22 @@ fn SymbolDialogOpen(w PublishWindow) void {
         const record = valueBlock(blk)
         var letters = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
         match sit.FontCharacters(fd.Family(), record.Start, record.End) {
-            Some(drawn): { for code in drawn { letters.Add(code) } }
-            None: { for code in range(record.Start, record.End + 1) { letters.Add(code) } }
+            Some(coded): {
+                var drawn = coded
+                var index = 0
+                while index < drawn.Len() {
+                    const code = drawn.At(index, fn(value u32) u32 { value }) else { break }
+                    letters.Add(code)
+                    index += 1
+                }
+            }
+            None: {
+                var code = record.Start
+                while code <= record.End {
+                    letters.Add(code)
+                    code += 1
+                }
+            }
         }
         for u in letters.Items() {
             if !values.IsChar(u) || values.IsControl(u) || platform.UnicharType(u) == 2 continue

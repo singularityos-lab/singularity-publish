@@ -26,6 +26,8 @@ struct SeparationsPanel implements cells.Handle<SeparationsPanel> {
 
     fn Id(self) u64 { self.cell.Id() }
 
+    fn reading(self) bool { cells.Read(self.cell, fn(data separationsPanelData) bool { !data.readout.IsNone() }) }
+
     fn Readout(self) sit.Label { cells.Read(self.cell, fn(data separationsPanelData) sit.Label { values.Must(data.readout) }) }
 
     fn SetReadout(self, value sit.Label) void { self.cell.Edit(fn(&data separationsPanelData) void capture(value) { data.readout = .Some(value) }) }
@@ -80,7 +82,7 @@ struct SeparationsPanel implements cells.Handle<SeparationsPanel> {
     }
 
     fn ShowInk(self, page i32, x f64, y f64) void {
-        if self.Readout().IsNull() || !self.Base.Win().Canvas().Separations() return
+        if !self.reading() || !self.Base.Win().Canvas().Separations() return
         const sp = self.Base.Win().Canvas().SeparationFor(page)
         if sp.IsNull() return
         const sb = cells.NewWriter()
@@ -115,8 +117,8 @@ fn freshSeparationsPanel() SeparationsPanel {
 fn NewSeparationsPanel(win PublishWindow) SeparationsPanel {
     const made = freshSeparationsPanel()
     const win2 = win.Clone()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(0)
+    made.Base.base().SetOrientation(sit.Orientation.Vertical)
+    made.Base.base().SetSpacing(0)
     made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()

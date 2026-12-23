@@ -63,7 +63,7 @@ fn PublishIntentsFlag(args jsondoc.Object, key String) bool {
 }
 
 fn PublishIntentsObj(o jsondoc.Object) jsondoc.Node {
-    const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+    var node = jsondoc.NewNode(jsondoc.NodeType.Object)
     node.SetObject(o)
     return node
 }
@@ -789,15 +789,15 @@ fn PublishIntentsHandle(app PublishApp, name String, args jsondoc.Object) Result
 fn PublishIntentsAdd(app PublishApp, name String, description String, schema String, risk sinty.IntentRisk) void {
     const owner = app.Clone()
     app.Host().AddIntent(name, description, schema, risk, fn(call sinty.AgentCall) void capture($owner) {
-        const read = jsondoc.Parse(call.Arguments if call.Arguments != "" else "{}") else fault {
-            answerIntentFault(call, fault)
+        const read = jsondoc.Parse("{}" if call.Arguments == "" else strings.Copy(call.Arguments)) else problem {
+            answerIntentFault(call, values.NewFault("Json.ParserError", problem))
             return
         }
         const node = PublishIntentsHandle(owner, call.Intent, read.GetObject()) else fault {
             answerIntentFault(call, fault)
             return
         }
-        sinty.ReplyIntent(call, jsondoc.NodeText(node))
+        sinty.ReplyIntent(call, jsondoc.ToString(node, false))
     })
 }
 
@@ -806,13 +806,11 @@ fn answerIntentFault(call sinty.AgentCall, fault values.Fault) void {
         call.Call.Invocation.Fail("org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code35", fault.Message)
         return
     }
-    const kind sinty.IntentFailure = match fault.Code {
-        "GLib.IOError.NOT_FOUND": .NotFound
-        "GLib.IOError.INVALID_ARGUMENT": .InvalidArgument
-        "GLib.IOError.NOT_SUPPORTED": .NotSupported
-        "GLib.IOError.EXISTS": .Exists
-        _: .Failed
-    }
+    var kind sinty.IntentFailure = .Failed
+    if fault.Matches("GLib.IOError.NOT_FOUND") { kind = .NotFound }
+    if fault.Matches("GLib.IOError.INVALID_ARGUMENT") { kind = .InvalidArgument }
+    if fault.Matches("GLib.IOError.NOT_SUPPORTED") { kind = .NotSupported }
+    if fault.Matches("GLib.IOError.EXISTS") { kind = .Exists }
     sinty.FailIntent(call, kind, fault.Message)
 }
 

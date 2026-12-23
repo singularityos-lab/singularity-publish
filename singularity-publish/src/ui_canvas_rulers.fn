@@ -65,7 +65,7 @@ struct CanvasRulers implements cells.Handle<CanvasRulers> {
         var ox = 0.0
         var oy = 0.0
         self.Canvas().ToWidget(sl.X(), sl.Y(), &ox, &oy)
-        const layout = typeset.NewParagraph(self.Canvas().Base.GetDirection().Value() == sit.TextDirection.Rtl.Value())
+        const layout = typeset.NewParagraph(self.Canvas().Base.GetDirection() == sit.TextDirection.Rtl)
         const fd = drawing.NewFontSpec()
         fd.SetFamily("Inter")
         fd.SetAbsoluteSize(f64.From(9 * 1024))

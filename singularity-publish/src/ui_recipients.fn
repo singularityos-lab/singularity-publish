@@ -41,6 +41,8 @@ struct FilterRow implements cells.Handle<FilterRow> {
 
     fn SetValue(self, value sinty.EntryRow) void { self.cell.Edit(fn(&data filterRowData) void capture(value) { data.value = .Some(value) }) }
 
+    fn Joins(self) bool { cells.Read(self.cell, fn(data filterRowData) bool { !data.join.IsNone() }) }
+
     fn Join(self) sinty.SelectionRow { cells.Read(self.cell, fn(data filterRowData) sinty.SelectionRow { values.Must(data.join) }) }
 
     fn SetJoin(self, value sinty.SelectionRow) void { self.cell.Edit(fn(&data filterRowData) void capture(value) { data.join = .Some(value) }) }
@@ -255,7 +257,7 @@ fn RecipientsDialogOpen(w PublishWindow) void {
                     op = o
                 }
             }
-            const orPrev = !fr.Join().IsNull() && strings.Equal(fr.Join().CurrentValue(), joins2.At(1))
+            const orPrev = fr.Joins() && strings.Equal(fr.Join().CurrentValue(), joins2.At(1))
             filters.Add(publish.NewMergeFilter(fr.Field().CurrentValue(), op, fr.Value().Entry.GetText(), orPrev))
         }
         const sorts = cells.Handles<publish.MergeSort>()

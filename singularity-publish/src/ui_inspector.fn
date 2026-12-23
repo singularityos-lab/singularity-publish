@@ -1373,7 +1373,7 @@ struct Inspector implements cells.Handle<Inspector> {
             const pl = publish.ImageStorePlace(im, inf)
             const ppi = numeric.Min(pl.PpiX(), pl.PpiY())
             const cs = "CMYK" if inf.Components() == 4 else (i18n.TrIn("singularity-publish", "Grayscale") if inf.Components() == 1 else "RGB")
-            g.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "Effective Resolution"), i18n.Fill(i18n.TrIn("singularity-publish", "%d ppi, %d × %d px, %s"), values.TextList([format.I32(values.IntOfF64(numeric.Round(ppi))), format.I32(inf.Width()), format.I32(inf.Height()), strings.Copy(cs)]))).AsWidget())
+            g.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-publish", "Effective Resolution"), i18n.Fill(i18n.TrIn("singularity-publish", "%d ppi, %d × %d px, %s"), values.PlainTexts(values.TextList([format.I32(values.IntOfF64(numeric.Round(ppi))), format.I32(inf.Width()), format.I32(inf.Height()), strings.Copy(cs)])))).AsWidget())
         }
         const owner = self.Clone()
         discard self.ButtonRow(g, i18n.TrIn("singularity-publish", "Place Picture"), .None, i18n.TrIn("singularity-publish", "Choose…"), publish.NewEditFunc(fn() void capture($owner) {
@@ -2216,7 +2216,7 @@ fn InspectorFontFamilies() cells.List<String> {
     fams = typeset.Families()
     const names = cells.Texts()
     for f in fams.Items() {
-        names.Add(f)
+        names.Add(strings.Copy(f))
     }
     names.Sort(fn(a String, b String) i32 {
         values.Collate(a, b)

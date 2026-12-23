@@ -364,7 +364,7 @@ fn ProInspectorImage(ins Inspector, im publish.ImageFrame) void {
     discard row.OnSelected(fn(item String) void capture($cl2, $ins6, $cids2) {
         for i in range(0, cl2.Size(), 1) {
             if strings.Equal(cl2.At(i), item) {
-                discard ins6.Win().base().Window.ActivateActionVariant("win.add-caption", .Some(appcore.VariantString(cids2.At(i))))
+                discard ins6.Win().base().Window.ActivateActionVariant("win.add-caption", appcore.PlainVariant(appcore.VariantString(cids2.At(i))))
             }
         }
     })
@@ -385,7 +385,7 @@ fn ProInspectorTable(ins Inspector, t publish.TableItem) void {
     discard row.OnSelected(fn(item String) void capture($labels2, $ins2, $ids2) {
         for i in range(0, labels2.Size(), 1) {
             if strings.Equal(labels2.At(i), item) {
-                discard ins2.Win().base().Window.ActivateActionVariant("win.table-format", .Some(appcore.VariantString(ids2.At(i))))
+                discard ins2.Win().base().Window.ActivateActionVariant("win.table-format", appcore.PlainVariant(appcore.VariantString(ids2.At(i))))
             }
         }
     })

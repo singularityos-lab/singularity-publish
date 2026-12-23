@@ -115,7 +115,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
         about.Description = i18n.TrIn("singularity-publish", "Lay out flyers, brochures, newsletters and cards for print")
         self.base().SetAbout($about)
         host.AddIcons("singularity-publish/icons")
-        sinty.AddAppCss(PublishAppCss())
+        discard sinty.AddAppCss(PublishAppCss())
         sinty.InstallSpellIntegration(self.base().Native)
         ServePublishCollab(host)
         const newAction = sit.NewSimpleAction("new", .None)
@@ -128,21 +128,21 @@ struct PublishApp implements cells.Handle<PublishApp> {
             }
             DialogsNewDocument(w)
         }
-        discard newAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        discard newAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(newAction)
         const templateAction = sit.NewSimpleAction("new-from-template", .None)
         const owner2 = self.Clone()
         const chosen2 = fn(parameter appcore.Variant) void capture($owner2) {
             DialogsTemplates(owner2.TargetWindow())
         }
-        discard templateAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
+        discard templateAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(templateAction)
         const openAction = sit.NewSimpleAction("open", .None)
         const owner3 = self.Clone()
         const chosen3 = fn(parameter appcore.Variant) void capture($owner3) {
             owner3.ChooseFile(owner3.TargetWindow())
         }
-        discard openAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantFrom(value)) })
+        discard openAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(openAction)
         const openOnline = sit.NewSimpleAction("open-online", .None)
         const owner6 = self.Clone()
@@ -158,7 +158,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
                 }))
             })
         }
-        discard openOnline.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(appcore.VariantFrom(value)) })
+        discard openOnline.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(openOnline)
         const openFiles = sit.NewSimpleAction("open-files", .Some("as"))
         const owner7 = self.Clone()
@@ -167,7 +167,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
                 owner7.OpenFile(platform.FileForUri(uri), NoPublishWindow())
             }
         }
-        discard openFiles.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(appcore.VariantFrom(value)) })
+        discard openFiles.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(openFiles)
         const quit = sit.NewSimpleAction("quit", .None)
         const owner8 = self.Clone()
@@ -176,13 +176,13 @@ struct PublishApp implements cells.Handle<PublishApp> {
                 w.base().Window.Close()
             }
         }
-        discard quit.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(appcore.VariantFrom(value)) })
+        discard quit.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(quit)
         const settingsAction = sit.NewSimpleAction("settings", .None)
         const chosen7 = fn(parameter appcore.Variant) void {
             if !sinty.OpenAppSettings("dev.sinty.publish") { values.Warn("Failed to open settings") }
         }
-        discard settingsAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen7) { chosen7(appcore.VariantFrom(value)) })
+        discard settingsAction.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen7) { chosen7(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(settingsAction)
         self.BuildMenu()
         const accels = values.GridOf<String>(cells.TextsOf(["app.quit", "<Control>q", "app.new", "<Control>n", "app.open", "<Control>o", "app.new-from-template", "<Control><Shift>n", "app.settings", "<Control>comma", "win.save", "<Control>s", "win.save-as", "<Control><Shift>s", "win.print", "<Control>p", "win.place", "<Control>d", "win.export-pdf", "<Control>e", "win.export-images", "<Control><Alt>e", "win.document-setup", "<Control><Alt>p", "win.close-doc", "<Control>w", "win.close", "<Control><Shift>w", "win.undo", "<Control>z", "win.cut", "<Control>x", "win.copy", "<Control>c", "win.paste", "<Control>v", "win.paste-in-place", "<Control><Alt><Shift>v", "win.duplicate", "<Control><Alt><Shift>d", "win.step-repeat", "<Control><Alt>u", "win.select-all", "<Control>a", "win.deselect", "<Control><Shift>a", "win.find", "<Control>f", "win.spelling", "<Control>i", "win.story-editor", "<Control>y", "win.preflight", "<Control><Alt><Shift>f", "win.package", "<Control><Alt><Shift>p", "win.bold", "<Control>b", "win.italic", "<Control><Shift>i", "win.underline", "<Control>u", "win.strike", "<Control><Shift>slash", "win.superscript", "<Control><Shift>equal", "win.subscript", "<Control><Alt><Shift>equal", "win.all-caps", "<Control><Shift>k", "win.small-caps", "<Control><Shift>h", "win.align-left", "<Control><Shift>l", "win.align-center", "<Control><Shift>c", "win.align-right", "<Control><Shift>r", "win.align-justify", "<Control><Shift>j", "win.align-justify-all", "<Control><Shift>f", "win.font-bigger", "<Control><Shift>greater", "win.font-smaller", "<Control><Shift>less", "win.frame-options", "<Control><Alt>b", "win.fit-frame", "<Control><Alt>c", "win.insert-page-number", "<Control><Alt><Shift>n", "win.insert-next-page", "<Control><Alt><Shift>bracketright", "win.insert-prev-page", "<Control><Alt><Shift>bracketleft", "win.group", "<Control>g", "win.ungroup", "<Control><Shift>g", "win.lock", "<Control>l", "win.unlock-all", "<Control><Alt>l", "win.hide", "<Control>3", "win.show-all", "<Control><Alt>3", "win.bring-front", "<Control><Shift>bracketright", "win.bring-forward", "<Control>bracketright", "win.send-backward", "<Control>bracketleft", "win.send-back", "<Control><Shift>bracketleft", "win.fit-fill", "<Control><Alt><Shift>c", "win.fit-content", "<Control><Alt><Shift>e", "win.add-page", "<Control><Shift>p", "win.go-to-page", "<Control>j", "win.first-page", "<Control><Shift>Page_Up", "win.last-page", "<Control><Shift>Page_Down", "win.show-rulers", "<Control>r", "win.show-guides", "<Control>semicolon", "win.snap-guides", "<Control><Shift>semicolon", "win.smart-guides", "<Control>u", "win.show-baseline", "<Control><Alt>apostrophe", "win.frame-edges", "<Control>h", "win.preview-mode", "<Control><Alt>w", "win.panel-pages", "F12", "win.panel-format", "<Control>F9", "win.panel-styles", "F11", "win.panel-swatches", "F5", "win.panel-layers", "F7", "win.panel-links", "<Control><Shift>d", "win.panel-merge", "<Control><Alt>m", "win.zoom-fit", "<Control>0", "win.zoom-actual", "<Control>1", "win.zoom-spread", "<Control><Alt>0", "win.merge-preview", "<Control><Alt>r"]), 2)
@@ -260,7 +260,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
             for p in publish.ShapeLibAll().Items() {
                 if p.Category() != cat continue
                 const it = sit.NewMenuItem(.Some(p.Name()), .None)
-                it.SetActionAndTargetValue(.Some("win.insert-preset"), .Some(appcore.VariantString(p.IdValue())))
+                it.SetActionAndTargetValue(.Some("win.insert-preset"), appcore.PlainVariant(appcore.VariantString(p.IdValue())))
                 cm.AppendItem(it)
             }
             moreShapes.AppendSubmenu(.Some(strings.Copy(cat)), cm)
@@ -277,7 +277,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
         for k in publish.BusinessInfoKeys().Items() {
             if k == "logo" continue
             const it = sit.NewMenuItem(.Some(publish.BusinessInfoLabel(k)), .None)
-            it.SetActionAndTargetValue(.Some("win.insert-business-field"), .Some(appcore.VariantString(k)))
+            it.SetActionAndTargetValue(.Some("win.insert-business-field"), appcore.PlainVariant(appcore.VariantString(k)))
             biz.AppendItem(it)
         }
         fieldsSection.AppendSubmenu(.Some(i18n.TrIn("singularity-publish", "Business Information")), biz)
@@ -331,19 +331,19 @@ struct PublishApp implements cells.Handle<PublishApp> {
         const picStyles = sit.NewMenu()
         for id in publish.PictureStylesIds().Items() {
             const it = sit.NewMenuItem(.Some(publish.PictureStylesLabel(id)), .None)
-            it.SetActionAndTargetValue(.Some("win.picture-style"), .Some(appcore.VariantString(id)))
+            it.SetActionAndTargetValue(.Some("win.picture-style"), appcore.PlainVariant(appcore.VariantString(id)))
             picStyles.AppendItem(it)
         }
         const crop = sit.NewMenu()
         for id2 in publish.ShapeLibClipShapes().Items() {
             const it = sit.NewMenuItem(.Some(publish.ShapeLibClipLabel(id2)), .None)
-            it.SetActionAndTargetValue(.Some("win.crop-to-shape"), .Some(appcore.VariantString(id2)))
+            it.SetActionAndTargetValue(.Some("win.crop-to-shape"), appcore.PlainVariant(appcore.VariantString(id2)))
             crop.AppendItem(it)
         }
         const caps = sit.NewMenu()
         for id3 in publish.CaptionsIds().Items() {
             const it = sit.NewMenuItem(.Some(publish.CaptionsLabel(id3)), .None)
-            it.SetActionAndTargetValue(.Some("win.add-caption"), .Some(appcore.VariantString(id3)))
+            it.SetActionAndTargetValue(.Some("win.add-caption"), appcore.PlainVariant(appcore.VariantString(id3)))
             caps.AppendItem(it)
         }
         const pic = PublishAppSubmenuSection(i18n.TrIn("singularity-publish", "Picture Styles"), picStyles)
@@ -356,7 +356,7 @@ struct PublishApp implements cells.Handle<PublishApp> {
         const tables = sit.NewMenu()
         for id4 in publish.TableFormatsIds().Items() {
             const it = sit.NewMenuItem(.Some(publish.TableFormatsLabel(id4)), .None)
-            it.SetActionAndTargetValue(.Some("win.table-format"), .Some(appcore.VariantString(id4)))
+            it.SetActionAndTargetValue(.Some("win.table-format"), appcore.PlainVariant(appcore.VariantString(id4)))
             tables.AppendItem(it)
         }
         const tsec = PublishAppSubmenuSection(i18n.TrIn("singularity-publish", "Table Format"), tables)
@@ -525,25 +525,24 @@ struct PublishApp implements cells.Handle<PublishApp> {
         for s in PublishAppOpenSuffixes().Items() {
             all.AddSuffix(s)
         }
-        filters.Append(all)
+        filters.Add(all)
         const kinds = values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-publish", "Publish Documents"), publish.NativeFormatExt(), i18n.TrIn("singularity-publish", "Scribus Documents"), "sla", i18n.TrIn("singularity-publish", "InDesign Markup (IDML)"), "idml", i18n.TrIn("singularity-publish", "Publisher Files"), "pub", i18n.TrIn("singularity-publish", "InDesign Documents (Preview Only)"), "indd"]), 2)
         var i = 0
         while i < kinds.Rows() {
             const f = sit.NewFileFilter()
             f.SetName(kinds.At(i, 0))
             f.AddSuffix(kinds.At(i, 1))
-            filters.Append(f)
+            filters.Add(f)
             i += 1
         }
-        dialog.SetFilters(filters)
+        filters.Apply(dialog)
         dialog.SetDefaultFilter(all)
         const parent2 = parent.Clone()
         const owner = self.Clone()
         fibers.Start(fn() void capture(dialog, $parent2, $owner) {
-            const outcome = appcore.ChooseOpen(.Some(parent2.base().Window), dialog)
             var failure Option<values.Fault> = .None
             while true {
-                const file = outcome else fault {
+                const file = appcore.ChooseOpen(.Some(parent2.base().Window), dialog) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -610,7 +609,7 @@ fn PublishAppTargeted(actionValue String, items values.Grid<String>) sit.Menu {
     var i = 0
     while i < items.Rows() {
         const it = sit.NewMenuItem(.Some(items.At(i, 0)), .None)
-        it.SetActionAndTargetValue(.Some(strings.Copy(actionValue)), .Some(appcore.VariantString(items.At(i, 1))))
+        it.SetActionAndTargetValue(.Some(strings.Copy(actionValue)), appcore.PlainVariant(appcore.VariantString(items.At(i, 1))))
         m.AppendItem(it)
         i += 1
     }

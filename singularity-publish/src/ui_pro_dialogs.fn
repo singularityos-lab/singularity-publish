@@ -175,8 +175,8 @@ fn ProDialogsChooseFillPicture(w PublishWindow, it publish.Item) void {
     f.SetName(i18n.TrIn("singularity-publish", "Images"))
     f.AddMimeType("image/*")
     const filters = sinty.NewFileFilters()
-    filters.Append(f)
-    dialog.SetFilters(filters)
+    filters.Add(f)
+    filters.Apply(dialog)
     var failure Option<values.Fault> = .None
     while true {
         const file = appcore.ChooseOpen(.Some(w.base().Window), dialog) else fault {
@@ -516,8 +516,8 @@ fn ProDialogsBuildingBlocks(w PublishWindow) void {
     const w3 = w.Clone()
     const insert = NewDone(fn() void capture($chosen3, month, year, $w3, dlg) {
         if chosen3.Get().IsNone() return
-        SetPublish.BuildingBlocksCalendarMonth(values.IntOfF64(month.GetValue()))
-        SetPublish.BuildingBlocksCalendarYear(values.IntOfF64(year.GetValue()))
+        publish.SetBuildingBlocksCalendarMonth(values.IntOfF64(month.GetValue()))
+        publish.SetBuildingBlocksCalendarYear(values.IntOfF64(year.GetValue()))
         const r = w3.DefaultFrameRect(200.0, 120.0)
         const g = values.NewVar<publish.GroupItem>(publish.NoGroupItem(), fn(value publish.GroupItem) publish.GroupItem { value.Clone() })
         const g2 = g.Clone()
@@ -592,11 +592,7 @@ fn ProDialogsBuildingBlocks(w PublishWindow) void {
                 if child.IsNone() return
                 const id = ids4.At(values.Must(child).GetIndex())
                 const menu = sinty.NewContextMenu(flow)
-                const rect = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
-                rect.X = values.IntOfF64(x)
-                rect.Y = values.IntOfF64(y)
-                rect.Height = 1
-                rect.Width = rect.Height
+                const rect = sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }
                 menu.Popover.SetPointingTo(.Some(rect))
                 const id2 = strings.Copy(id)
                 const w4 = w5.Clone()
@@ -812,12 +808,12 @@ fn ProDialogsInsertTextFile(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Insert Text File"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Text Documents"), cells.TextsOf(["docx", "odt", "rtf", "txt", "text", "md"])))
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Word Documents"), cells.TextsOf(["docx"])))
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "OpenDocument Text"), cells.TextsOf(["odt"])))
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Rich Text"), cells.TextsOf(["rtf"])))
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Plain Text"), cells.TextsOf(["txt", "text", "md"])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Text Documents"), cells.TextsOf(["docx", "odt", "rtf", "txt", "text", "md"])))
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Word Documents"), cells.TextsOf(["docx"])))
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "OpenDocument Text"), cells.TextsOf(["odt"])))
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Rich Text"), cells.TextsOf(["rtf"])))
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Plain Text"), cells.TextsOf(["txt", "text", "md"])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
@@ -925,12 +921,12 @@ fn ProDialogsPlaceText(w PublishWindow, t publish.ImportedText, keep bool) void 
 fn ProDialogsOfferAutoflow(w PublishWindow, f publish.TextFrame) void {
     const res = w.Canvas().Cache().Story(f.Story())
     if !res.Overset() return
-    const dlg = sinty.NewConfirmDialog(w.App(), i18n.TrIn("singularity-publish", "Autoflow the Text?"), "dialog-question", i18n.TrIn("singularity-publish", "The inserted text does not fit in the frame. Publish can add pages with linked frames until all of it fits."), i18n.TrIn("singularity-publish", "Autoflow"), sinty.ConfirmActionStyle.Suggested)
-    dlg.Dialog.Window.SetTransientFor(w.Clone())
+    const dlg = sinty.NewApplicationConfirmDialog(w.App().Host().Application.Native, i18n.TrIn("singularity-publish", "Autoflow the Text?"), "dialog-question", i18n.TrIn("singularity-publish", "The inserted text does not fit in the frame. Publish can add pages with linked frames until all of it fits."), i18n.TrIn("singularity-publish", "Autoflow"), sinty.ConfirmActionStyle.Suggested)
+    dlg.Dialog.Window.SetTransientFor(w.base().Window)
     const w2 = w.Clone()
     const f2 = f.Clone()
     discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($w2, $f2) {
-        if r.Same(sinty.ConfirmResponse.Primary) {
+        if r == sinty.ConfirmResponse.Primary {
             w2.Canvas().SelectOnly(f2.Base)
             ProActionsAutoflow(w2)
         }
@@ -942,8 +938,8 @@ fn ProDialogsImportStyles(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Import Styles"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Documents with Styles"), cells.TextsOf(["docx", "odt", publish.NativeFormatExt(), "sla", "idml"])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Documents with Styles"), cells.TextsOf(["docx", "odt", publish.NativeFormatExt(), "sla", "idml"])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
@@ -1509,10 +1505,10 @@ fn ProDialogsCustomScheme(w PublishWindow) void {
     const pickers = cells.NewList<sinty.ColorPickerButton>(fn(value sinty.ColorPickerButton) sinty.ColorPickerButton { value }, fn(left sinty.ColorPickerButton, right sinty.ColorPickerButton) bool { false })
     for i in range(0, publish.ColorSchemeSlots().Size(), 1) {
         const row = sinty.NewActionRow(publish.ColorSchemeSlotLabel(i), "")
-        const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        var rgba = sinty.Color { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
         const parsed = sit.ParseRgba(baseScheme.Colors().At(i))
         match parsed {
-            Some(color): { rgba = color }
+            Some(color): { rgba = sinty.Color { Red = color.Red Green = color.Green Blue = color.Blue Alpha = color.Alpha } }
             None: {}
         }
         discard parsed.IsSome()
@@ -1878,8 +1874,8 @@ fn ProDialogsImportXml(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Import XML"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "XML Files"), cells.TextsOf(["xml"])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "XML Files"), cells.TextsOf(["xml"])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
@@ -2006,8 +2002,8 @@ fn ProDialogsPlaceSpreadsheet(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Place a Spreadsheet as a Linked Table"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Spreadsheets"), cells.TextsOf(["xlsx", "ods"])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Spreadsheets"), cells.TextsOf(["xlsx", "ods"])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
@@ -2087,8 +2083,8 @@ fn ProDialogsMergeSheet(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Use a Spreadsheet"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Spreadsheets"), cells.TextsOf(["xlsx", "ods", "csv", "tsv"])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Spreadsheets"), cells.TextsOf(["xlsx", "ods", "csv", "tsv"])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
@@ -2178,8 +2174,8 @@ fn ProDialogsMergeDatabase(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Use a Database"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Databases"), cells.TextsOf(["sdb", "sqlite", "sqlite3", "db"])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Databases"), cells.TextsOf(["sdb", "sqlite", "sqlite3", "db"])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     var file = platform.NoFile()
     var failure Option<values.Fault> = .None
@@ -2543,12 +2539,13 @@ fn ProDialogsMailReport(w PublishWindow, list cells.List<publish.EmailMessage>, 
 
 /// The position of the first chosen child of a flow, or -1.
 fn FlowSelected(flow sit.FlowBox) i32 {
-    for child in flow.GetSelectedChildren() { return child.GetIndex() }
-    -1
+    var chosen = flow.GetSelectedChildren()
+    const first = chosen.At(0, fn(value sit.FlowBoxChild) sit.FlowBoxChild { value }) else { return -1 }
+    first.GetIndex()
 }
 
 /// Shows a line of help under the title of a number row.
 fn SetSpinSubtitle(row sinty.SpinRow, subtitle String) void {
-    const action = sinty.ActionRowOf(row.AsWidget()) else { return }
-    action.SetSubtitle(subtitle)
+    const shown = sinty.ActionRowOf(row.AsWidget()) else { return }
+    shown.SetSubtitle(subtitle)
 }

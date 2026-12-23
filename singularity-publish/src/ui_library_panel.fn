@@ -59,7 +59,6 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                     failure = .Some(fault)
                     break
                 }
-                discard lib2.Save()
                 owner.Rebuild()
                 break
             }
@@ -96,7 +95,6 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                     }
                 }
                 if !failure.IsNone() break
-                discard lib3.Save()
                 owner2.Rebuild()
                 break
             }
@@ -124,7 +122,6 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                     failure = .Some(fault)
                     break
                 }
-                discard lib4.Save()
                 owner3.Rebuild()
                 break
             }
@@ -154,7 +151,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                     const hex = a.GetField("color", "")
                     const hex2 = strings.Copy(hex)
                     dot.SetDrawFunc(fn(da sit.DrawingArea, cr sit.Canvas, w i32, h i32) void capture($hex2) {
-                        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+                        var c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
                         const parsed = sit.ParseRgba(hex2)
                         match parsed {
                             Some(color): { c = color }
@@ -185,7 +182,6 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
                             failure = .Some(fault)
                             break
                         }
-                        discard lib5.Save()
                         break
                     }
                     owner5.Rebuild()
@@ -274,8 +270,8 @@ fn freshLibraryPanel() LibraryPanel {
 fn NewLibraryPanel(win PublishWindow) LibraryPanel {
     const made = freshLibraryPanel()
     const win2 = win.Clone()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(0)
+    made.Base.base().SetOrientation(sit.Orientation.Vertical)
+    made.Base.base().SetSpacing(0)
     made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()

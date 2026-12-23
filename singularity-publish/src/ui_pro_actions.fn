@@ -666,11 +666,11 @@ fn ProActionsInstall(w PublishWindow) void {
         w85.Canvas().ApplyTool(Tool.Pen)
     }))
     const app = w.App()
-    app.base().SetAccelsForAction("win.insert-hyperlink", ["<Control>k"])
-    app.base().SetAccelsForAction("win.thesaurus", ["<Shift>F7"])
-    app.base().SetAccelsForAction("win.spelling", ["F7", "<Control>i"])
-    app.base().SetAccelsForAction("win.insert-building-block", ["<Control><Alt>k"])
-    app.base().SetAccelsForAction("win.accessibility-checker", ["<Control><Alt><Shift>a"])
+    app.Host().Application.Native.SetAccelsForAction("win.insert-hyperlink", ["<Control>k"])
+    app.Host().Application.Native.SetAccelsForAction("win.thesaurus", ["<Shift>F7"])
+    app.Host().Application.Native.SetAccelsForAction("win.spelling", ["F7", "<Control>i"])
+    app.Host().Application.Native.SetAccelsForAction("win.insert-building-block", ["<Control><Alt>k"])
+    app.Host().Application.Native.SetAccelsForAction("win.accessibility-checker", ["<Control><Alt><Shift>a"])
 }
 
 fn ProActionsInsertPreset(w PublishWindow, id String) void {

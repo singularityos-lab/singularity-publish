@@ -9,6 +9,7 @@ test_source tests
 dependency publish 0.1.0 path ../publish
 dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
 dependency sinty.cells 0.1.0 path ../../libsinty-own/repo/cells
+dependency sinty.collections ^0.1.1 registry foundation
 dependency sinty.values 0.1.0 path ../../libsinty-own/repo/values
 dependency sinty.drawing 0.1.0 path ../../libsinty-own/repo/drawing
 dependency sinty.typeset 0.1.0 path ../../libsinty-own/repo/typeset
@@ -27,6 +28,7 @@ dependency sinty.shapes 0.1.0 path ../../libsinty-own/repo/shapes
 dependency reals ^0.1.5 registry foundation
 dependency texts ^0.1.15 registry foundation
 dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
+dependency sinty.assets 0.1.0 path ../../libsinty-own/repo/assets
 dependency sinty.printing 0.1.0 path ../../libsinty-own/repo/printing
 dependency sinty.collab 0.1.0 path ../../libsinty-own/repo/collab
 dependency sinty.live 0.1.0 path ../../libsinty-own/repo/live

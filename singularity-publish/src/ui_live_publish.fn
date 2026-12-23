@@ -459,10 +459,11 @@ fn PublishLiveHost(win PublishWindow, anchor sit.WidgetRef, person collab.Person
     if person.IsNull() {
         const held = shared.Clone()
         const win2 = win.Clone()
-        fibers.Start(fn() void capture($held, anchor, fresh, $win2, title) {
+        const title2 = strings.Copy(title)
+        fibers.Start(fn() void capture($held, anchor, fresh, $win2, $title2) {
             var failure Option<values.Fault> = .None
             while true {
-                const link = held.Get().Session().CollabLink(held.Get().State(), "Publication", title) else fault {
+                const link = held.Get().Session().CollabLink(held.Get().State(), "Publication", title2) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -488,7 +489,7 @@ fn PublishLiveHost(win PublishWindow, anchor sit.WidgetRef, person collab.Person
     const held = shared.Clone()
     const win2 = win.Clone()
     const person2 = person.Clone()
-    fibers.Start(fn() void capture($held, fresh, $win2, $person2, title) {
+    fibers.Start(fn() void capture($held, fresh, $win2, $person2, $title) {
         var failure Option<values.Fault> = .None
         while true {
             const invited = held.Get().Session().HostCollab(held.Get().State(), person2, "Publication", title) else fault {
@@ -519,7 +520,8 @@ fn PublishLiveJoin(win PublishWindow, sessionId String, snapshot String, from St
     const shared = NewPublishLive(win)
     win.SetLive(shared)
     const watching = win.Weak()
-    discard shared.Session().OnWelcome(fn(state jsondoc.Object) void capture($watching, from) {
+    const sender = strings.Copy(from)
+    discard shared.Session().OnWelcome(fn(state jsondoc.Object) void capture($watching, $sender) {
         const window = watching.Get()
         const joined = PublishLiveOf(window)
         if joined.IsNull() return
@@ -535,9 +537,9 @@ fn PublishLiveJoin(win PublishWindow, sessionId String, snapshot String, from St
         }
         window.LoadDocument(publish.NewDocument(read))
         joined.ClaimIds()
-        joined.Binding().AdoptLocal()
+        joined.Binding().AdoptLocal(cells.NullList<String>())
         joined.Watch()
-        window.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "You are working with %s"), from))
+        window.Toast(i18n.Fill1(i18n.TrIn("singularity-publish", "You are working with %s"), sender))
     })
     shared.Session().JoinCollab(sessionId, snapshot)
 }
@@ -585,9 +587,9 @@ fn ClosePublishCollab() void { publishCollabServed.Edit(fn(&kept Option<own sint
 
 fn AnswerPublishCollab(app PublishApp, $call sinty.Call) void {
     const bus = NewPublishCollabBus(app)
-    const parts = call.Parameters
-    const done = bus.Join(parts.At(0).Text(), parts.At(1).Text(), parts.At(2).Text(), parts.At(3).Text(), parts.At(4).Text())
-        if call.Invocation.Method == "Join" else bus.Receive(parts.At(0).Text(), parts.At(1).Text(), parts.At(2).Text())
+    const done = if call.Invocation.Method == "Join" {
+        bus.Join(call.Parameters.At(0).Text(), call.Parameters.At(1).Text(), call.Parameters.At(2).Text(), call.Parameters.At(3).Text(), call.Parameters.At(4).Text())
+    } else { bus.Receive(call.Parameters.At(0).Text(), call.Parameters.At(1).Text(), call.Parameters.At(2).Text()) }
     match done {
         Ok(joined): {
             discard joined

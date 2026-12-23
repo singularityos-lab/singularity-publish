@@ -82,7 +82,7 @@ struct StoryEditor implements cells.Handle<StoryEditor> {
         self.UpdateStatus()
     }
 
-    fn OnInsert(self, &pos sit.TextIter, text String, len i32) void {
+    fn OnInsert(self, pos sit.TextIter, text String, len i32) void {
         if self.Loading() return
         const off = sit.TextIterOffset(pos)
         self.Win().Doc().Checkpoint(i18n.TrIn("singularity-publish", "Edit Story"), "story:" + format.I32(self.Story().IdValue()))
@@ -143,7 +143,7 @@ struct StoryEditor implements cells.Handle<StoryEditor> {
 
     fn DrawGutter(self, da sit.DrawingArea, cr sit.Canvas, w i32, h i32) void {
         const fg = da.GetColor()
-        const layout = da.CreatePangoLayout("")
+        var layout = da.CreatePangoLayout("")
         layout.SetWidth((w - 12) * 1024)
         layout.SetEllipsize(sit.EllipsizeMode.End)
         const buf = self.View().GetBuffer()
@@ -165,7 +165,7 @@ struct StoryEditor implements cells.Handle<StoryEditor> {
             layout.SetText(self.Story().Paras().At(i).Style())
             cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.6)
             cr.MoveTo(6.0, f64.From(wy + self.View().GetTopMargin() * 0))
-            layout.Show(cr)
+            sit.ShowLayout(cr, &layout)
             i += 1
         }
         cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.15)
@@ -243,7 +243,7 @@ fn NewStoryEditor(win PublishWindow, story publish.Story) StoryEditor {
     const inserted = made.Clone()
     discard sit.TextBufferConnectInsertText(made.View().GetBuffer(), fn(at sit.TextIter, value String) void capture($inserted) {
         var place = at
-        inserted.OnInsert(&place, value, -1)
+        inserted.OnInsert(place, value, -1)
     })
     const deleted = made.Clone()
     discard sit.TextBufferConnectDeleteRange(made.View().GetBuffer(), fn(first sit.TextIter, last sit.TextIter) void capture($deleted) { deleted.OnDelete(first, last) })

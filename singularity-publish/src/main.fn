@@ -34,7 +34,7 @@ struct publishState implements sinty.AppState<publishState>, sinty.StartupBootab
         if request.Kind.Id() == "open" {
             const files = request.Files()
             plan.Add(reachingAll(sinty.MainTask<publishState>("open-file", .Content,
-                fn(&state publishState, context sinty.StartupContext) Result<void, sinty.StartupError> capture(files) {
+                fn(&state publishState, context sinty.StartupContext) Result<void, sinty.StartupError> capture($files) {
                     state.app.OpenFiles(filesAt(files))
                     context.SetWindow(state.app.base().Native.GetActiveWindow())
                     .Ok
@@ -97,17 +97,21 @@ struct publishState implements sinty.AppState<publishState>, sinty.StartupBootab
 }
 
 fn reachingAll($step sinty.StartupStep<publishState>) sinty.StartupStep<publishState> {
-    var task = step
-    task.Reaches(.ShellReady)
-    task.Reaches(.ContentReady)
-    task.Reaches(.Interactive)
-    task
+    var part = step
+    part.Reaches(.ShellReady)
+    part.Reaches(.ContentReady)
+    part.Reaches(.Interactive)
+    part
 }
 
 /// The files a request names by address.
 fn filesAt(addresses texts.List) cells.List<platform.File> {
-    const found = cells.Handles<platform.File>()
-    for index in range(0, addresses.Len()) { found.Add(platform.FileForUri(addresses.At(index))) }
+    const found = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { left.GetUri() == right.GetUri() })
+    var index = 0
+    while index < addresses.Len() {
+        found.Add(platform.FileForUri(addresses.At(index)))
+        index += 1
+    }
     found
 }
 

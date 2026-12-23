@@ -149,8 +149,8 @@ fn freshReviewPanel() ReviewPanel {
 fn NewReviewPanel(win PublishWindow) ReviewPanel {
     const made = freshReviewPanel()
     const win2 = win.Clone()
-    made.base().SetOrientation(sit.Orientation.Vertical)
-    made.base().SetSpacing(0)
+    made.Base.base().SetOrientation(sit.Orientation.Vertical)
+    made.Base.base().SetSpacing(0)
     made.Base.SetWin(win2.Clone())
     const scroll = sit.NewScrolledWindow()
     const policy = scroll.GetPolicy()
@@ -199,14 +199,13 @@ fn ReviewPanelInstall(w PublishWindow) void {
         const dialog = sit.NewFileDialog()
         dialog.SetTitle(i18n.TrIn("singularity-publish", "Import Comments from a PDF"))
         const filters = sinty.NewFileFilters()
-        filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "PDF Documents"), cells.TextsOf(["pdf"])))
-        dialog.SetFilters(filters)
+        filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "PDF Documents"), cells.TextsOf(["pdf"])))
+        filters.Apply(dialog)
         const w5 = w6.Clone()
         fibers.Start(fn() void capture(dialog, $w5) {
-            const outcome = appcore.ChooseOpen(.Some(w5.base().Window), dialog)
             var failure Option<values.Fault> = .None
             while true {
-                const f = outcome else fault {
+                const f = appcore.ChooseOpen(.Some(w5.base().Window), dialog) else fault {
                     failure = .Some(fault)
                     break
                 }

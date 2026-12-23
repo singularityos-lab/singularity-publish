@@ -14,7 +14,7 @@ import std.text as strings
 
 struct pagesPanelData {
     win PublishWindow
-    switcher sinty.Switcher
+    switcher Option<sinty.Switcher>
     pagesBox Option<sit.Box>
     mastersBox Option<sit.Box>
     stack Option<sit.Stack>
@@ -41,9 +41,16 @@ struct PagesPanel implements cells.Handle<PagesPanel> {
 
     fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.win = value.Clone() }) }
 
-    fn Switcher(self) sinty.Switcher { cells.Read(self.cell, fn(data pagesPanelData) sinty.Switcher { data.switcher.Clone() }) }
+    fn Switcher(self) sinty.Switcher {
+        values.Must(cells.Read<pagesPanelData, Option<sinty.Switcher>>(self.cell, fn(data pagesPanelData) Option<sinty.Switcher> {
+            match data.switcher {
+                Some(shown): .Some(shown.Clone())
+                None: .None
+            }
+        }))
+    }
 
-    fn SetSwitcher(self, value sinty.Switcher) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.switcher = value.Clone() }) }
+    fn SetSwitcher(self, value sinty.Switcher) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.switcher = .Some(value.Clone()) }) }
 
     fn PagesBox(self) sit.Box { cells.Read(self.cell, fn(data pagesPanelData) sit.Box { values.Must(data.pagesBox) }) }
 
@@ -194,7 +201,7 @@ struct PagesPanel implements cells.Handle<PagesPanel> {
         const owner3 = self.Clone()
         discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture(p, $owner3) {
             if !val.Holds(pageValueKind()) return false
-            const from = values.ParseInt(val.Text)
+            const from = numeric.ParseInt(val.Text)
             if from != p {
                 owner3.Win().MovePage(from, p)
             }
@@ -251,11 +258,7 @@ struct PagesPanel implements cells.Handle<PagesPanel> {
         menu.AddStyledItem(i18n.TrIn("singularity-publish", "Delete Page"), "user-trash-symbolic", "destructive-action", fn() void capture($owner8, p) {
             owner8.Win().DeletePage(p)
         })
-        const r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
-        r.X = values.IntOfF64(x)
-        r.Y = values.IntOfF64(y)
-        r.Width = 1
-        r.Height = 1
+        const r = sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }
         menu.Popover.SetPointingTo(.Some(r))
         PublishWindowPopupMenu(menu)
     }
@@ -430,11 +433,7 @@ struct PagesPanel implements cells.Handle<PagesPanel> {
             }), "")
             owner8.Win().SetMasterMode(true, .Some(owner8.Pub().Masters().At(0).IdValue()))
         })
-        const r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
-        r.X = values.IntOfF64(x)
-        r.Y = values.IntOfF64(y)
-        r.Width = 1
-        r.Height = 1
+        const r = sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }
         menu.Popover.SetPointingTo(.Some(r))
         PublishWindowPopupMenu(menu)
     }
@@ -446,7 +445,7 @@ fn pagesPanelFields() pagesPanelData {
 
     pagesPanelData {
         win = NoPublishWindow()
-        switcher = sinty.Switcher { Root = sit.NoWidget() }
+        switcher = .None
         pagesBox = .None
         mastersBox = .None
         stack = .None

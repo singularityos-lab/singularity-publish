@@ -321,15 +321,14 @@ fn PreflightProfilesImportProfile(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Import Preflight Profile"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Preflight Profile"), cells.TextsOf(["pfprofile", "xml"])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Preflight Profile"), cells.TextsOf(["pfprofile", "xml"])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     const w3 = w.Clone()
     fibers.Start(fn() void capture(dialog, $w3) {
-        const outcome = appcore.ChooseOpen(.Some(w3.base().Window), dialog)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome else fault {
+            const f = appcore.ChooseOpen(.Some(w3.base().Window), dialog) else fault {
                 failure = .Some(fault)
                 break
             }

@@ -71,7 +71,7 @@ fn BookDialogStart(w PublishWindow) void {
     const box = DialogsBody(dlg)
     const wp = sinty.NewWelcomePage("", "", "")
     wp.SetSection(true)
-    wp.SetAppIconName("dev.sinty.publish")
+    wp.SetIconName("dev.sinty.publish")
     wp.SetTitle(i18n.TrIn("singularity-publish", "Books"))
     wp.SetSubtitle(i18n.TrIn("singularity-publish", "Several publications numbered, styled, indexed and exported as one book"))
     const w3 = w.Clone()
@@ -149,15 +149,14 @@ fn BookDialogOpenBook(w PublishWindow) void {
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Open Book"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Book"), cells.TextsOf([publish.BookExtension()])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Book"), cells.TextsOf([publish.BookExtension()])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     const w2 = w.Clone()
     fibers.Start(fn() void capture(dialog, $w2) {
-        const outcome = appcore.ChooseOpen(.Some(w2.base().Window), dialog)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome else fault {
+            const f = appcore.ChooseOpen(.Some(w2.base().Window), dialog) else fault {
                 failure = .Some(fault)
                 break
             }
@@ -173,16 +172,15 @@ fn BookDialogAddDocuments(w PublishWindow, b publish.Book, parent sinty.AppDialo
     const dialog = sit.NewFileDialog()
     dialog.SetTitle(i18n.TrIn("singularity-publish", "Add Documents"))
     const filters = sinty.NewFileFilters()
-    filters.Append(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Document"), cells.TextsOf(["spub"])))
-    dialog.SetFilters(filters)
+    filters.Add(PublishWindowFilter(i18n.TrIn("singularity-publish", "Publish Document"), cells.TextsOf(["spub"])))
+    filters.Apply(dialog)
     dialog.SetInitialFolder(w.DefaultFolder().GetUri())
     const w2 = w.Clone()
     const b2 = b.Clone()
     fibers.Start(fn() void capture(dialog, $w2, $b2, parent) {
-        const outcome = appcore.ChooseSeveral(.Some(w2.base().Window), dialog)
         var failure Option<values.Fault> = .None
         while true {
-            const files = outcome else fault {
+            const files = appcore.ChooseSeveral(.Some(w2.base().Window), dialog) else fault {
                 failure = .Some(fault)
                 break
             }

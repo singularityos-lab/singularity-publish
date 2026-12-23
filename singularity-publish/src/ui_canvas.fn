@@ -806,7 +806,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             old
         })
         match before {
-            Some(old): old.Disconnect()
+            Some(old): old.Cancel()
             None: {}
         }
         self.Base.QueueAllocate()
@@ -826,7 +826,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             old
         })
         match before {
-            Some(old): old.Disconnect()
+            Some(old): old.Cancel()
             None: {}
         }
         self.Base.QueueAllocate()
@@ -2131,7 +2131,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             }
             if self.PenPts().Size() >= 3 {
                 const first Option<publish.Point> = .Some(self.PenPts().At(0))
-                if numeric.Abs(publish.ValuePoint(first).X - px) < 6.0 / self.Scale() && numeric.Abs(publish.ValuePoint(first).Y - py) < 6.0 / self.Scale() {
+                if numeric.Abs(values.Must(first).X - px) < 6.0 / self.Scale() && numeric.Abs(values.Must(first).Y - py) < 6.0 / self.Scale() {
                     self.FinishPen(true)
                     return
                 }
@@ -2147,12 +2147,12 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 if n == 2 {
                     var wa = publish.ZeroTextPos()
                     var wb = publish.ZeroTextPos()
-                    self.Edit().Story().WordBounds(publish.ValueTextPos(pos), &wa, &wb)
+                    self.Edit().Story().WordBounds(values.Must(pos), &wa, &wb)
                     self.Edit().SetAnchor(wa)
                     self.Edit().SetCaret(wb)
                 } else {
-                    self.Edit().SetAnchor(publish.NewTextPos(publish.ValueTextPos(pos).Para, 0))
-                    self.Edit().SetCaret(publish.NewTextPos(publish.ValueTextPos(pos).Para, self.Edit().Story().Paras().At(publish.ValueTextPos(pos).Para).Length()))
+                    self.Edit().SetAnchor(publish.NewTextPos(values.Must(pos).Para, 0))
+                    self.Edit().SetCaret(publish.NewTextPos(values.Must(pos).Para, self.Edit().Story().Paras().At(values.Must(pos).Para).Length()))
                 }
                 self.EmitSelectionChanged()
                 self.Base.QueueDraw()
@@ -2343,7 +2343,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.Edit().SetLeft(!r.IsNull() && !r.Master().IsNull() && r.List().Same(r.Master().LeftItems()))
         const pos = self.TextHit(wx, wy)
         const found = pos
-        self.Edit().Collapse(publish.ValueTextPos(found) if !found.IsNone() else publish.ValueTextPos(.Some(st.EndPos())))
+        self.Edit().Collapse(values.Must(found) if !found.IsNone() else st.EndPos())
         self.StartBlink()
         self.AttachIm()
         self.EmitSelectionChanged()
@@ -2351,7 +2351,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 
     fn AttachIm(self) void {
-        values.Must(self.KeyCtl()).SetImContext(.Some(self.Im()))
+        self.KeyCtl().SetImContext(.Some(self.Im()))
         self.Im().FocusIn()
     }
 
@@ -2388,7 +2388,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.SetCellC1(self.CellC2())
         const pos = self.TextHit(wx, wy) if !numeric.IsNaN(wx) else .None
         const found = pos
-        self.Edit().Collapse(publish.ValueTextPos(found) if !found.IsNone() else publish.ValueTextPos(.Some(st.EndPos())))
+        self.Edit().Collapse(values.Must(found) if !found.IsNone() else st.EndPos())
         self.StartBlink()
         self.AttachIm()
         self.EmitSelectionChanged()
@@ -2404,7 +2404,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         self.SetBlinkId(0)
         self.Im().Reset()
         self.Im().FocusOut()
-        values.Must(self.KeyCtl()).SetImContext(.None)
+        self.KeyCtl().SetImContext(.None)
         self.EmitSelectionChanged()
         self.Base.QueueDraw()
     }
@@ -2507,9 +2507,9 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             }
             if !pos.IsNone() && inside {
                 if shift {
-                    self.Edit().Extend(publish.ValueTextPos(pos))
+                    self.Edit().Extend(values.Must(pos))
                 } else {
-                    self.Edit().Collapse(publish.ValueTextPos(pos))
+                    self.Edit().Collapse(values.Must(pos))
                 }
                 self.Edit().SetPending(publish.NoRun())
                 self.SetDrag(DragKind.TextSelect)
@@ -2881,14 +2881,15 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         if subject == DragKind.TextSelect {
             const pos = self.TextHit(self.CurWx(), self.CurWy())
             if !pos.IsNone() && !self.Edit().IsNull() {
-                self.Edit().Extend(publish.ValueTextPos(pos))
+                self.Edit().Extend(values.Must(pos))
                 self.EmitSelectionChanged()
             }
         }
         if subject == DragKind.PenHandle {
             if self.PenPts().Size() > 0 && !self.PenSlot().IsNull() && self.PenHandles().Size() == self.PenPts().Size() {
-                const lp Option<publish.Point> = .Some(self.PenPts().At(self.PenPts().Size() - 1))
-                self.PenHandles().Set(self.PenHandles().Size() - 1, .Some(publish.NewPoint(self.CurWx() - self.PenSlot().X() - publish.ValuePoint(lp).X, self.CurWy() - self.PenSlot().Y() - publish.ValuePoint(lp).Y)))
+                const lp = self.PenPts().At(self.PenPts().Size() - 1)
+                const moved = publish.NewPoint(self.CurWx() - self.PenSlot().X() - lp.X, self.CurWy() - self.PenSlot().Y() - lp.Y)
+                self.PenHandles().Set(self.PenHandles().Size() - 1, moved)
                 self.Base.QueueDraw()
             }
         }
@@ -2897,7 +2898,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             if !fs.IsNull() {
                 const np = publish.NewPoint(self.CurWx() - fs.X(), self.CurWy() - fs.Y())
                 const lp Option<publish.Point> = .Some(self.FreePts().At(self.FreePts().Size() - 1))
-                if numeric.Hypot(np.X - publish.ValuePoint(lp).X, np.Y - publish.ValuePoint(lp).Y) > 1.5 / self.Scale() {
+                if numeric.Hypot(np.X - values.Must(lp).X, np.Y - values.Must(lp).Y) > 1.5 / self.Scale() {
                     self.FreePts().Add(np)
                 }
             }
@@ -2907,7 +2908,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             const ws = self.DragSlot()
             if !ws.IsNull() && !self.WrapItem().IsNull() && self.WrapHandle() >= 0 && self.WrapHandle() < self.WrapItem().WrapPoints().Size() {
                 const loc = self.WrapItem().ToLocal(self.CurWx() - ws.X(), self.CurWy() - ws.Y())
-                self.WrapItem().WrapPoints().Set(self.WrapHandle(), .Some(publish.NewPoint(loc.X / numeric.Max(1.0, self.WrapItem().W()), loc.Y / numeric.Max(1.0, self.WrapItem().H()))))
+                const moved = publish.NewPoint(loc.X / numeric.Max(1.0, self.WrapItem().W()), loc.Y / numeric.Max(1.0, self.WrapItem().H()))
+                self.WrapItem().WrapPoints().Set(self.WrapHandle(), moved)
                 self.Cache().Invalidate()
                 self.EmitEdited()
             }
@@ -3464,7 +3466,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             if pen {
                 const ha Option<publish.Point> = .Some(self.PenHandles().At(i - 1))
                 const hb Option<publish.Point> = .Some(self.PenHandles().At(i))
-                cr.CurveTo(pts.At(i - 1).X + publish.ValuePoint(ha).X, pts.At(i - 1).Y + publish.ValuePoint(ha).Y, pts.At(i).X - publish.ValuePoint(hb).X, pts.At(i).Y - publish.ValuePoint(hb).Y, pts.At(i).X, pts.At(i).Y)
+                cr.CurveTo(pts.At(i - 1).X + values.Must(ha).X, pts.At(i - 1).Y + values.Must(ha).Y, pts.At(i).X - values.Must(hb).X, pts.At(i).Y - values.Must(hb).Y, pts.At(i).X, pts.At(i).Y)
             } else {
                 cr.LineTo(pts.At(i).X, pts.At(i).Y)
             }
@@ -3479,13 +3481,13 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
             cr.SetLineWidth(1.0 / self.Scale())
             for i in range(0, pts.Size(), 1) {
                 const hd Option<publish.Point> = .Some(self.PenHandles().At(i))
-                if numeric.Abs(publish.ValuePoint(hd).X) < 0.5 && numeric.Abs(publish.ValuePoint(hd).Y) < 0.5 continue
-                cr.MoveTo(pts.At(i).X - publish.ValuePoint(hd).X, pts.At(i).Y - publish.ValuePoint(hd).Y)
-                cr.LineTo(pts.At(i).X + publish.ValuePoint(hd).X, pts.At(i).Y + publish.ValuePoint(hd).Y)
+                if numeric.Abs(values.Must(hd).X) < 0.5 && numeric.Abs(values.Must(hd).Y) < 0.5 continue
+                cr.MoveTo(pts.At(i).X - values.Must(hd).X, pts.At(i).Y - values.Must(hd).Y)
+                cr.LineTo(pts.At(i).X + values.Must(hd).X, pts.At(i).Y + values.Must(hd).Y)
                 cr.Stroke()
-                cr.Arc(pts.At(i).X + publish.ValuePoint(hd).X, pts.At(i).Y + publish.ValuePoint(hd).Y, 3.0 / self.Scale(), 0.0, 2.0 * numeric.Pi())
+                cr.Arc(pts.At(i).X + values.Must(hd).X, pts.At(i).Y + values.Must(hd).Y, 3.0 / self.Scale(), 0.0, 2.0 * numeric.Pi())
                 cr.Fill()
-                cr.Arc(pts.At(i).X - publish.ValuePoint(hd).X, pts.At(i).Y - publish.ValuePoint(hd).Y, 3.0 / self.Scale(), 0.0, 2.0 * numeric.Pi())
+                cr.Arc(pts.At(i).X - values.Must(hd).X, pts.At(i).Y - values.Must(hd).Y, 3.0 / self.Scale(), 0.0, 2.0 * numeric.Pi())
                 cr.Fill()
             }
         }
@@ -3586,14 +3588,14 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         for i in range(0, pts.Size(), 1) {
             const a Option<publish.Point> = .Some(pts.At(i))
             const b Option<publish.Point> = .Some(pts.At((i + 1) % pts.Size()))
-            const dx = publish.ValuePoint(b).X - publish.ValuePoint(a).X
-            const dy = publish.ValuePoint(b).Y - publish.ValuePoint(a).Y
+            const dx = values.Must(b).X - values.Must(a).X
+            const dy = values.Must(b).Y - values.Must(a).Y
             const len2 = dx * dx + dy * dy
             if len2 < 1e-6 continue
-            const t = ((px - publish.ValuePoint(a).X) * dx + (py - publish.ValuePoint(a).Y) * dy) / len2
+            const t = ((px - values.Must(a).X) * dx + (py - values.Must(a).Y) * dy) / len2
             if t < 0.0 || t > 1.0 continue
-            const qx = publish.ValuePoint(a).X + t * dx
-            const qy = publish.ValuePoint(a).Y + t * dy
+            const qx = values.Must(a).X + t * dx
+            const qy = values.Must(a).Y + t * dy
             if numeric.Hypot(qx - px, qy - py) <= tol {
                 self.Doc().Checkpoint(i18n.TrIn("singularity-publish", "Add Wrap Point"), "")
                 const l = it.ToLocal(px, py)
@@ -3675,7 +3677,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
         }
         const first Option<publish.Point> = .Some(self.FreePts().At(0))
         const last Option<publish.Point> = .Some(self.FreePts().At(self.FreePts().Size() - 1))
-        const closed = self.FreePts().Size() > 8 && numeric.Hypot(publish.ValuePoint(first).X - publish.ValuePoint(last).X, publish.ValuePoint(first).Y - publish.ValuePoint(last).Y) < 10.0 / self.Scale()
+        const closed = self.FreePts().Size() > 8 && numeric.Hypot(values.Must(first).X - values.Must(last).X, values.Must(first).Y - values.Must(last).Y) < 10.0 / self.Scale()
         discard self.MakePath(sl, self.FreePts(), closed, true)
         self.FreePts().Clear()
         self.Base.QueueDraw()
@@ -3695,8 +3697,8 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
                 const all = cells.NewList<publish.Point>(fn(value publish.Point) publish.Point { value }, fn(left publish.Point, right publish.Point) bool { false })
                 for i in range(0, self.PenPts().Size(), 1) {
                     const hd2 Option<publish.Point> = .Some(self.PenHandles().At(i)) if i < self.PenHandles().Size() else .Some(publish.NewPoint(0.0, 0.0))
-                    all.Add(publish.NewPoint(self.PenPts().At(i).X + publish.ValuePoint(hd2).X, self.PenPts().At(i).Y + publish.ValuePoint(hd2).Y))
-                    all.Add(publish.NewPoint(self.PenPts().At(i).X - publish.ValuePoint(hd2).X, self.PenPts().At(i).Y - publish.ValuePoint(hd2).Y))
+                    all.Add(publish.NewPoint(self.PenPts().At(i).X + values.Must(hd2).X, self.PenPts().At(i).Y + values.Must(hd2).Y))
+                    all.Add(publish.NewPoint(self.PenPts().At(i).X - values.Must(hd2).X, self.PenPts().At(i).Y - values.Must(hd2).Y))
                     all.Add(self.PenPts().At(i))
                 }
                 var minx = numeric.MaxReal()
@@ -4463,11 +4465,7 @@ struct PageCanvas implements cells.Handle<PageCanvas> {
     }
 
     fn PopupAt(self, p sit.Popover, x f64, y f64) void {
-        const r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
-        r.X = values.IntOfF64(x)
-        r.Y = values.IntOfF64(y)
-        r.Width = 1
-        r.Height = 1
+        const r = sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }
         p.SetPointingTo(.Some(r))
     }
 }
@@ -4579,7 +4577,7 @@ fn pageCanvasFields() pageCanvasData {
 fn freshPageCanvas() PageCanvas {
     const custom = sit.NewCustomWidget("widget")
     custom.SetScrollable()
-    const made = PageCanvas { Base = sit.WidgetOf(custom) cell = cells.NewCell(pageCanvasFields()) }
+    const made = PageCanvas { Base = custom.AsWidget() cell = cells.NewCell(pageCanvasFields()) }
     const drawn = made.Clone()
     custom.OnDraw(fn(snap sit.Snapshot, width i32, height i32) void capture($drawn) { drawn.Snapshot(snap) })
     const placed = made.Clone()
