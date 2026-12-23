@@ -288,5 +288,7 @@ fn NewLibraryPanel(win PublishWindow) LibraryPanel {
             owner.Rebuild()
         }
     }))
+    const watching = made.Handler()
+    discard made.Base.base().OnDestroy(fn() void capture(watching) { assets.AssetLibraryGetDefault().DisconnectHandler(watching) })
     made
 }
