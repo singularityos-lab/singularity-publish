@@ -1897,7 +1897,7 @@ struct Inspector implements cells.Handle<Inspector> {
             for ax in axes.Items() {
                 const axis = ax.Clone()
                 const v = values.ValueOr<f64>(cur.Get(axis.Tag()), values.Gap()) if cur.Has(axis.Tag()) else axis.Def()
-                const row = sinty.NewSpinRow(axis.Label(), axis.Tag() + ", " + values.General(axis.Min(), 6) + " to " + values.General(axis.Max(), 6), axis.Min(), axis.Max(), 1.0 if axis.Max() - axis.Min() > 20.0 else 0.1, v)
+                const row = sinty.NewSpinRow(axis.Label(), axis.Tag() + ", " + i18n.FormatGeneral(axis.Min(), 6) + " to " + i18n.FormatGeneral(axis.Max(), 6), axis.Min(), axis.Max(), 1.0 if axis.Max() - axis.Min() > 20.0 else 0.1, v)
                 row.Spin.SetDigits(0 if axis.Max() - axis.Min() > 20.0 else 1)
                 const owner14 = self.Clone()
                 const axis3 = axis.Clone()

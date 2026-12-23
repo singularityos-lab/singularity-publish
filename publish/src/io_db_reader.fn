@@ -82,7 +82,7 @@ fn DbReaderCell(st sqlite.Statement, i i32) String {
     if subject == sqlite.Integer() return format.I64(st.ColumnInt64(i))
     if subject == sqlite.Float() {
         const v = st.ColumnDouble(i)
-        return values.Fixed(v, 0) if v == numeric.Floor(v) && numeric.Abs(v) < 1e15 else values.General(v, 10)
+        return values.Fixed(v, 0) if v == numeric.Floor(v) && numeric.Abs(v) < 1e15 else i18n.FormatGeneral(v, 10)
     }
     if subject == sqlite.Blob() return i18n.TrIn("singularity-publish", "(binary data)")
     return cells.Or(st.ColumnText(i), "")

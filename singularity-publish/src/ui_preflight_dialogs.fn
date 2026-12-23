@@ -72,7 +72,7 @@ fn PreflightProfilesSummary(p publish.PreflightProfile) String {
         parts.Add(i18n.TrIn("singularity-publish", "missing fonts"))
     }
     if p.MinText() > 0.0 {
-        parts.Add(i18n.Fill1(i18n.TrIn("singularity-publish", "text below %s pt"), values.General(p.MinText(), 6)))
+        parts.Add(i18n.Fill1(i18n.TrIn("singularity-publish", "text below %s pt"), i18n.FormatGeneral(p.MinText(), 6)))
     }
     if p.Color() && !p.AllowRgb() {
         parts.Add(i18n.TrIn("singularity-publish", "RGB in a CMYK job"))

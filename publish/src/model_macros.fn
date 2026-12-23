@@ -102,7 +102,7 @@ struct MacroValue implements cells.Handle<MacroValue> {
     fn ToString(self) String {
         if !self.IsNum() return self.Str()
         if self.Num() == numeric.Floor(self.Num()) && numeric.Abs(self.Num()) < 1e15 return values.Fixed(self.Num(), 0)
-        return values.General(self.Num(), 6)
+        return i18n.FormatGeneral(self.Num(), 6)
     }
 }
 

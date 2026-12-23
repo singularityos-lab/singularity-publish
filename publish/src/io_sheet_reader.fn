@@ -223,7 +223,7 @@ fn SheetReaderNumberText(v String) String {
     var d = 0.0
     if !values.TryReal(v, &d) return strings.Copy(v)
     if d == numeric.Floor(d) && numeric.Abs(d) < 1e15 return values.Fixed(d, 0)
-    const s = values.General(d, 10)
+    const s = i18n.FormatGeneral(d, 10)
     return s
 }
 

@@ -482,7 +482,7 @@ struct Preflight implements cells.Handle<Preflight> {
                 }
                 if smallest < p.MinText() {
                     const page = cache.GetEngine().PageOfFrame(frames.At(0))
-                    self.Add(Severity.Warning, IssueKind.PrintTextSize, i18n.Fill2(i18n.TrIn("singularity-publish", "Text set at %s pt is below the %s pt minimum"), values.Fixed(smallest, 1), values.Fixed(p.MinText(), 1)), page, frames.At(0).Base.IdValue())
+                    self.Add(Severity.Warning, IssueKind.PrintTextSize, i18n.Fill2(i18n.TrIn("singularity-publish", "Text set at %s pt is below the %s pt minimum"), i18n.FormatFixed(smallest, 1), i18n.FormatFixed(p.MinText(), 1)), page, frames.At(0).Base.IdValue())
                 }
             }
         }
