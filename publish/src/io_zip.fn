@@ -213,7 +213,7 @@ fn NewZipReader(data values.Octets) Result<ZipReader, values.Fault> {
             return .Err(values.NewFault("Singularity.Apps.Publish.ZipError.FORMAT", "bad central directory"))
         }
         const nb = cells.NewWriter()
-        nb.Append(cells.Substring(values.TextFrom(data, pos + 46), 0, nameLen))
+        nb.Append(values.RawText(data, pos + 46, nameLen))
         made.Entries().Set(nb.Text(), e.Clone())
         pos += 46 + nameLen + extraLen + commentLen
     }
