@@ -313,11 +313,12 @@ fn PhotoshopPathsFromPsd(d values.Octets) values.Octets {
     var i = 26
     if i + 4 > d.Size() return values.NoOctets()
     const cm = values.IntOfU32(PhotoshopPathsBe32(d, i))
+    if cm < 0 || cm > d.Size() - i - 8 return values.NoOctets()
     i += 4 + cm
     if i + 4 > d.Size() return values.NoOctets()
     const len = values.IntOfU32(PhotoshopPathsBe32(d, i))
     i += 4
-    if len <= 0 || i + len > d.Size() return values.NoOctets()
+    if len <= 0 || len > d.Size() - i return values.NoOctets()
     return d.Slice(i, i + len)
 }
 
@@ -325,7 +326,7 @@ fn PhotoshopPathsFromTiff(d values.Octets) values.Octets {
     const le = i32.From(d.At(0)) == 73
     if PhotoshopPathsRd16(d, le, 2) != 42 return values.NoOctets()
     const ifd = values.IntOfU32(PhotoshopPathsRd32(d, le, 4))
-    if ifd <= 0 || ifd + 2 > d.Size() return values.NoOctets()
+    if ifd <= 0 || ifd > d.Size() - 2 return values.NoOctets()
     const n = values.IntOfU32(PhotoshopPathsRd16(d, le, ifd))
     for k in range(0, n, 1) {
         const e = ifd + 2 + k * 12
@@ -335,7 +336,7 @@ fn PhotoshopPathsFromTiff(d values.Octets) values.Octets {
         const count = values.IntOfU32(PhotoshopPathsRd32(d, le, e + 4))
         if typeValue != 1 && typeValue != 7 return values.NoOctets()
         const off = e + 8 if count <= 4 else values.IntOfU32(PhotoshopPathsRd32(d, le, e + 8))
-        if off < 0 || off + count > d.Size() return values.NoOctets()
+        if off < 0 || count < 0 || off > d.Size() - count return values.NoOctets()
         return d.Slice(off, off + count)
     }
     return values.NoOctets()
@@ -364,7 +365,7 @@ fn PhotoshopPathsParseResources(d values.Octets) PhotoshopPaths {
         if p + 4 > d.Size() break
         const size = values.IntOfU32(PhotoshopPathsBe32(d, p))
         const body = p + 4
-        if size < 0 || body + size > d.Size() break
+        if size < 0 || size > d.Size() - body break
         if id >= 2000 && id <= 2997 {
             const path = PhotoshopPathsParsePath(d.Slice(body, body + size))
             if !path.IsNull() {

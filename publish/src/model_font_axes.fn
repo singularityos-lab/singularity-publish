@@ -142,14 +142,14 @@ fn FontAxesParse(d values.Octets) cells.List<FontAxis> {
         if d.Size() < 16 return list
         baseOff = values.IntOfU32(FontAxesU32(d, 12))
     }
-    if baseOff + 12 > d.Size() return list
+    if baseOff < 0 || baseOff > d.Size() - 12 return list
     const tables = values.IntOfU32(FontAxesU16(d, baseOff + 4))
     for i in range(0, tables, 1) {
         const rec = baseOff + 12 + i * 16
         if rec + 16 > d.Size() break
         if i32.From(d.At(rec)) != 102 || i32.From(d.At(rec + 1)) != 118 || i32.From(d.At(rec + 2)) != 97 || i32.From(d.At(rec + 3)) != 114 continue
         const off = values.IntOfU32(FontAxesU32(d, rec + 8))
-        if off + 16 > d.Size() break
+        if off < 0 || off > d.Size() - 16 break
         const axesOff = off + values.IntOfU32(FontAxesU16(d, off + 4))
         const count = values.IntOfU32(FontAxesU16(d, off + 8))
         const size = values.IntOfU32(FontAxesU16(d, off + 10))

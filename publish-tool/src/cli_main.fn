@@ -7,8 +7,10 @@ import std.text as strings
 
 fn main(args [String]) i32 {
     i18n.SetLocale("singularity-publish", i18n.ProgramLocaleDirectory())
+    const words = cells.TextsOf(["publish-tool"])
+    words.AddAll(cells.TextsOf(args))
     var output = ""
-    const status = AutomationRun(cells.TextsOf(args), &output)
+    const status = AutomationRun(words, &output)
     values.Print(output)
     status
 }

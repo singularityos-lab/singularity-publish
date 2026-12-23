@@ -152,7 +152,7 @@ fn EmailMergeQuotedPrintable(text String) String {
         var piece Option<String> = .None
         const atEol = i + 1 >= d.Size() || i32.From(d.At(i + 1)) == 13
         if i32.From(b) >= 33 && i32.From(b) <= 126 && i32.From(b) != 61 || i32.From(b) == 32 && !atEol || i32.From(b) == 9 && !atEol {
-            piece = .Some(format.U8(b))
+            piece = .Some(values.ByteText(b))
         } else {
             piece = .Some("=" + values.HexUpper(u64.From(b), 2))
         }

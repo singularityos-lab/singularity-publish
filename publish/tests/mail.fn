@@ -282,3 +282,8 @@ test "mail lettere" {
     mailTestLettere()
     expect(testPassed())
 }
+
+test "mail text is written as quoted printable" {
+    expect(EmailMergeQuotedPrintable("Hello = caffè \n") == "Hello =3D caff=C3=A8=20\r\n")
+    expect(EmailMergeQuotedPrintable("plain") == "plain")
+}

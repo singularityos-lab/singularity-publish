@@ -195,7 +195,7 @@ struct Book implements cells.Handle<Book> {
             BookAppend(all, p, "B" + format.I32(k) + ".")
         }
         all.Sections().Sort(fn(a Section, b Section) i32 {
-            a.StartPage() - b.StartPage()
+            values.SubI32(a.StartPage(), b.StartPage())
         })
         if self.Name() != "" {
             all.Meta().SetTitle(self.Name())
@@ -449,7 +449,7 @@ fn BookAppend(dst Publication, src Publication, masterPrefix String) void {
     }
     for sec in src.Sections().Items() {
         const ns = sec.Duplicate()
-        ns.SetStartPage(sec.StartPage() + offset)
+        ns.SetStartPage(values.AddI32(sec.StartPage(), offset))
         if offset > 0 && sec.StartPage() == 0 {
             for old in dst.Sections().Items() {
                 if old.StartPage() == ns.StartPage() {

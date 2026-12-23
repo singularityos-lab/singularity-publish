@@ -86,7 +86,8 @@ fn LiquidFlexH() i32 { 32 }
 fn LiquidApply(it Item, ow f64, oh f64, nw f64, nh f64) void {
     const dw = nw - ow
     const dh = nh - oh
-    const subject = LiquidModeOf(it.LiquidMode())
+    const known = it.LiquidMode() >= 0 && it.LiquidMode() <= 3
+    const subject = LiquidModeOf(it.LiquidMode()) if known else LiquidMode.Fixed
     match subject {
         Scale: {
             const sx = nw / ow
