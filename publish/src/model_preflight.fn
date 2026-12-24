@@ -116,12 +116,8 @@ fn IssueKindOf(value i32) IssueKind {
     IssueKind.MissingLink
 }
 
-struct fontCheckData {
-    run fn(String) bool
-}
-
 struct FontCheck implements cells.Handle<FontCheck> {
-    cell cells.Cell<fontCheckData>
+    cell cells.Routine<fn(String) bool>
 
     fn Clone(self) FontCheck { FontCheck { cell = self.cell.Clone() } }
 
@@ -131,14 +127,12 @@ struct FontCheck implements cells.Handle<FontCheck> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, family String) bool { cells.Read(self.cell, fn(data fontCheckData) bool capture(family) { runFontCheck(data.run, family) }) }
+    fn Call(self, family String) bool { cells.Invoke<fn(String) bool, bool>(self.cell, fn(run fn(String) bool) bool capture(family) { run(family) }) }
 }
 
-fn NoFontCheck() FontCheck { FontCheck { cell = cells.NullCell<fontCheckData>() } }
+fn NoFontCheck() FontCheck { FontCheck { cell = cells.NullRoutine<fn(String) bool>() } }
 
-fn NewFontCheck($run fn(String) bool) FontCheck { FontCheck { cell = cells.NewCell<fontCheckData>(fontCheckData { run = run }) } }
-
-fn runFontCheck(call fn(String) bool, family String) bool { call(family) }
+fn NewFontCheck($run fn(String) bool) FontCheck { FontCheck { cell = cells.NewRoutine<fn(String) bool>($run) } }
 
 struct preflightIssueData {
     severity Severity

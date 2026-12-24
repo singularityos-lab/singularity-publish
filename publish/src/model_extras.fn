@@ -989,7 +989,7 @@ struct Thesaurus implements cells.Handle<Thesaurus> {
             for i in range(2, lines.Size(), 1) {
                 const bar = values.LastIndexOf(lines.At(i), "|", 0)
                 if bar <= 0 continue
-                self.Index().Set(values.Down(self.Decode(cells.Substring(lines.At(i), 0, bar))), numeric.ParseInt64(cells.Strip(cells.Substring(lines.At(i), bar + 1, -1))))
+                self.Index().Set(values.Down(self.Decode(cells.Substring(lines.At(i), 0, bar))), values.ParseLong(cells.Strip(cells.Substring(lines.At(i), bar + 1, -1)), 0))
             }
             return self.Index().Size() > 0
         }

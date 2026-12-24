@@ -11,12 +11,8 @@ import sit
 import std.format
 import std.text as strings
 
-struct actData {
-    run fn() void
-}
-
 struct Act implements cells.Handle<Act> {
-    cell cells.Cell<actData>
+    cell cells.Routine<fn() void>
 
     fn Clone(self) Act { Act { cell = self.cell.Clone() } }
 
@@ -26,14 +22,12 @@ struct Act implements cells.Handle<Act> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data actData) void { runAct(data.run) }) }
+    fn Call(self) void { self.cell.With(fn(run fn() void) void { run() }) }
 }
 
-fn NoAct() Act { Act { cell = cells.NullCell<actData>() } }
+fn NoAct() Act { Act { cell = cells.NullRoutine<fn() void>() } }
 
-fn NewAct($run fn() void) Act { Act { cell = cells.NewCell<actData>(actData { run = run }) } }
-
-fn runAct(call fn() void) void { call() }
+fn NewAct($run fn() void) Act { Act { cell = cells.NewRoutine<fn() void>($run) } }
 
 /// A row that stands for an object of the page.
 struct LayerItemRow {

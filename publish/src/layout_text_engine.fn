@@ -8,12 +8,8 @@ import sinty.values
 import sit
 import std.text as strings
 
-struct alphaRowsFuncData {
-    run fn(ImageFrame, &f64, &f64) cells.List<f64>
-}
-
 struct AlphaRowsFunc implements cells.Handle<AlphaRowsFunc> {
-    cell cells.Cell<alphaRowsFuncData>
+    cell cells.Routine<fn(ImageFrame, &f64, &f64) cells.List<f64>>
 
     fn Clone(self) AlphaRowsFunc { AlphaRowsFunc { cell = self.cell.Clone() } }
 
@@ -23,14 +19,12 @@ struct AlphaRowsFunc implements cells.Handle<AlphaRowsFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, frame ImageFrame, &y0 f64, &step f64) cells.List<f64> { cells.Read(self.cell, fn(data alphaRowsFuncData) cells.List<f64> capture(frame, &y0, &step) { runAlphaRowsFunc(data.run, frame, &y0, &step) }) }
+    fn Call(self, frame ImageFrame, &y0 f64, &step f64) cells.List<f64> { cells.Invoke<fn(ImageFrame, &f64, &f64) cells.List<f64>, cells.List<f64>>(self.cell, fn(run fn(ImageFrame, &f64, &f64) cells.List<f64>) cells.List<f64> capture(frame, &y0, &step) { run(frame, &y0, &step) }) }
 }
 
-fn NoAlphaRowsFunc() AlphaRowsFunc { AlphaRowsFunc { cell = cells.NullCell<alphaRowsFuncData>() } }
+fn NoAlphaRowsFunc() AlphaRowsFunc { AlphaRowsFunc { cell = cells.NullRoutine<fn(ImageFrame, &f64, &f64) cells.List<f64>>() } }
 
-fn NewAlphaRowsFunc($run fn(ImageFrame, &f64, &f64) cells.List<f64>) AlphaRowsFunc { AlphaRowsFunc { cell = cells.NewCell<alphaRowsFuncData>(alphaRowsFuncData { run = run }) } }
-
-fn runAlphaRowsFunc(call fn(ImageFrame, &f64, &f64) cells.List<f64>, frame ImageFrame, &y0 f64, &step f64) cells.List<f64> { call(frame, &y0, &step) }
+fn NewAlphaRowsFunc($run fn(ImageFrame, &f64, &f64) cells.List<f64>) AlphaRowsFunc { AlphaRowsFunc { cell = cells.NewRoutine<fn(ImageFrame, &f64, &f64) cells.List<f64>>($run) } }
 
 struct leaderData {
     x0 f64

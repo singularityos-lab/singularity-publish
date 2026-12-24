@@ -6,12 +6,8 @@ import sinty.platform
 import sinty.values
 import std.text as strings
 
-struct runFuncData {
-    run fn(Run) void
-}
-
 struct RunFunc implements cells.Handle<RunFunc> {
-    cell cells.Cell<runFuncData>
+    cell cells.Routine<fn(Run) void>
 
     fn Clone(self) RunFunc { RunFunc { cell = self.cell.Clone() } }
 
@@ -21,21 +17,15 @@ struct RunFunc implements cells.Handle<RunFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, r Run) void { self.cell.With(fn(data runFuncData) void capture(r) { runRunFunc(data.run, r) }) }
+    fn Call(self, r Run) void { self.cell.With(fn(run fn(Run) void) void capture(r) { run(r) }) }
 }
 
-fn NoRunFunc() RunFunc { RunFunc { cell = cells.NullCell<runFuncData>() } }
+fn NoRunFunc() RunFunc { RunFunc { cell = cells.NullRoutine<fn(Run) void>() } }
 
-fn NewRunFunc($run fn(Run) void) RunFunc { RunFunc { cell = cells.NewCell<runFuncData>(runFuncData { run = run }) } }
-
-fn runRunFunc(call fn(Run) void, r Run) void { call(r) }
-
-struct paraFuncData {
-    run fn(Paragraph) void
-}
+fn NewRunFunc($run fn(Run) void) RunFunc { RunFunc { cell = cells.NewRoutine<fn(Run) void>($run) } }
 
 struct ParaFunc implements cells.Handle<ParaFunc> {
-    cell cells.Cell<paraFuncData>
+    cell cells.Routine<fn(Paragraph) void>
 
     fn Clone(self) ParaFunc { ParaFunc { cell = self.cell.Clone() } }
 
@@ -45,14 +35,12 @@ struct ParaFunc implements cells.Handle<ParaFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, p Paragraph) void { self.cell.With(fn(data paraFuncData) void capture(p) { runParaFunc(data.run, p) }) }
+    fn Call(self, p Paragraph) void { self.cell.With(fn(run fn(Paragraph) void) void capture(p) { run(p) }) }
 }
 
-fn NoParaFunc() ParaFunc { ParaFunc { cell = cells.NullCell<paraFuncData>() } }
+fn NoParaFunc() ParaFunc { ParaFunc { cell = cells.NullRoutine<fn(Paragraph) void>() } }
 
-fn NewParaFunc($run fn(Paragraph) void) ParaFunc { ParaFunc { cell = cells.NewCell<paraFuncData>(paraFuncData { run = run }) } }
-
-fn runParaFunc(call fn(Paragraph) void, p Paragraph) void { call(p) }
+fn NewParaFunc($run fn(Paragraph) void) ParaFunc { ParaFunc { cell = cells.NewRoutine<fn(Paragraph) void>($run) } }
 
 struct TextPos {
     Para i32

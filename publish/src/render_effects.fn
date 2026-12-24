@@ -10,12 +10,8 @@ import sit
 import std.format
 import std.text as strings
 
-struct maskPainterData {
-    run fn(sit.Canvas) void
-}
-
 struct MaskPainter implements cells.Handle<MaskPainter> {
-    cell cells.Cell<maskPainterData>
+    cell cells.Routine<fn(sit.Canvas) void>
 
     fn Clone(self) MaskPainter { MaskPainter { cell = self.cell.Clone() } }
 
@@ -25,21 +21,15 @@ struct MaskPainter implements cells.Handle<MaskPainter> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, c sit.Canvas) void { self.cell.With(fn(data maskPainterData) void capture(c) { runMaskPainter(data.run, c) }) }
+    fn Call(self, c sit.Canvas) void { self.cell.With(fn(run fn(sit.Canvas) void) void capture(c) { run(c) }) }
 }
 
-fn NoMaskPainter() MaskPainter { MaskPainter { cell = cells.NullCell<maskPainterData>() } }
+fn NoMaskPainter() MaskPainter { MaskPainter { cell = cells.NullRoutine<fn(sit.Canvas) void>() } }
 
-fn NewMaskPainter($run fn(sit.Canvas) void) MaskPainter { MaskPainter { cell = cells.NewCell<maskPainterData>(maskPainterData { run = run }) } }
-
-fn runMaskPainter(call fn(sit.Canvas) void, c sit.Canvas) void { call(c) }
-
-struct contentPainterData {
-    run fn(sit.Canvas) void
-}
+fn NewMaskPainter($run fn(sit.Canvas) void) MaskPainter { MaskPainter { cell = cells.NewRoutine<fn(sit.Canvas) void>($run) } }
 
 struct ContentPainter implements cells.Handle<ContentPainter> {
-    cell cells.Cell<contentPainterData>
+    cell cells.Routine<fn(sit.Canvas) void>
 
     fn Clone(self) ContentPainter { ContentPainter { cell = self.cell.Clone() } }
 
@@ -49,14 +39,12 @@ struct ContentPainter implements cells.Handle<ContentPainter> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, c sit.Canvas) void { self.cell.With(fn(data contentPainterData) void capture(c) { runContentPainter(data.run, c) }) }
+    fn Call(self, c sit.Canvas) void { self.cell.With(fn(run fn(sit.Canvas) void) void capture(c) { run(c) }) }
 }
 
-fn NoContentPainter() ContentPainter { ContentPainter { cell = cells.NullCell<contentPainterData>() } }
+fn NoContentPainter() ContentPainter { ContentPainter { cell = cells.NullRoutine<fn(sit.Canvas) void>() } }
 
-fn NewContentPainter($run fn(sit.Canvas) void) ContentPainter { ContentPainter { cell = cells.NewCell<contentPainterData>(contentPainterData { run = run }) } }
-
-fn runContentPainter(call fn(sit.Canvas) void, c sit.Canvas) void { call(c) }
+fn NewContentPainter($run fn(sit.Canvas) void) ContentPainter { ContentPainter { cell = cells.NewRoutine<fn(sit.Canvas) void>($run) } }
 
 struct fxRenderData {
     made bool

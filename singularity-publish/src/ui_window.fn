@@ -20,12 +20,8 @@ import std.format
 import std.text as strings
 import texts
 
-struct thenData {
-    run fn() void
-}
-
 struct Then implements cells.Handle<Then> {
-    cell cells.Cell<thenData>
+    cell cells.Routine<fn() void>
 
     fn Clone(self) Then { Then { cell = self.cell.Clone() } }
 
@@ -35,21 +31,15 @@ struct Then implements cells.Handle<Then> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data thenData) void { runThen(data.run) }) }
+    fn Call(self) void { self.cell.With(fn(run fn() void) void { run() }) }
 }
 
-fn NoThen() Then { Then { cell = cells.NullCell<thenData>() } }
+fn NoThen() Then { Then { cell = cells.NullRoutine<fn() void>() } }
 
-fn NewThen($run fn() void) Then { Then { cell = cells.NewCell<thenData>(thenData { run = run }) } }
-
-fn runThen(call fn() void) void { call() }
-
-struct publishWindowActData {
-    run fn() void
-}
+fn NewThen($run fn() void) Then { Then { cell = cells.NewRoutine<fn() void>($run) } }
 
 struct PublishWindowAct implements cells.Handle<PublishWindowAct> {
-    cell cells.Cell<publishWindowActData>
+    cell cells.Routine<fn() void>
 
     fn Clone(self) PublishWindowAct { PublishWindowAct { cell = self.cell.Clone() } }
 
@@ -59,21 +49,15 @@ struct PublishWindowAct implements cells.Handle<PublishWindowAct> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data publishWindowActData) void { runPublishWindowAct(data.run) }) }
+    fn Call(self) void { self.cell.With(fn(run fn() void) void { run() }) }
 }
 
-fn NoPublishWindowAct() PublishWindowAct { PublishWindowAct { cell = cells.NullCell<publishWindowActData>() } }
+fn NoPublishWindowAct() PublishWindowAct { PublishWindowAct { cell = cells.NullRoutine<fn() void>() } }
 
-fn NewPublishWindowAct($run fn() void) PublishWindowAct { PublishWindowAct { cell = cells.NewCell<publishWindowActData>(publishWindowActData { run = run }) } }
-
-fn runPublishWindowAct(call fn() void) void { call() }
-
-struct docActData {
-    run fn() void
-}
+fn NewPublishWindowAct($run fn() void) PublishWindowAct { PublishWindowAct { cell = cells.NewRoutine<fn() void>($run) } }
 
 struct DocAct implements cells.Handle<DocAct> {
-    cell cells.Cell<docActData>
+    cell cells.Routine<fn() void>
 
     fn Clone(self) DocAct { DocAct { cell = self.cell.Clone() } }
 
@@ -83,21 +67,15 @@ struct DocAct implements cells.Handle<DocAct> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data docActData) void { runDocAct(data.run) }) }
+    fn Call(self) void { self.cell.With(fn(run fn() void) void { run() }) }
 }
 
-fn NoDocAct() DocAct { DocAct { cell = cells.NullCell<docActData>() } }
+fn NoDocAct() DocAct { DocAct { cell = cells.NullRoutine<fn() void>() } }
 
-fn NewDocAct($run fn() void) DocAct { DocAct { cell = cells.NewCell<docActData>(docActData { run = run }) } }
-
-fn runDocAct(call fn() void) void { call() }
-
-struct docParamActData {
-    run fn(String) void
-}
+fn NewDocAct($run fn() void) DocAct { DocAct { cell = cells.NewRoutine<fn() void>($run) } }
 
 struct DocParamAct implements cells.Handle<DocParamAct> {
-    cell cells.Cell<docParamActData>
+    cell cells.Routine<fn(String) void>
 
     fn Clone(self) DocParamAct { DocParamAct { cell = self.cell.Clone() } }
 
@@ -107,21 +85,15 @@ struct DocParamAct implements cells.Handle<DocParamAct> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, param String) void { self.cell.With(fn(data docParamActData) void capture(param) { runDocParamAct(data.run, param) }) }
+    fn Call(self, param String) void { self.cell.With(fn(run fn(String) void) void capture(param) { run(param) }) }
 }
 
-fn NoDocParamAct() DocParamAct { DocParamAct { cell = cells.NullCell<docParamActData>() } }
+fn NoDocParamAct() DocParamAct { DocParamAct { cell = cells.NullRoutine<fn(String) void>() } }
 
-fn NewDocParamAct($run fn(String) void) DocParamAct { DocParamAct { cell = cells.NewCell<docParamActData>(docParamActData { run = run }) } }
-
-fn runDocParamAct(call fn(String) void, param String) void { call(param) }
-
-struct boolActData {
-    run fn(bool) void
-}
+fn NewDocParamAct($run fn(String) void) DocParamAct { DocParamAct { cell = cells.NewRoutine<fn(String) void>($run) } }
 
 struct BoolAct implements cells.Handle<BoolAct> {
-    cell cells.Cell<boolActData>
+    cell cells.Routine<fn(bool) void>
 
     fn Clone(self) BoolAct { BoolAct { cell = self.cell.Clone() } }
 
@@ -131,21 +103,15 @@ struct BoolAct implements cells.Handle<BoolAct> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, v bool) void { self.cell.With(fn(data boolActData) void capture(v) { runBoolAct(data.run, v) }) }
+    fn Call(self, v bool) void { self.cell.With(fn(run fn(bool) void) void capture(v) { run(v) }) }
 }
 
-fn NoBoolAct() BoolAct { BoolAct { cell = cells.NullCell<boolActData>() } }
+fn NoBoolAct() BoolAct { BoolAct { cell = cells.NullRoutine<fn(bool) void>() } }
 
-fn NewBoolAct($run fn(bool) void) BoolAct { BoolAct { cell = cells.NewCell<boolActData>(boolActData { run = run }) } }
-
-fn runBoolAct(call fn(bool) void, v bool) void { call(v) }
-
-struct runEditData {
-    run fn(publish.Run) void
-}
+fn NewBoolAct($run fn(bool) void) BoolAct { BoolAct { cell = cells.NewRoutine<fn(bool) void>($run) } }
 
 struct RunEdit implements cells.Handle<RunEdit> {
-    cell cells.Cell<runEditData>
+    cell cells.Routine<fn(publish.Run) void>
 
     fn Clone(self) RunEdit { RunEdit { cell = self.cell.Clone() } }
 
@@ -155,21 +121,15 @@ struct RunEdit implements cells.Handle<RunEdit> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, r publish.Run) void { self.cell.With(fn(data runEditData) void capture(r) { runRunEdit(data.run, r) }) }
+    fn Call(self, r publish.Run) void { self.cell.With(fn(run fn(publish.Run) void) void capture(r) { run(r) }) }
 }
 
-fn NoRunEdit() RunEdit { RunEdit { cell = cells.NullCell<runEditData>() } }
+fn NoRunEdit() RunEdit { RunEdit { cell = cells.NullRoutine<fn(publish.Run) void>() } }
 
-fn NewRunEdit($run fn(publish.Run) void) RunEdit { RunEdit { cell = cells.NewCell<runEditData>(runEditData { run = run }) } }
-
-fn runRunEdit(call fn(publish.Run) void, r publish.Run) void { call(r) }
-
-struct paraEditData {
-    run fn(publish.Paragraph) void
-}
+fn NewRunEdit($run fn(publish.Run) void) RunEdit { RunEdit { cell = cells.NewRoutine<fn(publish.Run) void>($run) } }
 
 struct ParaEdit implements cells.Handle<ParaEdit> {
-    cell cells.Cell<paraEditData>
+    cell cells.Routine<fn(publish.Paragraph) void>
 
     fn Clone(self) ParaEdit { ParaEdit { cell = self.cell.Clone() } }
 
@@ -179,14 +139,12 @@ struct ParaEdit implements cells.Handle<ParaEdit> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, p publish.Paragraph) void { self.cell.With(fn(data paraEditData) void capture(p) { runParaEdit(data.run, p) }) }
+    fn Call(self, p publish.Paragraph) void { self.cell.With(fn(run fn(publish.Paragraph) void) void capture(p) { run(p) }) }
 }
 
-fn NoParaEdit() ParaEdit { ParaEdit { cell = cells.NullCell<paraEditData>() } }
+fn NoParaEdit() ParaEdit { ParaEdit { cell = cells.NullRoutine<fn(publish.Paragraph) void>() } }
 
-fn NewParaEdit($run fn(publish.Paragraph) void) ParaEdit { ParaEdit { cell = cells.NewCell<paraEditData>(paraEditData { run = run }) } }
-
-fn runParaEdit(call fn(publish.Paragraph) void, p publish.Paragraph) void { call(p) }
+fn NewParaEdit($run fn(publish.Paragraph) void) ParaEdit { ParaEdit { cell = cells.NewRoutine<fn(publish.Paragraph) void>($run) } }
 
 struct hitData {
     story publish.Story

@@ -10,12 +10,8 @@ import sit
 import std.format
 import std.text as strings
 
-struct sourceFuncData {
-    run fn() bool
-}
-
 struct SourceFunc implements cells.Handle<SourceFunc> {
-    cell cells.Cell<sourceFuncData>
+    cell cells.Routine<fn() bool>
 
     fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
 
@@ -25,14 +21,12 @@ struct SourceFunc implements cells.Handle<SourceFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+    fn Call(self) bool { cells.Invoke<fn() bool, bool>(self.cell, fn(run fn() bool) bool { run() }) }
 }
 
-fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullRoutine<fn() bool>() } }
 
-fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
-
-fn runSourceFunc(call fn() bool) bool { call() }
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewRoutine<fn() bool>($run) } }
 
 struct typographyDialogsData {
     made bool

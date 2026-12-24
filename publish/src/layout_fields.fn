@@ -8,12 +8,8 @@ import sinty.values
 import std.format
 import std.text as strings
 
-struct runningLookupData {
-    run fn(String, bool, i32) Option<String>
-}
-
 struct RunningLookup implements cells.Handle<RunningLookup> {
-    cell cells.Cell<runningLookupData>
+    cell cells.Routine<fn(String, bool, i32) Option<String>>
 
     fn Clone(self) RunningLookup { RunningLookup { cell = self.cell.Clone() } }
 
@@ -23,21 +19,15 @@ struct RunningLookup implements cells.Handle<RunningLookup> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, style String, last bool, pageIndex i32) Option<String> { cells.Read(self.cell, fn(data runningLookupData) Option<String> capture(style, last, pageIndex) { runRunningLookup(data.run, style, last, pageIndex) }) }
+    fn Call(self, style String, last bool, pageIndex i32) Option<String> { cells.Invoke<fn(String, bool, i32) Option<String>, Option<String>>(self.cell, fn(run fn(String, bool, i32) Option<String>) Option<String> capture(style, last, pageIndex) { run(style, last, pageIndex) }) }
 }
 
-fn NoRunningLookup() RunningLookup { RunningLookup { cell = cells.NullCell<runningLookupData>() } }
+fn NoRunningLookup() RunningLookup { RunningLookup { cell = cells.NullRoutine<fn(String, bool, i32) Option<String>>() } }
 
-fn NewRunningLookup($run fn(String, bool, i32) Option<String>) RunningLookup { RunningLookup { cell = cells.NewCell<runningLookupData>(runningLookupData { run = run }) } }
-
-fn runRunningLookup(call fn(String, bool, i32) Option<String>, style String, last bool, pageIndex i32) Option<String> { call(style, last, pageIndex) }
-
-struct xrefLookupData {
-    run fn(String, &i32, &String, &String) bool
-}
+fn NewRunningLookup($run fn(String, bool, i32) Option<String>) RunningLookup { RunningLookup { cell = cells.NewRoutine<fn(String, bool, i32) Option<String>>($run) } }
 
 struct XrefLookup implements cells.Handle<XrefLookup> {
-    cell cells.Cell<xrefLookupData>
+    cell cells.Routine<fn(String, &i32, &String, &String) bool>
 
     fn Clone(self) XrefLookup { XrefLookup { cell = self.cell.Clone() } }
 
@@ -47,14 +37,12 @@ struct XrefLookup implements cells.Handle<XrefLookup> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, anchor String, &page i32, &number String, &text String) bool { cells.Read(self.cell, fn(data xrefLookupData) bool capture(anchor, &page, &number, &text) { runXrefLookup(data.run, anchor, &page, &number, &text) }) }
+    fn Call(self, anchor String, &page i32, &number String, &text String) bool { cells.Invoke<fn(String, &i32, &String, &String) bool, bool>(self.cell, fn(run fn(String, &i32, &String, &String) bool) bool capture(anchor, &page, &number, &text) { run(anchor, &page, &number, &text) }) }
 }
 
-fn NoXrefLookup() XrefLookup { XrefLookup { cell = cells.NullCell<xrefLookupData>() } }
+fn NoXrefLookup() XrefLookup { XrefLookup { cell = cells.NullRoutine<fn(String, &i32, &String, &String) bool>() } }
 
-fn NewXrefLookup($run fn(String, &i32, &String, &String) bool) XrefLookup { XrefLookup { cell = cells.NewCell<xrefLookupData>(xrefLookupData { run = run }) } }
-
-fn runXrefLookup(call fn(String, &i32, &String, &String) bool, anchor String, &page i32, &number String, &text String) bool { call(anchor, &page, &number, &text) }
+fn NewXrefLookup($run fn(String, &i32, &String, &String) bool) XrefLookup { XrefLookup { cell = cells.NewRoutine<fn(String, &i32, &String, &String) bool>($run) } }
 
 struct fieldsData {
     made bool

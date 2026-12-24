@@ -14,12 +14,8 @@ import sit
 import std.format
 import std.text as strings
 
-struct doneData {
-    run fn() void
-}
-
 struct Done implements cells.Handle<Done> {
-    cell cells.Cell<doneData>
+    cell cells.Routine<fn() void>
 
     fn Clone(self) Done { Done { cell = self.cell.Clone() } }
 
@@ -29,14 +25,12 @@ struct Done implements cells.Handle<Done> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data doneData) void { runDone(data.run) }) }
+    fn Call(self) void { self.cell.With(fn(run fn() void) void { run() }) }
 }
 
-fn NoDone() Done { Done { cell = cells.NullCell<doneData>() } }
+fn NoDone() Done { Done { cell = cells.NullRoutine<fn() void>() } }
 
-fn NewDone($run fn() void) Done { Done { cell = cells.NewCell<doneData>(doneData { run = run }) } }
-
-fn runDone(call fn() void) void { call() }
+fn NewDone($run fn() void) Done { Done { cell = cells.NewRoutine<fn() void>($run) } }
 
 struct wordArtStyleData {
     warp publish.WarpKind

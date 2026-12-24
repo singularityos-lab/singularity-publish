@@ -150,12 +150,8 @@ fn NewUndoStep(label String, stateValue Publication, page i32, key String) UndoS
     made
 }
 
-struct editFuncData {
-    run fn() void
-}
-
 struct EditFunc implements cells.Handle<EditFunc> {
-    cell cells.Cell<editFuncData>
+    cell cells.Routine<fn() void>
 
     fn Clone(self) EditFunc { EditFunc { cell = self.cell.Clone() } }
 
@@ -165,14 +161,12 @@ struct EditFunc implements cells.Handle<EditFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data editFuncData) void { runEditFunc(data.run) }) }
+    fn Call(self) void { self.cell.With(fn(run fn() void) void { run() }) }
 }
 
-fn NoEditFunc() EditFunc { EditFunc { cell = cells.NullCell<editFuncData>() } }
+fn NoEditFunc() EditFunc { EditFunc { cell = cells.NullRoutine<fn() void>() } }
 
-fn NewEditFunc($run fn() void) EditFunc { EditFunc { cell = cells.NewCell<editFuncData>(editFuncData { run = run }) } }
-
-fn runEditFunc(call fn() void) void { call() }
+fn NewEditFunc($run fn() void) EditFunc { EditFunc { cell = cells.NewRoutine<fn() void>($run) } }
 
 struct documentData {
     path Option<String>

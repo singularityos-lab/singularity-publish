@@ -11,12 +11,8 @@ import sit
 import std.format
 import std.text as strings
 
-struct sourceFuncData {
-    run fn() bool
-}
-
 struct SourceFunc implements cells.Handle<SourceFunc> {
-    cell cells.Cell<sourceFuncData>
+    cell cells.Routine<fn() bool>
 
     fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
 
@@ -26,14 +22,12 @@ struct SourceFunc implements cells.Handle<SourceFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+    fn Call(self) bool { cells.Invoke<fn() bool, bool>(self.cell, fn(run fn() bool) bool { run() }) }
 }
 
-fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullRoutine<fn() bool>() } }
 
-fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
-
-fn runSourceFunc(call fn() bool) bool { call() }
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewRoutine<fn() bool>($run) } }
 
 struct mailOutcomeData {
     to String
@@ -153,12 +147,8 @@ fn NewMailStop() MailStop {
     made
 }
 
-struct progressData {
-    run fn(i32, i32, MailOutcome) void
-}
-
 struct Progress implements cells.Handle<Progress> {
-    cell cells.Cell<progressData>
+    cell cells.Routine<fn(i32, i32, MailOutcome) void>
 
     fn Clone(self) Progress { Progress { cell = self.cell.Clone() } }
 
@@ -168,14 +158,12 @@ struct Progress implements cells.Handle<Progress> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, done i32, total i32, last MailOutcome) void { self.cell.With(fn(data progressData) void capture(done, total, last) { runProgress(data.run, done, total, last) }) }
+    fn Call(self, done i32, total i32, last MailOutcome) void { self.cell.With(fn(run fn(i32, i32, MailOutcome) void) void capture(done, total, last) { run(done, total, last) }) }
 }
 
-fn NoProgress() Progress { Progress { cell = cells.NullCell<progressData>() } }
+fn NoProgress() Progress { Progress { cell = cells.NullRoutine<fn(i32, i32, MailOutcome) void>() } }
 
-fn NewProgress($run fn(i32, i32, MailOutcome) void) Progress { Progress { cell = cells.NewCell<progressData>(progressData { run = run }) } }
-
-fn runProgress(call fn(i32, i32, MailOutcome) void, done i32, total i32, last MailOutcome) void { call(done, total, last) }
+fn NewProgress($run fn(i32, i32, MailOutcome) void) Progress { Progress { cell = cells.NewRoutine<fn(i32, i32, MailOutcome) void>($run) } }
 
 struct lettereMailData {
     made bool

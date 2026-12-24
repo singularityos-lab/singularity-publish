@@ -232,12 +232,8 @@ fn NewComposerNode() ComposerNode {
     made
 }
 
-struct widthFuncData {
-    run fn(i32) f64
-}
-
 struct WidthFunc implements cells.Handle<WidthFunc> {
-    cell cells.Cell<widthFuncData>
+    cell cells.Routine<fn(i32) f64>
 
     fn Clone(self) WidthFunc { WidthFunc { cell = self.cell.Clone() } }
 
@@ -247,14 +243,12 @@ struct WidthFunc implements cells.Handle<WidthFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, line i32) f64 { cells.Read(self.cell, fn(data widthFuncData) f64 capture(line) { runWidthFunc(data.run, line) }) }
+    fn Call(self, line i32) f64 { cells.Invoke<fn(i32) f64, f64>(self.cell, fn(run fn(i32) f64) f64 capture(line) { run(line) }) }
 }
 
-fn NoWidthFunc() WidthFunc { WidthFunc { cell = cells.NullCell<widthFuncData>() } }
+fn NoWidthFunc() WidthFunc { WidthFunc { cell = cells.NullRoutine<fn(i32) f64>() } }
 
-fn NewWidthFunc($run fn(i32) f64) WidthFunc { WidthFunc { cell = cells.NewCell<widthFuncData>(widthFuncData { run = run }) } }
-
-fn runWidthFunc(call fn(i32) f64, line i32) f64 { call(line) }
+fn NewWidthFunc($run fn(i32) f64) WidthFunc { WidthFunc { cell = cells.NewRoutine<fn(i32) f64>($run) } }
 
 struct paragraphComposerData {
     linePenalty f64

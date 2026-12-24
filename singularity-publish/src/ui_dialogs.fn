@@ -12,12 +12,8 @@ import sit
 import std.format
 import std.text as strings
 
-struct applyData {
-    run fn() void
-}
-
 struct Apply implements cells.Handle<Apply> {
-    cell cells.Cell<applyData>
+    cell cells.Routine<fn() void>
 
     fn Clone(self) Apply { Apply { cell = self.cell.Clone() } }
 
@@ -27,21 +23,15 @@ struct Apply implements cells.Handle<Apply> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data applyData) void { runApply(data.run) }) }
+    fn Call(self) void { self.cell.With(fn(run fn() void) void { run() }) }
 }
 
-fn NoApply() Apply { Apply { cell = cells.NullCell<applyData>() } }
+fn NoApply() Apply { Apply { cell = cells.NullRoutine<fn() void>() } }
 
-fn NewApply($run fn() void) Apply { Apply { cell = cells.NewCell<applyData>(applyData { run = run }) } }
-
-fn runApply(call fn() void) void { call() }
-
-struct nameFuncData {
-    run fn(String) void
-}
+fn NewApply($run fn() void) Apply { Apply { cell = cells.NewRoutine<fn() void>($run) } }
 
 struct NameFunc implements cells.Handle<NameFunc> {
-    cell cells.Cell<nameFuncData>
+    cell cells.Routine<fn(String) void>
 
     fn Clone(self) NameFunc { NameFunc { cell = self.cell.Clone() } }
 
@@ -51,14 +41,12 @@ struct NameFunc implements cells.Handle<NameFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, name String) void { self.cell.With(fn(data nameFuncData) void capture(name) { runNameFunc(data.run, name) }) }
+    fn Call(self, name String) void { self.cell.With(fn(run fn(String) void) void capture(name) { run(name) }) }
 }
 
-fn NoNameFunc() NameFunc { NameFunc { cell = cells.NullCell<nameFuncData>() } }
+fn NoNameFunc() NameFunc { NameFunc { cell = cells.NullRoutine<fn(String) void>() } }
 
-fn NewNameFunc($run fn(String) void) NameFunc { NameFunc { cell = cells.NewCell<nameFuncData>(nameFuncData { run = run }) } }
-
-fn runNameFunc(call fn(String) void, name String) void { call(name) }
+fn NewNameFunc($run fn(String) void) NameFunc { NameFunc { cell = cells.NewRoutine<fn(String) void>($run) } }
 
 struct setupRowsData {
     size Option<sinty.SelectionRow>

@@ -1294,12 +1294,8 @@ fn NewItemRef(item Item, page Page, master MasterPage, list cells.List<Item>, gr
     made
 }
 
-struct itemVisitorData {
-    run fn(ItemRef) bool
-}
-
 struct ItemVisitor implements cells.Handle<ItemVisitor> {
-    cell cells.Cell<itemVisitorData>
+    cell cells.Routine<fn(ItemRef) bool>
 
     fn Clone(self) ItemVisitor { ItemVisitor { cell = self.cell.Clone() } }
 
@@ -1309,14 +1305,12 @@ struct ItemVisitor implements cells.Handle<ItemVisitor> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, r ItemRef) bool { cells.Read(self.cell, fn(data itemVisitorData) bool capture(r) { runItemVisitor(data.run, r) }) }
+    fn Call(self, r ItemRef) bool { cells.Invoke<fn(ItemRef) bool, bool>(self.cell, fn(run fn(ItemRef) bool) bool capture(r) { run(r) }) }
 }
 
-fn NoItemVisitor() ItemVisitor { ItemVisitor { cell = cells.NullCell<itemVisitorData>() } }
+fn NoItemVisitor() ItemVisitor { ItemVisitor { cell = cells.NullRoutine<fn(ItemRef) bool>() } }
 
-fn NewItemVisitor($run fn(ItemRef) bool) ItemVisitor { ItemVisitor { cell = cells.NewCell<itemVisitorData>(itemVisitorData { run = run }) } }
-
-fn runItemVisitor(call fn(ItemRef) bool, r ItemRef) bool { call(r) }
+fn NewItemVisitor($run fn(ItemRef) bool) ItemVisitor { ItemVisitor { cell = cells.NewRoutine<fn(ItemRef) bool>($run) } }
 
 struct publicationData {
     settings DocSettings

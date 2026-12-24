@@ -242,12 +242,8 @@ fn NewSwatchButton(win PublishWindow, spec String, allowNone bool) SwatchButton 
     made
 }
 
-struct spinApplyData {
-    run fn(f64) void
-}
-
 struct SpinApply implements cells.Handle<SpinApply> {
-    cell cells.Cell<spinApplyData>
+    cell cells.Routine<fn(f64) void>
 
     fn Clone(self) SpinApply { SpinApply { cell = self.cell.Clone() } }
 
@@ -257,21 +253,15 @@ struct SpinApply implements cells.Handle<SpinApply> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, v f64) void { self.cell.With(fn(data spinApplyData) void capture(v) { runSpinApply(data.run, v) }) }
+    fn Call(self, v f64) void { self.cell.With(fn(run fn(f64) void) void capture(v) { run(v) }) }
 }
 
-fn NoSpinApply() SpinApply { SpinApply { cell = cells.NullCell<spinApplyData>() } }
+fn NoSpinApply() SpinApply { SpinApply { cell = cells.NullRoutine<fn(f64) void>() } }
 
-fn NewSpinApply($run fn(f64) void) SpinApply { SpinApply { cell = cells.NewCell<spinApplyData>(spinApplyData { run = run }) } }
-
-fn runSpinApply(call fn(f64) void, v f64) void { call(v) }
-
-struct boolApplyData {
-    run fn(bool) void
-}
+fn NewSpinApply($run fn(f64) void) SpinApply { SpinApply { cell = cells.NewRoutine<fn(f64) void>($run) } }
 
 struct BoolApply implements cells.Handle<BoolApply> {
-    cell cells.Cell<boolApplyData>
+    cell cells.Routine<fn(bool) void>
 
     fn Clone(self) BoolApply { BoolApply { cell = self.cell.Clone() } }
 
@@ -281,21 +271,15 @@ struct BoolApply implements cells.Handle<BoolApply> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, v bool) void { self.cell.With(fn(data boolApplyData) void capture(v) { runBoolApply(data.run, v) }) }
+    fn Call(self, v bool) void { self.cell.With(fn(run fn(bool) void) void capture(v) { run(v) }) }
 }
 
-fn NoBoolApply() BoolApply { BoolApply { cell = cells.NullCell<boolApplyData>() } }
+fn NoBoolApply() BoolApply { BoolApply { cell = cells.NullRoutine<fn(bool) void>() } }
 
-fn NewBoolApply($run fn(bool) void) BoolApply { BoolApply { cell = cells.NewCell<boolApplyData>(boolApplyData { run = run }) } }
-
-fn runBoolApply(call fn(bool) void, v bool) void { call(v) }
-
-struct stringApplyData {
-    run fn(String) void
-}
+fn NewBoolApply($run fn(bool) void) BoolApply { BoolApply { cell = cells.NewRoutine<fn(bool) void>($run) } }
 
 struct StringApply implements cells.Handle<StringApply> {
-    cell cells.Cell<stringApplyData>
+    cell cells.Routine<fn(String) void>
 
     fn Clone(self) StringApply { StringApply { cell = self.cell.Clone() } }
 
@@ -305,21 +289,15 @@ struct StringApply implements cells.Handle<StringApply> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, v String) void { self.cell.With(fn(data stringApplyData) void capture(v) { runStringApply(data.run, v) }) }
+    fn Call(self, v String) void { self.cell.With(fn(run fn(String) void) void capture(v) { run(v) }) }
 }
 
-fn NoStringApply() StringApply { StringApply { cell = cells.NullCell<stringApplyData>() } }
+fn NoStringApply() StringApply { StringApply { cell = cells.NullRoutine<fn(String) void>() } }
 
-fn NewStringApply($run fn(String) void) StringApply { StringApply { cell = cells.NewCell<stringApplyData>(stringApplyData { run = run }) } }
-
-fn runStringApply(call fn(String) void, v String) void { call(v) }
-
-struct paraLenApplyData {
-    run fn(publish.Paragraph, f64) void
-}
+fn NewStringApply($run fn(String) void) StringApply { StringApply { cell = cells.NewRoutine<fn(String) void>($run) } }
 
 struct ParaLenApply implements cells.Handle<ParaLenApply> {
-    cell cells.Cell<paraLenApplyData>
+    cell cells.Routine<fn(publish.Paragraph, f64) void>
 
     fn Clone(self) ParaLenApply { ParaLenApply { cell = self.cell.Clone() } }
 
@@ -329,14 +307,12 @@ struct ParaLenApply implements cells.Handle<ParaLenApply> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, p publish.Paragraph, v f64) void { self.cell.With(fn(data paraLenApplyData) void capture(p, v) { runParaLenApply(data.run, p, v) }) }
+    fn Call(self, p publish.Paragraph, v f64) void { self.cell.With(fn(run fn(publish.Paragraph, f64) void) void capture(p, v) { run(p, v) }) }
 }
 
-fn NoParaLenApply() ParaLenApply { ParaLenApply { cell = cells.NullCell<paraLenApplyData>() } }
+fn NoParaLenApply() ParaLenApply { ParaLenApply { cell = cells.NullRoutine<fn(publish.Paragraph, f64) void>() } }
 
-fn NewParaLenApply($run fn(publish.Paragraph, f64) void) ParaLenApply { ParaLenApply { cell = cells.NewCell<paraLenApplyData>(paraLenApplyData { run = run }) } }
-
-fn runParaLenApply(call fn(publish.Paragraph, f64) void, p publish.Paragraph, v f64) void { call(p, v) }
+fn NewParaLenApply($run fn(publish.Paragraph, f64) void) ParaLenApply { ParaLenApply { cell = cells.NewRoutine<fn(publish.Paragraph, f64) void>($run) } }
 
 struct inspectorData {
     win PublishWindow
