@@ -3,6 +3,7 @@ package main
 import sinty.cells
 import sinty.i18n
 import sinty.values
+import sit
 import std.text as strings
 
 fn main(args [String]) i32 {
@@ -12,5 +13,6 @@ fn main(args [String]) i32 {
     var output = ""
     const status = AutomationRun(words, &output)
     values.Print(output)
+    sit.EndProcess(status)
     status
 }

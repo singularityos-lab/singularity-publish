@@ -1928,7 +1928,7 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
                             }
                         }
                     } else {
-                        if t.Kind() == 7 {
+                        if t.Kind() == xmldoc.InstructionNode() {
                             const code = cells.Strip(cells.Or(t.Text(), ""))
                             if code == "18" {
                                 self.AddRun(s, "", FieldsPage(), cstyle, cf)

@@ -73,7 +73,41 @@ fn pictureRows(picture drawing.Picture) values.Octets {
 }
 
 /// A picture in the file format named the way gdk-pixbuf does.
-fn pictureFile(picture drawing.Picture, format String) values.Octets { picture.Png() if format == "png" else picture.Jpeg(75) }
+fn pictureFile(picture drawing.Picture, format String) values.Octets { opaquePng(picture) if format == "png" else picture.Jpeg(75) }
+
+/// A number in four bytes, the largest first.
+fn pngNumber(value u32) values.Octets { values.OctetsOfInts([i32.From(values.ByteOfU32(value >> 24)), i32.From(values.ByteOfU32(value >> 16)), i32.From(values.ByteOfU32(value >> 8)), i32.From(values.ByteOfU32(value))]) }
+
+fn pngChunk(out values.Octets, name String, body values.Octets) void {
+    const content = values.OctetsOfText(name)
+    content.AddAll(body)
+    out.AddAll(pngNumber(values.UintOfI32(body.Size())))
+    out.AddAll(content)
+    out.AddAll(pngNumber(streams.Crc32(0, content)))
+}
+
+/// A PNG file without an alpha channel.
+fn opaquePng(picture drawing.Picture) values.Octets {
+    const rows = values.NewOctets(0)
+    for y in range(0, picture.Height(), 1) {
+        rows.Add(0)
+        for x in range(0, picture.Width(), 1) {
+            const color = picture.At(x, y)
+            rows.Add(values.ByteOfU32(color >> 16))
+            rows.Add(values.ByteOfU32(color >> 8))
+            rows.Add(values.ByteOfU32(color))
+        }
+    }
+    const packed = PdfFileDeflate(rows) else fault { panic(fault.Message) }
+    const head = pngNumber(values.UintOfI32(picture.Width()))
+    head.AddAll(pngNumber(values.UintOfI32(picture.Height())))
+    head.AddAll(values.OctetsOfInts([8, 2, 0, 0, 0]))
+    const file = values.OctetsOfInts([137, 80, 78, 71, 13, 10, 26, 10])
+    pngChunk(file, "IHDR", head)
+    pngChunk(file, "IDAT", packed)
+    pngChunk(file, "IEND", values.NewOctets(0))
+    file
+}
 
 fn openPdf(path String) pdf.Document {
     const opened = pdf.OpenFile(path, "") else error { panic(error.Message) }

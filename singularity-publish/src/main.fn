@@ -118,7 +118,7 @@ fn filesAt(addresses texts.List) cells.List<platform.File> {
 fn main(args [String]) i32 {
     i18n.SetLocale("singularity-publish", i18n.ProgramLocaleDirectory())
     match PublishAppOptions().Settle(args) {
-        Some(status): { return status }
+        Some(settled): { return settled }
         None: {}
     }
     sinty.RunApp<publishState>("dev.sinty.publish", "singularity-publish", i18n.TrIn("singularity-publish", "Publish"), true, args, fn(host sinty.AppHost) publishState {

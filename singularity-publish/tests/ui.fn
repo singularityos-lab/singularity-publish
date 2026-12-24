@@ -313,7 +313,7 @@ test "ui on a private display named by PUBLISH_UI_TEST_DISPLAY" {
     if display == "" return
     beginTest()
     discard platform.SetEnvironment("WAYLAND_DISPLAY", display, true)
-    const status = sinty.RunApp<publishState>("dev.sinty.publish.tests", "singularity-publish", "Publish", true, ["publish-ui-test", "--gapplication-service"], fn(host sinty.AppHost) publishState {
+    const status = sinty.ServeApp<publishState>("dev.sinty.publish.tests", "singularity-publish", "Publish", true, ["publish-ui-test", "--gapplication-service"], fn(host sinty.AppHost) publishState {
         const app = NewPublishApp(host)
         const running = app.Clone()
         fibers.Start(fn() void capture($running) {
