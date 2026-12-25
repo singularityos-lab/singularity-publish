@@ -4,6 +4,7 @@ import sinty.cells
 import sinty.i18n
 import sinty.numeric
 import sinty.platform
+import sinty.scan
 import sinty.values
 import std.format
 import std.text as strings
@@ -1193,7 +1194,7 @@ fn MacroEngineRemoveFromLibrary(name String) Result<bool, values.Fault> {
 
 struct macroExprData {
     engine MacroEngine
-    src String
+    src scan.Text
     pos i32
     line i32
 }
@@ -1213,9 +1214,9 @@ struct MacroExpr implements cells.Handle<MacroExpr> {
 
     fn SetEngine(self, value MacroEngine) void { self.cell.Edit(fn(&data macroExprData) void capture(value) { data.engine = value.Clone() }) }
 
-    fn Src(self) String { cells.Read(self.cell, fn(data macroExprData) String { strings.Copy(data.src) }) }
+    fn Src(self) scan.Text { cells.Read(self.cell, fn(data macroExprData) scan.Text { data.src.Clone() }) }
 
-    fn SetSrc(self, value String) void { self.cell.Edit(fn(&data macroExprData) void capture(value) { data.src = strings.Copy(value) }) }
+    fn SetSrc(self, value String) void { self.cell.Edit(fn(&data macroExprData) void capture(value) { data.src = scan.NewText(strings.Copy(value)) }) }
 
     fn Pos(self) i32 { cells.Read(self.cell, fn(data macroExprData) i32 { data.pos }) }
 
@@ -1226,15 +1227,15 @@ struct MacroExpr implements cells.Handle<MacroExpr> {
     fn SetLine(self, value i32) void { self.cell.Edit(fn(&data macroExprData) void capture(value) { data.line = value }) }
 
     fn Skip(self) void {
-        while self.Pos() < cells.Length(self.Src()) && (cells.ByteAt(self.Src(), self.Pos()) == 32 || cells.ByteAt(self.Src(), self.Pos()) == 9) {
+        while self.Pos() < self.Src().Len() && (self.Src().ByteAt(self.Pos()) == 32 || self.Src().ByteAt(self.Pos()) == 9) {
             self.SetPos(self.Pos() + 1)
         }
     }
 
     fn Take(self, t String) bool {
         self.Skip()
-        if strings.StartsWith(cells.Substring(self.Src(), self.Pos(), -1), t) {
-            if cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(t, 0)))) && self.Pos() + cells.Length(t) < cells.Length(self.Src()) && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos() + cells.Length(t))))) || cells.ByteAt(self.Src(), self.Pos() + cells.Length(t)) == 95) return false
+        if strings.StartsWith(self.Src().Substring(self.Pos(), -1), t) {
+            if cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(t, 0)))) && self.Pos() + cells.Length(t) < self.Src().Len() && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos() + cells.Length(t))))) || self.Src().ByteAt(self.Pos() + cells.Length(t)) == 95) return false
             self.SetPos(self.Pos() + cells.Length(t))
             return true
         }
@@ -1249,8 +1250,8 @@ struct MacroExpr implements cells.Handle<MacroExpr> {
         const got = self.OrExpr() else fault { return .Err(fault) }
         const v = got.Clone()
         self.Skip()
-        if self.Pos() < cells.Length(self.Src()) {
-            return .Err(self.Err(i18n.Fill1(i18n.TrIn("singularity-publish", "unexpected \"%s\""), cells.Substring(self.Src(), self.Pos(), -1))))
+        if self.Pos() < self.Src().Len() {
+            return .Err(self.Err(i18n.Fill1(i18n.TrIn("singularity-publish", "unexpected \"%s\""), self.Src().Substring(self.Pos(), -1))))
         }
         return .Ok(v)
     }
@@ -1382,10 +1383,10 @@ struct MacroExpr implements cells.Handle<MacroExpr> {
 
     fn Primary(self) Result<MacroValue, values.Fault> {
         self.Skip()
-        if self.Pos() >= cells.Length(self.Src()) {
+        if self.Pos() >= self.Src().Len() {
             return .Err(self.Err(i18n.TrIn("singularity-publish", "a value is missing")))
         }
-        const ch = cells.ByteAt(self.Src(), self.Pos())
+        const ch = self.Src().ByteAt(self.Pos())
         if self.Take("(") {
             const got = self.OrExpr() else fault { return .Err(fault) }
             const v = got.Clone()
@@ -1397,37 +1398,37 @@ struct MacroExpr implements cells.Handle<MacroExpr> {
         if ch == 34 || ch == 39 {
             self.SetPos(self.Pos() + 1)
             const sb = cells.NewWriter()
-            while self.Pos() < cells.Length(self.Src()) && cells.ByteAt(self.Src(), self.Pos()) != ch {
-                if cells.ByteAt(self.Src(), self.Pos()) == 92 && self.Pos() + 1 < cells.Length(self.Src()) {
+            while self.Pos() < self.Src().Len() && self.Src().ByteAt(self.Pos()) != ch {
+                if self.Src().ByteAt(self.Pos()) == 92 && self.Pos() + 1 < self.Src().Len() {
                     self.SetPos(self.Pos() + 1)
-                    sb.Append(values.ByteText(10 if cells.ByteAt(self.Src(), self.Pos()) == 110 else cells.ByteAt(self.Src(), self.Pos())))
+                    sb.Append(values.ByteText(10 if self.Src().ByteAt(self.Pos()) == 110 else self.Src().ByteAt(self.Pos())))
                 } else {
-                    sb.Append(values.ByteText(cells.ByteAt(self.Src(), self.Pos())))
+                    sb.Append(values.ByteText(self.Src().ByteAt(self.Pos())))
                 }
                 self.SetPos(self.Pos() + 1)
             }
-            if self.Pos() >= cells.Length(self.Src()) {
+            if self.Pos() >= self.Src().Len() {
                 return .Err(self.Err(i18n.TrIn("singularity-publish", "unclosed quotation mark")))
             }
             self.SetPos(self.Pos() + 1)
             return .Ok(NewMacroValueText(sb.Text()))
         }
-        if cells.IsDigit(values.UintOfI8(values.SmallOfU8(ch))) || ch == 46 && self.Pos() + 1 < cells.Length(self.Src()) && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos() + 1)))) {
+        if cells.IsDigit(values.UintOfI8(values.SmallOfU8(ch))) || ch == 46 && self.Pos() + 1 < self.Src().Len() && cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos() + 1)))) {
             const start = self.Pos()
-            while self.Pos() < cells.Length(self.Src()) && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) || cells.ByteAt(self.Src(), self.Pos()) == 46) {
+            while self.Pos() < self.Src().Len() && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos())))) || self.Src().ByteAt(self.Pos()) == 46) {
                 self.SetPos(self.Pos() + 1)
             }
-            return .Ok(NewMacroValueNumber(values.ParseReal(cells.Substring(self.Src(), start, self.Pos() - start))))
+            return .Ok(NewMacroValueNumber(values.ParseReal(self.Src().Substring(start, self.Pos() - start))))
         }
         if ch == 36 {
             self.SetPos(self.Pos() + 1)
         }
-        if self.Pos() < cells.Length(self.Src()) && (cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) || cells.ByteAt(self.Src(), self.Pos()) == 95) {
+        if self.Pos() < self.Src().Len() && (cells.IsLetter(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos())))) || self.Src().ByteAt(self.Pos()) == 95) {
             const start = self.Pos()
-            while self.Pos() < cells.Length(self.Src()) && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) || cells.ByteAt(self.Src(), self.Pos()) == 95 || cells.ByteAt(self.Src(), self.Pos()) == 46 || cells.ByteAt(self.Src(), self.Pos()) == 45) {
+            while self.Pos() < self.Src().Len() && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos())))) || self.Src().ByteAt(self.Pos()) == 95 || self.Src().ByteAt(self.Pos()) == 46 || self.Src().ByteAt(self.Pos()) == 45) {
                 self.SetPos(self.Pos() + 1)
             }
-            const name = cells.Substring(self.Src(), start, self.Pos() - start)
+            const name = self.Src().Substring(start, self.Pos() - start)
             if self.Take("(") {
                 const args = cells.Handles<MacroValue>()
                 if !self.Take(")") {
@@ -1446,7 +1447,7 @@ struct MacroExpr implements cells.Handle<MacroExpr> {
             const got = self.Engine().Resolve(name, self.Line()) else fault { return .Err(fault) }
             return .Ok(got.Clone())
         }
-        return .Err(self.Err(i18n.Fill1(i18n.TrIn("singularity-publish", "unexpected \"%s\""), cells.Substring(self.Src(), self.Pos(), -1))))
+        return .Err(self.Err(i18n.Fill1(i18n.TrIn("singularity-publish", "unexpected \"%s\""), self.Src().Substring(self.Pos(), -1))))
     }
 }
 
@@ -1456,7 +1457,7 @@ fn macroExprFields() macroExprData {
 
     macroExprData {
         engine = NoMacroEngine()
-        src = ""
+        src = scan.NewText("")
         pos = 0
         line = 0
     }

@@ -2,6 +2,7 @@ package publish
 
 import sinty.cells
 import sinty.numeric
+import sinty.scan
 import sinty.values
 import std.format
 import std.text as strings
@@ -172,7 +173,7 @@ struct paraBuildData {
     paraIndex i32
     pf ParaFormat
     baseCf CharFormat
-    text String
+    text scan.Text
     spans cells.List<Span>
     storyToDisp cells.List<i32>
     dispStory cells.List<i32>
@@ -215,9 +216,9 @@ struct ParaBuild implements cells.Handle<ParaBuild> {
 
     fn SetBaseCf(self, value CharFormat) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.baseCf = value.Clone() }) }
 
-    fn Text(self) String { cells.Read(self.cell, fn(data paraBuildData) String { strings.Copy(data.text) }) }
+    fn Text(self) scan.Text { cells.Read(self.cell, fn(data paraBuildData) scan.Text { data.text.Clone() }) }
 
-    fn SetText(self, value String) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.text = strings.Copy(value) }) }
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data paraBuildData) void capture(value) { data.text = scan.NewText(strings.Copy(value)) }) }
 
     fn Spans(self) cells.List<Span> { cells.Read(self.cell, fn(data paraBuildData) cells.List<Span> { data.spans.Clone() }) }
 
@@ -262,7 +263,7 @@ struct ParaBuild implements cells.Handle<ParaBuild> {
 
     fn StoryOf(self, disp i32) i32 {
         if disp <= self.PrefixBytes() return 0
-        if disp >= cells.Length(self.Text()) return self.LengthChars()
+        if disp >= self.Text().Len() return self.LengthChars()
         var d = numeric.ClampInt(disp, 0, self.DispStory().Size() - 1)
         while d > 0 && self.DispStory().At(d) < 0 {
             d -= 1
@@ -277,8 +278,8 @@ struct ParaBuild implements cells.Handle<ParaBuild> {
             discard cuts.Add(sp.End())
         }
         for o in overlays.Items() {
-            discard cuts.Add(numeric.ClampInt(o.Start(), 0, cells.Length(self.Text())))
-            discard cuts.Add(numeric.ClampInt(o.End(), 0, cells.Length(self.Text())))
+            discard cuts.Add(numeric.ClampInt(o.Start(), 0, self.Text().Len()))
+            discard cuts.Add(numeric.ClampInt(o.End(), 0, self.Text().Len()))
         }
         const result = cells.Handles<Span>()
         for sp2 in self.Spans().Items() {
@@ -316,19 +317,19 @@ struct ParaBuild implements cells.Handle<ParaBuild> {
         const caps = self.Pf().HyphCaps() != 0
         const sb = cells.NewWriter()
         const owners = cells.Ints()
-        const oldToNew = values.IntsFilled(cells.Length(self.Text()) + 1, 0)
+        const oldToNew = values.IntsFilled(self.Text().Len() + 1, 0)
         var i = 0
-        const n = cells.Length(self.Text())
+        const n = self.Text().Len()
         while i < n {
-            const c = cells.CharAt(self.Text(), i)
+            const c = self.Text().CharAt(i)
             if cells.IsLetter(c) && i >= self.PrefixBytes() {
                 var j = i
                 while j < n {
-                    const d = cells.CharAt(self.Text(), j)
+                    const d = self.Text().CharAt(j)
                     if !cells.IsLetter(d) break
                     j += cells.Length(cells.CharText(d))
                 }
-                const word = cells.Substring(self.Text(), i, j - i)
+                const word = self.Text().Substring(i, j - i)
                 var pts = cells.Ints()
                 const low = values.Down(word)
                 if docExceptions.Has(low) {
@@ -349,7 +350,7 @@ struct ParaBuild implements cells.Handle<ParaBuild> {
                         }
                         pi += 1
                     }
-                    const d = cells.CharAt(self.Text(), k)
+                    const d = self.Text().CharAt(k)
                     const len = cells.Length(cells.CharText(d))
                     for q in range(0, len, 1) {
                         oldToNew.Set(k + q, sb.Len() + q)
@@ -371,7 +372,7 @@ struct ParaBuild implements cells.Handle<ParaBuild> {
             i += clen
         }
         oldToNew.Set(n, sb.Len())
-        if sb.Len() == cells.Length(self.Text()) return
+        if sb.Len() == self.Text().Len() return
         for m in range(0, self.StoryToDisp().Size(), 1) {
             self.StoryToDisp().Set(m, oldToNew.At(self.StoryToDisp().At(m)))
         }
@@ -400,7 +401,7 @@ fn paraBuildFields() paraBuildData {
         paraIndex = 0
         pf = NoParaFormat()
         baseCf = NoCharFormat()
-        text = ""
+        text = scan.NewText("")
         spans = cells.Handles<Span>()
         storyToDisp = cells.Ints()
         dispStory = cells.Ints()
@@ -601,7 +602,7 @@ fn ParaBuildBuild(pubValue Publication, p Paragraph, index i32, fc FieldContext,
     b.SetText(sb.Text())
     b.SetStoryToDisp(map.Copy())
     b.SetDispStory(owners.Copy())
-    const overlays = StyleRulesOverlays(pubValue, p.Style(), b.Text(), b.PrefixBytes())
+    const overlays = StyleRulesOverlays(pubValue, p.Style(), b.Text().Substring(0, -1), b.PrefixBytes())
     if overlays.Size() > 0 {
         b.ApplyOverlays(pubValue, overlays)
     }

@@ -1047,7 +1047,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
 
     fn MakeLayout(self, b ParaBuild, from i32, to i32, width f64, lastAllowedJustify bool, tabOrigin f64, colWidth f64) typeset.Paragraph {
         const layout = TextEngineParaLayout(b)
-        layout.SetText(cells.Substring(b.Text(), from, to - from))
+        layout.SetText(b.Text().Substring(from, to - from))
         layout.SetAttributes(self.AttrsFor(b, from, to))
         layout.SetWidth(values.IntOfF64(numeric.Max(1.0, width) * f64.From(1024)))
         layout.SetWrap(sit.WrapMode.WordChar)
@@ -1652,7 +1652,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
 
     fn FlowParagraph(self, b ParaBuild, frames cells.List<TextFrame>, pages cells.List<i32>, masters cells.List<bool>, st FlowState, res StoryResult, colCache cells.Map<i32, cells.List<ColumnBox>>, obsCache cells.Map<i32, cells.List<Obstacle>>, useObstacles bool, maxLines i32) bool {
         const pf = b.Pf()
-        const total = cells.Length(b.Text())
+        const total = b.Text().Len()
         var cur = 0
         var first = true
         var linesDone = 0
@@ -1876,8 +1876,8 @@ struct TextEngine implements cells.Handle<TextEngine> {
 
     fn FullLayout(self, b ParaBuild) typeset.Paragraph {
         const layout = TextEngineParaLayout(b)
-        layout.SetText(b.Text())
-        layout.SetAttributes(self.AttrsFor(b, 0, cells.Length(b.Text())))
+        layout.SetText(b.Text().Substring(0, -1))
+        layout.SetAttributes(self.AttrsFor(b, 0, b.Text().Len()))
         layout.SetWidth(-1)
         layout.SetFont(TextEngineFontDesc(b.BaseCf(), 1.0))
         return layout
@@ -1934,7 +1934,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
     fn PlaceComposed(self, b ParaBuild, cl ComposedLine, band Band, colValue ColumnBox, last bool) LaidLine {
         var width = band.B() - band.A()
         const pf = b.Pf()
-        const body = cells.Substring(b.Text(), cl.Start(), cl.End() - cl.Start())
+        const body = b.Text().Substring(cl.Start(), cl.End() - cl.Start())
         const text = body + "‐" if cl.Hyphen() else strings.Copy(body)
         const baseAttrs = self.AttrsFor(b, cl.Start(), cl.End())
         const attrs = drawing.NewTextAttributes()
@@ -2068,7 +2068,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
         ll.SetDispStart(cl.Start())
         ll.SetDispEnd(cl.Next())
         ll.SetStart(b.StoryOf(cl.Start()))
-        ll.SetEnd(b.LengthChars() if cl.Next() >= cells.Length(b.Text()) else b.StoryOf(cl.Next()))
+        ll.SetEnd(b.LengthChars() if cl.Next() >= b.Text().Len() else b.StoryOf(cl.Next()))
         if ll.End() < ll.Start() {
             ll.SetEnd(ll.Start())
         }
@@ -2107,7 +2107,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
         const dcf = sp.Fmt().Duplicate() if !sp.IsNull() else b.BaseCf().Duplicate()
         dcf.SetSize(cap / 0.7)
         const dl = TextEngineParaLayout(b)
-        dl.SetText(cells.Substring(b.Text(), ds, de - ds))
+        dl.SetText(b.Text().Substring(ds, de - ds))
         const al = self.AttrsFor(b, ds, de)
         var fd = drawing.FontAttribute(TextEngineFontDesc(dcf, 1.0))
         fd.SetStart(0)
@@ -2205,7 +2205,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
         if b.Pf().Optical() == 1 && ll.DispEnd() > from {
             var hl = 0.0
             var hr = 0.0
-            self.OpticalHangs(cells.Substring(b.Text(), from, ll.DispEnd() - from), layout.Line(0), &hl, &hr)
+            self.OpticalHangs(b.Text().Substring(from, ll.DispEnd() - from), layout.Line(0), &hl, &hr)
             if b.Pf().TextAlign() == TextAlign.Right {
                 ll.SetX(ll.X() + hr)
             } else {
@@ -2231,7 +2231,7 @@ struct TextEngine implements cells.Handle<TextEngine> {
         ll.SetLayout(layout.Clone())
         ll.SetWindow(from)
         ll.SetDispStart(from)
-        ll.SetDispEnd(cells.Length(b.Text()))
+        ll.SetDispEnd(b.Text().Len())
         ll.SetStart(0)
         ll.SetEnd(b.LengthChars())
         ll.SetX(band.A())

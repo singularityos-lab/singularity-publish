@@ -248,12 +248,12 @@ struct HtmlExport implements cells.Handle<HtmlExport> {
             const pf = b.Pf()
             const tag = ("h2" if strings.Contains(p.Style(), "2") else "h1") if FontSchemeIsHeadingStyle(p.Style()) else "p"
             sb.Append("<" + tag + " style=\"" + self.ParaCss(pf, pf.Leading(), i == 0) + "\">")
-            if b.Text() == "" {
+            if b.Text().Len() == 0 {
                 sb.Append("<br/>" if self.Xhtml() else "<br>")
             }
             for sp in b.Spans().Items() {
                 if sp.End() <= sp.Start() continue
-                const t = values.Replaced(values.Replaced(cells.Substring(b.Text(), sp.Start(), sp.End() - sp.Start()), "­", ""), "​", "")
+                const t = values.Replaced(values.Replaced(b.Text().Substring(sp.Start(), sp.End() - sp.Start()), "­", ""), "​", "")
                 const body = values.Replaced(values.Replaced(HtmlExportEsc(t), " ", "<br/>" if self.Xhtml() else "<br>"), "\t", "&#8195;")
                 var span = "<span style=\"" + self.CharCss(sp.Fmt()) + "\">" + body + "</span>"
                 if !sp.Fmt().Link().IsNone() && !cells.IsText(sp.Fmt().Link(), "") {

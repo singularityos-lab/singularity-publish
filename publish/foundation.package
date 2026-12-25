@@ -27,6 +27,7 @@ dependency sinty.numeric ^0.1.5 registry foundation
 dependency reals ^0.1.5 registry foundation
 dependency texts ^0.1.15 registry foundation
 dependency sit ^1.0.0 registry foundation
+dependency sinty.scan ^0.1.0 registry foundation
 native_source native/color.c target linux
 native_link lcms2 target linux
 foreign c publish-native 0.1.0 path native abi c/v1

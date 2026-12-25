@@ -125,7 +125,7 @@ struct LayoutCache implements cells.Handle<LayoutCache> {
                 info.SetPage(fr.PageIndex())
                 info.SetText(cells.Strip(values.Replaced(values.Replaced(p.Text(), ObjStr(), ""), " ", " ")))
                 if l.Build().PrefixBytes() > 0 {
-                    info.SetNumber(cells.Strip(cells.Substring(l.Build().Text(), 0, l.Build().PrefixBytes())))
+                    info.SetNumber(cells.Strip(l.Build().Text().Substring(0, l.Build().PrefixBytes())))
                 }
                 self.Anchors().Set(p.Anchor(), info.Clone())
             }

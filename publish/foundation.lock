@@ -29,6 +29,7 @@ package sinty.numeric 0.1.5 sha256:172252473022b74fd465d2b8d336f9778e6fdc8753fbf
 package sinty.pdf 0.2.1 sha256:f043038c062411c4a19e8dc3868d68cfaa5050628483678fb5468c10e2370f4e registry foundation
 package sinty.platform 0.1.0 sha256:4c700fea37907233d213b131f069d59757de8cb5e29d17c29b2da2ffa7560882 registry foundation
 package sinty.poppler 0.1.0 sha256:369efd91ff41c0e0ff77e4bd41012487f034d63ff35f074cf6d191a0daae10f0 registry foundation
+package sinty.scan 0.1.0 sha256:68149877c7f97824f833c8e555dee114a16898a5d4125c1feca0d4e3027cb782 registry foundation
 package sinty.sqlite 0.1.0 sha256:a323e89b84baf8562c9141bc4f6f81dc52a247a9fc3dd2f718dc5d2d2002036a registry foundation
 package sinty.streams 0.1.0 sha256:f9876f79fd7036de216211d8210ebaf50c32143a5597ec32c7c1d6d121ab1ec8 registry foundation
 package sinty.style 0.1.2 sha256:077093773d82de489ea2cb465d8277e1937a04993d8b4506bf6fab55713f4a47 registry foundation
@@ -69,6 +70,7 @@ edge publish sinty.numeric
 edge publish sinty.pdf
 edge publish sinty.platform
 edge publish sinty.poppler
+edge publish sinty.scan
 edge publish sinty.sqlite
 edge publish sinty.streams
 edge publish sinty.typeset
@@ -146,6 +148,7 @@ edge sinty.platform texts
 edge sinty.poppler sinty.cells
 edge sinty.poppler sinty.values
 edge sinty.poppler sit
+edge sinty.scan sinty.cells
 edge sinty.sqlite sinty.cells
 edge sinty.streams sinty.cells
 edge sinty.streams sinty.fibers
