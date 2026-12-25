@@ -301,6 +301,7 @@ elif foundation_binary == ''
   build_env = environment()
   build_env.prepend('CPATH', headers.replace('-I', '').replace(' ', ':'))
   foreach program : ['singularity-publish', 'publish-tool']
+    run_command('foundation', 'package', 'prepare', meson.current_source_dir(), check: true)
     custom_target(program,
       output: program,
       command: [foundationc, 'build', meson.current_source_dir() / program,

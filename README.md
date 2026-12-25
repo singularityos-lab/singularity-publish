@@ -9,8 +9,7 @@ Publish for the [Singularity Desktop Environment](https://github.com/singularity
 ## Requirements
 
 - [Meson](https://mesonbuild.com/) ≥ 1.0
-- [Foundation SDK](https://github.com/mirkobrombin/foundation-lang)
-- [sit](https://github.com/singularityos-lab/sit) and [libsinty](https://github.com/singularityos-lab/libsinty), checked out as `../libsinty-own/sit` and `../libsinty-own/repo`
+- The [Foundation SDK](https://github.com/mirkobrombin/foundation), which downloads sit and libsinty from the Foundation registry
 - lcms2, poppler-glib, librsvg-2.0, libxml-2.0, SQLite
 
 The former Vala sources are kept in `legacy/` for comparison and build with `-Dlegacy_vala=true`.
