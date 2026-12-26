@@ -2,9 +2,9 @@
 
 > [!IMPORTANT]
 > Report bugs and request features in the
-> [Singularity Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
+> [Sinty Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
 
-Publish for the [Singularity Desktop Environment](https://github.com/singularityos-lab): lay out flyers, brochures, newsletters and cards for print.
+Publish for the [Sinty Desktop Environment](https://github.com/singularityos-lab): lay out flyers, brochures, newsletters and cards for print.
 
 ## Requirements
 
