@@ -35,7 +35,7 @@ struct LibraryPanel implements cells.Handle<LibraryPanel> {
         self.Base.Clear()
         if self.Base.Win().Doc().IsNull() return
         const lib = assets.AssetLibraryGetDefault()
-        const add = self.Base.Group(i18n.TrIn("singularity-publish", "Add to the Suite Library"), .Some(i18n.TrIn("singularity-publish", "Shared with Atelier, Vector, Photos and the other Singularity apps")))
+        const add = self.Base.Group(i18n.TrIn("singularity-publish", "Add to the Suite Library"), .Some(i18n.TrIn("singularity-publish", "Shared with Atelier, Vector, Photos and the other Sinty apps")))
         const ab = sinty.NewActionRow(i18n.TrIn("singularity-publish", "Selected Objects as a Block"), i18n.TrIn("singularity-publish", "Logos, signatures and other reusable groups"))
         const abb = sit.NewButtonWithLabel(i18n.TrIn("singularity-publish", "Add"))
         abb.SetValign(sit.Align.Center)

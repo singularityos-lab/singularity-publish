@@ -1321,7 +1321,7 @@ struct PublishWindow implements cells.Handle<PublishWindow> {
         self.ApplyViewSettings()
         self.ModeBanner().Root.SetVisible(false)
         if self.Doc().ImportNote() != "" {
-            self.NoteBanner().SetTitle(cells.Split(self.Doc().ImportNote(), "\n", 0).At(0))
+            self.NoteBanner().SetTitle(cells.Split(self.Doc().ImportNote() + "\n", "\n", 2).At(0))
             self.NoteBanner().Root.SetTooltipText(self.Doc().ImportNote())
             self.NoteBanner().Root.SetVisible(true)
         } else {

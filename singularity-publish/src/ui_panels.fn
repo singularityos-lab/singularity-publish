@@ -14,7 +14,7 @@ import std.format
 import std.text as strings
 
 struct panelData {
-    win PublishWindow
+    win weakPublishWindow
     content Option<sit.Box>
 }
 
@@ -173,9 +173,9 @@ struct Panel implements cells.Handle<Panel> {
 
     fn base(self) sit.Box { values.Must(self.native) }
 
-    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data panelData) PublishWindow { data.win.Clone() }) }
+    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data panelData) PublishWindow { data.win.Get() }) }
 
-    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data panelData) void capture(value) { data.win = value.Clone() }) }
+    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data panelData) void capture(value) { data.win = value.Weak() }) }
 
     fn Content(self) sit.Box { cells.Read(self.cell, fn(data panelData) sit.Box { values.Must(data.content) }) }
 
@@ -294,7 +294,7 @@ fn NoPanel() Panel { Panel { native = .None cell = cells.NullCell<panelData>() s
 fn panelFields() panelData {
 
     panelData {
-        win = NoPublishWindow()
+        win = NoPublishWindow().Weak()
         content = .None
     }
 }

@@ -591,7 +591,7 @@ struct SlaReader implements cells.Handle<SlaReader> {
         }
         const lang = XmlInAttr(n, "LANGUAGE")
         if !lang.IsNone() && !cells.IsText(lang, "") {
-            f.SetLang(.Some(cells.Split(values.Replaced(cells.OrEmpty(lang), "_", "-"), "-", 0).At(0)))
+            f.SetLang(.Some(cells.Split(values.Replaced(cells.OrEmpty(lang), "_", "-") + "-", "-", 2).At(0)))
         }
         const scale = XmlInAttr(n, "SCALEH")
         if !scale.IsNone() && numeric.Abs(UnitsParseNum(scale, 100.0) - 100.0) > 0.5 {

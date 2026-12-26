@@ -1319,7 +1319,7 @@ fn XpsExportN(v f64) String {
 fn XpsExportLangTag() String {
     const l = values.LanguageNames().At(0)
     if l == "C" || l == "POSIX" || l == "" return "en-US"
-    return values.Replaced(cells.Split(cells.Split(l, ".", 0).At(0), "@", 0).At(0), "_", "-")
+    return values.Replaced(cells.Split(cells.Substring(l, 0, cells.IndexOf(l, ".", 0)) + "@", "@", 2).At(0), "_", "-")
 }
 
 fn XpsExportNeedsRaster(it Item) bool {

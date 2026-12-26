@@ -13,7 +13,7 @@ import std.format
 import std.text as strings
 
 struct pagesPanelData {
-    win PublishWindow
+    win weakPublishWindow
     switcher Option<sinty.Switcher>
     pagesBox Option<sit.Box>
     mastersBox Option<sit.Box>
@@ -37,9 +37,9 @@ struct PagesPanel implements cells.Handle<PagesPanel> {
 
     fn base(self) sinty.AppSidebar { values.Must(self.native) }
 
-    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data pagesPanelData) PublishWindow { data.win.Clone() }) }
+    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data pagesPanelData) PublishWindow { data.win.Get() }) }
 
-    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.win = value.Clone() }) }
+    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data pagesPanelData) void capture(value) { data.win = value.Weak() }) }
 
     fn Switcher(self) sinty.Switcher {
         values.Must(cells.Read<pagesPanelData, Option<sinty.Switcher>>(self.cell, fn(data pagesPanelData) Option<sinty.Switcher> {
@@ -444,7 +444,7 @@ fn NoPagesPanel() PagesPanel { PagesPanel { native = .None cell = cells.NullCell
 fn pagesPanelFields() pagesPanelData {
 
     pagesPanelData {
-        win = NoPublishWindow()
+        win = NoPublishWindow().Weak()
         switcher = .None
         pagesBox = .None
         mastersBox = .None

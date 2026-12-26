@@ -770,7 +770,7 @@ struct IdmlReader implements cells.Handle<IdmlReader> {
         const f = NewCharFormat()
         const font = IdmlReaderProp(n, "AppliedFont")
         if !font.IsNone() && !cells.IsText(font, "") {
-            f.SetFont(.Some(cells.Split(cells.OrEmpty(font), "\t", 0).At(0)))
+            f.SetFont(.Some(cells.Split(cells.OrEmpty(font) + "\t", "\t", 2).At(0)))
         }
         const style = XmlInAttr(n, "FontStyle")
         if !style.IsNone() {

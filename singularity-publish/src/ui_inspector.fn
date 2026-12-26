@@ -315,7 +315,7 @@ fn NoParaLenApply() ParaLenApply { ParaLenApply { cell = cells.NullRoutine<fn(pu
 fn NewParaLenApply($run fn(publish.Paragraph, f64) void) ParaLenApply { ParaLenApply { cell = cells.NewRoutine<fn(publish.Paragraph, f64) void>($run) } }
 
 struct inspectorData {
-    win PublishWindow
+    win weakPublishWindow
     content Option<sit.Box>
     syncing bool
     xRow Option<sinty.SpinRow>
@@ -340,9 +340,9 @@ struct Inspector implements cells.Handle<Inspector> {
 
     fn base(self) sit.Box { values.Must(self.native) }
 
-    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data inspectorData) PublishWindow { data.win.Clone() }) }
+    fn Win(self) PublishWindow { cells.Read(self.cell, fn(data inspectorData) PublishWindow { data.win.Get() }) }
 
-    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data inspectorData) void capture(value) { data.win = value.Clone() }) }
+    fn SetWin(self, value PublishWindow) void { self.cell.Edit(fn(&data inspectorData) void capture(value) { data.win = value.Weak() }) }
 
     fn Content(self) sit.Box { cells.Read(self.cell, fn(data inspectorData) sit.Box { values.Must(data.content) }) }
 
@@ -2150,7 +2150,7 @@ fn NoInspector() Inspector { Inspector { native = .None cell = cells.NullCell<in
 fn inspectorFields() inspectorData {
 
     inspectorData {
-        win = NoPublishWindow()
+        win = NoPublishWindow().Weak()
         content = .None
         syncing = false
         xRow = .None

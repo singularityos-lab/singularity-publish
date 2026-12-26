@@ -7,6 +7,7 @@ import sinty.pdf
 import sinty.platform
 import sinty.streams
 import sinty.values
+import sit
 import std.text as strings
 
 @threadlocal
@@ -17,6 +18,7 @@ fn testFailed() void { failedKept.Edit(fn(&value bool) void { value = true }) }
 
 /// Starts a test in the C locale, as every test program does.
 fn beginTest() void {
+    discard sit.NewImageSurface(1, 1)
     discard platform.SetEnvironment("LC_ALL", "C.UTF-8", true)
     failedKept.Edit(fn(&value bool) void { value = false })
 }

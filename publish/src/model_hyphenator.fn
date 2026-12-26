@@ -306,7 +306,7 @@ fn HyphenatorDirs() cells.List<String> {
 
 fn HyphenatorCandidates(lang String) cells.List<String> {
     const l = values.Replaced(lang, "-", "_")
-    const baseLang = values.Down(cells.Split(l, "_", 0).At(0))
+    const baseLang = values.Down(cells.Substring(l, 0, cells.IndexOf(l, "_", 0)))
     const names = cells.Texts()
     names.Add("hyph_" + l + ".dic")
     if baseLang == "en" {

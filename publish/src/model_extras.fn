@@ -1196,7 +1196,7 @@ fn ThesaurusForLanguage(lang String) Thesaurus {
                     best = cells.CopyOption(n)
                     break
                 }
-                if want != "" && strings.StartsWith(code, cells.Split(want, "_", 0).At(0)) && best.IsNone() {
+                if want != "" && strings.StartsWith(code, cells.Substring(want, 0, cells.IndexOf(want, "_", 0))) && best.IsNone() {
                     best = cells.CopyOption(n)
                 }
             }

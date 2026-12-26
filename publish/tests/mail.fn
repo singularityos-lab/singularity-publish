@@ -197,7 +197,7 @@ fn mailTestLettere() void {
     var err = ""
     var calls = 0
     const none = mailSendBatch(client, NoMailStop(), &err, &calls)
-    values.Assert(none.IsNull() && strings.Contains(err, "Lettere is not installed"))
+    values.Assert(none.IsNull() && strings.Contains(err, "requires Lettere"))
     const lettere = openMailBus(started.At(0))
     const named = lettere.CallSync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", sinty.VariantTuple2(sinty.VariantText(LettereMailBusName()), sinty.VariantUint32(4)), -1) else problem { panic(problem) }
     discard named
