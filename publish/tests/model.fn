@@ -332,7 +332,7 @@ fn modelTestMediaPrune() void {
 }
 
 fn modelTestBundledPatterns() void {
-    const dir = cells.Or(values.EnvironmentText("PUBLISH_FIXTURES"), "tests/fixtures")
+    const dir = cells.Or(values.EnvironmentText("PUBLISH_FIXTURES"), "../tests/fixtures")
     const path = values.JoinPath([strings.Copy(dir), "..", "..", "data", "hyphen", "hyphen.tex"])
     var failure Option<values.Fault> = .None
     while true {

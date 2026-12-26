@@ -10,7 +10,7 @@ package gvariant 0.1.0 sha256:6de2c087fd8ac6aabe8d37d7dd351dd8505e810bab2d839679
 package gvdb 0.1.0 sha256:3ead2e71848fea0c353acf650ba47bbcc084c1e0f31e223a825b34e8041bc606 registry foundation
 package keyfile 0.1.1 sha256:0b96b1a85cf32b77f7076a8244d7800e1460a959eae8cb3b46841119d2527cb4 registry foundation
 package linux 0.2.20 sha256:887a0da74bf6ea129168806b16dbd9c2d13f0626cb306fba11c3186c1b7be5ba registry foundation
-package publish 0.1.0 sha256:e90d9fc511a49314c6c8e2bcad7ba003df1df1e26e17f093f28e75f5abc341d6 path ../publish
+package publish 0.1.0 sha256:0fb5e5ceba81b69337bccb900e087469fd773214549d77390baaa250cb33cdc4 path ../publish
 package reals 0.1.5 sha256:d3367b4b3f477dd2f021b2acf5dca46ae6a6b8dfa79ae07d300cbed926de5551 registry foundation
 package sinty 0.2.5 sha256:20974e3ca2631fe973f3891d995a7741a88b7d10ca4045d0901f024e137136d4 registry foundation
 package sinty.appcore 0.1.0 sha256:577d14d5eb28a0a5ee862af8dc04233bb3d49e3fe0e26d10ea08d09b1b602b92 registry foundation

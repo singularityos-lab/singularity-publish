@@ -333,12 +333,24 @@ fn NewLayoutCache(pubValue Publication, record i32) LayoutCache {
     made.SetRecord(record)
     made.SetEngine(NewTextEngine(pubValue))
     made.Engine().SetRecord(record)
-    const owner = made.Clone()
-    made.Engine().SetAlphaRows(NewAlphaRowsFunc(fn(value1 ImageFrame, &value2 f64, &value3 f64) cells.List<f64> capture($owner) { owner.AlphaRows(value1, &value2, &value3) }))
-    const owner2 = made.Clone()
-    made.Engine().SetRunning(NewRunningLookup(fn(value1 String, value2 bool, value3 i32) Option<String> capture($owner2) { owner2.RunningHeader(value1, value2, value3) }))
-    const owner3 = made.Clone()
-    made.Engine().SetXrefLookup(NewXrefLookup(fn(value1 String, &value2 i32, &value3 String, &value4 String) bool capture($owner3) { owner3.XrefLookup(value1, &value2, &value3, &value4) }))
+    const owner = made.cell.Weak()
+    made.Engine().SetAlphaRows(NewAlphaRowsFunc(fn(value1 ImageFrame, &value2 f64, &value3 f64) cells.List<f64> capture($owner) {
+        const cache = LayoutCache { cell = owner.Get() }
+        if cache.IsNull() { return cells.NewList<f64>(fn(value f64) f64 { value }, fn(left f64, right f64) bool { left == right }) }
+        cache.AlphaRows(value1, &value2, &value3)
+    }))
+    const owner2 = made.cell.Weak()
+    made.Engine().SetRunning(NewRunningLookup(fn(value1 String, value2 bool, value3 i32) Option<String> capture($owner2) {
+        const cache = LayoutCache { cell = owner2.Get() }
+        if cache.IsNull() return .None
+        cache.RunningHeader(value1, value2, value3)
+    }))
+    const owner3 = made.cell.Weak()
+    made.Engine().SetXrefLookup(NewXrefLookup(fn(value1 String, &value2 i32, &value3 String, &value4 String) bool capture($owner3) {
+        const cache = LayoutCache { cell = owner3.Get() }
+        if cache.IsNull() return false
+        cache.XrefLookup(value1, &value2, &value3, &value4)
+    }))
     made
 }
 

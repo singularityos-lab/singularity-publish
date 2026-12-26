@@ -26,7 +26,7 @@ fn idmlSetCachedNotes(fresh Option<String>) void {
 }
 
 fn idmlFixturesRoot() String {
-    return cells.Or(values.EnvironmentText("PUBLISH_FIXTURES"), "fixtures")
+    return cells.Or(values.EnvironmentText("PUBLISH_FIXTURES"), "../tests/fixtures")
 }
 
 fn idmlNear(a f64, b f64, eps f64) bool {

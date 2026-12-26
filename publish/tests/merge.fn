@@ -120,13 +120,13 @@ fn mergeTestPreview() void {
     values.Assert(MergeUsedFields(p).Contains("Name") && MergeUsedFields(p).Contains("Photo"))
     const cache = NewLayoutCache(p, -1)
     const f = p.Pages().At(0).Items().At(0).AsTextFrame()
-    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Dear Ada from London")
+    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Dear Ada from London")
     p.Merge().SetPreview(2)
     cache.Invalidate()
-    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Dear Linus from Helsinki")
+    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Dear Linus from Helsinki")
     p.Merge().SetPreview(-1)
     cache.Invalidate()
-    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Dear «Name» from «City»")
+    values.Assert(cache.Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Dear «Name» from «City»")
 }
 
 fn mergeTestExpandLetters() void {

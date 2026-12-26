@@ -638,7 +638,7 @@ fn indesignTestFootnotes() void {
         values.Assert(n.Number() == i + 1)
         firstNote = numeric.Min(firstNote, n.Y())
         lastNoteBottom = numeric.Max(lastNoteBottom, n.Y() + n.Height())
-        const txt = n.Box().Lines().At(0).Build().Text() if n.Box().Lines().Size() > 0 else ""
+        const txt = n.Box().Lines().At(0).Build().Text().Substring(0, -1) if n.Box().Lines().Size() > 0 else ""
         values.Assert(strings.StartsWith(txt, format.I32(i + 1) + " "))
     }
     values.Assert(fr.Notes().At(1).Height() > fr.Notes().At(0).Height() + 3.0)
@@ -672,10 +672,10 @@ fn indesignTestFootnotes() void {
     p.Footnotes().SetRule(false)
     cache.Invalidate()
     const r2 = cache.Story(t.Story()).Frames().At(0)
-    values.Assert(r2.Notes().Size() == 3 && strings.StartsWith(r2.Notes().At(2).Box().Lines().At(0).Build().Text(), "III "))
+    values.Assert(r2.Notes().Size() == 3 && strings.StartsWith(r2.Notes().At(2).Box().Lines().At(0).Build().Text().Substring(0, -1), "III "))
     var romanRef = false
     for l3 in r2.Lines().Items() {
-        if strings.Contains(l3.Build().Text(), "II") {
+        if strings.Contains(l3.Build().Text().Substring(0, -1), "II") {
             romanRef = true
         }
     }
@@ -799,7 +799,7 @@ fn indesignTestEndnotes() void {
     const cache = NewLayoutCache(p, -1)
     const fr = cache.Story(t.Story()).Frames().At(0)
     values.Assert(fr.Notes().Size() == 1 && fr.Notes().At(0).Number() == 1)
-    const line = fr.Lines().At(0).Build().Text()
+    const line = fr.Lines().At(0).Build().Text().Substring(0, -1)
     values.Assert(strings.Contains(line, "one1") && strings.Contains(line, "two2") && strings.Contains(line, "footnote1"))
     para.Runs().Insert(0, FootnotesMakeEndnote(p, "Earlier."))
     values.Assert(FootnotesUpdateEndnotes(p, "Notes") == 3)
@@ -823,7 +823,7 @@ fn indesignFirstText(c LayoutCache, story i32) String {
     for fr in c.Story(story).Frames().Items() {
         for l in fr.Lines().Items() {
             if l.ParaFirst() {
-                sb.Append(l.Build().Text() + "|")
+                sb.Append(l.Build().Text().Substring(0, -1) + "|")
             }
         }
     }
@@ -1039,7 +1039,7 @@ fn indesignTestTableStyles() void {
 }
 
 fn indesignFmtAt(b ParaBuild, needle String) CharFormat {
-    const at = cells.IndexOf(b.Text(), needle, 0)
+    const at = cells.IndexOf(b.Text().Substring(0, -1), needle, 0)
     values.Assert(at >= 0)
     for sp in b.Spans().Items() {
         if sp.Start() <= at && sp.End() > at return sp.Fmt()
@@ -1088,7 +1088,7 @@ fn indesignTestNestedGrepStyles() void {
     for sp in b.Spans().Items() {
         covered += sp.End() - sp.Start()
     }
-    values.Assert(covered == cells.Length(b.Text()))
+    values.Assert(covered == cells.Length(b.Text().Substring(0, -1)))
     recipe.Grep().At(0).SetPattern("[")
     const bad = ParaBuildBuild(p, para, 0, fc, counter, false, 1.0)
     values.Assert(!cells.IsText(indesignFmtAt(bad, "250").Color(), "#ff0000"))
@@ -1509,25 +1509,25 @@ fn indesignTestConditionalText() void {
     para.Runs().Add(NewRun(" today."))
     st.Paras().Add(para.Clone())
     const cache = NewLayoutCache(p, -1)
-    const all = cache.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text()
+    const all = cache.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1)
     values.Assert(strings.Contains(all, "0123 456") && strings.Contains(all, "example.org"))
     p.Conditions().At(1).SetVisible(false)
     p.ConditionSets().Add(ConditionsCapture(p, "Print Edition"))
     cache.Invalidate()
     const line = cache.Story(t.Story()).Frames().At(0).Lines().At(0)
-    values.Assert(line.Build().Text() == "Call 0123 456 today.")
+    values.Assert(line.Build().Text().Substring(0, -1) == "Call 0123 456 today.")
     values.Assert(line.Build().DispOf(13) == line.Build().DispOf(24))
     p.Conditions().At(0).SetVisible(false)
     p.Conditions().At(1).SetVisible(true)
     cache.Invalidate()
-    values.Assert(cache.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Call example.org today.")
+    values.Assert(cache.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Call example.org today.")
     ConditionsApplySet(p, p.ConditionSets().At(0))
     values.Assert(p.Conditions().At(0).Visible() && !p.Conditions().At(1).Visible() && p.ActiveConditionSet() == "Print Edition")
     const q = indesignRoundTrip(p)
     values.Assert(q.Conditions().Size() == 2 && !q.Conditions().At(1).Visible() && q.ConditionSets().Size() == 1 && values.ValueOr<bool>(q.ConditionSets().At(0).States().Get("Web"), false) == false)
     values.Assert(q.Story(t.Story()).Paras().At(0).Runs().At(2).Condition() == "Web")
     const qc = NewLayoutCache(q, -1)
-    values.Assert(qc.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text() == "Call 0123 456 today.")
+    values.Assert(qc.Story(t.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Call 0123 456 today.")
 }
 
 fn indesignTestSeparationPreview() void {

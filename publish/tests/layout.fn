@@ -271,7 +271,7 @@ fn layoutTestLists() void {
     const fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
     const textsValue = cells.Texts()
     for l in fr.Lines().Items() {
-        textsValue.Add(l.Build().Text())
+        textsValue.Add(l.Build().Text().Substring(0, -1))
     }
     values.Assert(strings.StartsWith(textsValue.At(0), "1.\t"))
     values.Assert(strings.StartsWith(textsValue.At(2), "3.\t"))
@@ -358,11 +358,11 @@ fn layoutTestHyphenationInLayout() void {
     para.Fmt().SetHyphenate(1)
     s.Paras().Add(para.Clone())
     var fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
-    values.Assert(strings.Contains(fr.Lines().At(0).Build().Text(), "­"))
+    values.Assert(strings.Contains(fr.Lines().At(0).Build().Text().Substring(0, -1), "­"))
     values.Assert(fr.Lines().At(0).Build().StoryOf(fr.Lines().At(0).Build().DispOf(11)) == 11)
     para.Fmt().SetHyphenate(0)
     fr = NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0)
-    values.Assert(!strings.Contains(fr.Lines().At(0).Build().Text(), "­"))
+    values.Assert(!strings.Contains(fr.Lines().At(0).Build().Text().Substring(0, -1), "­"))
     discard values.RemoveFile(values.JoinPath([strings.Copy(dir), "hyph_en_US.dic"]))
     discard values.RemoveFile(dir)
     SetHyphenatorSearchDirs(cells.NullList<String>())
@@ -382,14 +382,14 @@ fn layoutTestFieldsOnMaster() void {
     const cache = NewLayoutCache(p, -1)
     const r0 = cache.MasterStory(f.Story(), 0)
     const r2 = cache.MasterStory(f.Story(), 2)
-    values.Assert(r0.Frames().At(0).Lines().At(0).Build().Text() == "Page 1 of 3")
-    values.Assert(r2.Frames().At(0).Lines().At(0).Build().Text() == "Page 3 of 3")
+    values.Assert(r0.Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Page 1 of 3")
+    values.Assert(r2.Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Page 3 of 3")
     const sec = NewSection(1)
     sec.SetStyle(NumberStyle.RomanUpper)
     sec.SetStartNumber(5)
     p.Sections().Add(sec.Clone())
     cache.Invalidate()
-    values.Assert(cache.MasterStory(f.Story(), 2).Frames().At(0).Lines().At(0).Build().Text() == "Page VI of 3")
+    values.Assert(cache.MasterStory(f.Story(), 2).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Page VI of 3")
     const lb = cache.MasterStory(f.Story(), 0).Frames().At(0).Lines().At(0).Build()
     values.Assert(lb.StoryOf(lb.DispOf(6)) == 6)
 }
@@ -405,7 +405,7 @@ fn layoutTestJumpLines() void {
     discard ns.InsertText(NewTextPos(0, 0), "Continued on page ", NoRun())
     discard ns.InsertField(NewTextPos(0, 18), FieldsNextPage())
     const r = NewLayoutCache(p, -1).Story(note.Story())
-    values.Assert(strings.StartsWith(r.Frames().At(0).Lines().At(0).Build().Text(), "Continued on page #"))
+    values.Assert(strings.StartsWith(r.Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1), "Continued on page #"))
     const fc = NewFieldContext(p)
     fc.SetNextPage(1)
     values.Assert(fc.Resolve(FieldsNextPage()) == "2")
@@ -503,7 +503,7 @@ fn layoutTestCharFormats() void {
     var fr = e.LayoutStory(f.Story(), -2, NoTextFrame()).Frames().At(0)
     const b = fr.Lines().At(0).Build()
     values.Assert(b.Spans().Size() == 5 || b.Spans().Size() == 4)
-    const attrs = e.AttrsFor(b, 0, cells.Length(b.Text()))
+    const attrs = e.AttrsFor(b, 0, cells.Length(b.Text().Substring(0, -1)))
     var foundRise = false
     var foundSpacing = false
     var foundFeatures = false
@@ -671,21 +671,21 @@ fn layoutTestHyphenationSettings() void {
     const para = NewParagraphWithText("hyphenation Hyphenation typesetting", StyleSheetBasic())
     para.Fmt().SetHyphenate(1)
     s.Paras().Add(para.Clone())
-    const t0 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    const t0 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1))
     values.Assert(strings.Contains(t0, "hy-phen-ation") && strings.Contains(t0, "Hy-phen-ation"))
     para.Fmt().SetHyphCaps(0)
-    const t1 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    const t1 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1))
     values.Assert(strings.Contains(t1, "hy-phen-ation") && strings.Contains(t1, "Hyphenation "))
     para.Fmt().SetHyphBefore(3)
-    const t2 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    const t2 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1))
     values.Assert(strings.Contains(t2, "hyphen-ation") && !strings.Contains(t2, "hy-"))
     para.Fmt().SetHyphMinWord(20)
-    const t3 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    const t3 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1))
     values.Assert(!strings.Contains(t3, "-"))
     para.Fmt().SetHyphMinWord(5)
     p.HyphExceptions().Set("typesetting", "type-set-ting")
     p.HyphExceptions().Set("hyphenation", "hyphenation")
-    const t4 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text())
+    const t4 = layoutHyphMarks(NewLayoutCache(p, -1).Story(f.Story()).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1))
     values.Assert(strings.Contains(t4, "type-set-ting") && strings.StartsWith(t4, "hyphenation "))
     var failure2 Option<values.Fault> = .None
     while true {
@@ -748,8 +748,8 @@ fn layoutTestTextVariables() void {
         st.Paras().Add(NewParagraphWithText("Boats" if pg == 0 else "Keepers", "Heading 1"))
     }
     const cache = NewLayoutCache(p, -1)
-    values.Assert(cache.MasterStory(mf.Story(), 0).Frames().At(0).Lines().At(0).Build().Text() == "Harbours / Boats [Autumn] 4 guide.spub")
-    values.Assert(cache.MasterStory(mf.Story(), 1).Frames().At(0).Lines().At(0).Build().Text() == "Lighthouses / Keepers [Autumn] 4 guide.spub")
+    values.Assert(cache.MasterStory(mf.Story(), 0).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Harbours / Boats [Autumn] 4 guide.spub")
+    values.Assert(cache.MasterStory(mf.Story(), 1).Frames().At(0).Lines().At(0).Build().Text().Substring(0, -1) == "Lighthouses / Keepers [Autumn] 4 guide.spub")
     var failure Option<values.Fault> = .None
     while true {
         const got = NativeFormatFromXml(NativeFormatToXml(p)) else fault {

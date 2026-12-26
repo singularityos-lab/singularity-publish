@@ -10,7 +10,7 @@ import std.text as strings
 fn slaFixturesDir() String {
     var root = values.EnvironmentText("PUBLISH_FIXTURES")
     if root.IsNone() || cells.IsText(root, "") {
-        root = .Some("fixtures")
+        root = .Some("../tests/fixtures")
     }
     return values.JoinPath([cells.OrEmpty(root), "sla"])
 }
