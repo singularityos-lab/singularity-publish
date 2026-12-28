@@ -7,7 +7,7 @@ target linux
 source src
 test_source tests
 dependency publish 0.1.0 path ../publish
-dependency sinty ^0.2.0 registry foundation
+dependency sinty ^0.2.12 registry foundation
 dependency sinty.cells ^0.1.0 registry foundation
 dependency sinty.collections ^0.1.1 registry foundation
 dependency sinty.values ^0.1.0 registry foundation
