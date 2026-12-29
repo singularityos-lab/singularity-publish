@@ -709,7 +709,7 @@ fn PrepressExportSetMetadata(surf drawing.Picture, pubValue Publication) void {
     if pubValue.Meta().Keywords() != "" {
         surf.Surface().SetMetadata(sit.PdfMetadata.Keywords, pubValue.Meta().Keywords())
     }
-    surf.Surface().SetMetadata(sit.PdfMetadata.Creator, "Singularity Publish")
+    surf.Surface().SetMetadata(sit.PdfMetadata.Creator, "Sinty Publish")
 }
 
 fn PrepressExportExportPdf(pubValue Publication, opts ExportOptions, path String) Result<i32, values.Fault> {

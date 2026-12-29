@@ -67,7 +67,7 @@ fn WebSiteExport(pubValue Publication, dir String) Result<i32, values.Fault> {
     while i < pubValue.Pages().Size() {
         const sb = cells.NewWriter()
         sb.Append("<!DOCTYPE html>\n<html lang=\"" + WebSiteEsc(lang) + "\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-        sb.Append("<meta name=\"generator\" content=\"Singularity Publish\">\n")
+        sb.Append("<meta name=\"generator\" content=\"Sinty Publish\">\n")
         if pubValue.Meta().Subject() != "" {
             sb.Append("<meta name=\"description\" content=\"" + WebSiteEsc(pubValue.Meta().Subject()) + "\">\n")
         }

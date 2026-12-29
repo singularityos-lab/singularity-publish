@@ -756,7 +756,7 @@ struct IdmlWriter implements cells.Handle<IdmlWriter> {
         discard done5
         const done6 = zip.AddText("Resources/Preferences.xml", pr.Text(), true) else fault { return .Err(fault) }
         discard done6
-        const meta = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"><xmp:CreatorTool>Singularity Publish</xmp:CreatorTool>")
+        const meta = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"><xmp:CreatorTool>Sinty Publish</xmp:CreatorTool>")
         if self.Pub().Meta().Title() != "" {
             meta.Append("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + XmlOutEsc(self.Pub().Meta().Title()) + "</rdf:li></rdf:Alt></dc:title>")
         }

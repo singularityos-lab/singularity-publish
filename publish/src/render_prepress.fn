@@ -1905,7 +1905,7 @@ fn NewPdfPrepress(sentinel SentinelOutput, cm ColorManager) PdfPrepress {
     made
 }
 
-fn PdfPrepressProducer() String { "Singularity Publish" }
+fn PdfPrepressProducer() String { "Sinty Publish" }
 
 fn PdfPrepressIsNumChar(c u8) bool {
     return i32.From(c) >= 48 && i32.From(c) <= 57 || i32.From(c) == 43 || i32.From(c) == 45 || i32.From(c) == 46

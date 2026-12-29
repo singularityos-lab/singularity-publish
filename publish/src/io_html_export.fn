@@ -478,7 +478,7 @@ struct HtmlExport implements cells.Handle<HtmlExport> {
         }
         sb.Append("<!DOCTYPE html>\n<html lang=\"" + HtmlExportEsc(cells.OrEmpty(lang)) + "\">\n<head>\n<meta charset=\"utf-8\">\n")
         sb.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-        sb.Append("<meta name=\"generator\" content=\"Singularity Publish\">\n")
+        sb.Append("<meta name=\"generator\" content=\"Sinty Publish\">\n")
         if self.Pub().Meta().Author() != "" {
             sb.Append("<meta name=\"author\" content=\"" + HtmlExportEsc(self.Pub().Meta().Author()) + "\">\n")
         }

@@ -1059,7 +1059,7 @@ struct Exporter implements cells.Handle<Exporter> {
         if self.Pub().Meta().Keywords() != "" {
             surf.Surface().SetMetadata(sit.PdfMetadata.Keywords, self.Pub().Meta().Keywords())
         }
-        surf.Surface().SetMetadata(sit.PdfMetadata.Creator, "Singularity Publish")
+        surf.Surface().SetMetadata(sit.PdfMetadata.Creator, "Sinty Publish")
         const cr = surf.Canvas()
         const tag = self.Opts().Tagged() && self.Opts().Impose() == ImposeMode.None
         self.Renderer().Opts().SetTagged(tag)

@@ -543,7 +543,7 @@ struct OdgWriter implements cells.Handle<OdgWriter> {
         discard done3
         const meta = NewXmlOut(true)
         discard meta.Start("office:document-meta").A("xmlns:office", "urn:oasis:names:tc:opendocument:xmlns:office:1.0").A("xmlns:meta", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0").A("xmlns:dc", "http://purl.org/dc/elements/1.1/").A("office:version", "1.3").Start("office:meta")
-        discard meta.Element("meta:generator", "Singularity Publish")
+        discard meta.Element("meta:generator", "Sinty Publish")
         if self.Pub().Meta().Title() != "" {
             discard meta.Element("dc:title", self.Pub().Meta().Title())
         }
