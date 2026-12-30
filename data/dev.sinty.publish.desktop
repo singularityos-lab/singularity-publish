@@ -1,6 +1,8 @@
 [Desktop Entry]
 Name=Publish
 Comment=Lay out flyers, brochures, newsletters and cards for print
+Comment[es]=Maqueta folletos, trípticos, boletines y tarjetas para imprimir
+Comment[it]=Impagina volantini, opuscoli, notiziari e biglietti per la stampa
 Exec=singularity-publish %U
 Icon=dev.sinty.publish
 Terminal=false
@@ -9,16 +11,22 @@ Categories=Office;Publishing;Graphics;
 X-Sinty-FormFactors=desktop;tablet;phone
 MimeType=application/x-sinty-publication;application/vnd.scribus;application/vnd.adobe.indesign-idml-package;application/x-mspublisher;application/vnd.ms-publisher;application/x-indesign;
 Keywords=publisher;desktop publishing;dtp;layout;flyer;brochure;newsletter;business card;poster;indesign;scribus;idml;sla;pub;mail merge;
+Keywords[es]=maquetación;autoedición;dtp;diseño;folleto;tríptico;boletín;tarjeta de visita;cartel;indesign;scribus;idml;sla;pub;combinar correspondencia;
+Keywords[it]=impaginazione;editoria;dtp;layout;volantino;opuscolo;brochure;notiziario;biglietto da visita;manifesto;indesign;scribus;idml;sla;pub;stampa unione;
 StartupWMClass=dev.sinty.publish
 X-Singularity-Dock-Recent=true
 Actions=new-publication;from-template;
 
 [Desktop Action new-publication]
 Name=New Publication
+Name[es]=Publicación nueva
+Name[it]=Nuova pubblicazione
 Icon=document-new-symbolic
 Exec=singularity-publish --new
 
 [Desktop Action from-template]
 Name=New from Template
+Name[es]=Nuevo desde plantilla
+Name[it]=Nuovo da modello
 Icon=x-office-document-template-symbolic
 Exec=singularity-publish --templates
